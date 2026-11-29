@@ -1720,13 +1720,18 @@ function inspectTile(x,y){
  if(lx<0||lx>=32||ly<0||ly>=32)return;
  const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
  const b=known?(chunk.buildings||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
+ const construction=known?(chunk.constructionSites||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
  const ownedTrap=b?.kind==='rabbit_trap'&&String(b.player_id)===String(player?.id);
  const trapId=ownedTrap?Number(b.id):null;
- const natural=known&&!b?(chunk.natural||[]).find(p=>Number(p.x)===x&&Number(p.y)===y):null;
- selectedTile={x,y,known,trapId,rabbitReady:null,natural:natural||null};
+ const natural=known&&!b&&!construction?(chunk.natural||[]).find(p=>Number(p.x)===x&&Number(p.y)===y):null;
+ selectedTile={x,y,known,trapId,rabbitReady:null,natural:natural||null,construction:construction||null};
  $('tileSelectionTitle').textContent=ownedTrap?'🐇 Piège à lapins · '+x+', '+y
+  :construction?'🏗️ Chantier · '+(buildNames[construction.kind]||construction.kind)
   :natural?'🌿 Ressources · Parcelle '+x+', '+y:'📍 Parcelle '+x+', '+y;
+ const buildingStatus=constructionProgress(construction||{duration_ms:1,started_at:new Date().toISOString()});
  $('tileSelectionInfo').textContent=ownedTrap?'🐇 Lecture de l’état du piège…'
+  :construction?'🏗️ Travaux en cours · '+buildingStatus.percent+' % · '+timeLabel(buildingStatus.remaining)
+    +' restantes. Les bonus commencent une fois le chantier terminé.'
   :known?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.'
    :natural?'Terrain découvert · Tu peux récolter les ressources naturelles présentes ici.'
    :'Terrain découvert · Aucune ressource naturelle récoltable sur cette parcelle.')
@@ -2024,7 +2029,8 @@ function nearestFrontier(){
 }
 function nearestBuildable(kind){
  if(!chunk||!player)return null;
- const occupied=new Set((chunk.buildings||[]).map(b=>b.x+','+b.y));
+ const occupied=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
+   .map(b=>b.x+','+b.y));
  let best=null,score=Infinity;
  for(const p of chunk.discovered||[]){
   const x=Number(p.x),y=Number(p.y),lx=x-chunk.cx*32,ly=y-chunk.cy*32;

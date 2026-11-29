@@ -3527,6 +3527,9 @@ function renderFarmPanel(){
   $('farmNameInput').value=plot.custom_name||'';
  $('farmRenameButton').disabled=!plot||farmBusy;
  const chosen=crops[seedPicker.value],planted=crops[plot?.crop];
+ const researchCropBonus=Number(village?.buildingBonuses?.cropYieldBonus||0);
+ const harvestYield=(Number(planted?.yield)||0)+researchCropBonus;
+ const chosenYield=(Number(chosen?.yield)||0)+researchCropBonus;
  const today=Number(village?.world?.day)||1;
  const rainy=['Pluie','Orage'].includes(village?.world?.weather?.kind);
  const wetted=Number(plot?.watered_day)===today;
@@ -3549,21 +3552,21 @@ function renderFarmPanel(){
  $('farmGrowth').value=planted?Math.min(100,Math.round(progress/planted.days*100)):0;
  if(planted){
   details.textContent='🌱 '+planted.name+' · Saisons : '+planted.seasons.join(', ')
-   +' · récolte : +'+planted.yield+' 🍎 · semences : '+planted.seedCost+' 🍎.'
-   +(ready?(food+planted.yield>cap?' 📦 Réserve insuffisante : libère '+(food+planted.yield-cap)+' places de nourriture avant de récolter.':' ✅ Récolte possible maintenant.')
+   +' · récolte : +'+harvestYield+' 🍎 · semences : '+planted.seedCost+' 🍎.'
+   +(ready?(food+harvestYield>cap?' 📦 Réserve insuffisante : libère '+(food+harvestYield-cap)+' places de nourriture avant de récolter.':' ✅ Récolte possible maintenant.')
      :!inSeason?' Saison défavorable : la pousse attend une saison adaptée.':
      (rainy||wetted?' Le champ a de l’eau pour cette journée.':' Arrose pour permettre la croissance demain.'));
  }else if(chosen){
-  details.textContent=chosen.icon+' '+chosen.name+' · Semences : '+chosen.seedCost+' 🍎 · Rendement : +'+chosen.yield
+  details.textContent=chosen.icon+' '+chosen.name+' · Semences : '+chosen.seedCost+' 🍎 · Rendement : +'+chosenYield
    +' 🍎 · '+chosen.days+' journées arrosées en saison favorable ('+chosen.seasons.join(', ')+').'
    +(chosen.seasons.includes(season)?' 🌿 Saison propice.':' ⚠️ Hors saison : aucune croissance avant la saison favorable.');
  }else details.textContent='Aucune culture disponible.';
  seedPicker.disabled=Boolean(planted)||!plot||farmBusy;
  $('farmPlant').disabled=!plot||Boolean(planted)||!chosen||food<chosen.seedCost||farmBusy;
  $('farmWater').disabled=!plot||!planted||ready||wetted||rainy||farmBusy;
- $('farmHarvest').disabled=!ready||food+planted.yield>cap||farmBusy;
+ $('farmHarvest').disabled=!ready||food+harvestYield>cap||farmBusy;
  $('farmClear').disabled=!planted||farmBusy;
- $('farmHarvest').textContent=ready?'🧺 Récolter +'+planted.yield+' 🍎':'🧺 Récolter';
+ $('farmHarvest').textContent=ready?'🧺 Récolter +'+harvestYield+' 🍎':'🧺 Récolter';
  $('farmWater').textContent=rainy?'🌧️ Arrosé par la pluie':wetted?'💧 Déjà arrosé':'💧 Arroser';
 }
 $('farmRenameButton').onclick=async()=>{

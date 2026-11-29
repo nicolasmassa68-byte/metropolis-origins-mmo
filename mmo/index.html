@@ -486,6 +486,8 @@ body{background:#0b1c16}
  #adminView .admin-form-grid{grid-template-columns:1fr}
  #adminView .admin-form-grid label:first-child{grid-column:auto}
 }
+#adminView #adminNotice{border-color:#d6bb8073;color:#fce7bf}
+#adminView #adminNotice.error{border-color:#d9866c;background:#57362c;color:#ffe1d2}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -499,6 +501,7 @@ body{background:#0b1c16}
   <div class="admin-heading-actions"><button type="button" id="adminBackGame">↩️ Retour au jeu</button><button type="button" id="adminRefresh">↻ Actualiser</button></div>
  </div>
  <div id="adminStats"></div>
+ <div id="adminNotice" class="admin-summary" role="status" aria-live="polite">🛡️ Choisis une tribu pour l’administrer.</div>
  <section class="admin-section"><h3>🌍 Monde et tribus</h3>
   <div id="adminWorldStatus" class="micro"></div>
   <div class="admin-form-row">

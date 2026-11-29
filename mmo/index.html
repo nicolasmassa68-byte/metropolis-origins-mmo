@@ -1116,6 +1116,26 @@ body{background:#0b1c16}
 #game .workshop-era{font-weight:700;color:#f5dc9a!important}
 #game .workshop-next-era{color:#d9e3ca!important}
 #game .workshop-tech-unlocks{padding:9px 10px;border-radius:9px;border:1px solid #bba47185;background:#203d30;color:#f2dfa9;font-size:12px;line-height:1.55}
+/* Tutoriel de départ : panneau léger, mobile et fermable */
+#game .mo-tutorial-launch{position:fixed;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:90;background:#234b3c;color:#ffe4ad;border:1px solid #d6bd80;border-radius:99px;padding:9px 13px;font-weight:700;box-shadow:0 6px 25px #0008;cursor:pointer}
+#game .mo-tutorial-overlay{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:18px;background:#07110cb8;backdrop-filter:blur(4px)}
+#game .mo-tutorial-card{width:min(100%,480px);max-height:calc(100dvh - 36px);overflow-y:auto;background:linear-gradient(145deg,#244837,#142b24);border:1px solid #c9ab72;border-radius:19px;box-shadow:0 22px 65px #000a;color:#ecf2e6;padding:22px;text-align:left}
+#game .mo-tutorial-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#game .mo-tutorial-header small{color:#e6c68b;letter-spacing:.09em;font-size:10px;font-weight:800}
+#game .mo-tutorial-x{border:0;background:#ffffff1a;color:white;border-radius:9px;padding:6px 10px;cursor:pointer}
+#game .mo-tutorial-symbol{font-size:38px;margin:12px 0}
+#game .mo-tutorial-card h2{color:#ffdc9a;font-size:21px;margin:0 0 12px}
+#game .mo-tutorial-card p{color:#e1e9d9;font-size:14px;line-height:1.55;margin:0 0 20px}
+#game .mo-tutorial-progress{display:flex;gap:5px;margin:0 0 17px}
+#game .mo-tutorial-progress span{height:5px;flex:1;background:#78908155;border-radius:99px}
+#game .mo-tutorial-progress span.current{background:#e8c17d}
+#game .mo-tutorial-actions{display:flex;flex-wrap:wrap;gap:8px}
+#game .mo-tutorial-actions button{flex:1 1 125px;min-height:40px;padding:9px 11px;border-radius:10px;font-size:12px;font-weight:750;cursor:pointer}
+#game .mo-tutorial-back{background:#314b40;border:1px solid #667c6b;color:white}
+#game .mo-tutorial-open{background:#203f36;border:1px solid #b6a36b;color:#f5dcad}
+#game .mo-tutorial-next{background:#e0bb76;border:1px solid #e8cf99;color:#26382d}
+#game .mo-tutorial-skip{display:block;margin:14px auto 0;background:none;border:0;color:#c4cfc5;font-size:12px;text-decoration:underline;cursor:pointer}
+@media(max-width:600px){#game .mo-tutorial-launch{right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}#game .mo-tutorial-card{padding:17px}#game .mo-tutorial-card h2{font-size:19px}}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -5234,7 +5254,7 @@ async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshi
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
- accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+ accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';
@@ -6101,6 +6121,6 @@ if(token&&api)(async()=>{
  }
  if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}
 }},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
-</script><script src="overview.js?v=1" defer></script><script src="civilization-center.js?v=60.1" defer></script></body></html>
+</script><script src="start-tutorial.js?v=62" defer></script><script src="overview.js?v=1" defer></script><script src="civilization-center.js?v=60.1" defer></script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

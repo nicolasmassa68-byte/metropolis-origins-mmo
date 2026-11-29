@@ -72,3 +72,52 @@
   font-size:9px!important;
  }
 }
+
+/* iPhone construction catalog overflow fix: one scroll container, no obscured rows. */
+@media(max-width:899px){
+ #game:not([hidden]).construction-open .bottom,
+ #game:not([hidden]) .bottom:has(> #construction.active){
+  position:fixed!important;
+  left:8px!important;right:8px!important;
+  top:max(70px,calc(env(safe-area-inset-top,0px) + 10px))!important;
+  bottom:calc(100px + env(safe-area-inset-bottom,0px))!important;
+  width:calc(100% - 16px)!important;
+  max-width:calc(100% - 16px)!important;
+  height:auto!important;min-height:0!important;max-height:none!important;
+  box-sizing:border-box!important;transform:none!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  overscroll-behavior-y:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+  touch-action:pan-y!important;
+  scroll-padding-top:8px;
+  pointer-events:auto!important;
+  z-index:69!important;
+ }
+ #game:not([hidden]) .bottom > #construction.active{
+  position:relative!important;
+  display:block!important;
+  height:auto!important;min-height:100%!important;
+  max-height:none!important;
+  padding-bottom:110px!important;
+  overflow:visible!important;
+  box-sizing:border-box!important;
+  touch-action:pan-y!important;
+ }
+ /* A pinned resource card must not cover the title, category filters or building cards. */
+ #game:not([hidden]) #construction #constructionResources{
+  position:relative!important;
+  top:auto!important;
+  z-index:1!important;
+  box-shadow:0 4px 12px rgba(0,0,0,.2)!important;
+ }
+ #game:not([hidden]) #construction,
+ #game:not([hidden]) #construction #modeTools,
+ #game:not([hidden]) #construction #modeTools .build-tile{
+  min-width:0!important;max-width:100%!important;
+  box-sizing:border-box!important;
+ }
+ #game:not([hidden]) #construction #modeTools{
+  overflow-x:hidden!important;
+  grid-template-columns:minmax(0,1fr)!important;
+ }
+}

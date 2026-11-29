@@ -2313,6 +2313,20 @@ async function enterAccount(result){accountInfo=result.account;rememberSession(r
 }
 let adminSelectedTribeId=null,adminTribeData=null;
 const adminResourceNames={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',all:'Toutes les ressources'};
+const adminJobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur'];
+for(const id of ['adminNewJob','adminEditJob']){
+ const select=$(id);
+ for(const job of adminJobs){
+  const option=document.createElement('option');option.value=job;option.textContent=job;select.append(option);
+ }
+}
+function adminIntInput(id,min,max){
+ const raw=$(id).value.trim();
+ if(!raw)throw Error('Complète le champ '+id+'.');
+ const value=Number(raw);
+ if(!Number.isSafeInteger(value)||value<min||value>max)throw Error('Valeur invalide pour '+id+' : entre '+min+' et '+max+'.');
+ return value;
+}
 function adminFlash(message,isError=false){
  const box=$('adminNotice');box.textContent=(isError?'⚠️ ':'✅ ')+message;
  box.classList.toggle('error',Boolean(isError));
@@ -2350,12 +2364,20 @@ async function loadAdminAudit(){
 function adminCitizenDetail(){
  const person=adminTribeData?.people?.find(p=>String(p.id)===$('adminCitizenSelect').value);
  if(!person){$('adminCitizenSummary').textContent='Sélectionne un habitant de la tribu.';return}
+ const busy=(adminTribeData.sites||[]).find(q=>String(q.worker_id)===String(person.id));
  $('adminCitizenSummary').textContent=person.name+' · '+person.age+' ans · Métier : '+person.job
   +' (niv. '+person.level+', '+person.xp+' XP)\n'
-  +'❤️ Santé : '+person.health+'/100 · 🍎 Faim : '+person.hunger+'/100 · 💤 Énergie : '+person.energy+'/100';
+  +'❤️ Santé : '+person.health+'/100 · 🍎 Faim : '+person.hunger+'/100 · 💤 Énergie : '+person.energy+'/100'
+  +(busy?'\n👷 En chantier : '+busy.kind+' · autres activités suspendues':'');
+ for(const [field,value] of [
+  ['adminEditName',person.name],['adminEditAge',person.age],['adminEditSex',person.sex],
+  ['adminEditJob',person.job],['adminEditHealth',person.health],
+  ['adminEditHunger',person.hunger],['adminEditEnergy',person.energy]
+ ])$(field).value=String(value);
 }
 async function loadAdminTribe(){
  const id=adminSelectedId();
+ const selectedCitizen=adminSelectedTribeId===id?$('adminCitizenSelect').value:'';
  adminSelectedTribeId=id;adminTribeData=null;
  $('adminCitizenSelect').replaceChildren();$('adminSiteList').replaceChildren();
  if(!id){$('adminTribeSummary').textContent='Choisis une tribu pour l’administrer.';adminCitizenDetail();return}
@@ -2369,7 +2391,6 @@ async function loadAdminTribe(){
   +'👥 '+data.people.length+' habitants · 🏗️ '+data.sites.length+' chantiers'
   +' · 🐾 '+data.animalCount+' animaux · 📦 '+data.stores+' réserve(s)\n'
   +(p.account_email?'Compte : '+p.account_email:'Tribu sans compte associé');
- const selectedCitizen=$('adminCitizenSelect').value;
  const select=$('adminCitizenSelect');select.replaceChildren();
  for(const person of data.people){
   const option=document.createElement('option');option.value=String(person.id);
@@ -2387,7 +2408,8 @@ async function loadAdminTribe(){
   const total=Number(site.duration_ms)||1;
   const left=Math.max(0,total-(Date.now()-new Date(site.started_at).getTime()));
   sites.append(adminMakeRow('🏗️ '+site.kind+' · #'+site.id,
-   'Parcelle '+site.x+', '+site.y+' · Temps restant : '+timeLabel(left),
+   'Parcelle '+site.x+', '+site.y+' · Temps restant : '+timeLabel(left)
+    +(site.worker_name?' · 👷 '+site.worker_name:' · Aucun bâtisseur affecté (ancien chantier)'),
    '⚒️ Terminer le chantier',async()=>{
     if(!confirm('Terminer immédiatement ce chantier ('+site.kind+') de la tribu '+p.name+' ?'))return;
     try{

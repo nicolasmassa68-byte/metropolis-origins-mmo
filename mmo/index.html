@@ -812,6 +812,7 @@ function closePanels(){
  $('game')?.classList.remove('sheet-open','construction-open');
 }
 function showPanel(id,keepOpen=false){
+ if(id==='animalsPanel')$('enclosureFocus').hidden=true;
  const active=document.querySelector('.bottom .panel.active')?.id;
  if(!id||(active===id&&!keepOpen)){closePanels();return}
  document.querySelectorAll('.bottom .panel').forEach(e=>e.classList.toggle('active',e.id===id));
@@ -828,6 +829,9 @@ function showPanel(id,keepOpen=false){
 $('needsSummary').after($('stocks'),$('people'));
 document.querySelectorAll('[data-panel]').forEach(e=>e.onclick=()=>showPanel(e.dataset.panel));
 document.querySelectorAll('.close-panel').forEach(e=>e.onclick=closePanels);
+$('buildingGoVillagers').onclick=()=>showPanel('villagers',true);
+$('buildingGoAnimals').onclick=()=>showPanel('animalsPanel',true);
+$('buildingGoConstruct').onclick=()=>showPanel('construction',true);
 $('hudExpand').onclick=()=>{
  const expanded=$('villageCard').classList.toggle('expanded');
  $('hudExpand').textContent=expanded?'⌃':'⌄';
@@ -2072,12 +2076,81 @@ function updateWorkTimers(){
   loadVillage().then(()=>chunkAt(focus.cx,focus.cy)).catch(e=>status('⚠️ '+e.message));
  }
 }
+
+const buildingIcons={chief:'🏛️',hut:'🏠',fire:'🔥',farm:'🌾',gather:'🌿',
+ sawmill:'🪚',store:'📦',work:'⚒️',guard:'🏹',palisade:'🪵',
+ port:'⚓',pen:'🐖',rabbit_trap:'🐇'};
+function openOwnedBuilding(building){
+ if(!building||String(building.player_id)!==String(player?.id))return;
+ const kind=building.kind;
+ // Le piège conserve ses commandes spécifiques sur la parcelle.
+ if(kind==='rabbit_trap')return;
+ clearTileSelection();
+ const title=(buildingIcons[kind]||'🏠')+' '+(buildNames[kind]||kind);
+ if(kind==='pen'){
+  showPanel('animalsPanel',true);
+  const animalCount=(village?.animals||[]).length;
+  const max=Number(village?.animalCapacity)||0;
+  $('enclosureFocus').hidden=false;
+  $('enclosureFocus').textContent='🐖 Enclos sélectionné · Parcelle '+building.x+', '+building.y
+   +'\nCapacité de la tribu : '+animalCount+'/'+max+' animaux · 8 places supplémentaires par enclos.'
+   +'\n'+(village?.activeBreeder?'✅ Un éleveur actif s’occupe de tes animaux.':'⚠️ Aucun éleveur actif pour les soins et la reproduction.')
+   +'\nLes animaux appartiennent au troupeau de la tribu, pas à un enclos individuel.';
+  return;
+ }
+ $('buildingDetailTitle').textContent=title;
+ $('buildingDetailSummary').textContent=title+' terminé · Parcelle '+building.x+', '+building.y
+  +'\nBâtiments de ce type dans la tribu : '+(Number(village?.buildings?.[kind])||1);
+ $('buildingDetailEffects').textContent='✨ '+(config?.buildingEffects?.[kind]||'Bâtiment construit de ta tribu.');
+ const bonus=village?.buildingBonuses||{},effects=[];
+ switch(kind){
+  case 'farm':
+   effects.push('🌾 Ce champ apporte jusqu’à +3 nourriture par jour de jeu (5 champs maximum pris en compte).');
+   effects.push('🍎 Bonus automatique total de la tribu (champs + collecte) : +'+(bonus.passive?.food||0)+' nourriture/jour.');
+   break;
+  case 'gather':
+   effects.push('🌿 Cette collecte apporte jusqu’à +1 nourriture par jour (5 zones maximum).');
+   effects.push('🍎 Total automatique champs + collecte : +'+(bonus.passive?.food||0)+' nourriture/jour.');
+   break;
+  case 'sawmill':
+   effects.push('🪵 Cette scierie apporte jusqu’à +2 bois par jour (5 scieries maximum).');
+   effects.push('🪵 Production automatique des scieries : +'+(bonus.passive?.wood||0)+' bois/jour. Bûcherons : bonus supplémentaire si actifs.');
+   break;
+  case 'store':
+   effects.push('📦 Capacités actuelles de la tribu :');
+   for(const [key,icon] of [['wood','🪵'],['stone','🪨'],['food','🍎'],['knowledge','📚']])
+    effects.push(icon+' '+(village?.resources?.[key]||0)+'/'+(bonus.storageCaps?.[key]||'—'));
+   break;
+  case 'hut':
+   const homes=(village?.people||[]).filter(p=>String(p.home_building_id)===String(building.id));
+   effects.push('🏠 Occupants de cette hutte : '+homes.length+'/3.');
+   effects.push(homes.length?'👥 '+homes.map(p=>p.name).join(', '):'👥 Aucun habitant logé ici.');
+   break;
+  case 'fire':effects.push('💤 Énergie apportée aux habitants : +'+(bonus.dailyEnergy||0)+' par jour au total (2 foyers pris en compte).');break;
+  case 'guard':case 'palisade':
+   effects.push('❤️ Santé apportée aux habitants : +'+(bonus.dailyHealth||0)+' par jour au total (tours et palissade).');break;
+  case 'port':
+   effects.push('⚓ Permet de débloquer la pêche et les bateaux avec la recherche appropriée.');
+   effects.push('🛶 Pirogues de la tribu : '+(village?.resources?.boats||0)+'.');break;
+  case 'work':
+   effects.push('📚 Si un atelier est actif, chaque savant en activité produit +1 savoir par jour supplémentaire.');break;
+  case 'chief':
+   effects.push('🏛️ Bâtiment fondateur du village : centre de la tribu.');break;
+ }
+ $('buildingDetailProduction').textContent=effects.length?effects.join('\n'):'🏘️ Bâtiment actif et intégré à ta tribu.';
+ $('buildingGoAnimals').hidden=!['pen','rabbit_trap'].includes(kind);
+ $('buildingGoVillagers').hidden=!['hut','work','sawmill','port','farm','gather','chief'].includes(kind);
+ showPanel('buildingDetailsPanel',true);
+}
 function inspectTile(x,y){
  if(!chunk)return;
  const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
  if(lx<0||lx>=32||ly<0||ly>=32)return;
  const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
  const b=known?(chunk.buildings||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
+ if(b&&String(b.player_id)===String(player?.id)&&b.kind!=='rabbit_trap'){
+  openOwnedBuilding(b);return;
+ }
  const construction=known?(chunk.constructionSites||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
  const ownedTrap=b?.kind==='rabbit_trap'&&String(b.player_id)===String(player?.id);
  const trapId=ownedTrap?Number(b.id):null;

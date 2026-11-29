@@ -1509,10 +1509,8 @@ function caravanDuration(origin,destination){
  return Math.round(Math.max(2*60e3,Math.min(12*60e3,distance*1100)));
 }
 async function advanceCaravans(client,ownerId,buildingCounts){
- // Chaque village peut débloquer l'arrivée de ses propres convois entrants.
- await client.query(`UPDATE origins_caravans SET status='awaiting'
-   WHERE target_id=$1 AND status='travel'
-     AND started_at+(outward_ms*interval '1 millisecond')<=now()`,[ownerId]);
+ // Seul le village expéditeur met à jour son convoi ; la réception déduit
+ // l'arrivée de son horodatage, évitant les interblocages entre villages.
  await client.query(`UPDATE origins_caravans SET status='awaiting'
    WHERE sender_id=$1 AND status='travel' AND target_id IS NOT NULL
      AND started_at+(outward_ms*interval '1 millisecond')<=now()`,[ownerId]);
@@ -2204,7 +2202,10 @@ app.post('/api/caravans/decide',auth,throttle('caravan-decide',40,60000),async(r
  try{
   await client.query('BEGIN');
   const target=(await client.query('SELECT id,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  const shipment=(await client.query("SELECT * FROM origins_caravans WHERE id=$1 AND target_id=$2 AND status='awaiting' FOR UPDATE",[id,target.id])).rows[0];
+  const shipment=(await client.query(
+   "SELECT * FROM origins_caravans WHERE id=$1 AND target_id=$2 "+
+   "AND (status='awaiting' OR (status='travel' AND started_at+(outward_ms*interval '1 millisecond')<=now())) FOR UPDATE",
+   [id,target.id])).rows[0];
   if(!shipment)throw Object.assign(Error('Convoi absent ou déjà traité'),{status:409});
   if(decision==='accept'){
    const offered=shipment.offered_kind,asked=shipment.requested_kind;

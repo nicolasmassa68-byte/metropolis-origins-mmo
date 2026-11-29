@@ -1,4 +1,4 @@
-// Deploy sync: visual V2 vegetation, roofs, water and labels in mmo/; saves unchanged.
+// Deploy sync: visual V3 removes repeated food-node blobs and nameplate clutter; saves unchanged.
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';

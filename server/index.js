@@ -1150,34 +1150,34 @@ async function syncVillage(id){
     const activeBreeder=breeders.length>0;
     const breederLevel=breeders.reduce((max,b)=>Math.max(max,professionLevel(b.experience)),1);
     const breederCareBonus=Math.min(5,Math.floor((breederLevel-1)/2));
-    // Besoins animaux : simules sur le serveur, maximum 14 jours de rattrapage.
-    // L'éleveur apporte nourriture et eau, en consommant une petite quantité de réserve.
+    // Les animaux se nourrissent via la consommation horaire commune.
+    // L'éleveur complète les soins et l'eau ; il ne prélève plus une deuxième ration.
     const herdNeeds=(await client.query('SELECT id,hunger,thirst,health,cared_day FROM origins_animals WHERE player_id=$1 ORDER BY id FOR UPDATE',[id])).rows;
-    let careFood=0;
     for(const a of herdNeeds){
       const days=Math.min(14,Math.max(0,worldDay()-Number(a.cared_day||worldDay())));
       if(!days)continue;
-      const care=activeBreeder && player.food-careFood>=Math.ceil(days/3);
-      if(care)careFood+=Math.ceil(days/3);
-      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(care?5+breederCareBonus:-9)*days));
+      const fed=Number(player.food)>0,care=activeBreeder&&fed;
+      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus:2):-9)*days));
       const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(care?6+breederCareBonus:-12)*days));
       const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
-    if(careFood)await client.query('UPDATE origins_players SET food=GREATEST(0,food-$2) WHERE id=$1',[id,careFood]);
     // Simple breeding model: a pair of adults of the same species creates one offspring
     // per five world days; limited by enclosure capacity and total per-cycle births.
     if(pens && activeBreeder && worldDay()-Number(player.last_breed_day)>=3){
-      const animals=(await client.query('SELECT species,sex,created_day,hunger,thirst,health FROM origins_animals WHERE player_id=$1',[id])).rows;
-      let free=Math.max(0,capacity(pens)-animals.length);
+      const animals=(await client.query('SELECT id,pen_building_id,species,sex,created_day,hunger,thirst,health FROM origins_animals WHERE player_id=$1',[id])).rows;
+      const penList=(await client.query("SELECT id FROM origins_buildings WHERE player_id=$1 AND kind='pen' ORDER BY id",[id])).rows;
       for(const species of ['lapin','cochon','vache']){
-        if(!free)break;
-        const herd=animals.filter(a=>a.species===species&&worldDay()-a.created_day>=5&&a.hunger>=35&&a.thirst>=35&&a.health>=50);
-        if(herd.some(a=>a.sex==='M')&&herd.some(a=>a.sex==='F')){
-          const sex=animals.length%2===0?'F':'M';
-          await client.query('INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,$2,$3,$4,$5)',[id,species,sex,worldDay(),'naissance']);
-          free--;
-        }
+        const pen=penList.find(p=>{
+          const occupants=animals.filter(a=>String(a.pen_building_id)===String(p.id));
+          const ready=occupants.filter(a=>a.species===species&&worldDay()-a.created_day>=5&&a.hunger>=35&&a.thirst>=35&&a.health>=50);
+          return occupants.length<8&&ready.some(a=>a.sex==='M')&&ready.some(a=>a.sex==='F');
+        });
+        if(!pen)continue;
+        const sex=animals.length%2===0?'F':'M';
+        const newborn=(await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,'naissance',$5) RETURNING id",
+          [id,species,sex,worldDay(),pen.id])).rows[0];
+        animals.push({id:newborn.id,pen_building_id:pen.id,species,sex,created_day:worldDay(),hunger:85,thirst:85,health:90});
       }
       await client.query('UPDATE origins_players SET last_breed_day=$2 WHERE id=$1',[id,worldDay()]);
     }
@@ -1235,8 +1235,7 @@ async function syncVillage(id){
       gain.knowledge+=bonuses.passive.knowledge*elapsed;
       // Un foyer/hutte protège les habitants ; météo défavorable augmente la fatigue.
 
-      const finalFood=player.food+gain.food-people.length*elapsed;
-      const feed=finalFood>=0;
+      const feed=Number(player.food)+gain.food>0;
       for(let i=0;i<people.length;i++){
         const person=people[i];
         const isChild=person.age<16;
@@ -1248,17 +1247,32 @@ async function syncVillage(id){
         let health=Math.max(0,Math.min(100,person.health+((hunger<25||energy<20)?-4:2+bonuses.dailyHealth)*elapsed));
         await client.query('UPDATE origins_people SET hunger=$1,energy=$2,health=$3 WHERE id=$4 AND player_id=$5',[hunger,energy,health,person.id,id]);
       }
-      const cost=people.length*elapsed;
-      // Les excédents historiques ne sont pas effacés en V58.
+      // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
       const caps=bonuses.storageCaps;
       await client.query(`UPDATE origins_players SET
-        wood=wood+LEAST(GREATEST(0,$7-wood),GREATEST(0,$2)),
-        stone=stone+LEAST(GREATEST(0,$8-stone),GREATEST(0,$3)),
-        food=GREATEST(0,food-$6+LEAST(GREATEST(0,$9-GREATEST(0,food-$6)),GREATEST(0,$4))),
-        knowledge=knowledge+LEAST(GREATEST(0,$10-knowledge),GREATEST(0,$5)),
-        last_day=$11 WHERE id=$1`,
-        [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,
+        wood=wood+LEAST(GREATEST(0,$6-wood),GREATEST(0,$2)),
+        stone=stone+LEAST(GREATEST(0,$7-stone),GREATEST(0,$3)),
+        food=food+LEAST(GREATEST(0,$8-food),GREATEST(0,$4)),
+        knowledge=knowledge+LEAST(GREATEST(0,$9-knowledge),GREATEST(0,$5)),
+        last_day=$10 WHERE id=$1`,
+        [id,gain.wood,gain.stone,gain.food,gain.knowledge,
          caps.wood,caps.stone,caps.food,caps.knowledge,worldDay()]);
+    }
+    // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
+    const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
+    const upkeep=foodRate(people.length,animalsForUpkeep);
+    const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
+    const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
+    const due=Math.max(0,Math.floor(totalDue+1e-9));
+    const remainder=Math.max(0,Math.min(.999999999,totalDue-due));
+    const stockBefore=(await client.query('SELECT food FROM origins_players WHERE id=$1',[id])).rows[0];
+    const unpaid=Math.max(0,due-Math.min(due,Number(stockBefore.food)));
+    await client.query(`UPDATE origins_players SET food=GREATEST(0,food-$2),
+      food_upkeep_remainder=$3,food_upkeep_at=now() WHERE id=$1`,[id,due,remainder]);
+    if(unpaid>0){
+      const starvation=Math.min(25,Math.max(1,Math.ceil(unpaid/Math.max(1,people.length+animalsForUpkeep.length)*10)));
+      await client.query('UPDATE origins_people SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
+      await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     await simulateFamilies(client,id,worldDay());
@@ -1313,7 +1327,11 @@ async function syncVillage(id){
       p.name AS person_name FROM origins_expeditions e
       LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
       WHERE e.player_id=$1 AND e.completed_at IS NULL`,[id])).rows[0]||null;
-    const animals=(await client.query('SELECT id,species,sex,created_day,source,hunger,thirst,health FROM origins_animals WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const animals=(await client.query('SELECT id,species,sex,created_day,source,hunger,thirst,health,pen_building_id FROM origins_animals WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const enclosures=(await client.query(`SELECT b.id,b.x,b.y,COUNT(a.id)::int AS occupied,8 AS capacity
+      FROM origins_buildings b LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
+      WHERE b.player_id=$1 AND b.kind='pen'
+      GROUP BY b.id,b.x,b.y ORDER BY b.id`,[id])).rows;
     const encounters=(await client.query('SELECT id,species,sex,biome,created_at FROM origins_animal_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 5',[id])).rows;
     const rabbitTraps=(await client.query(`SELECT t.building_id,t.rabbit_ready,t.rabbit_sex,t.caught_day,t.checked_day,b.x,b.y
       FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
@@ -1338,7 +1356,7 @@ async function syncVillage(id){
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:worldClock()};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,foodUpkeep:foodRate(currentPeople.length,animals),traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));

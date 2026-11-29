@@ -2271,7 +2271,18 @@ function spawnVillagers(){
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
   const home=myBuildings.find(b=>String(b.id)===String(person.home_building_id))||center;
   const candidates=myBuildings.filter(b=>(trained?['work','chief']:(child?['chief','hut','farm']:targets[person.job]||['chief','gather'])).includes(b.kind));
-  const destination=candidates[i%Math.max(1,candidates.length)]||center;
+  let destination=candidates[i%Math.max(1,candidates.length)]||center;
+  // Les bâtisseurs et travailleurs en mission locale se rendent à leur vraie parcelle.
+  const assignment=mission?.type==='construction'
+   ?(village?.constructionSites||[]).find(a=>String(a.worker_id)===String(person.id))
+   :mission?.type==='task'
+    ?(village?.workOrders||[]).find(a=>String(a.person_id)===String(person.id))
+    :null;
+  if(assignment&&Number.isFinite(Number(assignment.x))&&Number.isFinite(Number(assignment.y))
+    &&Number(assignment.x)>=chunk.cx*32&&Number(assignment.x)<(chunk.cx+1)*32
+    &&Number(assignment.y)>=chunk.cy*32&&Number(assignment.y)<(chunk.cy+1)*32){
+   destination={x:Number(assignment.x),y:Number(assignment.y),kind:'mission'};
+  }
   const social=myBuildings.find(b=>b.kind==='chief')||center;
   const origin=citizenNearbyCell(home,destination,pass,i);
   const end=citizenNearbyCell(destination,home,pass,i+4);
@@ -2329,7 +2340,7 @@ function animateVillagers(){
    const moving=!n.training&&!n.busy;
    // Une petite animation de tâche à côté du bâtiment, sans traverser ses murs.
    if(moving){point.x+=Math.sin(now*.29+n.phase)*.13;point.z+=Math.cos(now*.26+n.phase)*.12;}
-   clip=n.child?'Idle':n.training?'Idle':n.person.job==='sans métier'?'Idle':moving?'Work':'Idle';
+   clip=n.child?'Idle':n.training?'Idle':n.person.job==='sans métier'&&!n.busy?'Idle':moving?'Work':'Idle';
   }else if(dayPart<.79){
    point=citizenRouteAt(n.workRoute,1-citizenEase((dayPart-.69)/.10));clip='Walk';
   }else if(dayPart<.835){

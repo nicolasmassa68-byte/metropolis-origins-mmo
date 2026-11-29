@@ -2373,7 +2373,7 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
         [req.player.id,HORSE_TAME_FOOD,HORSE_TAME_WATER]);
       }
       await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,$5,$6)",
-        [req.player.id,event.species,event.sex,worldDay(),tamingBreeder?'apprivoisement':'expédition',enclosureId]);
+        [req.player.id,event.species,event.sex,tamingBreeder?worldDay()-HORSE_ADULT_DAYS:worldDay(),tamingBreeder?'apprivoisement':'expédition',enclosureId]);
       if(tamingBreeder)
        await grantProfessionXp(client,req.player.id,tamingBreeder.id,'éleveur',45,tamingBreeder.name);
     }else{

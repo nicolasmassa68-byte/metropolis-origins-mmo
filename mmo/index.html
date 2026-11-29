@@ -3585,6 +3585,68 @@ function structure(kind,x,y,z,own,race='human'){
  else reedShelter(g);
  return g;
 }
+// Mobile art pass — lightweight architectural signatures for all six peoples.
+// Visual only. Details remain children of each existing structure, including race GLBs.
+const raceArchitectureColors={
+ human:[0xb18a57,0xe5ca86],dwarf:[0x777e84,0xc1ac77],
+ elf:[0x4c8b65,0xa6c88c],dragon:[0x72516b,0xcd9877],
+ orc:[0x735640,0xb5a070],fairy:[0x8e77b0,0xe0b7d8]
+};
+const architecturePillar=new THREE.CylinderGeometry(.085,.12,.76,7);
+const architectureCap=new THREE.ConeGeometry(.22,.38,7);
+const architectureStone=new THREE.DodecahedronGeometry(.21,0);
+const architectureLeaf=new THREE.IcosahedronGeometry(.2,0);
+const architectureBanner=new THREE.PlaneGeometry(.31,.52);
+function decorateRaceArchitecture(group,kind,race){
+ if(!['hut','chief','store','work','guard','sawmill','quarry','reservoir'].includes(kind))return;
+ const raceId=raceArchitectureColors[race]?race:'human';
+ const [primary,highlight]=raceArchitectureColors[raceId];
+ const main=material(primary),accent=material(highlight);
+ const grand=kind==='chief'||kind==='guard';
+ const front=kind==='quarry'||kind==='sawmill'?1.06:1.04;
+ const offset=grand?1.12:.9;
+ const detail=new THREE.Group();
+ detail.name='CivilizationArchitecturalDetails';
+ detail.userData.visualOnly=true;
+ group.add(detail);
+ // Two compact entrance ornaments keep the existing roof and doorway unobscured.
+ for(const side of [-1,1]){
+  const x=side*offset,z=front;
+  if(raceId==='dwarf'){
+   addMesh(detail,architectureStone,main,x,.22,z,1.15,1.35,1.15);
+   addMesh(detail,architectureStone,accent,x,.45,z,.60,.36,.60);
+  }else if(raceId==='elf'){
+   addMesh(detail,architecturePillar,main,x,.40,z,.65,1.0,.65);
+   addMesh(detail,architectureLeaf,accent,x,.91,z,.85,1.36,.85);
+  }else if(raceId==='dragon'){
+   const spike=addMesh(detail,architectureCap,main,x,.69,z,1,1.85,1);
+   spike.rotation.z=side*.16;
+   addMesh(detail,architectureStone,accent,x,.15,z,.72,.48,.72);
+  }else if(raceId==='orc'){
+   addMesh(detail,architecturePillar,main,x,.42,z,1.35,1.10,1.35);
+   const tusk=addMesh(detail,architectureCap,accent,x,.91,z,.54,.88,.54);
+   tusk.rotation.z=-side*.28;
+  }else if(raceId==='fairy'){
+   addMesh(detail,architecturePillar,main,x,.33,z,.48,.85,.48);
+   const bloom=addMesh(detail,architectureLeaf,accent,x,.81,z,.98,.53,.98);
+   bloom.rotation.y=side*.5;
+  }else{
+   addMesh(detail,architecturePillar,main,x,.42,z,1,1,1);
+   addMesh(detail,architectureCap,accent,x,.91,z,.75,.70,.75);
+  }
+ }
+ // A recognizable, low-cost civilization emblem above the entry.
+ if(grand||kind==='work'){
+  const emblem=new THREE.Mesh(architectureBanner,new THREE.MeshStandardMaterial({
+   color:highlight,roughness:.88,metalness:0,side:THREE.DoubleSide
+  }));
+  emblem.name='CivilizationEmblem';
+  emblem.position.set(0,1.35,front+.10);
+  emblem.rotation.x=-.10;
+  detail.add(emblem);
+ }
+}
+
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
 function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
@@ -3802,6 +3864,8 @@ for(const b of chunk.buildings){
  if(lx<0||ly<0||lx>=32||ly>=32)continue;
  const h=.25+(Number(height[ly][lx])||1)*.27,own=String(b.player_id)===String(player.id);
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,b.race||(own?player.race:'human'));
+ if(discovered.has(b.x+','+b.y))decorateRaceArchitecture(model,b.kind,b.race||(own?player.race:'human'));
+
  if(own&&Number(b.level)>1)addCompactBuildingLabel(model,'⭐ NIVEAU '+Math.min(5,Number(b.level)));
  if(own&&b.kind==='farm'){
   const plot=(village?.farmPlots||[]).find(p=>String(p.building_id)===String(b.id));

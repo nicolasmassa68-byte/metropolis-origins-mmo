@@ -341,6 +341,7 @@ async function init(){
     completed_at TIMESTAMPTZ,
     gained INTEGER NOT NULL DEFAULT 0
   )`);
+  await pool.query(`ALTER TABLE origins_work_orders ADD COLUMN IF NOT EXISTS job VARCHAR(48)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_worker
     ON origins_work_orders(person_id) WHERE completed_at IS NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_tile
@@ -687,6 +688,10 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
  return professionSkill(row.xp);
 }
 const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'};
+function qualifiedHarvestJob(kind,job,race){
+ const culture=CULTURES[race]||CULTURES.human;
+ return job===WORK_REQUIRED_JOB[kind]||(job===culture.specialty&&culture.resource===kind);
+}
 const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes'};
 function workDuration(kind,level,distance){
  const factor=1-Math.min(.42,(level-1)*.07);
@@ -709,7 +714,7 @@ async function completeWorkOrders(client,playerId){
   const current=naturalAmount(kind,state?.kind===kind?state:null,worldDay());
   const skill=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,
-    [work.person_id,playerId,WORK_REQUIRED_JOB[kind]])).rows[0];
+    [work.person_id,playerId,work.job||WORK_REQUIRED_JOB[kind]])).rows[0];
   const bonus=Math.floor((professionLevel(skill?.xp||0)-1)/3);
   const stores=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_buildings
     WHERE player_id=$1 AND kind='store'`,[playerId])).rows[0].n);
@@ -724,7 +729,7 @@ async function completeWorkOrders(client,playerId){
      SET kind=EXCLUDED.kind,remaining=EXCLUDED.remaining,updated_day=EXCLUDED.updated_day`,
      [playerId,work.x,work.y,kind,current.remaining-gained,worldDay()]);
    await client.query(`UPDATE origins_players SET ${kind}=${kind}+$2 WHERE id=$1`,[playerId,gained]);
-   await grantProfessionXp(client,playerId,work.person_id,WORK_REQUIRED_JOB[kind],25+gained*3,work.name);
+   await grantProfessionXp(client,playerId,work.person_id,work.job||WORK_REQUIRED_JOB[kind],25+gained*3,work.name);
   }
   await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
@@ -905,7 +910,7 @@ async function syncVillage(id){
       FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
       WHERE t.player_id=$1 AND b.kind='rabbit_trap' ORDER BY b.id`,[id])).rows;
     const workOrders=(await client.query(`SELECT w.id,w.person_id,p.name AS person_name,
-      w.x,w.y,w.kind,w.started_at,w.outward_ms,w.work_ms,w.return_ms
+      w.x,w.y,w.kind,w.job,w.started_at,w.outward_ms,w.work_ms,w.return_ms
       FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
       WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id`,[id])).rows;
     const allSkills=(await client.query(
@@ -1266,15 +1271,15 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id,x,y FROM origins_players WHERE id=$1 FOR UPDATE',
+  const player=(await client.query('SELECT id,x,y,race FROM origins_players WHERE id=$1 FOR UPDATE',
     [req.player.id])).rows[0];
   const worker=(await client.query(`SELECT id,name,age,job,health,training_until_day
     FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,req.player.id])).rows[0];
   if(!worker||worker.age<16||worker.health<=20)
    throw Object.assign(Error('Cet habitant ne peut pas effectuer la mission'),{status:409});
   const required=WORK_REQUIRED_JOB[kind];
-  if(worker.job!==required||worker.training_until_day)
-   throw Object.assign(Error('Il faut un '+required+' ayant terminé sa formation'),{status:409});
+  if(!qualifiedHarvestJob(kind,worker.job,player.race)||worker.training_until_day)
+   throw Object.assign(Error('Il faut un '+required+' ou un spécialiste de ton peuple ayant terminé sa formation'),{status:409});
   const known=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
     [req.player.id,x,y]);
   if(!known.rowCount)throw Object.assign(Error('Cette parcelle doit être explorée'),{status:403});
@@ -1298,15 +1303,15 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     [req.player.id])).rows[0].stock);
   if(stock>=cap)throw Object.assign(Error('Stockage de ressources plein'),{status:409});
   const xp=(await client.query(`SELECT xp FROM origins_profession_xp
-    WHERE person_id=$1 AND player_id=$2 AND job=$3`,[personId,req.player.id,required])).rows[0]?.xp||0;
+    WHERE person_id=$1 AND player_id=$2 AND job=$3`,[personId,req.player.id,worker.job])).rows[0]?.xp||0;
   const level=professionLevel(xp);
   const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
   const duration=workDuration(kind,level,distance);
   const work=(await client.query(`INSERT INTO origins_work_orders
-    (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-    RETURNING id,player_id,person_id,x,y,kind,started_at,outward_ms,work_ms,return_ms`,
-    [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms])).rows[0];
+    (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    RETURNING id,player_id,person_id,x,y,kind,job,started_at,outward_ms,work_ms,return_ms`,
+    [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms,worker.job])).rows[0];
   await client.query('COMMIT');
   res.status(202).json({ok:true,workOrder:{...work,person_name:worker.name},
     total_ms:duration.outward_ms+duration.work_ms+duration.return_ms,

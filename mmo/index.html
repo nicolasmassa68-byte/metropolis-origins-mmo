@@ -2855,6 +2855,8 @@ function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_a
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';
  $('legacyLink').hidden=Boolean(accountInfo);$('adminOpen').hidden=accountInfo?.role!=='admin';$('adminQuickOpen').hidden=accountInfo?.role!=='admin';
+ $('restartSection').hidden=!Boolean(accountInfo?.player_id);
+ $('restartLinkHint').hidden=Boolean(accountInfo?.player_id);
 }
 async function enterAccount(result){accountInfo=result.account;rememberSession(result.token);accountLabels();
  if(accountInfo.player_id){$('adminView').hidden=true;await refresh(true)}
@@ -3042,6 +3044,53 @@ $('linkAccount').onclick=async()=>{try{
  const data=await call('/api/accounts/register','POST',{email:$('linkEmail').value.trim(),password:$('linkPassword').value,tribeKey:token});
  $('linkPassword').value='';await enterAccount(data);status('✅ Ta tribu est maintenant liée à ton compte !');
  }catch(e){status('⚠️ '+e.message)}};
+// V58.8 : la suppression n'est jamais automatique. Triple confirmation :
+ // mot de passe serveur + mot clé EFFACER + confirmation native finale.
+let restartInProgress=false;
+function refreshRestartConfirmation(){
+ const name=$('restartName').value.trim(),pwd=$('restartPassword').value,phrase=$('restartConfirmation').value.trim();
+ const valid=Boolean(accountInfo?.player_id)&&name.length>=2&&name.length<=25&&pwd.length>=12
+  &&phrase==='EFFACER'&&$('restartAcknowledge').checked&&!restartInProgress;
+ $('restartSubmit').disabled=!valid;
+}
+$('restartSection').addEventListener('toggle',()=>{
+ if(!$('restartSection').open)return;
+ $('restartName').value=player?.name||'Ma nouvelle tribu';
+ $('restartRace').value=player?.race||'human';
+ $('restartPassword').value='';
+ $('restartConfirmation').value='';
+ $('restartAcknowledge').checked=false;
+ $('restartFeedback').textContent='';
+ refreshRestartConfirmation();
+});
+for(const id of ['restartName','restartRace','restartPassword','restartConfirmation','restartAcknowledge']){
+ $(id).addEventListener('input',refreshRestartConfirmation);
+ $(id).addEventListener('change',refreshRestartConfirmation);
+}
+$('restartSubmit').onclick=async()=>{
+ if(restartInProgress||$('restartSubmit').disabled)return;
+ const name=$('restartName').value.trim(),race=$('restartRace').value;
+ const ok=confirm('DERNIÈRE CONFIRMATION : supprimer définitivement toute la progression de « '+
+  (player?.name||'ta tribu')+' » et créer « '+name+' » à zéro ? Cette action est irréversible.');
+ if(!ok)return;
+ restartInProgress=true;refreshRestartConfirmation();
+ $('restartFeedback').textContent='Réinitialisation en cours…';
+ try{
+  const result=await call('/api/accounts/restart-tribe','POST',{
+   name,race,password:$('restartPassword').value,
+   confirmation:$('restartConfirmation').value.trim()
+  });
+  $('restartPassword').value='';$('restartConfirmation').value='';
+  if(!result?.ok)throw Error('Réponse de réinitialisation inattendue');
+  $('restartFeedback').textContent='✅ Nouvelle partie créée. Rechargement…';
+  // Le compte reste connecté, mais tout l'état du client (3D, caches, panneau) repart à zéro.
+  location.reload();
+ }catch(e){
+  $('restartPassword').value='';
+  $('restartFeedback').textContent='⚠️ '+e.message+' — l’ancienne partie est conservée si la transaction a échoué.';
+  status('⚠️ '+e.message);
+ }finally{restartInProgress=false;refreshRestartConfirmation()}
+};
 $('accountLogout').onclick=accountSignOut;
 $('adminLogout').onclick=accountSignOut;
 

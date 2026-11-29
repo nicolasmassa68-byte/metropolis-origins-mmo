@@ -358,6 +358,30 @@ async function init(){
   await pool.query(`ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_encounter_expedition_unique ON origins_animal_encounters(expedition_id)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_expedition ON origins_expeditions(player_id) WHERE completed_at IS NULL`);
+  // V58.7 : exploration diplomatique multijoueur ; la localisation est révélée seulement au retour.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_scout_missions (
+    id BIGSERIAL PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    target_player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    outward_ms BIGINT NOT NULL CHECK(outward_ms>0),
+    observe_ms BIGINT NOT NULL CHECK(observe_ms>0),
+    return_ms BIGINT NOT NULL CHECK(return_ms>0),
+    completed_at TIMESTAMPTZ,
+    CHECK(player_id<>target_player_id)
+  )`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_scout
+    ON origins_scout_missions(player_id) WHERE completed_at IS NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_scout_territory
+    ON origins_scout_missions(target_player_id)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_known_tribes (
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    target_player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    discovered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY(player_id,target_player_id),
+    CHECK(player_id<>target_player_id)
+  )`);
   // V54 : migration non destructive, couples exclusifs et événements persistants.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_couples(
     id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -1197,9 +1221,12 @@ async function syncVillage(id){
       'SELECT worker_id FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL AND worker_id IS NOT NULL',[id])).rows;
     const activeGuides=(await client.query(
       'SELECT person_id FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL AND person_id IS NOT NULL',[id])).rows;
+    const activeScouts=(await client.query(
+      'SELECT person_id FROM origins_scout_missions WHERE player_id=$1 AND completed_at IS NULL AND person_id IS NOT NULL',[id])).rows;
     const workingPeople=new Set([...activeWorkRows.map(w=>String(w.person_id)),
       ...activeBuilders.map(w=>String(w.worker_id)),
-      ...activeGuides.map(w=>String(w.person_id))]);
+      ...activeGuides.map(w=>String(w.person_id)),
+      ...activeScouts.map(w=>String(w.person_id))]);
     const xpBefore=(await client.query(
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const experience=new Map(xpBefore.map(p=>[String(p.person_id)+'|'+p.job,Number(p.xp)]));
@@ -1280,6 +1307,34 @@ async function syncVillage(id){
     const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
+    // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
+    const activeScout=(await client.query(`SELECT s.*,p.name AS target_name,p.x AS target_x,p.y AS target_y
+      FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id
+      WHERE s.player_id=$1 AND s.completed_at IS NULL FOR UPDATE OF s`,[id])).rows[0];
+    if(activeScout && Date.now()>=new Date(activeScout.started_at).getTime()+
+        Number(activeScout.outward_ms)+Number(activeScout.observe_ms)+Number(activeScout.return_ms)){
+      const tx=Number(activeScout.target_x),ty=Number(activeScout.target_y);
+      await client.query(`INSERT INTO origins_known_tribes(player_id,target_player_id)
+        VALUES($1,$2) ON CONFLICT(player_id,target_player_id)
+        DO UPDATE SET discovered_at=now()`,[id,activeScout.target_player_id]);
+      for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++){
+        const x=tx+dx,y=ty+dy;
+        if(validateCoord(x,y)&&dx*dx+dy*dy<=5)
+          await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,x,y]);
+      }
+      if(activeScout.person_id)await grantProfessionXp(client,id,activeScout.person_id,'explorateur',45,'Éclaireur');
+      await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+        [id,'scout','🔭 Ton éclaireur est revenu : la tribu '+activeScout.target_name+' est maintenant visible sur la carte.',worldDay()]);
+      await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE id=$1',[activeScout.id]);
+    }
+    const scouting=(await client.query(`SELECT s.id,s.target_player_id,s.person_id,s.started_at,s.outward_ms,s.observe_ms,s.return_ms,
+      p.name AS target_name, q.name AS person_name
+      FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id
+      LEFT JOIN origins_people q ON q.id=s.person_id AND q.player_id=s.player_id
+      WHERE s.player_id=$1 AND s.completed_at IS NULL`,[id])).rows[0]||null;
+    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at
+      FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
+      WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
     // L'expédition ne révèle sa destination qu'une fois la durée aller + séjour + retour écoulée.
     const currentExp=(await client.query('SELECT * FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL FOR UPDATE',[id])).rows[0];
     // Anciennes missions : désigner un habitant encore disponible, sans interrompre le voyage.
@@ -1356,7 +1411,7 @@ async function syncVillage(id){
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,foodUpkeep:foodRate(currentPeople.length,animals),traps,activeBreeder,world:worldClock()};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,foodUpkeep:foodRate(currentPeople.length,animals),scouting,knownTribes,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));

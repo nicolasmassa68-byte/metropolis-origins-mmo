@@ -3167,7 +3167,11 @@ function spawnVillagers(){
    }else model.scale.setScalar(citizenScaleNew[race]||.87);
    applyCitizenOutfit(clone,child?'idle':citizenProfession(person.job));
    mixer=new THREE.AnimationMixer(clone);actions={};
-   for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
+   for(const clip of asset.clips){
+    const normalized=(['Idle','Walk','Work','Sleep'].find(name=>
+      clip.name===name||clip.name.startsWith(name+'_')||clip.name.endsWith('_'+name)))||clip.name;
+    actions[normalized]=mixer.clipAction(clip);
+   }
    if(actions.Idle)actions.Idle.play();
   }else if(race!=='dwarf')citizenFallback(model,race,child);
   // V62.18 : silhouette 3D de sécurité, même si un modèle GLB n'affiche aucun pixel.
@@ -3241,7 +3245,7 @@ function animateVillagers(){
   // Les habitants restent repérables en 3D pendant le repos ; aucune simulation modifiée.
   n.model.visible=true;
   const needsAttention=n.needKind==='rest'||n.needKind==='food'||n.needKind==='water';
-  if(asleep){point=n.home;clip='Idle'}
+  if(asleep){point=n.home;clip=n.actions?.Sleep?'Sleep':'Idle'}
   else if(needsAttention){
    if(n.needKind==='rest'){
     // Repos : le citoyen reste à proximité de son propre logement.

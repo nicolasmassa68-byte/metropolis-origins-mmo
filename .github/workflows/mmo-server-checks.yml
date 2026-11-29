@@ -1,0 +1,27 @@
+name: MMO server regression tests
+on:
+  push:
+    paths:
+      - 'server/**'
+      - '.github/workflows/mmo-server-checks.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/mmo-server-checks.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check server
+        run: node --check index.js
+      - name: Run regression tests
+        run: npm test

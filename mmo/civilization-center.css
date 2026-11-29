@@ -132,3 +132,16 @@
  #game #moHub .mo-alert{padding:9px 10px!important;font-size:11px!important;line-height:1.45!important;overflow-wrap:anywhere}
  #game #moHubClose{width:40px!important;min-width:40px!important;height:40px!important}
 }
+
+/* Align Gestion with Tableau de bord above the bottom navigation on iPhone. */
+@media(max-width:899px){
+ #game:not([hidden]) #moHubLaunch{
+  position:fixed!important;
+  left:12px!important;right:auto!important;
+  bottom:calc(94px + env(safe-area-inset-bottom,0px))!important;
+  margin:0!important;transform:none!important;
+  min-height:42px!important;max-width:calc(50vw - 18px)!important;
+  box-sizing:border-box!important;white-space:nowrap!important;
+  z-index:67!important;
+ }
+}

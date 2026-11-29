@@ -305,7 +305,7 @@ $('confirmBuild').onclick=async()=>{
   if(buildBusy||!pendingBuild)return;
   buildBusy=true;$('confirmBuild').disabled=true;
   const b={...pendingBuild};
-  try{await call('/api/build','POST',b);clearPreview();status('✅ Bâtiment construit : ressources déduites après confirmation.');await loadVillage();await chunkAt(focus.cx,focus.cy)}
+  try{await call('/api/build','POST',b);clearPreview();mode='inspect';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('selected'));$('currentAction').textContent='👆 Consultation';$('quickActionBuild').textContent='🔨 Construire';status('✅ Bâtiment construit : ressources déduites après confirmation.');await loadVillage();await chunkAt(focus.cx,focus.cy)}
   catch(e){status('⚠️ '+e.message);$('previewWarning').textContent='⚠️ '+e.message;$('confirmBuild').disabled=false}
   finally{buildBusy=false}
 };

@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'mmo/index.html'
+      - 'mmo/blender-viewer.html'
       - '.github/workflows/mmo-browser-syntax.yml'
   pull_request:
     paths:
@@ -19,11 +20,15 @@ jobs:
         run: |
           node - <<'NODE'
           const fs=require('node:fs');
-          const html=fs.readFileSync('mmo/index.html','utf8');
-          const result=html.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
-          if(!result)throw new Error('Main module missing');
-          fs.writeFileSync('/tmp/metropolis-main.mjs',result[1]);
-          console.log('Extracted module bytes:',result[1].length);
+          for(const [file,out] of [['mmo/index.html','/tmp/metropolis-main.mjs'],['mmo/blender-viewer.html','/tmp/metropolis-blender-gallery.mjs']]){
+            const html=fs.readFileSync(file,'utf8');
+            const result=html.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
+            if(!result)throw new Error('Main module missing in '+file);
+            fs.writeFileSync(out,result[1]);
+            console.log(file,':',result[1].length,'bytes');
+          }
           NODE
       - name: Check JavaScript syntax
-        run: node --check /tmp/metropolis-main.mjs
+        run: |
+          node --check /tmp/metropolis-main.mjs
+          node --check /tmp/metropolis-blender-gallery.mjs

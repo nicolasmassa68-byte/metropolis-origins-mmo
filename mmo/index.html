@@ -3177,7 +3177,7 @@ function ensureBuildingModel(id){
    model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
        if(!mat)continue;mat.side=THREE.DoubleSide;
-       if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.12);mat.roughness=Math.max(mat.roughness,.72);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.8)}
+       if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.06);mat.roughness=Math.max(mat.roughness,.78);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.65)}
        if(mat.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}
        mat.needsUpdate=true;
      }
@@ -3228,7 +3228,15 @@ function surfaceTexture(type){
  if(type==='wattle'){for(let y=8;y<256;y+=13){ctx.strokeStyle=y%2?'#513b2b':'#c3a073';ctx.lineWidth=4;ctx.beginPath();for(let x=0;x<=256;x+=6){let v=y+Math.sin(x*.065+y)*2;if(x===0)ctx.moveTo(x,v);else ctx.lineTo(x,v)}ctx.stroke()}}
  if(type==='thatch'){for(let y=0;y<256;y+=24){ctx.strokeStyle='#6d5131';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(256,y);ctx.stroke();for(let x=3;x<256;x+=8){ctx.strokeStyle=palette[rand()>.5?1:2];ctx.lineWidth=1+rand()*1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*5-2,y+12+rand()*10);ctx.stroke()}}}
  if(type==='clay'){ctx.strokeStyle='#6c5a49';ctx.lineWidth=1.5;for(let i=0;i<28;i++){const x=rand()*256,y=rand()*256;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*14-7,y+rand()*15);ctx.lineTo(x+rand()*23-11,y+rand()*26);ctx.stroke()}}
+ // Fine bark striations give the workshops a visible wood grain, with no new textures to fetch.
+ if(type==='bark'){
+  ctx.globalAlpha=.30;ctx.strokeStyle='#4b352a';ctx.lineWidth=2;
+  for(let x=8;x<256;x+=15){ctx.beginPath();ctx.moveTo(x,0);ctx.bezierCurveTo(x+5,75,x-6,165,x+3,256);ctx.stroke()}
+  ctx.globalAlpha=.21;ctx.strokeStyle='#dfbb89';
+  for(let x=13;x<256;x+=30){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+4,256);ctx.stroke()}
+ }
  ctx.globalAlpha=1;
+ // Mipmapped 512px hand-painted surface retained for readable mobile textures.
  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=true;tex.anisotropy=Math.min(8,renderer?.capabilities?.getMaxAnisotropy?.()||1);
  prehistoricMaterials[type]=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:.94,metalness:0,side:THREE.DoubleSide});return prehistoricMaterials[type];
 }
@@ -3289,6 +3297,12 @@ function wovenRoundhouse(g,variant='hut'){
   addMesh(g,cube,wood,-.52,.40,radius+1.01,.60,.15,.45);
   for(let i=0;i<3;i++)addMesh(g,new THREE.CylinderGeometry(.15,.23,.36,9),surfaceTexture('clay'),.35+i*.21,.19,radius+1.05+i*.13);
  }
+ // Entrance timber frame and layered roof trim: compact details stay legible in isometric mobile view.
+ const doorwayFrame=material(0x9b7850,.95);
+ for(const side of [-1,1])woodenPole(g,side*radius*.23,base+.08,radius*.99,side*radius*.23,base+height*.78,radius*.99,.058,doorwayFrame);
+ woodenPole(g,-radius*.26,base+height*.78,radius*.99,radius*.26,base+height*.78,radius*.99,.064,doorwayFrame);
+ for(let k=0;k<8;k++){const a=k*Math.PI/4;const x=Math.sin(a)*edge,z=Math.cos(a)*edge;
+  addMesh(g,new THREE.DodecahedronGeometry(.12,0),material(0x917d61),x,roofBase-.06,z,1.1,.42,.8)}
  // Baskets et pierres de seuil, visibles à proximité sans bloquer le passage.
  addMesh(g,new THREE.CylinderGeometry(.18,.15,.27,9),surfaceTexture('wattle'),radius*.82,.17,radius*.84);
  addMesh(g,new THREE.DodecahedronGeometry(.20,0),material(0x9b927f),-.45,.11,radius+.28,1.4,.42,.90);
@@ -3695,11 +3709,11 @@ const detailGroup=new THREE.Group();worldGroup.add(detailGroup);
 const earthMat=new THREE.MeshStandardMaterial({color:0x8b704b,map:groundDetail,roughness:1,polygonOffset:true,polygonOffsetFactor:-2});
 const twigMat=surfaceTexture('bark'),basketMat=surfaceTexture('wattle');
 const jarMat=new THREE.MeshStandardMaterial({color:0xb1805d,roughness:.97});
-const pathMat=new THREE.MeshStandardMaterial({color:0x947b54,map:groundDetail,transparent:true,opacity:.94,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3});
+const pathMat=new THREE.MeshStandardMaterial({color:0xa58b65,map:groundDetail,transparent:true,opacity:.88,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-3});
 function surfaceY(fx,fz){const gx=fx+16,gz=fz+16;return cornerHeight(gx,gz)}
 function createPathPoint(ax,az,bx,bz,k){
  const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);if(len<.08)return;
- const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.31+Math.min(.2,len*.045),len),pathMat);
+ const width=.35+Math.min(.12,len*.035);const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,len),pathMat);
  mesh.rotation.x=-Math.PI/2;
  mesh.position.set((ax+bx)/2,surfaceY((ax+bx)/2,(az+bz)/2)+.026,(az+bz)/2);
  mesh.rotateOnWorldAxis(new THREE.Vector3(0,1,0),-Math.atan2(dx,dz));

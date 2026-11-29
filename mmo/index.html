@@ -2380,6 +2380,68 @@ $('linkAccount').onclick=async()=>{try{
  }catch(e){status('⚠️ '+e.message)}};
 $('accountLogout').onclick=accountSignOut;
 $('adminLogout').onclick=accountSignOut;
+
+$('adminTribeSelect').onchange=()=>loadAdminTribe().catch(e=>adminFlash(e.message,true));
+$('adminLoadTribe').onclick=()=>loadAdminTribe().catch(e=>adminFlash(e.message,true));
+$('adminCitizenSelect').onchange=adminCitizenDetail;
+$('adminReloadAudit').onclick=()=>loadAdminAudit().then(()=>adminFlash('Journal actualisé.')).catch(e=>adminFlash(e.message,true));
+$('adminResourceMode').onchange=()=>{
+ const fill=$('adminResourceMode').value==='fill';
+ $('adminResourceAmount').disabled=fill;
+};
+$('adminApplyResources').onclick=async()=>{
+ const id=adminSelectedId();
+ if(!id){adminFlash('Sélectionne d’abord une tribu.',true);return}
+ const kind=$('adminResourceKind').value,mode=$('adminResourceMode').value;
+ const amount=Number($('adminResourceAmount').value);
+ if(mode!=='fill'&&(!Number.isSafeInteger(amount)||amount<0||amount>1000)){
+  adminFlash('Entre une quantité entière comprise entre 0 et 1000.',true);return
+ }
+ const tribeName=adminTribeData?.tribe?.name||'Tribu #'+id;
+ const explanation={add:'Ajouter',remove:'Retirer',set:'Définir',fill:'Remplir'}[mode]||mode;
+ if(!confirm(explanation+' '+adminResourceNames[kind]
+   +(mode==='fill'?' à la capacité maximale':' · '+amount+' unité(s)')
+   +' pour '+tribeName+' ?'))return;
+ const btn=$('adminApplyResources');btn.disabled=true;
+ try{
+  const result=await call('/api/admin/tribes/'+id+'/resources','POST',{resource:kind,mode,amount:mode==='fill'?null:amount});
+  const changes=Object.entries(result.delta).map(([k,v])=>adminResourceNames[k]+' '+(v>0?'+':'')+v).join(' · ');
+  adminFlash('Stocks de '+tribeName+' mis à jour. '+changes);
+  await loadAdminTribe();await loadAdminAudit();
+ }catch(e){adminFlash(e.message,true)}finally{btn.disabled=false}
+};
+$('adminGrantXp').onclick=async()=>{
+ const id=adminSelectedId(),personId=Number($('adminCitizenSelect').value),amount=Number($('adminXpAmount').value);
+ if(!id||!Number.isSafeInteger(personId)||personId<1){adminFlash('Choisis une tribu et un habitant.',true);return}
+ if(!Number.isSafeInteger(amount)||amount<1||amount>1000){adminFlash('Entre 1 à 1000 XP.',true);return}
+ const person=adminTribeData?.people?.find(p=>Number(p.id)===personId);
+ if(!person||person.job==='sans métier'){adminFlash('Cet habitant doit avoir un métier.',true);return}
+ if(!confirm('Donner '+amount+' XP à '+person.name+' ('+person.job+') ?'))return;
+ const button=$('adminGrantXp');button.disabled=true;
+ try{
+  const result=await call('/api/admin/tribes/'+id+'/people/'+personId,'POST',{action:'xp',amount});
+  adminFlash('+'+amount+' XP pour '+person.name+' · Niveau '+result.skill.level);
+  await loadAdminTribe();await loadAdminAudit();
+ }catch(e){adminFlash(e.message,true)}finally{button.disabled=false}
+};
+$('adminHealCitizen').onclick=async()=>{
+ const id=adminSelectedId(),personId=Number($('adminCitizenSelect').value);
+ if(!id||!Number.isSafeInteger(personId)||personId<1){adminFlash('Choisis un habitant.',true);return}
+ const person=adminTribeData?.people?.find(p=>Number(p.id)===personId);
+ if(!confirm('Remettre à 100 % la faim, l’énergie et la santé de '+(person?.name||'cet habitant')+' ?'))return;
+ const button=$('adminHealCitizen');button.disabled=true;
+ try{
+  await call('/api/admin/tribes/'+id+'/people/'+personId,'POST',{action:'heal'});
+  adminFlash('Habitant soigné et rétabli.');
+  await loadAdminTribe();await loadAdminAudit();
+ }catch(e){adminFlash(e.message,true)}finally{button.disabled=false}
+};
+$('adminBackGame').onclick=async()=>{
+ if(!accountInfo?.player_id){adminFlash('Ce compte administrateur n’a pas encore de tribu associée.',true);return}
+ try{$('adminView').hidden=true;await refresh(false,true)}
+ catch(e){$('adminView').hidden=false;adminFlash(e.message,true)}
+};
+
 $('adminRefresh').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminOpen').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};

@@ -467,7 +467,7 @@ app.get('/api/admin/players',adminAuth,async(req,res)=>{
  res.json({players:rows.rows});
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:55,release:'55.0',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:56,release:'56.0',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1041,7 +1041,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:55,release:'55.0',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth']}));
+app.get('/api/config',(req,res)=>res.json({version:56,release:'56.0',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);
@@ -1135,10 +1135,15 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});
     // Métier explorateur : formation terminée avant de compter le bonus, aucun blocage des joueurs sans explorateur.
-    const explorers=Number((await client.query(
-      "SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1 AND job='explorateur' AND age>=16 AND health>20 AND training_until_day IS NULL",
-      [p.id])).rows[0].n);
-    const speedBonus=explorers?Math.min(.45,.25+.10*(explorers-1)):0;
+    const experiencedExplorers=(await client.query(`SELECT p.id,COALESCE(s.xp,0) AS xp
+      FROM origins_people p LEFT JOIN origins_profession_xp s
+      ON s.person_id=p.id AND s.job='explorateur'
+      WHERE p.player_id=$1 AND p.job='explorateur' AND p.age>=16
+      AND p.health>20 AND p.training_until_day IS NULL`,[p.id])).rows;
+    const explorers=experiencedExplorers.length;
+    const bestLevel=experiencedExplorers.reduce((m,e)=>Math.max(m,professionLevel(e.xp)),1);
+    // Bonus d'équipe historique, augmenté avec les niveaux d'explorateur.
+    const speedBonus=explorers?Math.min(.65,.25+.10*(explorers-1)+.025*(bestLevel-1)):0;
     const distance=Math.max(1,Math.ceil(Math.hypot(x-p.x,y-p.y)));
     const baseLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
     const eachLeg=Math.round(baseLeg*(1-speedBonus));
@@ -1325,6 +1330,8 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     if(kind==='rabbit_trap'||kind==='pen'){const n=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2',[req.player.id,kind])).rows[0].n);if(n>=10)throw Object.assign(Error('Maximum dix constructions de ce type par tribu'),{status:409});}
     const occupied=await client.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2',[x,y]);
     if(occupied.rowCount)throw Object.assign(new Error('Parcelle occupée'),{status:409});
+    if((await client.query('SELECT 1 FROM origins_work_orders WHERE x=$1 AND y=$2 AND completed_at IS NULL',[x,y])).rowCount)
+      throw Object.assign(Error('Une mission de récolte est en cours sur cette parcelle'),{status:409});
     const near=await client.query(`SELECT b.x,b.y,b.kind,p.race
       FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
       WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6`,[x,y]);

@@ -306,6 +306,13 @@ async function init(){
     FROM ranked r WHERE p.id=r.id AND p.sex IS NULL`);
   await pool.query(`ALTER TABLE origins_people ALTER COLUMN sex SET NOT NULL`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS twin_group_id BIGINT`);
+  // V58.2 : les anciens chantiers restent valides, un citoyen peut être affecté
+  // à chaque nouveau chantier ; le FK est nullable pour préserver l'historique.
+  await pool.query(`ALTER TABLE origins_construction_sites
+    ADD COLUMN IF NOT EXISTS worker_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_construction_per_worker
+    ON origins_construction_sites(worker_id)
+    WHERE completed_at IS NULL AND worker_id IS NOT NULL`);
   // Les deux premiers habitants de chaque tribu sont les fondateurs, y compris pour les anciennes sauvegardes.
   await pool.query(`WITH ranked AS (SELECT id, ROW_NUMBER() OVER(PARTITION BY player_id ORDER BY id) AS rn FROM origins_people) UPDATE origins_people p SET rename_allowed=TRUE FROM ranked r WHERE p.id=r.id AND r.rn<=2`);
   // Les personnes nées de deux parents connus restent renommables ; les arrivants sans filiation restent verrouillés.

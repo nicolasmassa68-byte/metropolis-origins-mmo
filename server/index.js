@@ -206,6 +206,23 @@ function biome(x,y){
   return wet > 1.25?'marsh':wet < -.9?'drygrass':'grass';
 }
 
+// V58.20 : l'ancien terrain n'avait qu'un biome « eau ».
+// Classification déterministe par étendue locale, sans modifier la carte existante.
+function waterSourceInfo(x,y){
+ if(!validateCoord(x,y)||terrain(x,y)!=='water')return null;
+ let near=0,wide=0;
+ for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+  const xx=x+dx,yy=y+dy;
+  if(validateCoord(xx,yy)&&terrain(xx,yy)==='water'){
+   wide++;if(Math.abs(dx)<=2&&Math.abs(dy)<=2)near++;
+  }
+ }
+ const type=wide>=52?'sea':near<=15?'river':'pond';
+ const label=type==='sea'?'mer':type==='river'?'rivière':'plan d’eau';
+ const shore=[[1,0],[-1,0],[0,1],[0,-1]]
+  .some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)!=='water');
+ return {type,label,saltwater:type==='sea',shore,yield:type==='sea'?8:12,woodCost:type==='sea'?2:0};
+}
 const NATURAL_KIND_RULES=Object.freeze({
  wood:{max:9,yield:3,regenDays:2,label:'Arbres',icon:'🌳'},
  stone:{max:7,yield:2,regenDays:3,label:'Rochers',icon:'🪨'},
@@ -561,7 +578,7 @@ async function init(){
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     person_id BIGINT NOT NULL REFERENCES origins_people(id) ON DELETE CASCADE,
     x INTEGER NOT NULL,y INTEGER NOT NULL,
-    kind VARCHAR(8) NOT NULL CHECK(kind IN ('wood','stone','food')),
+    kind VARCHAR(8) NOT NULL CHECK(kind IN ('wood','stone','food','water')),
     started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     outward_ms BIGINT NOT NULL CHECK(outward_ms>0),
     work_ms BIGINT NOT NULL CHECK(work_ms>0),
@@ -569,6 +586,8 @@ async function init(){
     completed_at TIMESTAMPTZ,
     gained INTEGER NOT NULL DEFAULT 0
   )`);
+  await pool.query('ALTER TABLE origins_work_orders DROP CONSTRAINT IF EXISTS origins_work_orders_kind_check');
+  await pool.query("ALTER TABLE origins_work_orders ADD CONSTRAINT origins_work_orders_kind_check CHECK(kind IN ('wood','stone','food','water'))");
   await pool.query(`ALTER TABLE origins_work_orders ADD COLUMN IF NOT EXISTS job VARCHAR(48)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_worker
     ON origins_work_orders(person_id) WHERE completed_at IS NULL`);
@@ -1109,7 +1128,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.19,release:'58.19',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.20,release:'58.20',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1484,16 +1503,16 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
  [playerId,'level','⭐ '+name+' est maintenant '+job+' niveau '+current+' ! Ses bonus de métier progressent.',worldDay()]);
  return professionSkill(row.xp);
 }
-const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'};
+const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur',water:'porteur d’eau'};
 function qualifiedHarvestJob(kind,job,race){
  const culture=CULTURES[race]||CULTURES.human;
- return job===WORK_REQUIRED_JOB[kind]||(job===culture.specialty&&culture.resource===kind);
+ return job===WORK_REQUIRED_JOB[kind]||(kind!=='water'&&job===culture.specialty&&culture.resource===kind);
 }
-const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes'};
+const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes',water:'puise de l’eau'};
 function workDuration(kind,level,distance){
  const factor=1-Math.min(.42,(level-1)*.07);
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
- const workMs=Math.round(({wood:90,stone:120,food:75}[kind]||90)*1000*factor);
+ const workMs=Math.round(({wood:90,stone:120,food:75,water:120}[kind]||90)*1000*factor);
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
 }
 async function completeWorkOrders(client,playerId){
@@ -2380,7 +2399,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.19,release:'58.19',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.20,release:'58.20',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);
@@ -2589,6 +2608,12 @@ app.get('/api/chunk',auth,async(req,res)=>{
    if(occupied.has(key))continue;
    const kind=naturalKind(Number(p.x),Number(p.y));
    if(kind)natural.push(naturalDetail(Number(p.x),Number(p.y),kind,stateMap.get(key),today));
+   else {
+    const source=waterSourceInfo(Number(p.x),Number(p.y));
+    if(source)natural.push({x:Number(p.x),y:Number(p.y),kind:'water',
+      source:source.type,label:source.label,saltwater:source.saltwater,shore:source.shore,
+      yield:source.yield,woodCost:source.woodCost,remaining:999,max:999,renewable:true});
+   }
   }
   res.json({cx,cy,types,heights,settlements,buildings,constructionSites,discovered,natural});
 });

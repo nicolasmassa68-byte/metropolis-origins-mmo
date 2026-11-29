@@ -803,22 +803,37 @@ async function syncVillage(id){
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
     const bonuses=bonusForBuildings(buildingCounts);
     const hasPort=Boolean(buildingCounts.port);
+    const activeWorkRows=(await client.query(
+      'SELECT person_id FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL',[id])).rows;
+    const workingPeople=new Set(activeWorkRows.map(w=>String(w.person_id)));
+    const xpBefore=(await client.query(
+      'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
+    const experience=new Map(xpBefore.map(p=>[String(p.person_id)+'|'+p.job,Number(p.xp)]));
     if(elapsed){
       const gain={wood:0,stone:0,food:0,knowledge:0};
       for(const person of people){
         const effectiveJob=person.training_until_day && person.training_until_day<=worldDay()?person.training_job:person.job;
-        const activeDays=person.training_until_day ? Math.max(0,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day))) : elapsed;
+        const activeDays=person.training_until_day
+          ?Math.max(0,Math.min(elapsed,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day)))):elapsed;
+        const working=workingPeople.has(String(person.id));
+        const active=person.age>=16 && Number(person.health)>20 && !working;
         const culture=CULTURES[player.race]||CULTURES.human;
         let key=production[effectiveJob],amount=effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
         if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
-        if(key && (effectiveJob!=='pêcheur'||hasPort)){
+        if(active && key && (effectiveJob!=='pêcheur'||hasPort)){
           if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
           if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
           if(effectiveJob==='savant')amount+=bonuses.workerBonus.scholar;
           if(effectiveJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
+          const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
+          amount+=professionSkill(professionXp).bonus;
           gain[key]+=activeDays*amount;
+          if(activeDays>0)await grantProfessionXp(client,id,person.id,effectiveJob,activeDays*12,person.name);
         }
+        // L'éleveur progresse en prenant soin d'animaux, pas en restant inactif.
+        if(active && effectiveJob==='éleveur'&&pens>0&&animalCount>0&&activeDays>0)
+          await grantProfessionXp(client,id,person.id,'éleveur',activeDays*10,person.name);
       }
       // Les bonus passifs ne se déclenchent qu'à la synchronisation du jour (transaction unique).
       gain.wood+=bonuses.passive.wood*elapsed;
@@ -846,6 +861,7 @@ async function syncVillage(id){
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     await simulateFamilies(client,id,worldDay());
+    await completeWorkOrders(client,id);
     const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
@@ -867,6 +883,12 @@ async function syncVillage(id){
        if(found.rowCount)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
          [id,'stranger','👤 '+stranger.name+', '+stranger.age+' ans, a été rencontré(e) en exploration. Accueille ou refuse cette personne.',worldDay()]);
       }
+      // Les explorateurs présents gagnent de l'expérience au retour de mission.
+      const expeditionExplorers=(await client.query(`SELECT id,name FROM origins_people
+        WHERE player_id=$1 AND job='explorateur' AND age>=16 AND health>20
+        AND training_until_day IS NULL`,[id])).rows;
+      for(const explorer of expeditionExplorers)
+        await grantProfessionXp(client,id,explorer.id,'explorateur',30,explorer.name);
       await client.query('UPDATE origins_expeditions SET completed_at=now() WHERE id=$1',[currentExp.id]);
     }
     const expedition=(await client.query('SELECT id,x,y,started_at,outward_ms,stay_ms,return_ms FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[id])).rows[0]||null;
@@ -875,11 +897,23 @@ async function syncVillage(id){
     const rabbitTraps=(await client.query(`SELECT t.building_id,t.rabbit_ready,t.rabbit_sex,t.caught_day,t.checked_day,b.x,b.y
       FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
       WHERE t.player_id=$1 AND b.kind='rabbit_trap' ORDER BY b.id`,[id])).rows;
+    const workOrders=(await client.query(`SELECT w.id,w.person_id,p.name AS person_name,
+      w.x,w.y,w.kind,w.started_at,w.outward_ms,w.work_ms,w.return_ms
+      FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
+      WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id`,[id])).rows;
+    const allSkills=(await client.query(
+      'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
+    const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
+    const professionSkills=allSkills.map(q=>({person_id:q.person_id,job:q.job,...professionSkill(q.xp)}));
+    for(const person of currentPeople){
+      person.profession=person.training_job||person.job;
+      person.skill=skillMap.get(String(person.id)+'|'+person.profession)||professionSkill(0);
+    }
     await client.query('COMMIT');
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));

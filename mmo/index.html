@@ -677,7 +677,7 @@ body{background:#0b1c16}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],focus={cx:32,cy:32};
+let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=1.03,camDist=14.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
 const colors={water:0x387b90,grass:0x73965e,forest:0x416749,pine:0x305248,rainforest:0x285d46,rock:0x89918a,highland:0x77817a,snowrock:0xb3c5c4,tundra:0xaeb5a0,marsh:0x647a54,desert:0xc5ab76,scrub:0x968763,drygrass:0xa4a06b,fog:0x5c6e64};
 let expeditionEndsAt=0;
@@ -1434,7 +1434,7 @@ function structure(kind,x,y,z,own,race='human'){
  return g;
 }
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
-function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];tileIndex=[];
+function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
 const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
  .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
@@ -1601,6 +1601,18 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
 grass.count=gc;flowers.count=fc;grass.instanceMatrix.needsUpdate=true;flowers.instanceMatrix.needsUpdate=true;worldGroup.add(grass,flowers);
 let raceDecorCount=0;
 for(const b of chunk.buildings){const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;if(lx<0||ly<0||lx>=32||ly>=32)continue;const h=.25+(Number(height[ly][lx])||1)*.27;const own=String(b.player_id)===String(player.id);structure(b.kind,lx-15.5,h,ly-15.5,own,b.race|| (own?player.race:'human'));
+ // Cible de toucher invisible, épousant l'emprise du bâtiment 3D.
+ // Séparée de la carte : elle n'intercepte jamais le placement des bâtiments.
+ if(own&&discovered.has(b.x+','+b.y)){
+  const [fw,fd]=buildingFootprint(b.kind,b.race||player.race);
+  const target=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({
+   transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:THREE.DoubleSide
+  }));
+  target.position.set(lx-15.5,h+1.15,ly-15.5);
+  target.scale.set(Math.max(.65,fw*.93),2.4,Math.max(.5,fd*.93));
+  target.userData.buildingPos={x:Number(b.x),y:Number(b.y)};
+  worldGroup.add(target);buildingRayTargets.push(target);
+ }
 if(own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
 // V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
 if(discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
@@ -2186,8 +2198,12 @@ function pick(e){
  if(!rect.width||!rect.height)return;
  mouse.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
  raycaster.setFromCamera(mouse,camera);
- const hits=raycaster.intersectObjects(rayTargets,false);
- let tile=null;
+ // Sur le modèle 3D, sélectionner d'abord le bâtiment et non le sol derrière.
+ // Les modes de construction et de déplacement de piège gardent la sélection au sol.
+ const buildingHit=mode==='inspect'&&!movingTrapId
+  ?raycaster.intersectObjects(buildingRayTargets,false)[0]:null;
+ const hits=buildingHit?[]:raycaster.intersectObjects(rayTargets,false);
+ let tile=buildingHit?.object?.userData?.buildingPos||null;
  for(const hit of hits){
   const t=hit.object?.userData?.tiles?.[hit.faceIndex];
   if(t){tile=t;break}
@@ -2940,7 +2956,7 @@ if(token&&api)(async()=>{
   }
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
-})();setInterval(()=>{if(player&&!document.hidden){updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
+})();setInterval(()=>{if(player&&!document.hidden){renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

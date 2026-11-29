@@ -23,3 +23,17 @@
   font-size:11px;
  }
 }
+
+/* V60.6 — synthèse visible des besoins prioritaires */
+#game #villagers .citizen-routine-summary{
+ margin:9px 0 12px;
+ border:1px solid #bca87979;
+ background:linear-gradient(120deg,#284734,#173729);
+ color:#f4deb2;
+ padding:11px 12px;
+ border-radius:12px;
+ font-size:12px;
+ font-weight:650;
+ line-height:1.55;
+ overflow-wrap:anywhere;
+}

@@ -761,7 +761,14 @@ async function syncVillage(id){
         WHERE building_id=$1`,[trap.building_id,worldDay(),caught,
          caught?(crypto.randomInt(2)===0?'F':'M'):null,caught?worldDay():null]);
     }
-    const activeBreeder=(await client.query("SELECT 1 FROM origins_people WHERE player_id=$1 AND job='éleveur' AND age>=16 AND health>20 AND training_until_day IS NULL LIMIT 1",[id])).rowCount>0;
+    const breeders=(await client.query(`SELECT p.id,COALESCE(xp.xp,0) AS experience
+      FROM origins_people p LEFT JOIN origins_profession_xp xp
+      ON xp.person_id=p.id AND xp.job='éleveur'
+      WHERE p.player_id=$1 AND p.job='éleveur' AND p.age>=16
+      AND p.health>20 AND p.training_until_day IS NULL`,[id])).rows;
+    const activeBreeder=breeders.length>0;
+    const breederLevel=breeders.reduce((max,b)=>Math.max(max,professionLevel(b.experience)),1);
+    const breederCareBonus=Math.min(5,Math.floor((breederLevel-1)/2));
     // Besoins animaux : simules sur le serveur, maximum 14 jours de rattrapage.
     // L'éleveur apporte nourriture et eau, en consommant une petite quantité de réserve.
     const herdNeeds=(await client.query('SELECT id,hunger,thirst,health,cared_day FROM origins_animals WHERE player_id=$1 ORDER BY id FOR UPDATE',[id])).rows;
@@ -771,9 +778,9 @@ async function syncVillage(id){
       if(!days)continue;
       const care=activeBreeder && player.food-careFood>=Math.ceil(days/3);
       if(care)careFood+=Math.ceil(days/3);
-      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(care?5:-9)*days));
-      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(care?6:-12)*days));
-      const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2:0)*days));
+      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(care?5+breederCareBonus:-9)*days));
+      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(care?6+breederCareBonus:-12)*days));
+      const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
     if(careFood)await client.query('UPDATE origins_players SET food=GREATEST(0,food-$2) WHERE id=$1',[id,careFood]);

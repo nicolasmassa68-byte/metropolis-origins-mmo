@@ -498,6 +498,52 @@ app.get('/api/admin/players',adminAuth,async(req,res)=>{
  FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id ORDER BY p.id DESC LIMIT 100`);
  res.json({players:rows.rows});
 });
+// V58 — Console administrateur : lecture complète sous session admin uniquement.
+const validAdminId=value=>Number.isSafeInteger(Number(value))&&Number(value)>0&&String(value).trim()!=='';
+async function appendAdminAudit(client,accountId,playerId,action,details={}){
+ const owner=(await client.query('SELECT id FROM origins_accounts WHERE player_id=$1 LIMIT 1',[playerId])).rows[0];
+ await client.query(`INSERT INTO origins_admin_audit
+  (admin_account_id,target_account_id,target_player_id,action,details)
+  VALUES($1,$2,$3,$4,$5::jsonb)`,
+  [accountId,owner?.id||null,playerId,action,JSON.stringify(details)]);
+}
+app.get('/api/admin/tribes/:id',adminAuth,async(req,res)=>{
+ if(!validAdminId(req.params.id))return res.status(400).json({error:'Identifiant de tribu invalide'});
+ const id=Number(req.params.id);
+ const exists=await pool.query('SELECT 1 FROM origins_players WHERE id=$1',[id]);
+ if(!exists.rowCount)return res.status(404).json({error:'Tribu introuvable'});
+ await syncVillage(id);
+ const [p,stores,people,sites,works,exp,animals]=await Promise.all([
+  pool.query(`SELECT p.id,p.name,p.race,p.wood,p.stone,p.food,p.knowledge,
+    p.x,p.y,p.last_day,a.email AS account_email
+    FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id
+    WHERE p.id=$1`,[id]),
+  pool.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[id]),
+  pool.query(`SELECT p.id,p.name,p.age,p.job,p.sex,p.health,p.hunger,p.energy,
+     p.training_until_day,p.training_job,COALESCE(x.xp,0) AS xp
+     FROM origins_people p LEFT JOIN origins_profession_xp x
+      ON x.person_id=p.id AND x.job=p.job WHERE p.player_id=$1 ORDER BY p.id LIMIT 100`,[id]),
+  pool.query(`SELECT id,x,y,kind,started_at,duration_ms FROM origins_construction_sites
+     WHERE player_id=$1 AND completed_at IS NULL ORDER BY id LIMIT 100`,[id]),
+  pool.query(`SELECT id,kind,person_id,x,y,started_at,outward_ms,work_ms,return_ms
+     FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL ORDER BY id LIMIT 100`,[id]),
+  pool.query('SELECT id,x,y,started_at,completed_at FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[id]),
+  pool.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',[id])
+ ]);
+ const tribe=p.rows[0];
+ res.json({tribe,caps:resourceCaps(stores.rows[0].n),stores:stores.rows[0].n,
+  people:people.rows.map(person=>({...person,level:professionLevel(person.xp)})),
+  sites:sites.rows,workOrders:works.rows,expedition:exp.rows[0]||null,animalCount:animals.rows[0].n,
+  world:{day:worldDay(),season:season(),weather:weather()}});
+});
+app.get('/api/admin/audit',adminAuth,async(req,res)=>{
+ const rows=await pool.query(`SELECT x.id,x.action,x.details,x.created_at,x.target_player_id,
+  a.email AS admin_email,p.name AS tribe_name
+  FROM origins_admin_audit x JOIN origins_accounts a ON a.id=x.admin_account_id
+  LEFT JOIN origins_players p ON p.id=x.target_player_id
+  ORDER BY x.id DESC LIMIT 80`);
+ res.json({entries:rows.rows});
+});
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:57,release:'57.0',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{

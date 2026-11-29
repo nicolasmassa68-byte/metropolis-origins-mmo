@@ -319,6 +319,33 @@ async function init(){
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_strangers_pending ON origins_stranger_encounters(player_id,resolved_at)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_village_events_owner ON origins_village_events(player_id,id DESC)`);
+  // V56 : compétence distincte et durable pour chaque habitant et métier.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_profession_xp(
+    person_id BIGINT NOT NULL REFERENCES origins_people(id) ON DELETE CASCADE,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    job VARCHAR(48) NOT NULL,
+    xp INTEGER NOT NULL DEFAULT 0 CHECK(xp>=0),
+    PRIMARY KEY(person_id,job)
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_profession_xp_owner ON origins_profession_xp(player_id)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_work_orders(
+    id BIGSERIAL PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    person_id BIGINT NOT NULL REFERENCES origins_people(id) ON DELETE CASCADE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL,
+    kind VARCHAR(8) NOT NULL CHECK(kind IN ('wood','stone','food')),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    outward_ms BIGINT NOT NULL CHECK(outward_ms>0),
+    work_ms BIGINT NOT NULL CHECK(work_ms>0),
+    return_ms BIGINT NOT NULL CHECK(return_ms>0),
+    completed_at TIMESTAMPTZ,
+    gained INTEGER NOT NULL DEFAULT 0
+  )`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_worker
+    ON origins_work_orders(person_id) WHERE completed_at IS NULL`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_tile
+    ON origins_work_orders(player_id,x,y) WHERE completed_at IS NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_work_owner ON origins_work_orders(player_id,completed_at)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_people_owner ON origins_people(player_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_players_xy ON origins_players(x,y)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_buildings_xy ON origins_buildings(x,y)`);
@@ -631,6 +658,80 @@ function encounterForTrip(trip){
   const v=crypto.createHash('sha256').update(`wild:${trip.id}:${trip.x}:${trip.y}`).digest();
   if(v[0]>=110)return null;
   return {species:options[v[1]%options.length],sex:v[2]%2===0?'M':'F',biome:b};
+}
+
+
+const MAX_PROFESSION_LEVEL=10;
+const professionThreshold=level=>25*(level-1)*level; // Niveaux 2:50, 3:150, 4:300...
+function professionLevel(xp){
+ let level=1;
+ while(level<MAX_PROFESSION_LEVEL&&Number(xp)>=professionThreshold(level+1))level++;
+ return level;
+}
+function professionSkill(xp){
+ const points=Math.max(0,Number(xp)||0),level=professionLevel(points);
+ return {xp:points,level,bonus:Math.floor((level-1)/2),
+  nextXp:level<MAX_PROFESSION_LEVEL?professionThreshold(level+1):null,
+  progressXp:points-professionThreshold(level)};
+}
+async function grantProfessionXp(client,playerId,personId,job,points,name){
+ if(!job||job==='sans métier'||points<=0)return null;
+ const row=(await client.query(`INSERT INTO origins_profession_xp(person_id,player_id,job,xp)
+ VALUES($1,$2,$3,$4)
+ ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp
+ RETURNING xp`,[personId,playerId,job,points])).rows[0];
+ const current=professionLevel(row.xp),previous=professionLevel(row.xp-points);
+ if(current>previous)await client.query(
+ 'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+ [playerId,'level','⭐ '+name+' est maintenant '+job+' niveau '+current+' ! Ses bonus de métier progressent.',worldDay()]);
+ return professionSkill(row.xp);
+}
+const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'};
+const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes'};
+function workDuration(kind,level,distance){
+ const factor=1-Math.min(.42,(level-1)*.07);
+ const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
+ const workMs=Math.round(({wood:90,stone:120,food:75}[kind]||90)*1000*factor);
+ return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
+}
+async function completeWorkOrders(client,playerId){
+ const orders=(await client.query(`SELECT w.*,p.name
+ FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
+ WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id FOR UPDATE OF w`,[playerId])).rows;
+ for(const work of orders){
+  const doneAt=new Date(work.started_at).getTime()+
+   Number(work.outward_ms)+Number(work.work_ms)+Number(work.return_ms);
+  if(Date.now()<doneAt)continue;
+  const kind=work.kind,rule=NATURAL_KIND_RULES[kind];
+  const state=(await client.query(`SELECT kind,remaining,updated_day
+   FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3 FOR UPDATE`,
+   [playerId,work.x,work.y])).rows[0];
+  const current=naturalAmount(kind,state?.kind===kind?state:null,worldDay());
+  const skill=(await client.query(`SELECT xp FROM origins_profession_xp
+    WHERE person_id=$1 AND player_id=$2 AND job=$3`,
+    [work.person_id,playerId,WORK_REQUIRED_JOB[kind]])).rows[0];
+  const bonus=Math.floor((professionLevel(skill?.xp||0)-1)/3);
+  const stores=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_buildings
+    WHERE player_id=$1 AND kind='store'`,[playerId])).rows[0].n);
+  const owner=(await client.query('SELECT wood,stone,food FROM origins_players WHERE id=$1',[playerId])).rows[0];
+  const storageCap=1000+200*Math.min(5,stores);
+  const free=Math.max(0,storageCap-Number(owner[kind]||0));
+  const gained=Math.min(current.remaining,rule.yield+bonus,free);
+  if(gained>0){
+   await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
+     VALUES($1,$2,$3,$4,$5,$6)
+     ON CONFLICT(player_id,x,y) DO UPDATE
+     SET kind=EXCLUDED.kind,remaining=EXCLUDED.remaining,updated_day=EXCLUDED.updated_day`,
+     [playerId,work.x,work.y,kind,current.remaining-gained,worldDay()]);
+   await client.query(`UPDATE origins_players SET ${kind}=${kind}+$2 WHERE id=$1`,[playerId,gained]);
+   await grantProfessionXp(client,playerId,work.person_id,WORK_REQUIRED_JOB[kind],25+gained*3,work.name);
+  }
+  await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
+   playerId,'work',gained>0
+    ?'✅ '+work.name+' revient du travail avec +'+gained+' '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+' et gagne de l’expérience.'
+    :'📦 '+work.name+' est revenu sans récolte (stock plein ou parcelle épuisée).',worldDay()]);
+ }
 }
 
 async function syncVillage(id){

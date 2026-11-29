@@ -180,6 +180,16 @@ async function init(){
     source VARCHAR(20) NOT NULL DEFAULT 'piège'
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_owner ON origins_animals(player_id)`);
+  // V54.1 : un état autonome pour chaque piège, conservé même après son déplacement.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_rabbit_trap_states(
+    building_id BIGINT PRIMARY KEY REFERENCES origins_buildings(id) ON DELETE CASCADE,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    checked_day INTEGER NOT NULL,
+    rabbit_ready BOOLEAN NOT NULL DEFAULT FALSE,
+    rabbit_sex CHAR(1) CHECK (rabbit_sex IN ('M','F')),
+    caught_day INTEGER
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_rabbit_trap_owner ON origins_rabbit_trap_states(player_id)`);
   // V33: migration additive, les troupeaux existants restent intacts.
   await pool.query(`ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS hunger INTEGER NOT NULL DEFAULT 85`);
   await pool.query(`ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS thirst INTEGER NOT NULL DEFAULT 85`);
@@ -384,7 +394,7 @@ app.get('/api/admin/players',adminAuth,async(req,res)=>{
  res.json({players:rows.rows});
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:54,release:'54.0',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:54.1,release:'54.1',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -582,19 +592,27 @@ async function syncVillage(id){
   try{
     await client.query('BEGIN');
     const player=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
-    // Capture periodically using traps; each trapped rabbit is a persistent individual.
-    // No retroactive flood: at most one rabbit per trap per server sync, capped by pens.
+    // Chaque piège se remplit indépendamment : rien n'est transféré automatiquement.
+    // Les pièges déjà construits sont adoptés sans modifier les lapins déjà en enclos.
+    await client.query(`INSERT INTO origins_rabbit_trap_states(building_id,player_id,checked_day)
+      SELECT id,player_id,$2 FROM origins_buildings
+      WHERE player_id=$1 AND kind='rabbit_trap'
+      ON CONFLICT (building_id) DO NOTHING`,[id,worldDay()]);
     const pens=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='pen'",[id])).rows[0].n);
     const traps=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='rabbit_trap'",[id])).rows[0].n);
     let animalCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',[id])).rows[0].n);
-    if(traps && pens && worldDay()-Number(player.last_trap_day)>=3){
-      const slots=Math.max(0,capacity(pens)-animalCount),caught=Math.min(traps,slots,3);
-      for(let n=0;n<caught;n++){
-        const sex=(animalCount+n)%2===0?'F':'M';
-        await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,'lapin',$2,$3,'piège')",[id,sex,worldDay()]);
-      }
-      animalCount+=caught;
-      await client.query('UPDATE origins_players SET last_trap_day=$2 WHERE id=$1',[id,worldDay()]);
+    const trapRows=(await client.query(`SELECT t.building_id,t.checked_day,t.rabbit_ready,b.x,b.y
+      FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
+      WHERE t.player_id=$1 AND b.kind='rabbit_trap' ORDER BY t.building_id FOR UPDATE OF t`,[id])).rows;
+    for(const trap of trapRows){
+      if(trap.rabbit_ready||worldDay()-Number(trap.checked_day)<3)continue;
+      const place=terrain(Number(trap.x),Number(trap.y));
+      const chance=place==='forest'?65:place==='grass'?50:0;
+      const caught=crypto.randomInt(100)<chance;
+      await client.query(`UPDATE origins_rabbit_trap_states
+        SET checked_day=$2,rabbit_ready=$3,rabbit_sex=$4,caught_day=$5
+        WHERE building_id=$1`,[trap.building_id,worldDay(),caught,
+         caught?(crypto.randomInt(2)===0?'F':'M'):null,caught?worldDay():null]);
     }
     const activeBreeder=(await client.query("SELECT 1 FROM origins_people WHERE player_id=$1 AND job='éleveur' AND age>=16 AND health>20 AND training_until_day IS NULL LIMIT 1",[id])).rowCount>0;
     // Besoins animaux : simules sur le serveur, maximum 14 jours de rattrapage.
@@ -707,11 +725,14 @@ async function syncVillage(id){
     const expedition=(await client.query('SELECT id,x,y,started_at,outward_ms,stay_ms,return_ms FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[id])).rows[0]||null;
     const animals=(await client.query('SELECT id,species,sex,created_day,source,hunger,thirst,health FROM origins_animals WHERE player_id=$1 ORDER BY id',[id])).rows;
     const encounters=(await client.query('SELECT id,species,sex,biome,created_at FROM origins_animal_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 5',[id])).rows;
+    const rabbitTraps=(await client.query(`SELECT t.building_id,t.rabbit_ready,t.rabbit_sex,t.caught_day,t.checked_day,b.x,b.y
+      FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
+      WHERE t.player_id=$1 AND b.kind='rabbit_trap' ORDER BY b.id`,[id])).rows;
     await client.query('COMMIT');
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -837,7 +858,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:54,release:'54.0',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses']}));
+app.get('/api/config',(req,res)=>res.json({version:54.1,release:'54.1',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);

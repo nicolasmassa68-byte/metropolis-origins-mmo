@@ -926,11 +926,12 @@ app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',
  try{
   await client.query('BEGIN');
   const current=(await client.query(
-   'SELECT id,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+   'SELECT id,wood,stone,food,water,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!current)throw Object.assign(Error('Tribu introuvable'),{status:404});
   const stores=Number((await client.query(
    "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[id])).rows[0].n);
-  const caps=resourceCaps(stores),chosen=kind==='all'?keys:[kind],previous={},updated={},delta={};
+  const waterTanks=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='reservoir'",[id])).rows[0].n);
+  const caps={...resourceCaps(stores),water:Math.min(10,waterTanks)*120},chosen=kind==='all'?keys:[kind],previous={},updated={},delta={};
   for(const key of chosen){
    const before=Number(current[key]),max=caps[key];
    let after=before;
@@ -939,7 +940,7 @@ app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',
    else if(mode==='remove')after=Math.max(0,before-Number(amount));
    else after=Math.min(Number(amount),max);
    previous[key]=before;updated[key]=after;delta[key]=after-before;
-   // Identifiant SQL choisi uniquement parmi les quatre clés immuables.
+   // Identifiant SQL choisi uniquement parmi les cinq clés immuables.
    await client.query(`UPDATE origins_players SET ${key}=$2 WHERE id=$1`,[id,after]);
   }
   await appendAdminAudit(client,req.account.id,id,'resource_edit',{kind,mode,amount:mode==='fill'?null:amount,previous,updated,delta,caps});
@@ -1159,7 +1160,7 @@ function foodRate(peopleCount,animals){
 function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
                           enclosures,couples,discoveryCount}){
- const keys=['wood','stone','food','knowledge'];
+ const keys=['wood','stone','food','water','knowledge'];
  const daily=Object.fromEntries(keys.map(k=>[k,Number(bonuses.passive?.[k]||0)]));
  const byJob={};
  const busy=new Set([
@@ -1245,7 +1246,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
    busy:adults.filter(p=>busy.has(String(p.id))).length,
    training:people.filter(p=>Boolean(p.training_until_day)).length,
    averageHealth:average(people.map(p=>p.health)),averageEnergy:average(people.map(p=>p.energy)),
-   averageHunger:average(people.map(p=>p.hunger)),jobCounts,couples:couples.length},
+   averageHunger:average(people.map(p=>p.hunger)),averageThirst:average(people.map(p=>p.thirst)),jobCounts,couples:couples.length},
   animals:{total:animals.length,capacity:Number(bonuses.animalCapacity)||0,
    consumptionHour:consumption.animals,species:Object.values(species),
    averageHealth:average(animals.map(a=>a.health)),averageHunger:average(animals.map(a=>a.hunger)),
@@ -2366,7 +2367,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.15,release:'58.15',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.18,release:'58.18',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);

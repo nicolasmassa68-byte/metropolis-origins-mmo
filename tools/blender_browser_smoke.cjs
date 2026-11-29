@@ -1,0 +1,49 @@
+// Automated real-browser smoke test of Blender assets, without a game account.
+// Run with: npm install --no-save playwright && node tools/blender_browser_smoke.cjs
+const {chromium}=require('playwright');
+const fs=require('node:fs');
+const path=require('node:path');
+(async()=>{
+ const browser=await chromium.launch({
+   headless:true,
+   args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--disable-web-security']
+ });
+ const page=await browser.newPage({viewport:{width:1170,height:770},deviceScaleFactor:1});
+ const failedRequests=[],runtimeErrors=[];
+ page.on('pageerror',err=>runtimeErrors.push(String(err)));
+ page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
+ await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===133,{timeout:45000}).catch(()=>{});
+ const total=await page.locator('#model option').count();
+ if(total!==133)throw Error('Viewer catalog expected 133 assets, found '+total+' status '+await page.locator('#status').innerText());
+ fs.mkdirSync('blender-browser-screenshots',{recursive:true});
+ // Representative visual cases across all six civilizations, plus world assets.
+ const cases=[
+  'models/human_citizen_male.glb','models/dwarf_citizen_male.glb',
+  'models/elf_citizen_female.glb','models/dragon_citizen_male.glb',
+  'models/orc_citizen_female.glb','models/fairy_citizen_female.glb',
+  'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
+  'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
+  'animals/horse.glb','animals/rabbit.glb','environment/broadleaf.glb',
+  'environment/conifer.glb','environment/water_tile.glb'
+ ];
+ for(const file of cases){
+  await page.selectOption('#category','all');
+  await page.selectOption('#race','all');
+  await page.selectOption('#model',file);
+  await page.waitForFunction(expected=>{
+   const text=document.querySelector('#status')?.textContent||'';
+   return text===expected.replace('.glb','')||text.includes('Maillage vide')||text.includes('introuvable');
+  },file,{timeout:30000});
+  const status=await page.locator('#status').innerText();
+  if(status!==file.replace('.glb',''))throw Error(file+' rendered incorrectly: '+status);
+  const stats=await page.locator('#stats').innerText();
+  if(!stats.includes('Maillages :'))throw Error(file+' has no mesh statistics');
+  const label=path.basename(file,'.glb');
+  await page.screenshot({path:'blender-browser-screenshots/'+label+'.png',fullPage:true});
+  console.log('PASS',file,stats);
+ }
+ await browser.close();
+ if(runtimeErrors.length)throw Error('Browser errors: '+runtimeErrors.slice(0,8).join(' | '));
+ console.log('Browser visual smoke: '+cases.length+' assets rendered. Failed network requests:',failedRequests.slice(0,8));
+})().catch(err=>{console.error(err);process.exit(1)});

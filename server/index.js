@@ -542,7 +542,7 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
  const password=req.body?.password;
  if(req.body?.confirmation!=='EFFACER')
   return res.status(400).json({error:'Saisis EFFACER pour confirmer la réinitialisation'});
- if(!nameOk(name))return res.status(400).json({error:'Nom de tribu : 2 à 25 caractères'});
+ if(!nameOk(name))return res.status(400).json({error:'Nom de tribu : 2 à 24 caractères'});
  if(typeof race!=='string'||!Object.hasOwn(RACES,race))
   return res.status(400).json({error:'Choisis un peuple valide'});
  if(typeof password!=='string'||!password.length)

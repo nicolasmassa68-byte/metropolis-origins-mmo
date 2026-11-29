@@ -632,6 +632,7 @@ $('hudExpand').onclick=()=>{
  $('hudExpand').setAttribute('aria-label',expanded?'Masquer les détails et actions de la tribu':'Afficher les détails et actions de la tribu');
  if(expanded&&village)renderHudActivities();
 };
+$('hudCompactActions').onclick=()=>{$('hudExpand').click();};
 document.querySelectorAll('#resourceHud [data-resource]').forEach(b=>b.onclick=()=>showPanel('villagers',true));
 
 
@@ -1770,6 +1771,11 @@ function renderHudActivities(){
    'animalsPanel');
  }
  counter.textContent=entries?entries+' en cours':'Aucune';
+ const compact=$('hudCompactActions');
+ if(compact){
+  compact.textContent='⏳ '+entries+' action'+(entries>1?'s':'')+' en cours';
+  compact.setAttribute('aria-label',entries+' action'+(entries>1?'s':'')+' en cours · afficher le détail');
+ }
  if(!entries){
   const empty=document.createElement('p');empty.className='hud-activity-empty';
   empty.textContent='Aucune exploration, récolte, formation ou autre activité à suivre.';
@@ -1999,15 +2005,26 @@ async function loadVillage(){
  $('researchHeritage').disabled=Boolean(rs.heritage_researched)||Number(rs.knowledge)<30;
  $('researchHeritage').textContent=rs.heritage_researched?'✅ Tradition maîtrisée':'📜 Étudier notre tradition (30 savoir)';
  const r=village.resources;
+ // Les quatre ressources ont la même capacité sur le serveur, avec +200
+ // par réserve achevée (jusqu'à cinq bonus de stockage).
+ const storageCap=Math.max(1,Number(village.buildingBonuses?.storageCap)||1000);
+ const prettyCap=storageCap.toLocaleString('fr-FR');
+ const resourceLabels={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir'};
  for(const [id,key] of [['resWood','wood'],['resStone','stone'],['resFood','food'],['resKnowledge','knowledge']]){
-  const amount=Number(r[key]||0).toLocaleString('fr-FR');
-  $(id).textContent=amount;
-  // Affiche simultanément le stock actuel dans le panneau Construire.
+  const value=Math.max(0,Number(r[key])||0);
+  const ratio=value+'/'+storageCap;
+  const node=$(id);node.textContent=ratio;
+  const button=node.closest('button');
+  if(button){
+   const detail=resourceLabels[key]+' : '+value.toLocaleString('fr-FR')+' sur '+prettyCap+' unités stockables';
+   button.title=detail;
+   button.setAttribute('aria-label',detail+' · ouvrir les détails');
+  }
   const counter=$('buildRes'+key.charAt(0).toUpperCase()+key.slice(1));
-  if(counter)counter.textContent=amount;
+  if(counter)counter.textContent=ratio;
  }
  $('resFood').closest('button')?.classList.toggle('resource-low',Number(r.food)<10);
- $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
+ $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]}/${storageCap} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
  const creatures=village.animals||[],pending=village.encounters||[];
  $('animalSummary').textContent=`🐇 ${creatures.filter(a=>a.species==='lapin').length} lapin(s) · 🐖 ${creatures.filter(a=>a.species==='cochon').length} cochon(s) · 🐄 ${creatures.filter(a=>a.species==='vache').length} vache(s) · Places ${creatures.length}/${village.animalCapacity||0} · Pièges ${village.traps||0} (🐇 ${(village.rabbitTraps||[]).filter(t=>t.rabbit_ready).length} occupés) · ${village.activeBreeder?'✅ Éleveur actif':'⚠️ Aucun éleveur actif : reproduction suspendue'}`;
  const encounters=$('encounterChoices');encounters.replaceChildren();
@@ -2037,13 +2054,15 @@ async function loadVillage(){
   const job=document.createElement('select');job.disabled=p.age<16||inTraining;
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
   job.onchange=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
-  const info=document.createElement('div');info.className='person-name';info.append(name);
+  const info=document.createElement('div');info.className='person-personal-row';info.append(name);
   if(p.rename_allowed){
     const edit=document.createElement('button');edit.textContent='✎ Renommer';edit.title='Renommer '+p.name;edit.style.cssText='font-size:11px;padding:5px 7px;margin-left:6px';
     edit.onclick=async()=>{const newName=prompt('Nouveau prénom (2 à 24 caractères)',p.name);if(newName===null||newName.trim()===p.name)return;try{await call('/api/rename','POST',{id:Number(p.id),name:newName.trim()});status('Prénom enregistré');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
     info.append(edit);
   }
-  row.append(info,job,infoButton('job',p.job));
+  const professionRow=document.createElement('div');professionRow.className='person-profession-row';
+  professionRow.append(job,infoButton('job',p.job));
+  row.append(info,professionRow);
   if(p.job!=='sans métier'||inTraining){
    const skill=p.skill||{level:1,xp:0,nextXp:50,bonus:0};
    const level=Number(skill.level)||1;

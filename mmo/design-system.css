@@ -376,3 +376,73 @@ button:not(:disabled):active{transform:scale(.985)}
 @media(max-height:500px) and (orientation:landscape){
  #game:not([hidden]) .hud{top:max(12px,calc(env(safe-area-inset-top,0px) + 6px))!important}
 }
+
+/* Mobile polished city-builder pass: compact, legible controls without hiding the 3D village.
+   Presentation only; existing actions, IDs and saved data are unchanged. */
+@media(max-width:899px){
+ #game:not([hidden]) .hud{
+  padding-left:10px!important;padding-right:10px!important;
+  gap:9px!important;
+ }
+ #game:not([hidden]) .hud #villageCard{
+  width:min(278px,calc(100vw - 118px))!important;
+  max-width:min(278px,calc(100vw - 118px))!important;
+  border-radius:15px!important;
+  background:rgba(17,38,29,.92)!important;
+  border:1px solid rgba(226,202,150,.52)!important;
+  box-shadow:0 6px 24px #081a1580!important;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+ }
+ #game:not([hidden]) .hud #villageCard:not(.expanded){
+  width:min(278px,calc(100vw - 118px))!important;
+  max-width:min(278px,calc(100vw - 118px))!important;
+ }
+ #game:not([hidden]) .hud .actions{
+  grid-template-columns:repeat(2,40px)!important;
+  gap:6px!important;
+ }
+ #game:not([hidden]) .hud .actions button{
+  width:40px!important;min-width:40px!important;max-width:40px!important;
+  height:40px!important;min-height:40px!important;
+  border-radius:12px!important;font-size:19px!important;
+  background:rgba(20,46,34,.93)!important;
+  border:1px solid rgba(231,213,167,.55)!important;
+  box-shadow:0 4px 12px #0b221860!important;
+ }
+ #game:not([hidden]) .dock{
+  border-radius:19px!important;
+  background:rgba(11,31,23,.94)!important;
+  border-color:rgba(230,211,167,.36)!important;
+  box-shadow:0 12px 30px #07170f85!important;
+ }
+ #game:not([hidden]) .dock button{min-height:57px!important;gap:3px!important}
+ #game:not([hidden]) .dock button span{font-size:11px!important;line-height:1.15!important}
+ #game:not([hidden]) #overviewLauncher,
+ #game:not([hidden]) #moHubLaunch{
+  border-radius:13px!important;
+  box-shadow:0 6px 20px #07170f7a!important;
+  background:rgba(19,46,33,.95)!important;
+ }
+ #game:not([hidden]) #resourceHud button{
+  border-radius:9px!important;
+  font-variant-numeric:tabular-nums!important;
+ }
+ #game:not([hidden]) .bottom > .panel.active{
+  background:rgba(18,40,30,.97)!important;
+  border:1px solid rgba(225,206,168,.38)!important;
+  border-radius:17px!important;
+  box-shadow:0 18px 48px #071b1380!important;
+ }
+}
+@media(max-width:390px){
+ #game:not([hidden]) .hud #villageCard,
+ #game:not([hidden]) .hud #villageCard:not(.expanded){
+  width:min(250px,calc(100vw - 109px))!important;
+  max-width:min(250px,calc(100vw - 109px))!important;
+ }
+ #game:not([hidden]) .hud .actions{grid-template-columns:repeat(2,36px)!important;gap:5px!important}
+ #game:not([hidden]) .hud .actions button{
+  width:36px!important;min-width:36px!important;max-width:36px!important;
+  height:38px!important;min-height:38px!important;
+ }
+}

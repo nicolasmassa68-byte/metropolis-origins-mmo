@@ -64,8 +64,8 @@ function updateVillage(event){
 }
 function init(){
  const game=$('game');if(!game||$('moTutorialLaunch'))return;
- const launchButton=button('❔ Aide',launch,'mo-tutorial-launch');launchButton.id='moTutorialLaunch';launchButton.setAttribute('aria-label','Ouvrir le tutoriel de départ');game.append(launchButton);
- updateLauncher();
+ // Le tutoriel se lance depuis Gestion > Guide de départ, sans bouton sur la barre du jeu.
+ window.addEventListener('mo:tutorial-open',launch);
  window.addEventListener('mo:village-loaded',updateVillage);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened){e.stopPropagation();close()}});
 }

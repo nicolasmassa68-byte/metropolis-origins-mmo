@@ -544,6 +544,102 @@ app.get('/api/admin/audit',adminAuth,async(req,res)=>{
   ORDER BY x.id DESC LIMIT 80`);
  res.json({entries:rows.rows});
 });
+// Mutations administrateur V58 : transactions, rôle, limites et journal obligatoires.
+app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',35,60*1000),async(req,res)=>{
+ if(!validAdminId(req.params.id))return res.status(400).json({error:'Tribu invalide'});
+ const id=Number(req.params.id),kind=req.body?.resource,mode=req.body?.mode,amount=req.body?.amount;
+ const keys=['wood','stone','food','knowledge'];
+ if(![...keys,'all'].includes(kind)||!['add','remove','set','fill'].includes(mode))
+  return res.status(400).json({error:'Ressource ou opération invalide'});
+ if(mode!=='fill'&&(!Number.isSafeInteger(amount)||amount<0||amount>1000))
+  return res.status(400).json({error:'Quantité entière entre 0 et 1000 requise'});
+ await syncVillage(id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const current=(await client.query(
+   'SELECT id,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!current)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const stores=Number((await client.query(
+   "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[id])).rows[0].n);
+  const caps=resourceCaps(stores),chosen=kind==='all'?keys:[kind],previous={},updated={},delta={};
+  for(const key of chosen){
+   const before=Number(current[key]),max=caps[key];
+   let after=before;
+   if(mode==='fill')after=max;
+   else if(mode==='add')after=before+Math.min(Number(amount),Math.max(0,max-before));
+   else if(mode==='remove')after=Math.max(0,before-Number(amount));
+   else after=Math.min(Number(amount),max);
+   previous[key]=before;updated[key]=after;delta[key]=after-before;
+   // Identifiant SQL choisi uniquement parmi les quatre clés immuables.
+   await client.query(`UPDATE origins_players SET ${key}=$2 WHERE id=$1`,[id,after]);
+  }
+  await appendAdminAudit(client,req.account.id,id,'resource_edit',{kind,mode,amount:mode==='fill'?null:amount,previous,updated,delta,caps});
+  await client.query('COMMIT');
+  res.json({ok:true,caps,previous,updated,delta});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Modification des ressources impossible'})}
+ finally{client.release()}
+});
+app.post('/api/admin/tribes/:id/people/:personId',adminAuth,throttle('admin-people',35,60*1000),async(req,res)=>{
+ if(!validAdminId(req.params.id)||!validAdminId(req.params.personId))
+  return res.status(400).json({error:'Identifiants invalides'});
+ const id=Number(req.params.id),personId=Number(req.params.personId),action=req.body?.action;
+ if(!['heal','xp'].includes(action))return res.status(400).json({error:'Action non autorisée'});
+ const xp=Number(req.body?.amount);
+ if(action==='xp'&&(!Number.isSafeInteger(xp)||xp<1||xp>1000))
+  return res.status(400).json({error:'Expérience : entre 1 et 1000 XP'});
+ await syncVillage(id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const person=(await client.query(`SELECT id,name,job,hunger,energy,health
+    FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,id])).rows[0];
+  if(!person)throw Object.assign(Error('Habitant introuvable'),{status:404});
+  let result;
+  if(action==='heal'){
+   const healed=(await client.query(`UPDATE origins_people SET hunger=100,energy=100,health=100
+     WHERE id=$1 AND player_id=$2 RETURNING id,name,hunger,energy,health`,[personId,id])).rows[0];
+   result={person:healed};
+  }else{
+   if(person.job==='sans métier')throw Object.assign(Error('Assigne d’abord un métier à cet habitant'),{status:409});
+   const skill=await grantProfessionXp(client,id,personId,person.job,xp,person.name);
+   result={personId,job:person.job,skill};
+  }
+  await appendAdminAudit(client,req.account.id,id,action==='heal'?'heal_person':'award_xp',
+   {personId,name:person.name,job:person.job,amount:action==='xp'?xp:null,previous:{hunger:person.hunger,energy:person.energy,health:person.health}});
+  await client.query('COMMIT');res.json({ok:true,...result});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de modifier cet habitant'})}
+ finally{client.release()}
+});
+app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admin-sites',15,60*1000),async(req,res)=>{
+ if(!validAdminId(req.params.id)||!validAdminId(req.params.siteId))
+  return res.status(400).json({error:'Identifiant invalide'});
+ const id=Number(req.params.id),siteId=Number(req.params.siteId);
+ await syncVillage(id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const site=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms
+    FROM origins_construction_sites WHERE id=$1 AND player_id=$2 AND completed_at IS NULL FOR UPDATE`,
+    [siteId,id])).rows[0];
+  if(!site)throw Object.assign(Error('Chantier absent ou déjà terminé'),{status:409});
+  await client.query(`UPDATE origins_construction_sites SET
+    started_at=now()-(duration_ms+1000)*interval '1 millisecond'
+    WHERE id=$1 AND player_id=$2`,[siteId,id]);
+  await finishConstructions(client,id);
+  const completed=(await client.query(`SELECT building_id,completed_at FROM origins_construction_sites
+    WHERE id=$1 AND player_id=$2`,[siteId,id])).rows[0];
+  if(!completed?.building_id)throw Error('Le chantier n’a pas pu être achevé');
+  await appendAdminAudit(client,req.account.id,id,'complete_site',
+   {siteId,kind:site.kind,x:site.x,y:site.y,buildingId:completed.building_id});
+  await client.query('COMMIT');res.json({ok:true,siteId,buildingId:completed.building_id});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de terminer le chantier'})}
+ finally{client.release()}
+});
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:57,release:'57.0',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{

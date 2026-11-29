@@ -681,6 +681,25 @@ async function init(){
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_horse ON origins_caravans(horse_id) WHERE status<>'completed' AND horse_id IS NOT NULL");
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_courier
     ON origins_caravans(courier_id) WHERE status<>'completed' AND courier_id IS NOT NULL`);
+
+  // V62.15 — Routes commerciales persistantes : migration additive.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_trade_routes(
+    id BIGSERIAL PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    target_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,
+    courier_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
+    cart_id BIGINT REFERENCES origins_carts(id) ON DELETE SET NULL,
+    horse_id BIGINT REFERENCES origins_animals(id) ON DELETE SET NULL,
+    resource VARCHAR(16) NOT NULL CHECK(resource IN ('wood','stone','food','knowledge')),
+    amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 150),
+    interval_minutes INTEGER NOT NULL CHECK(interval_minutes BETWEEN 30 AND 1440),
+    enabled BOOLEAN NOT NULL DEFAULT true,
+    next_departure TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_departure TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK(target_id IS NULL OR target_id<>player_id)
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS origins_trade_routes_owner ON origins_trade_routes(player_id,enabled,next_departure)');
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_known_tribes (
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     target_player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -1912,6 +1931,67 @@ async function advanceCaravans(client,ownerId,buildingCounts){
       '🚶 Ton transporteur est revenu après sa livraison.',worldDay()]);
  }
 }
+
+/* V62.15 : au maximum un départ par route lors d'une synchronisation.
+   Les convois utilisent les mêmes validations métier et contraintes d'unicité.
+   Aucune transaction imbriquée et aucune perte de stock en cas de ressources insuffisantes. */
+async function advanceTradeRoutes(client,ownerId){
+ const owner=(await client.query('SELECT id,x,y,wood,stone,food,knowledge FROM origins_players WHERE id=$1',[ownerId])).rows[0];
+ if(!owner)return;
+ const routes=(await client.query(`SELECT * FROM origins_trade_routes
+   WHERE player_id=$1 AND enabled=true AND next_departure<=now()
+   ORDER BY next_departure,id LIMIT 8 FOR UPDATE`,[ownerId])).rows;
+ for(const route of routes){
+  // Les routes devenues orphelines sont désactivées, sans supprimer leur historique.
+  if(!route.target_id||!route.courier_id){await client.query('UPDATE origins_trade_routes SET enabled=false WHERE id=$1',[route.id]);continue}
+  const target=(await client.query(`SELECT p.id,p.x,p.y FROM origins_players p
+    JOIN origins_known_tribes k ON k.target_player_id=p.id AND k.player_id=$1
+    WHERE p.id=$2`,[ownerId,route.target_id])).rows[0];
+  if(!target){await client.query('UPDATE origins_trade_routes SET enabled=false WHERE id=$1',[route.id]);continue}
+  const active=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_caravans WHERE sender_id=$1 AND status<>'completed'",[ownerId])).rows[0].n);
+  if(active>=3)continue;
+  const courier=(await client.query(`SELECT id FROM origins_people WHERE id=$1 AND player_id=$2
+    AND age>=16 AND health>20 AND training_until_day IS NULL`,[route.courier_id,ownerId])).rows[0];
+  if(!courier)continue;
+  const busy=(await client.query(`SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND courier_id=$2 AND status<>'completed'`,
+    [ownerId,route.courier_id])).rowCount;
+  if(busy)continue;
+  const offered=route.resource,amount=Number(route.amount);
+  const stock=Number((await client.query('SELECT '+offered+' AS quantity FROM origins_players WHERE id=$1',[ownerId])).rows[0].quantity);
+  if(stock<amount)continue;
+  let horse=null,cart=null;
+  if(route.cart_id){
+   cart=(await client.query('SELECT id FROM origins_carts WHERE id=$1 AND player_id=$2',[route.cart_id,ownerId])).rows[0];
+   if(!cart||!route.horse_id)continue;
+   if((await client.query("SELECT 1 FROM origins_caravans WHERE cart_id=$1 AND status<>'completed'",[cart.id])).rowCount)continue;
+  }
+  if(route.horse_id){
+   const animal=(await client.query(`SELECT id FROM origins_animals WHERE id=$1 AND player_id=$2 AND species='cheval'
+     AND health>20`,[route.horse_id,ownerId])).rows[0];
+   if(!animal)continue;
+   const hb=(await client.query(`SELECT 1 FROM origins_caravans WHERE horse_id=$1 AND status<>'completed'
+      UNION ALL SELECT 1 FROM origins_expeditions WHERE horse_id=$1 AND completed_at IS NULL`,[animal.id])).rowCount;
+   if(hb)continue;horse=animal;
+  }
+  if(!validCargo(amount,{cart:Boolean(cart)}))continue;
+  const travel=cartTravelDuration(caravanDuration(owner,target),{horse:Boolean(horse),cart:Boolean(cart)});
+  // Le verrou sur le propriétaire empêche deux départs du même joueur simultanément.
+  await client.query('UPDATE origins_players SET '+offered+'='+offered+'-$2 WHERE id=$1',[ownerId,amount]);
+  await client.query(`INSERT INTO origins_caravans(sender_id,target_id,courier_id,kind,offered_kind,offered_amount,
+    requested_kind,requested_amount,outward_ms,return_ms,horse_id,cart_id)
+    VALUES($1,$2,$3,'gift',$4,$5,NULL,0,$6,$6,$7,$8)`,
+    [ownerId,target.id,courier.id,offered,amount,travel,horse?.id||null,cart?.id||null]);
+  await client.query(`UPDATE origins_trade_routes SET last_departure=now(),
+    next_departure=now()+(interval_minutes*interval '1 minute') WHERE id=$1`,[route.id]);
+  await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
+    VALUES($1,'caravan',$2,$3)`,[ownerId,'🚚 Route automatique : '+amount+' '+offered+' envoyés.',worldDay()]);
+ }
+}
+
 const caravanDetailQuery=`SELECT c.id,c.sender_id,c.target_id,c.courier_id,c.kind,c.offered_kind,
   c.offered_amount,c.requested_kind,c.requested_amount,c.status,c.started_at,
   c.outward_ms,c.return_ms,c.return_started_at,c.completed_at,c.horse_id,c.cart_id,
@@ -2361,10 +2441,14 @@ async function syncVillage(id){
     const forecastNet=Object.fromEntries(forecastStats.resources.map(q=>[q.key,q.netHour]));
     await startCitizenInitiative(client,id,player,bonuses,forecastNet);
     await advanceCaravans(client,id,buildingCounts);
+    await advanceTradeRoutes(client,id);
     const caravansOutgoing=(await client.query(caravanDetailQuery+
       "WHERE c.sender_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const caravansIncoming=(await client.query(caravanDetailQuery+
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
+    const tradeRoutes=(await client.query(`SELECT r.*,p.name AS target_name,person.name AS courier_name FROM origins_trade_routes r
+      LEFT JOIN origins_players p ON p.id=r.target_id LEFT JOIN origins_people person ON person.id=r.courier_id
+      WHERE r.player_id=$1 ORDER BY r.id DESC LIMIT 20`,[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
     const carts=(await client.query(`SELECT t.id,t.built_at,
       EXISTS(SELECT 1 FROM origins_caravans c WHERE c.cart_id=t.id AND c.status<>'completed') AS occupied
@@ -2563,7 +2647,7 @@ async function syncVillage(id){
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
     },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
-      caravansOutgoing,caravansIncoming,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
+      caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -3033,6 +3117,58 @@ app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res
   res.status(201).json({ok:true,cart,message:'🛞 Chariot construit ! Attelle un cheval depuis Commerce pour transporter '+CART_CAPACITY+' unités.'});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de fabriquer le chariot'});}
  finally{client.release()}
+});
+
+
+/* Routes automatiques : elles expédient des DONS soumis à validation par le destinataire.
+   Les échanges bilatéraux restent manuels pour empêcher des débits non consentis. */
+app.post('/api/trade-routes',auth,throttle('route-create',12,60000),async(req,res)=>{
+ const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId),
+  amount=Number(req.body?.amount),minutes=Number(req.body?.intervalMinutes),
+  resource=req.body?.resource,cartId=req.body?.cartId||null,horseId=req.body?.horseId||null;
+ if(!Number.isSafeInteger(targetId)||targetId<1||targetId===Number(req.player.id)||
+  !Number.isSafeInteger(courierId)||courierId<1||!CARAVAN_RESOURCES.has(resource)||
+  !Number.isSafeInteger(minutes)||minutes<30||minutes>1440||
+  !validCargo(amount,{cart:Boolean(cartId)}))
+   return res.status(400).json({error:'Paramètres de route invalides (30 min à 24 h, 50 ou 150 unités selon chariot).'});
+ if(cartId&&!horseId)return res.status(400).json({error:'Un chariot nécessite un cheval.'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  if(!(await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',[req.player.id,targetId])).rowCount)
+   throw Object.assign(Error('Tribu non découverte'),{status:403});
+  if(!(await client.query('SELECT 1 FROM origins_people WHERE player_id=$1 AND id=$2',[req.player.id,courierId])).rowCount)
+   throw Object.assign(Error('Transporteur introuvable'),{status:404});
+  if(cartId&&!(await client.query('SELECT 1 FROM origins_carts WHERE player_id=$1 AND id=$2',[req.player.id,cartId])).rowCount)
+   throw Object.assign(Error('Chariot introuvable'),{status:404});
+  if(horseId&&!(await client.query("SELECT 1 FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval'",[req.player.id,horseId])).rowCount)
+   throw Object.assign(Error('Cheval introuvable'),{status:404});
+  const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_trade_routes WHERE player_id=$1',[req.player.id])).rows[0].n);
+  if(count>=8)throw Object.assign(Error('Maximum de huit routes commerciales'),{status:409});
+  const route=(await client.query(`INSERT INTO origins_trade_routes(player_id,target_id,courier_id,resource,amount,interval_minutes,cart_id,horse_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [req.player.id,targetId,courierId,resource,amount,minutes,cartId,horseId])).rows[0];
+  await client.query('COMMIT');res.status(201).json({ok:true,route});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de créer la route'});}
+ finally{client.release()}
+});
+app.post('/api/trade-routes/toggle',auth,throttle('route-toggle',30,60000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1||typeof req.body?.enabled!=='boolean')return res.status(400).json({error:'Paramètres invalides'});
+ const result=await pool.query(`UPDATE origins_trade_routes SET enabled=$3,
+  next_departure=CASE WHEN $3 THEN GREATEST(next_departure,now()) ELSE next_departure END
+  WHERE id=$1 AND player_id=$2 RETURNING id,enabled`,[id,req.player.id,req.body.enabled]);
+ if(!result.rowCount)return res.status(404).json({error:'Route introuvable'});
+ res.json({ok:true,route:result.rows[0]});
+});
+app.post('/api/trade-routes/delete',auth,throttle('route-delete',30,60000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Route invalide'});
+ const result=await pool.query('DELETE FROM origins_trade_routes WHERE id=$1 AND player_id=$2 RETURNING id',[id,req.player.id]);
+ if(!result.rowCount)return res.status(404).json({error:'Route introuvable'});
+ res.json({ok:true});
 });
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{

@@ -1625,7 +1625,7 @@ body{background:#0b1c16}
 </div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.24</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><details class="guide"><summary>🧪 Nouvel univers Blender (aperçu)</summary><p>Teste les nouveaux modèles Blender pour les six peuples, bâtiments, végétation, eau et animaux. Le mode normal et tes sauvegardes restent inchangés.</p><p><a href="?blender3d=1" style="color:#f5d490">🎮 Tester les modèles Blender en jeu</a></p><p><a href="./blender-viewer.html" style="color:#f5d490" target="_blank" rel="noopener">🖼️ Inspecter les 133 modèles 3D</a></p><small>Ce mode d’aperçu requiert la publication du catalogue GLB par le pipeline GitHub.</small></details><div class="guide" id="blender3DSetting" style="border:1px solid #6c866f;border-radius:12px;padding:12px;margin:12px 0;background:#173428">
 <strong>🌍 Monde Blender 3D</strong>
 <p class="note">Nouvelle collection de modèles : 6 peuples, bâtiments, végétation, eau et animaux. Le mode normal est conservé.</p>
-<a id="blender3DToggle" href="?blender3d=1" style="display:inline-block;padding:10px 12px;border-radius:8px;color:#ffe4ad;background:#304b39;border:1px solid #80906c;font-weight:650">🎨 Tester le nouveau monde 3D</a>
+<a id="blender3DToggle" href="?blender3d=1" style="display:inline-block;padding:10px 12px;border-radius:8px;color:#ffe4ad;background:#304b39;border:1px solid #80906c;font-weight:650">🎨 Tester le nouveau monde 3D</a><p id="blender3DLiveStatus" class="note" role="status" aria-live="polite">Initialisation des modèles 3D…</p>
 <a href="./blender-viewer.html" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les modèles séparément</a>
 </div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
@@ -3378,9 +3378,18 @@ const blender3DParams=new URLSearchParams(window.location.search);
 if(blender3DParams.has('blender3d')){
  try{localStorage.setItem('metropolis_blender3d_preference',blender3DParams.get('blender3d')==='1'?'1':'0')}catch{}
 }
+// Blender GLBs are enabled by default; ?blender3d=0 is the rollback switch.
 const blender3DPreview=blender3DParams.has('blender3d')?
  blender3DParams.get('blender3d')==='1':
- (()=>{try{return localStorage.getItem('metropolis_blender3d_preference')==='1'}catch{return false}})();
+ (()=>{try{return localStorage.getItem('metropolis_blender3d_preference')!=='0'}catch{return true}})();
+const blender3DStatus={loaded:0,legacy:0,failed:0};
+function updateBlender3DStatus(){
+ const el=document.getElementById('blender3DLiveStatus');
+ if(el)el.textContent=blender3DPreview?
+  ('GLB Blender : '+blender3DStatus.loaded+' chargés · '+blender3DStatus.legacy+' secours'+
+    (blender3DStatus.failed?' · '+blender3DStatus.failed+' échec(s)':''))
+  :'Graphismes classiques activés';
+}
 let worldVisualRedrawQueued=false;
 function queueWorldVisualRedraw(){
  if(worldVisualRedrawQueued||!chunk||!worldGroup)return;
@@ -3399,14 +3408,21 @@ if(blender3DToggle){
   blender3DToggle.textContent='↩️ Revenir aux graphismes actuels';
  }else{url.searchParams.set('blender3d','1');}
  blender3DToggle.href=url.pathname+url.search+url.hash;
+ updateBlender3DStatus();
 }
 
 function loadWorldAsset(folder,name,legacyPath,onSuccess,onFailure){
- const fail=onFailure||(()=>{});
+ const fail=e=>{blender3DStatus.failed++;updateBlender3DStatus();onFailure?.(e)};
  if(blender3DPreview){
-  glbLoader.load('./blender-staging/'+folder+'/'+name+'.glb',gltf=>{gltf.__blenderStaged=true;onSuccess(gltf)},undefined,()=>{
-   if(legacyPath)glbLoader.load(legacyPath,onSuccess,undefined,fail);
-   else fail();
+  glbLoader.load('./blender-staging/'+folder+'/'+name+'.glb',gltf=>{
+   gltf.__blenderStaged=true;blender3DStatus.loaded++;updateBlender3DStatus();
+   onSuccess(gltf);
+  },undefined,e=>{
+   console.warn('Asset Blender manquant ou illisible : '+folder+'/'+name,e);
+   if(legacyPath)glbLoader.load(legacyPath,gltf=>{
+    blender3DStatus.legacy++;updateBlender3DStatus();onSuccess(gltf);
+   },undefined,fail);
+   else fail(e);
   });
  }else if(legacyPath)glbLoader.load(legacyPath,onSuccess,undefined,fail);
 }

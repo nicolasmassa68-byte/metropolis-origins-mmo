@@ -430,6 +430,143 @@ const WILDLIFE_BY_BIOME=Object.freeze({
   tundra:['lapin'],highland:['lapin','cochon'],rock:['lapin'],snowrock:['lapin'],
   desert:['lapin']
 });
+
+const ARRIVAL_NAMES={
+ M:['Eldric','Milo','Nohan','Soren','Tarek','Ilan','Bastien','Dorian','Léandre','Kaël','Yanis','Orion'],
+ F:['Lina','Mira','Elyna','Soraya','Maëlys','Nora','Aïna','Elora','Alyss','Sélène','Naïa','Ysé']
+};
+const ARRIVAL_JOBS=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant'];
+function strangerForTrip(trip){
+ if(terrain(Number(trip.x),Number(trip.y))==='water')return null;
+ const v=crypto.createHash('sha256').update('stranger:'+trip.id+':'+trip.x+':'+trip.y).digest();
+ if(v[0]>=56)return null; // Environ 22 % des expéditions terrestres.
+ const sex=v[1]%2===0?'F':'M';
+ const names=ARRIVAL_NAMES[sex];
+ return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length],biome:biome(Number(trip.x),Number(trip.y))};
+}
+// On bloque toute parenté enregistrée : parent/enfant, fratrie, cousins,
+// ascendants et ancêtres communs aussi éloignés que la généalogie le permet.
+function ancestry(id,people){
+ const result=new Set(),pending=[String(id)];
+ while(pending.length){
+  const key=pending.pop();
+  if(!key||result.has(key))continue;
+  result.add(key);
+  const p=people.get(key);
+  if(p){
+   if(p.mother_id)pending.push(String(p.mother_id));
+   if(p.father_id)pending.push(String(p.father_id));
+  }
+ }
+ return result;
+}
+function unrelated(a,b,people){
+ const first=ancestry(a.id,people);
+ for(const id of ancestry(b.id,people))if(first.has(id))return false;
+ return true;
+}
+const BABY_NAMES={
+ M:['Nolan','Élio','Ezio','Malo','Liam','Sohan','Noam','Téo','Yann','Maël','Ewen','Ilyan'],
+ F:['Léna','Alma','Elya','Louna','Mila','Iris','Yuna','Élise','Nina','Rose','Ava','Inès']
+};
+// La synchronisation est transactionnelle et verrouille déjà le joueur.
+// L'état des couples, conceptions et naissances est durable en base de données.
+async function simulateFamilies(client,playerId,day){
+ const rows=(await client.query(
+  'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
+ )).rows;
+ const known=new Map(rows.map(p=>[String(p.id),p]));
+ const couples=(await client.query('SELECT * FROM origins_couples WHERE player_id=$1 ORDER BY id FOR UPDATE',[playerId])).rows;
+ const paired=new Set(couples.flatMap(c=>[String(c.mother_id),String(c.father_id)]));
+ // Réutiliser les anciens parents historiques sans modifier la parenté des enfants.
+ const oldPairs=new Map();
+ for(const child of rows){
+  if(!child.mother_id||!child.father_id)continue;
+  const key=String(child.mother_id)+':'+String(child.father_id);
+  oldPairs.set(key,Math.max(oldPairs.get(key)||0,Number(child.born_day)||0));
+ }
+ for(const [key,lastDay] of oldPairs){
+  const [mid,fid]=key.split(':'),m=known.get(mid),f=known.get(fid);
+  if(!m||!f||m.sex!=='F'||f.sex!=='M'||paired.has(mid)||paired.has(fid)||!unrelated(m,f,known))continue;
+  const pair=(await client.query(`INSERT INTO origins_couples
+   (player_id,mother_id,father_id,formed_day,next_attempt_day,last_birth_day)
+   VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING *`,
+   [playerId,mid,fid,lastDay,Math.max(day+2,lastDay+6),lastDay])).rows[0];
+  if(pair){couples.push(pair);paired.add(mid);paired.add(fid)}
+ }
+ // Formation des couples autonomes et exclusifs.
+ for(const m of rows.filter(p=>p.sex==='F'&&p.age>=18&&p.age<=45&&p.health>=45)){
+  if(paired.has(String(m.id)))continue;
+  const f=rows.find(p=>p.sex==='M'&&p.age>=18&&p.age<=65&&p.health>=45
+    &&!paired.has(String(p.id))&&unrelated(m,p,known));
+  if(!f)continue;
+  const pair=(await client.query(`INSERT INTO origins_couples
+   (player_id,mother_id,father_id,formed_day,next_attempt_day)
+   VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING *`,
+   [playerId,m.id,f.id,day,day+2])).rows[0];
+  if(!pair)continue;
+  couples.push(pair);paired.add(String(m.id));paired.add(String(f.id));
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+   [playerId,'couple','💞 '+m.name+' et '+f.name+' forment une famille. Leurs ascendances connues ont été vérifiées.',day]);
+ }
+ const huts=(await client.query(`SELECT b.id,COUNT(p.id)::int AS occupied FROM origins_buildings b
+  LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
+  WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
+ if(!huts.length||rows.length>=30)return couples;
+ const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n<=3);
+ let population=rows.length;
+ for(const pair of couples){
+  if(population>=30)break;
+  const m=known.get(String(pair.mother_id)),f=known.get(String(pair.father_id));
+  if(!m||!f||m.sex!=='F'||f.sex!=='M'||!unrelated(m,f,known))continue;
+  if(m.age<18||m.age>45||f.age<18||f.age>65
+    ||Number(m.health)<45||Number(f.health)<45||Number(m.hunger)<40||Number(f.hunger)<40)continue;
+  if(pair.due_day!==null){
+   if(day<Number(pair.due_day))continue;
+   const babies=pair.expecting_twins?2:1,home=homeWithSpace(babies);
+   if(!home||population+babies>30)continue; // Pas de naissance sans places pour les enfants.
+   const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
+   const price=babies===2?30:20;
+   if(Number(resources.food)<price)continue; // La grossesse reste prévue jusqu'aux réserves suffisantes.
+   await client.query('UPDATE origins_players SET food=food-$2 WHERE id=$1',[playerId,price]);
+   const names=[],ids=[];
+   for(let n=0;n<babies;n++){
+    const sex=crypto.randomInt(2)===0?'F':'M',options=BABY_NAMES[sex];
+    let name=options[crypto.randomInt(options.length)];
+    if(rows.some(p=>p.name===name)||names.includes(name))name=name+' '+String(population+n+1);
+    const baby=(await client.query(`INSERT INTO origins_people
+      (player_id,name,age,sex,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
+      VALUES($1,$2,0,$3,$4,$5,$6,$6,TRUE,$7) RETURNING id`,
+      [playerId,name,sex,m.id,f.id,day,home.id])).rows[0];
+    names.push(name);ids.push(baby.id);
+   }
+   if(babies===2)await client.query('UPDATE origins_people SET twin_group_id=$1 WHERE id=ANY($2::bigint[]) AND player_id=$3',
+    [ids[0],ids,playerId]);
+   home.occupied=Number(home.occupied)+babies;population+=babies;
+   await client.query(`UPDATE origins_couples SET due_day=NULL,expecting_twins=FALSE,
+     last_birth_day=$2,next_attempt_day=$2+6 WHERE id=$1`,[pair.id,day]);
+   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
+    playerId,babies===2?'twins':'birth',babies===2
+      ?'👶👶 Jumeaux ! '+names.join(' et ')+' sont nés chez '+m.name+' et '+f.name+'.'
+      :'👶 '+names[0]+' vient de naître chez '+m.name+' et '+f.name+'.',day
+   ]);
+   continue;
+  }
+  if(day<Number(pair.next_attempt_day)||(pair.last_birth_day!==null&&day-Number(pair.last_birth_day)<6))continue;
+  const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
+  if(!homeWithSpace(1)||Number(resources.food)<25){
+   await client.query('UPDATE origins_couples SET next_attempt_day=$2 WHERE id=$1',[pair.id,day+2]);continue;
+  }
+  const expecting=crypto.randomInt(100)<38;
+  const twins=expecting&&Boolean(homeWithSpace(2))&&population<=28&&crypto.randomInt(100)<8;
+  await client.query('UPDATE origins_couples SET next_attempt_day=$2,due_day=$3,expecting_twins=$4 WHERE id=$1',
+    [pair.id,day+3,expecting?day+4:null,Boolean(twins)]);
+  if(expecting)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
+   playerId,'pregnancy','🤰 '+m.name+' attend '+(twins?'des jumeaux':'un enfant')+'. Naissance prévue vers le jour '+(day+4)+'.',day
+  ]);
+ }
+ return couples;
+}
 function encounterForTrip(trip){
   // Aucune rencontre de bétail en pleine mer : la navigation reste dédiée à l'exploration.
   const b=biome(Number(trip.x),Number(trip.y));

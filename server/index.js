@@ -157,7 +157,9 @@ async function advanceFarmPlots(client,playerId){
  await client.query(`INSERT INTO origins_farm_plots(building_id,player_id,last_tick_day)
    SELECT id,player_id,$2 FROM origins_buildings
    WHERE player_id=$1 AND kind='farm' ON CONFLICT(building_id) DO NOTHING`,[playerId,today]);
- const rows=(await client.query('SELECT * FROM origins_farm_plots WHERE player_id=$1 ORDER BY building_id FOR UPDATE',[playerId])).rows;
+ const rows=(await client.query(`SELECT f.*,b.x,b.y FROM origins_farm_plots f
+   JOIN origins_buildings b ON b.id=f.building_id
+   WHERE f.player_id=$1 ORDER BY f.building_id FOR UPDATE OF f`,[playerId])).rows;
  for(const p of rows){
   if(!p.crop||!CROPS[p.crop])continue;
   const crop=CROPS[p.crop];

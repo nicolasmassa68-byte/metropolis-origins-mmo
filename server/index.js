@@ -139,6 +139,40 @@ function biome(x,y){
   if(t==='forest')return temperature < -.4?'pine':wet > .85?'rainforest':'forest';
   return wet > 1.25?'marsh':wet < -.9?'drygrass':'grass';
 }
+
+const NATURAL_KIND_RULES=Object.freeze({
+ wood:{max:9,yield:3,regenDays:2,label:'Arbres',icon:'🌳'},
+ stone:{max:7,yield:2,regenDays:3,label:'Rochers',icon:'🪨'},
+ food:{max:10,yield:4,regenDays:1,label:'Plantes sauvages',icon:'🌿'}
+});
+function naturalNoise(x,y){const n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
+// S'appuie sur le même placement que les modèles visuels du client.
+function naturalKind(x,y){
+ if(!validateCoord(x,y))return null;
+ const type=biome(x,y),n=naturalNoise(x,y);
+ if(['forest','pine','rainforest','scrub'].includes(type)&&n>.29)return 'wood';
+ if(['rock','highland','snowrock'].includes(type)&&n>.49)return 'stone';
+ if(['grass','drygrass','marsh'].includes(type)&&n>.79)return 'wood'; // Jeune arbre visible.
+ if(['grass','drygrass','marsh','tundra'].includes(type)&&n>.18)return 'food';
+ if(['forest','pine','rainforest'].includes(type)&&n>.11)return 'food';
+ return null;
+}
+function naturalAmount(kind,state,day){
+ const rule=NATURAL_KIND_RULES[kind];
+ if(!rule)return null;
+ if(!state)return {remaining:rule.max,next_day:null};
+ const saved=Math.max(0,Math.min(rule.max,Number(state.remaining)||0));
+ const elapsed=Math.max(0,day-Number(state.updated_day||day));
+ const available=Math.min(rule.max,saved+Math.floor(elapsed/rule.regenDays));
+ const nextDay=available>=rule.max?null:Number(state.updated_day)+
+  (Math.floor(elapsed/rule.regenDays)+1)*rule.regenDays;
+ return {remaining:available,next_day:nextDay};
+}
+function naturalDetail(x,y,kind,state,day){
+ return {x,y,kind,...naturalAmount(kind,state,day),max:NATURAL_KIND_RULES[kind].max,
+  yield:NATURAL_KIND_RULES[kind].yield,label:NATURAL_KIND_RULES[kind].label};
+}
+
 function elevation(x,y){
   const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55;
   return Math.round(Math.max(0,Math.min(3,1.2+h))*10)/10;
@@ -190,6 +224,18 @@ async function init(){
     caught_day INTEGER
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_rabbit_trap_owner ON origins_rabbit_trap_states(player_id)`);
+  // V55 : gisements par joueur/parcelle. Les ressources et leur repousse persistent.
+  // Migration additive : ne réinitialise aucun village ni stock existant.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_natural_harvests(
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL,
+    kind VARCHAR(8) NOT NULL CHECK(kind IN ('wood','stone','food')),
+    remaining INTEGER NOT NULL CHECK(remaining>=0),
+    updated_day INTEGER NOT NULL,
+    PRIMARY KEY(player_id,x,y)
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_natural_harvests_area
+    ON origins_natural_harvests(player_id,x,y)`);
   // V33: migration additive, les troupeaux existants restent intacts.
   await pool.query(`ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS hunger INTEGER NOT NULL DEFAULT 85`);
   await pool.query(`ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS thirst INTEGER NOT NULL DEFAULT 85`);

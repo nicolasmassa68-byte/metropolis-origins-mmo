@@ -39,6 +39,27 @@ const COSTS=Object.freeze({
   port:{wood:30,stone:12,food:0},
   rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0}
 });
+// Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
+// Un espace libre de 0,40 parcelle est conservé entre les constructions.
+// La même table est envoyée au client via /api/config pour prévisualiser le blocage.
+const BUILDING_GAP=0.40;
+const FOOTPRINTS=Object.freeze({
+ human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
+ dwarf:{chief:[3.10,3.42],hut:[2.54,3.14],store:[2.39,2.22],work:[2.39,2.19],guard:[2.21,2.21],pen:[2.31,2.31],fire:[1.87,1.66],port:[2.09,2.72],palisade:[2.55,.63],farm:[2.04,1.94],gather:[2.02,1.52]},
+ elf:{chief:[4.48,4.48],hut:[3.23,3.45],store:[2.80,2.77],work:[2.82,2.79],guard:[2.52,2.41],pen:[2.31,2.16],fire:[2.09,1.43],port:[2.08,2.48],palisade:[2.99,.61],farm:[2.05,1.55],gather:[1.83,1.66]},
+ dragon:{chief:[3.70,3.91],hut:[2.99,3.25],store:[2.31,2.61],work:[2.28,2.61],guard:[2.21,2.21],pen:[2.37,2.27],fire:[1.72,1.72],port:[2.11,2.77],palisade:[2.61,.77],farm:[2.20,1.94],gather:[1.65,1.55]},
+ orc:{chief:[3.58,3.70],hut:[2.80,3.01],store:[2.41,2.61],work:[2.41,2.69],guard:[2.31,2.69],pen:[2.27,2.25],fire:[1.99,1.79],port:[2.12,2.70],palisade:[2.65,.62],farm:[2.04,1.79],gather:[2.09,1.51]},
+ fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:[2.20,2.26],fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
+});
+function footprint(kind,race){
+ return kind==='rabbit_trap'?[.96,.93]:(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
+}
+function buildingsOverlap(a,b){
+ const [aw,ad]=footprint(a.kind,a.race),[bw,bd]=footprint(b.kind,b.race);
+ return Math.abs(a.x-b.x)<(aw+bw)/2+BUILDING_GAP &&
+        Math.abs(a.y-b.y)<(ad+bd)/2+BUILDING_GAP;
+}
+
 const rateBuckets=new Map();
 function throttle(label,max,windowMs){return (req,res,next)=>{
  const ip=req.ip||req.socket.remoteAddress||'unknown',key=label+':'+ip,now=Date.now();
@@ -306,7 +327,7 @@ app.get('/api/admin/players',adminAuth,async(req,res)=>{
  res.json({players:rows.rows});
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:51,day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:51,release:'51.3',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -329,7 +350,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     if(!found){await client.query('ROLLBACK');return res.status(503).json({error:'Aucun emplacement disponible'})}
     const token=crypto.randomBytes(32).toString('hex');
     const p=(await client.query('INSERT INTO origins_players(name,token_hash,x,y,race) VALUES($1,$2,$3,$4,$5) RETURNING id,name,x,y,race',[req.body.name.trim(),hash(token),x,y,race])).rows[0];
-    const cells=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(dx*dx+dy*dy<=5)cells.push([p.id,x+dx,y+dy]);
+    const cells=[];for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25)cells.push([p.id,x+dx,y+dy]);
     for(const [id,a,b] of cells)await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,a,b]);
     await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4)',[p.id,x,y,'chief']);
     await client.query(`UPDATE origins_players SET last_day=$2 WHERE id=$1`,[p.id,worldDay()]);
@@ -598,7 +619,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:51,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb']}));
+app.get('/api/config',(req,res)=>res.json({version:51,release:'51.3',footprints:FOOTPRINTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);
@@ -692,12 +713,20 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
-    const player=(await client.query('SELECT wood,stone,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+    // Verrou global : deux joueurs ne peuvent pas placer simultanément des bâtiments qui se touchent.
+    await client.query('SELECT pg_advisory_xact_lock(511303)');
+    const player=(await client.query('SELECT wood,stone,food,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
     const explored=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[req.player.id,x,y]);
     if(!explored.rowCount)throw Object.assign(new Error('Terrain non découvert'),{status:403});
     if(kind==='rabbit_trap'||kind==='pen'){const n=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2',[req.player.id,kind])).rows[0].n);if(n>=10)throw Object.assign(Error('Maximum dix constructions de ce type par tribu'),{status:409});}
     const occupied=await client.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2',[x,y]);
     if(occupied.rowCount)throw Object.assign(new Error('Parcelle occupée'),{status:409});
+    const near=await client.query(`SELECT b.x,b.y,b.kind,p.race
+      FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
+      WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6`,[x,y]);
+    const newBuilding={x,y,kind,race:player.race};
+    if(near.rows.some(b=>buildingsOverlap(newBuilding,b)))
+      throw Object.assign(new Error('Emplacement trop proche d’un autre bâtiment : laisse de la place autour des constructions.'),{status:409});
     if(player.wood<cost.wood||player.stone<cost.stone||player.food<cost.food)throw Object.assign(new Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+' pierre, '+cost.food+' nourriture'),{status:409});
     await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food]);
     const building=(await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4) RETURNING id,x,y,kind',[req.player.id,x,y,kind])).rows[0];
@@ -761,6 +790,59 @@ async function loadWorldEpoch(){
   EPOCH=started;
 }
 
+// Passage V51.3 : les anciens modèles occupaient plusieurs parcelles, mais les
+// anciennes sauvegardes autorisaient les constructions adjacentes.
+// Révéler un petit périmètre bâtissable puis déplacer uniquement les bâtiments
+// déjà superposés, sans toucher à leurs IDs, coûts, propriétaires ni habitants.
+async function migrateExistingBuildingClearances(){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(511303)');
+  await client.query(`CREATE TABLE IF NOT EXISTS metropolis_layout_migrations(
+    migration_id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
+  if((await client.query("SELECT 1 FROM metropolis_layout_migrations WHERE migration_id='v51.3-footprints'")).rowCount){
+   await client.query('COMMIT');return;
+  }
+  // La découverte initiale passe de 21 à 81 parcelles pour qu'une hutte
+  // tienne à côté de la grande maison du chef sans empiéter dessus.
+  await client.query(`INSERT INTO origins_discoveries(player_id,x,y)
+   SELECT p.id,p.x+dx,p.y+dy FROM origins_players p
+   CROSS JOIN generate_series(-5,5) AS dx
+   CROSS JOIN generate_series(-5,5) AS dy
+   WHERE dx*dx+dy*dy<=25 AND p.x+dx BETWEEN 0 AND 2047 AND p.y+dy BETWEEN 0 AND 2047
+   ON CONFLICT DO NOTHING`);
+  const result=await client.query(`SELECT b.id,b.player_id,b.kind,b.x,b.y,p.race
+    FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
+    ORDER BY CASE WHEN b.kind='chief' THEN 0 ELSE 1 END,b.id
+    FOR UPDATE OF b`);
+  const original=result.rows,placed=[],occupied=new Set(original.map(b=>b.x+','+b.y));
+  let moved=0;
+  for(const b of original){
+   if(!placed.some(other=>buildingsOverlap(b,other))){placed.push(b);continue;}
+   const cells=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1',[b.player_id])).rows;
+   cells.sort((a,c)=>((a.x-b.x)**2+(a.y-b.y)**2)-((c.x-b.x)**2+(c.y-b.y)**2));
+   const possible=cells.find(c=>{
+    if(occupied.has(c.x+','+c.y)||terrain(c.x,c.y)==='water')return false;
+    if(b.kind==='rabbit_trap'&&!['forest','grass'].includes(terrain(c.x,c.y)))return false;
+    if(b.kind==='port'&&![[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>validateCoord(c.x+dx,c.y+dy)&&terrain(c.x+dx,c.y+dy)==='water'))return false;
+    return !placed.some(other=>buildingsOverlap({...b,x:c.x,y:c.y},other));
+   });
+   if(!possible)throw new Error('Impossible de repositionner le bâtiment n°'+b.id+' : espace découvert insuffisant');
+   occupied.delete(b.x+','+b.y);occupied.add(possible.x+','+possible.y);
+   await client.query('UPDATE origins_buildings SET x=$2,y=$3 WHERE id=$1',[b.id,possible.x,possible.y]);
+   placed.push({...b,x:possible.x,y:possible.y});moved++;
+  }
+  await client.query("INSERT INTO metropolis_layout_migrations(migration_id) VALUES('v51.3-footprints')");
+  await client.query('COMMIT');
+  console.log('METROPOLIS V51.3: espaces de construction corrigés, '+moved+' bâtiment(s) repositionné(s).');
+ }catch(e){await client.query('ROLLBACK');throw e}
+ finally{client.release()}
+}
+
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
-await init();app.listen(PORT,'0.0.0.0',()=>console.log(`Origins MMO alpha listening on ${PORT}`));
+await init();
+await migrateExistingBuildingClearances();
+app.listen(PORT,'0.0.0.0',()=>console.log(`Origins MMO alpha listening on ${PORT}`));

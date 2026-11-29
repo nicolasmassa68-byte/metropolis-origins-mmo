@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V51.2 — Interaction mobile</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V51.3 — Constructions sans chevauchement</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -92,7 +92,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #e8c485;outline-offse
 /* V42 — réglages graphiques et interaction accessibles */
 .graphics-quality{display:grid;gap:7px}.graphics-quality label{display:block;color:#f2d5a5}.graphics-quality select{width:100%;min-height:44px;background:#1f3a30;color:#f5e9d1}
 @media (max-width:720px){.graphics-quality select{font-size:16px}}
-.race-picker{width:100%;padding:12px;margin:6px 0 2px;background:#1a3128;color:#f5e8d4;border:1px solid #6f8a6f;border-radius:10px;font-size:16px}.race-notice{font-size:13px;color:#d4dece;margin:5px 0 12px;line-height:1.55}.race-chip{display:inline-block;font-size:12px;color:#eccd94;border:1px solid #8e8159;border-radius:9px;padding:3px 8px;margin-top:3px}.culture-panel{margin:12px 0;padding:14px;border:1px solid #a48f60;border-radius:14px;background:linear-gradient(130deg,#2c3b2b,#162b24);box-shadow:inset 0 0 24px #dca35b0b}.culture-heading{font-size:15px;font-weight:800;color:#f5dc9a}.culture-summary{font-size:13px;line-height:1.55;padding:7px 0;color:#e5e9d7}.culture-details{font-size:12px;line-height:1.6;color:#cbd9c5;margin-bottom:9px}.culture-panel button{width:100%;margin-top:5px}.race-notice{min-height:45px}</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V51</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+.race-picker{width:100%;padding:12px;margin:6px 0 2px;background:#1a3128;color:#f5e8d4;border:1px solid #6f8a6f;border-radius:10px;font-size:16px}.race-notice{font-size:13px;color:#d4dece;margin:5px 0 12px;line-height:1.55}.race-chip{display:inline-block;font-size:12px;color:#eccd94;border:1px solid #8e8159;border-radius:9px;padding:3px 8px;margin-top:3px}.culture-panel{margin:12px 0;padding:14px;border:1px solid #a48f60;border-radius:14px;background:linear-gradient(130deg,#2c3b2b,#162b24);box-shadow:inset 0 0 24px #dca35b0b}.culture-heading{font-size:15px;font-weight:800;color:#f5dc9a}.culture-summary{font-size:13px;line-height:1.55;padding:7px 0;color:#e5e9d7}.culture-details{font-size:12px;line-height:1.6;color:#cbd9c5;margin-bottom:9px}.culture-panel button{width:100%;margin-top:5px}.race-notice{min-height:45px}</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V51.3</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -168,17 +168,33 @@ function clearPreview(){
   pendingBuild=null;$('buildConfirm').hidden=true;
   if(ghostBuild){ghostBuild.parent?.remove(ghostBuild);ghostBuild.traverse(o=>{if(o.isMesh&&o.material?.userData?.previewMaterial)o.material.dispose()});ghostBuild=null}
 }
+// Même emprise de bâtiments que le serveur V51.3 (/api/config).
+// Les modèles GLB font souvent 2 à 4 parcelles de large, jamais seulement une case.
+function buildingFootprint(kind,race){
+ if(kind==='rabbit_trap')return [.96,.93];
+ return config?.footprints?.[race]?.[kind]||config?.footprints?.human?.[kind]||[2.4,2.4];
+}
+function buildingCollision(x,y,kind){
+ const footprint=buildingFootprint(kind,player?.race||'human');
+ const gap=Number(config?.buildingGap??.40);
+ return (chunk?.buildings||[]).find(b=>{
+  const existing=buildingFootprint(b.kind,b.race||player?.race||'human');
+  return Math.abs(x-Number(b.x))<(footprint[0]+existing[0])/2+gap &&
+         Math.abs(y-Number(b.y))<(footprint[1]+existing[1])/2+gap;
+ })||null;
+}
 function showBuildPreview(x,y,kind){
   clearPreview();if(!chunk||!config||!village||!worldGroup){status('Carte indisponible : recharge le village.');return;}
   const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
   const cost=config.costs[kind];if(!cost||lx<0||lx>=32||ly<0||ly>=32){status('Impossible de prévisualiser cette parcelle.');return;}
   pendingBuild={x,y,kind};
   const occupied=chunk.buildings.some(b=>Number(b.x)===x&&Number(b.y)===y);
+  const overlapping=buildingCollision(x,y,kind);
   const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
   const r=village.resources;
   const enough=r.wood>=cost.wood&&r.stone>=cost.stone&&r.food>=cost.food;
   const water=chunk.types?.[ly]?.[lx]==='water';
-  const problem=occupied?'Cette parcelle est déjà occupée.':!known?'Cette parcelle n’est pas encore explorée.':water?'Impossible de bâtir dans l’eau.':!enough?'Tu n’as pas assez de ressources.':'';
+  const problem=occupied?'Cette parcelle est déjà occupée.':overlapping?'Trop près d’un bâtiment existant : laisse un espace libre autour des bâtiments.':!known?'Cette parcelle n’est pas encore explorée.':water?'Impossible de bâtir dans l’eau.':!enough?'Tu n’as pas assez de ressources.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
   structure(kind,lx-15.5,h+.06,ly-15.5,true);
@@ -989,13 +1005,13 @@ function nearestFrontier(){
  }
  return best;
 }
-function nearestBuildable(){
+function nearestBuildable(kind){
  if(!chunk||!player)return null;
  const occupied=new Set((chunk.buildings||[]).map(b=>b.x+','+b.y));
  let best=null,score=Infinity;
  for(const p of chunk.discovered||[]){
   const x=Number(p.x),y=Number(p.y),lx=x-chunk.cx*32,ly=y-chunk.cy*32;
-  if(lx<0||lx>=32||ly<0||ly>=32||chunk.types?.[ly]?.[lx]==='water'||occupied.has(x+','+y))continue;
+  if(lx<0||lx>=32||ly<0||ly>=32||chunk.types?.[ly]?.[lx]==='water'||occupied.has(x+','+y)||buildingCollision(x,y,kind))continue;
   const d=(x-player.x)**2+(y-player.y)**2;
   if(d<score){score=d;best={x,y};}
  }
@@ -1013,8 +1029,8 @@ $('quickExplore').onclick=()=>{
 };
 $('quickPlace').onclick=()=>{
  if(mode==='explore'){status('Choisis d’abord un bâtiment dans la liste ci-dessus, puis appuie sur Placer.');return;}
- const tile=nearestBuildable();
- if(!tile){status('Aucune parcelle connue et libre dans ce secteur. Explore ou change de secteur.');return;}
+ const tile=nearestBuildable(mode);
+ if(!tile){status('Pas assez d’espace libre pour ce bâtiment. Explore plus loin et laisse de la place entre les constructions.');return;}
  showBuildPreview(tile.x,tile.y,mode);
 };
 function chooseBuilding(kind){

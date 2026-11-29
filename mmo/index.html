@@ -1411,10 +1411,11 @@ body{background:#0b1c16}
  <h3>📍 Tribus découvertes</h3><div id="scoutKnownList" aria-live="polite"></div>
 </section>
 </div><div id="construction" class="card panel"><div class="panel-head construction-hero"><div class="construction-hero-copy"><span class="construction-kicker">🏛️ DÉVELOPPEMENT DU VILLAGE</span><h2>🔨 Construire</h2><p>Choisis un bâtiment et développe ta tribu.</p></div><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="constructionResources" class="construction-resources" role="group" aria-label="Ressources disponibles pour construire"><div class="construction-resources-caption">📦 Ressources disponibles</div><div class="construction-resources-grid"><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🪵</span><strong id="buildResWood">—</strong><small>Bois</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🪨</span><strong id="buildResStone">—</strong><small>Pierre</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🍎</span><strong id="buildResFood">—</strong><small>Nourriture</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">📚</span><strong id="buildResKnowledge">—</strong><small>Savoir</small></div></div></div><details class="construction-help"><summary>ℹ️ Comment construire un bâtiment ?</summary><p>Choisis un bâtiment, puis touche une parcelle sur la carte. Ajuste son emplacement avec les flèches et confirme la construction.</p></details><div id="constructionLiveSummary" class="construction-live-summary" aria-label="Résumé des bâtiments"><div class="livestock-counts"><div><span aria-hidden="true">🏠</span><strong id="constructBuiltCount">—</strong><small>Bâtiments</small></div><div><span aria-hidden="true">🏗️</span><strong id="constructSiteCount">—</strong><small>Chantiers</small></div><div><span aria-hidden="true">👷</span><strong id="constructFreeCount">—</strong><small>Ouvriers libres</small></div></div><div class="livestock-overview"><span>🛖 Habitations <b id="constructHuts">—</b></span><span>🌱 Champs <b id="constructFarms">—</b></span><span>🐖 Enclos <b id="constructPens">—</b></span><span>📦 Réserves <b id="constructStores">—</b></span></div></div><div id="constructionSitesSummary" class="construction-sites-summary" aria-live="polite"></div><div class="guide">Choisis un bâtiment ci-dessous. Touche un bâtiment puis une parcelle sur la carte. Ajuste sa position avec les flèches avant de confirmer la construction.</div><div class="construction-section-heading">✨ Effets des bâtiments <small>Bonus de la tribu</small></div><div id="buildingBenefitsSummary" class="guide" aria-live="polite">Les bonus de tes bâtiments apparaîtront ici.</div><div class="construction-section-heading">🏛️ Catalogue des bâtiments <small>Choisis pour construire</small></div><div id="modeTools"><button data-mode="hut">Hutte</button><button data-mode="fire">Foyer</button><button data-mode="farm">Champ</button><button data-mode="store">Réserve</button><button data-mode="reservoir">💧 Réservoir d’eau</button><button data-mode="work">Atelier</button><button data-mode="sawmill">Scierie</button><button data-mode="quarry">⛏️ Carrière de pierre</button><button data-mode="gather">Collecte</button><button data-mode="palisade">Palissade</button><button data-mode="guard">Garde</button><button data-mode="port">⚓ Port primitif</button><button data-mode="rabbit_trap">🐇 Piège à lapins</button><button data-mode="pen">🐖 Enclos</button></div><details class="drawer" style="margin:12px 0"><summary>🎨 Voir les références architecturales</summary><p class="guide">Modèles 3D glTF texturés (GLB) : huttes, maison du chef, réserve, atelier et tour de garde. La planche reste une référence visuelle : les modèles sont des actifs de jeu originaux, au style néolithique.</p><img src="./art/architecture-neolithique.png" alt="Planche de références de neuf bâtiments préhistoriques en chaume, terre et bois" loading="lazy" style="width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:12px" /></details><p class="guide">🏛️ Les habitations, réserves, ateliers, enclos, ports, palissades, tours, foyers, champs et zones de collecte adoptent automatiquement le style de ton peuple. Le coût et les règles de construction restent identiques.</p><p class="guide"><a href="./model-viewer.html" target="_blank" rel="noopener" style="color:#f0d7a4">🔎 Voir les bâtiments et décorations des six peuples en 3D</a></p><div id="costs"></div><div class="guide" style="margin-top:9px"><strong>⚓ Navigation primitive</strong><p>Construis un port en bois sur une côte, puis recherche la navigation (25 savoir) pour fabriquer une pirogue (35 bois, 8 pierre). Explore ensuite les cases maritimes.</p><div id="navSummary" class="note">Recherche non effectuée.</div><div class="bar"><button id="researchNavigation">📜 Rechercher navigation</button><button id="craftBoat">🛶 Construire bateau</button></div></div></div><div id="villagers" class="card panel"><div class="panel-head"><h2>👥 Habitants et besoins</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="needsSummary" class="guide"></div><div id="citizenRoutineSummary" class="citizen-routine-summary" aria-live="polite">👥 Les routines du village sont synchronisées avec les besoins des habitants.</div><section id="citizenInitiativePanel" class="citizen-initiative-panel"><div class="citizen-initiative-head"><strong>🤝 Initiatives des habitants</strong><button id="citizenInitiativeToggle" type="button">Chargement…</button></div><p id="citizenInitiativeSummary" class="micro">Les citoyens libres peuvent agir pour aider la tribu lorsqu’une réserve est basse.</p>
-<details id="citizenStockGoals" class="citizen-stock-goals"><summary>📦 Gérer les réserves minimales</summary>
- <p class="micro">Fixe une quantité minimale pour déclencher les initiatives. Les habitants récoltent si le stock est inférieur au seuil. Les stocks ne dépasseront pas leur capacité.</p>
+<details id="citizenStockGoals" class="citizen-stock-goals"><summary>📦 Réserves et approvisionnement <span class="citizen-stock-summary-hint">Objectifs, prévisions et responsables</span></summary>
+ <p class="micro citizen-stock-explainer">Définis le stock à conserver. Le jeu projette la production et la consommation sur 2 heures réelles. Un citoyen libre peut intervenir avant la pénurie.</p>
+ <div id="citizenStockOverview" class="citizen-stock-overview" aria-live="polite"></div>
  <div id="citizenStockGoalRows" class="citizen-stock-goal-rows"></div>
- <div class="citizen-stock-goal-actions"><button type="button" id="citizenSaveGoals">💾 Enregistrer les seuils</button><button type="button" id="citizenResetGoals">↺ Valeurs par défaut</button></div>
+ <div class="citizen-stock-goal-actions"><button type="button" id="citizenSaveGoals">💾 Enregistrer mes objectifs</button><button type="button" id="citizenResetGoals">↺ Seuils automatiques</button></div>
  <small id="citizenStockGoalStatus" aria-live="polite"></small>
 </details></section><div id="foodConsumptionSummary" class="guide">🍎 Calcul de la consommation horaire…</div><div id="waterConsumptionSummary" class="guide">💧 Calcul des besoins en eau…</div><details class="drawer"><summary>🎭 Apparence des peuples — modèles 3D V49</summary><p class="guide">Chaque peuple possède un citoyen GLB et des bâtiments spécifiques : habitat, réserve, atelier, palissade, tour, foyer, champs et collecte. Les décorations varient aussi selon le peuple. Leur apparence dépend du peuple enregistré à la fondation de la tribu. Depuis la V51, filles et garçons utilisent des modèles GLB distincts avec animations articulées et conservent leur identité en grandissant.</p></details><section id="culturePanel" class="culture-panel"><div class="culture-heading">🏛️ Héritage de ton peuple</div><div id="cultureSummary" class="culture-summary">Chargement de la civilisation…</div><div id="cultureDetails" class="culture-details"></div><button id="researchHeritage" type="button">📜 Étudier notre tradition (30 savoir)</button></section><div class="guide" id="jobGuide">📖 Infos métiers : <span id="jobCodex"></span></div><div class="guide">Renommage autorisé uniquement pour les deux fondateurs et les enfants nés dans ta tribu. Garçons et filles ont leurs modèles 3D et conservent leur sexe à l’âge adulte. Une formation de métier dure 3 jours de jeu : aucun travail pendant ce temps.</div><div id="stocks" class="stat"></div><div id="citizenFilterBar" class="citizen-filter-bar" hidden aria-live="polite"></div><div id="people" class="jobs"></div></div><div id="animalsPanel" class="card panel" aria-label="Piégeage et élevage">
  <div class="panel-head livestock-hero">
@@ -5089,38 +5090,98 @@ const STOCK_GOAL_KINDS=[
  {key:'wood',name:'🪵 Bois'},
  {key:'stone',name:'🪨 Pierre'}
 ];
+function stockTimeReadable(hours){
+ if(hours===null||hours===undefined||!Number.isFinite(Number(hours)))return 'Pas de baisse prévue';
+ if(Number(hours)<=0)return 'Seuil atteint';
+ const minutes=Math.ceil(Number(hours)*60);
+ if(minutes<60)return 'Dans '+minutes+' min';
+ const h=Math.floor(minutes/60),m=minutes%60;
+ return 'Dans '+h+' h'+(m?' '+String(m).padStart(2,'0'):'');
+}
 function renderCitizenStockGoals(){
  const record=village?.initiatives;
- const rows=$('citizenStockGoalRows');
- if(!rows)return;
- // Ne pas effacer une saisie en cours lorsque le jeu se synchronise.
+ const rows=$('citizenStockGoalRows'),overview=$('citizenStockOverview');
+ if(!rows||!overview)return;
+ // Ne jamais réécrire les seuils pendant une saisie ou un enregistrement.
  if(stockGoalsSaving||rows.contains(document.activeElement))return;
- rows.replaceChildren();
+ rows.replaceChildren();overview.replaceChildren();
  if(!record){rows.textContent='Réglages disponibles après la mise à jour du serveur.';return}
+ const plans=record.projected||[];
+ const countRisks=plans.filter(p=>p.atRisk).length;
+ const countActive=plans.reduce((n,p)=>n+(p.assigned?.length||0),0);
+ const headline=document.createElement('strong');
+ headline.textContent=countRisks?'⚠️ '+countRisks+' réserve'+(countRisks>1?'s':'')+' à surveiller':
+  '✅ Réserves stables sur les 2 prochaines heures';
+ const meta=document.createElement('small');
+ meta.textContent=countActive+' mission'+(countActive>1?'s':'')+' automatique'+(countActive>1?'s':'')+' en cours · '+
+  (record.enabled?'Initiatives activées':'Initiatives en pause');
+ overview.append(headline,meta);
  for(const resource of STOCK_GOAL_KINDS){
   const key=resource.key,cap=Math.max(0,Number(record.capacities?.[key]||0));
   const stock=Math.max(0,Number(village?.resources?.[key]||0));
   const target=Math.min(cap,Math.max(0,Number(record.targets?.[key]||0)));
-  const label=document.createElement('label');label.className='citizen-stock-goal-row';
-  const caption=document.createElement('span');caption.textContent=resource.name;
+  const forecast=plans.find(q=>q.kind===key)||null;
+  const projected=forecast?Math.round(Number(forecast.projected)*10)/10:null;
+  const risk=Boolean(forecast?.atRisk),below=stock<target;
+  const card=document.createElement('article');
+  card.className='citizen-stock-goal-row'+(risk?' citizen-stock-goal-risk':'');
+  const heading=document.createElement('div');heading.className='citizen-stock-row-heading';
+  const caption=document.createElement('strong');caption.textContent=resource.name;
+  const state=document.createElement('span');state.className='citizen-stock-state';
+  state.textContent=cap<=0?'Aucun stockage':risk?'⚠️ À surveiller':'✓ Stable';
+  heading.append(caption,state);
+  const levels=document.createElement('div');levels.className='citizen-stock-levels';
+  const actual=document.createElement('strong');actual.textContent=stock+' / '+cap;
+  const net=document.createElement('small');
+  const rate=Number(forecast?.netHour||0);
+  net.textContent=(rate>0?'+':'')+(Math.round(rate*100)/100)+' /h';
+  if(rate<0)net.className='negative';
+  levels.append(actual,net);
+  const rail=document.createElement('div');rail.className='citizen-stock-meter';
+  const fill=document.createElement('span');fill.style.width=(cap>0?Math.min(100,stock/cap*100):0)+'%';
+  rail.append(fill);
+  const forecastRow=document.createElement('div');forecastRow.className='citizen-stock-forecast';
+  const next=document.createElement('span');
+  next.textContent='⏱️ '+(target===0?'Objectif désactivé':stock<=target?'Sous le minimum':stockTimeReadable(forecast?.toTargetHours));
+  const expected=document.createElement('span');expected.textContent='Dans 2 h : '+(projected===null?'—':projected);
+  forecastRow.append(next,expected);
+  if(rate<0&&forecast?.toEmptyHours!==null&&forecast?.toEmptyHours!==undefined){
+   const depletion=document.createElement('small');depletion.className='citizen-stock-depletion';
+   depletion.textContent='Réserve épuisée : '+stockTimeReadable(forecast.toEmptyHours);
+   forecastRow.append(depletion);
+  }
+  const assignment=document.createElement('div');assignment.className='citizen-stock-assignment';
+  const active=forecast?.assigned||[];
+  if(active.length){
+   const worker=active[0];
+   const msLeft=new Date(worker.completesAt).getTime()-Date.now();
+   assignment.textContent='👷 '+(worker.name||'Un habitant')+
+    ' en mission · Retour '+(msLeft>0?stockTimeReadable(msLeft/3600000):'imminent');
+  }else if(!record.enabled){
+   assignment.textContent='⏸️ Approvisionnement automatique désactivé';
+  }else if(!target||cap<=0){
+   assignment.textContent='— Aucune mission nécessaire pour cet objectif';
+  }else if(forecast?.candidateName){
+   assignment.textContent='🙋 '+forecast.candidateName+' disponible · '+
+    (forecast.dispatchTodayAvailable?'Mission possible si une parcelle convient':'Quota quotidien déjà utilisé');
+  }else if(risk||below){
+   assignment.textContent='⚠️ Aucun travailleur qualifié libre actuellement';
+  }else{
+   assignment.textContent='✓ Aucun réapprovisionnement nécessaire';
+  }
+  const edit=document.createElement('label');edit.className='citizen-stock-editor';
+  const editLabel=document.createElement('span');editLabel.textContent='Stock minimum souhaité';
   const input=document.createElement('input');input.type='number';input.inputMode='numeric';
   input.min='0';input.max=String(cap);input.step='1';
-  input.value=String(target);input.dataset.stockGoalKey=key;
-  input.disabled=cap<=0;
+  input.value=String(target);input.dataset.stockGoalKey=key;input.disabled=cap<=0;
   input.setAttribute('aria-label','Seuil minimal : '+resource.name);
-  const info=document.createElement('small');
-  const forecast=record.projected?.find(q=>q.kind===key);
-  const projected=forecast?Math.round(Number(forecast.projected)*10)/10:null;
-  const forecastPhrase=forecast&&cap>0
-   ?' · Dans '+Number(record.forecastHours||2)+' h : '+projected
-   +(forecast.atRisk?' ⚠️ Risque de pénurie':' ✓ Prévision correcte'):'';
-  info.textContent='En stock : '+stock+' / '+cap+
-   (cap<=0?' · Stockage non construit':stock<target?' · ⚠️ Sous le seuil':' · ✓ Objectif actuel atteint')+
-   forecastPhrase;
-  if(forecast?.atRisk)label.classList.add('citizen-stock-goal-risk');
-  label.append(caption,input,info);rows.append(label);
+  const capLabel=document.createElement('small');capLabel.textContent='Maximum : '+cap+' · 0 = aucune initiative pour cette ressource';
+  edit.append(editLabel,input,capLabel);
+  card.append(heading,levels,rail,forecastRow,assignment,edit);
+  rows.append(card);
  }
 }
+
 async function saveCitizenStockGoals(reset=false){
  if(stockGoalsSaving)return;
  const record=village?.initiatives;if(!record)return;

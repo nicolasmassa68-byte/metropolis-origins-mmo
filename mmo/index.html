@@ -1514,6 +1514,65 @@ $('harvestSelected').onclick=async()=>{
  }
 };
 
+
+let lastConstructionPoll=0,constructionPollBusy=false;
+function constructionProgress(site){
+ const total=Math.max(1,Number(site.duration_ms)||1);
+ const elapsed=Math.max(0,Date.now()-new Date(site.started_at).getTime());
+ return {total,remaining:Math.max(0,total-elapsed),percent:Math.min(100,Math.max(0,Math.round(elapsed/total*100)))};
+}
+function renderConstructionSites(){
+ const wrapper=$('constructionSitesSummary');
+ if(!wrapper)return;
+ wrapper.replaceChildren();
+ const sites=village?.constructionSites||[];
+ const heading=document.createElement('strong');
+ heading.textContent='🏗️ Chantiers en cours · '+sites.length;wrapper.append(heading);
+ if(!sites.length){
+  const empty=document.createElement('div');empty.className='site-hint';
+  empty.textContent='Aucun chantier en cours. Les bâtiments existants sont déjà terminés.';
+  wrapper.append(empty);return;
+ }
+ for(const site of sites){
+  const item=document.createElement('div');item.className='construction-site-item';
+  const name=document.createElement('strong');
+  name.textContent='🏗️ '+(buildNames[site.kind]||site.kind)+' · Parcelle '+site.x+', '+site.y;item.append(name);
+  const remaining=document.createElement('span');
+  remaining.dataset.constructionTimer=String(site.id);
+  remaining.textContent='⏳ Travaux en cours…';item.append(remaining);
+  const progress=document.createElement('progress');progress.max=100;progress.value=0;
+  progress.dataset.constructionProgress=String(site.id);
+  progress.setAttribute('aria-label','Progression du chantier '+(buildNames[site.kind]||site.kind));
+  item.append(progress);wrapper.append(item);
+ }
+ updateConstructionTimers(false);
+}
+function updateConstructionTimers(checkCompletion=true){
+ if(!village)return;
+ let finished=false;
+ for(const site of village.constructionSites||[]){
+  const state=constructionProgress(site);
+  const timer=document.querySelector('[data-construction-timer="'+String(site.id)+'"]');
+  const bar=document.querySelector('[data-construction-progress="'+String(site.id)+'"]');
+  if(timer)timer.textContent=state.remaining>0
+   ?'⏳ '+timeLabel(state.remaining)+' restantes'
+   :'✅ Travaux terminés, validation en cours…';
+  if(bar)bar.value=state.percent;
+  if(selectedTile?.construction&&String(selectedTile.construction.id)===String(site.id)){
+   $('tileSelectionInfo').textContent='🏗️ Chantier '+(buildNames[site.kind]||site.kind)
+    +' · '+state.percent+' % · '+(state.remaining>0?timeLabel(state.remaining)+' restantes':'Finalisation en cours…')
+    +'. Les bonus commencent après achèvement.';
+  }
+  if(state.remaining<=0)finished=true;
+ }
+ if(checkCompletion&&finished&&!constructionPollBusy&&!refreshing&&!buildBusy&&Date.now()-lastConstructionPoll>7000){
+  lastConstructionPoll=Date.now();constructionPollBusy=true;
+  loadVillage().then(()=>chunkAt(focus.cx,focus.cy))
+   .catch(err=>status('⚠️ Chantier : '+err.message))
+   .finally(()=>{constructionPollBusy=false});
+ }
+}
+
 function renderHudActivities(){
  const list=$('hudActivityList'),counter=$('hudActivityCount');
  if(!list||!counter||!village)return;
@@ -1548,6 +1607,11 @@ function renderHudActivities(){
   const verb={wood:'🪓 Coupe de bois',stone:'⛏️ Extraction de pierre',food:'🧺 Cueillette de plantes'}[mission.kind]||'🛠️ Travail';
   addActivity(verb,mission.person_name+' · Parcelle '+mission.x+', '+mission.y,
    'actions','work',mission.id);
+ }
+ for(const site of village.constructionSites||[]){
+  addActivity('🏗️ '+(buildNames[site.kind]||site.kind)+' en construction',
+   'Parcelle '+site.x+', '+site.y+' · bonus après la fin des travaux',
+   'construction','construction',site.id);
  }
  const day=Number(village.world?.day)||1;
  for(const person of village.people||[]){
@@ -1593,6 +1657,13 @@ function updateHudActivityTimers(){
    const elapsed=Date.now()-started;
    stage=elapsed<outward?'🚶 Aller':elapsed<outward+stay?'🔎 Exploration':elapsed<all?'🏠 Retour':'✅ Terminé';
    remaining=all-elapsed;
+  }else if(card.dataset.hudTimerType==='construction'){
+   const site=(village.constructionSites||[]).find(q=>String(q.id)===card.dataset.hudTimerId);
+   if(!site)continue;
+   started=new Date(site.started_at).getTime();
+   all=Number(site.duration_ms)||1;
+   remaining=all-(Date.now()-started);
+   stage=remaining>0?'🏗️ Construction':'✅ Travaux achevés';
   }else if(card.dataset.hudTimerType==='work'){
    const work=jobs.find(w=>String(w.id)===card.dataset.hudTimerId);
    if(!work)continue;
@@ -1884,7 +1955,7 @@ async function loadVillage(){
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
- renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();spawnVillagers();
+ renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();spawnVillagers();
 }
 async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
@@ -2108,7 +2179,7 @@ if(token&&api)(async()=>{
   }
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
-})();setInterval(()=>{if(player&&!document.hidden){updateWorkTimers();updateHudActivityTimers();if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
+})();setInterval(()=>{if(player&&!document.hidden){updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

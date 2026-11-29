@@ -3175,7 +3175,7 @@ function ensureBuildingModel(id){
    });
    neolithicModels.set(id,model);
    for(const container of modelWaiters.get(id)||[]){
-     if(container.userData.glbFallback&&container.parent){container.clear();container.add(model.clone(true));container.userData.glbFallback=false}
+     if(container.userData.glbFallback&&container.parent){const accents=container.children.filter(child=>child.name==='CivilizationArchitecturalDetails');container.clear();container.add(model.clone(true),...accents);container.userData.glbFallback=false}
    }
    modelWaiters.delete(id);
  },undefined,error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});

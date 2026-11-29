@@ -1,4 +1,4 @@
-// Deploy sync: high-detail mobile visuals in mmo/; no database, simulation, or save changes.
+// Deploy sync: visual V2 vegetation, roofs, water and labels in mmo/; saves unchanged.
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';

@@ -827,7 +827,7 @@ const codexJobs={
 const codexBuildings={
  hut:'Logement de 3 habitants. Améliore leur récupération d’énergie et les protège des intempéries.',
  fire:'Foyer : +2 énergie par habitant et par jour, jusqu’à deux foyers.',
- farm:'Champ cultivé : +3 nourritures par jour et par champ, jusqu’à cinq champs.',
+ farm:'Champ interactif : sélectionne une culture, arrose ou profite de la pluie, puis récolte quand elle est mûre.',
  store:'Réserve : augmente les limites de +80 bois, +60 pierre, +50 nourriture et +40 savoir. Cinq réserves prises en compte.',
  work:'Atelier : +1 savoir par jour pour chaque savant actif.',
  sawmill:'Scierie : +2 bois par jour (jusqu’à cinq) et +1 bois/jour par bûcheron actif.',
@@ -2463,8 +2463,7 @@ function renderFarmPanel(){
  select.replaceChildren();
  for(const plot of plots){
   const option=document.createElement('option');option.value=String(plot.building_id);
-  const building=(player?.buildings||[]).find(b=>String(b.id)===String(plot.building_id));
-  option.textContent='🌱 Champ '+(building?building.x+', '+building.y:'#'+plot.building_id);
+  option.textContent='🌱 Champ '+plot.x+', '+plot.y;
   select.append(option);
  }
  if(plots.some(p=>String(p.building_id)===String(selectedFarmId)))select.value=String(selectedFarmId);
@@ -2578,12 +2577,12 @@ function openOwnedBuilding(building){
  const bonus=village?.buildingBonuses||{},effects=[];
  switch(kind){
   case 'farm':
-   effects.push('🌾 Ce champ apporte jusqu’à +3 nourriture par jour de jeu (5 champs maximum pris en compte).');
-   effects.push('🍎 Bonus automatique total de la tribu (champs + collecte) : +'+(bonus.passive?.food||0)+' nourriture/jour.');
+   effects.push('🌾 Choisis ta culture et arrose ce champ. La croissance dépend de la saison et de la météo.');
+   effects.push('🧺 Récolte manuelle : les récoltes remplissent la réserve de nourriture.');
    break;
   case 'gather':
    effects.push('🌿 Cette collecte apporte jusqu’à +1 nourriture par jour (5 zones maximum).');
-   effects.push('🍎 Total automatique champs + collecte : +'+(bonus.passive?.food||0)+' nourriture/jour.');
+   effects.push('🍎 Collecte automatique : +'+(bonus.passive?.food||0)+' nourriture/jour.');
    break;
   case 'sawmill':
    effects.push('🪵 Cette scierie apporte jusqu’à +2 bois par jour (5 scieries maximum).');
@@ -2913,6 +2912,7 @@ async function loadVillage(){
   row.append(care,slaughter);herd.append(row);
  }
  renderEnclosureFocus();
+ renderFarmPanel();
 
  const alerts=village.people.filter(p=>p.hunger<35||p.energy<25||p.health<50);
  $('needsSummary').textContent=alerts.length?`⚠️ ${alerts.length} habitant(s) nécessitent de l'attention. Construis des huttes et assure les réserves de nourriture.`:'✅ Les habitants vont bien. Gère leurs métiers et leur logement.';
@@ -3422,7 +3422,7 @@ function chooseBuilding(kind){
  closePanels();
 }
 const buildOptions={
- hut:['🏠','3 places de logement'],fire:['🔥','+2 énergie / jour'],farm:['🌾','+3 nourriture / jour'],
+ hut:['🏠','3 places de logement'],fire:['🔥','+2 énergie / jour'],farm:['🌾','Plantes à semer et récolter selon les saisons'],
  store:['📦','+80 bois · +60 pierre · +50 nourriture · +40 savoir'],work:['⚒️','+1 savoir / savant'],sawmill:['🪚','+2 bois / jour'],gather:['🌿','+1 nourriture / jour'],
  palisade:['🪵','+1 santé / habitant'],guard:['🏹','+1 santé / habitant'],port:['⚓','Pêche : +1 nourriture / pêcheur'],
  rabbit_trap:['🐇','Capture tous les 3 jours, à vérifier sur la carte'],pen:['🐖','Accueillir les animaux']
@@ -3451,7 +3451,7 @@ function updateBuildingBonuses(){
  const daily=bonus.passive||{};
  const lines=[
   '🪵 +'+(daily.wood||0)+' bois / jour (scieries)',
-  '🍎 +'+(daily.food||0)+' nourriture / jour (champs et collecte)',
+  '🍎 +'+(daily.food||0)+' nourriture / jour (collecte) · champs à récolter manuellement',
   '📦 Capacités : 🪵 '+(bonus.storageCaps?.wood||160)
     +' · 🪨 '+(bonus.storageCaps?.stone||120)
     +' · 🍎 '+(bonus.storageCaps?.food||100)

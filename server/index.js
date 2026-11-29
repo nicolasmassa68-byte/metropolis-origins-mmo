@@ -49,7 +49,7 @@ function throttle(label,max,windowMs){return (req,res,next)=>{
  next();
 }}
 
-const EPOCH=Date.UTC(2026,10,18), DAY_MS=30*60*1000;
+let EPOCH=Date.UTC(2026,10,18); const DAY_MS=30*60*1000;
 const worldDay=()=>Math.max(1,Math.floor((Date.now()-EPOCH)/DAY_MS)+1);
 const seasons=['Printemps','Été','Automne','Hiver'];
 const season=()=>seasons[Math.floor((worldDay()-1)/30)%4];
@@ -62,6 +62,15 @@ function weather(day=worldDay()){
 }
 
 const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur'];
+const CULTURES=Object.freeze({
+ human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
+ dwarf:{label:'Nains',specialty:'mineur des profondeurs',resource:'stone',specialtyOutput:3,passiveJob:'tailleur de pierre',passiveResource:'stone'},
+ elf:{label:'Elfes',specialty:'gardien des bois',resource:'wood',specialtyOutput:3,passiveJob:'bûcheron',passiveResource:'wood'},
+ dragon:{label:'Draconiens',specialty:'érudit des flammes',resource:'knowledge',specialtyOutput:3,passiveJob:'savant',passiveResource:'knowledge'},
+ orc:{label:'Orcs',specialty:'traqueur de guerre',resource:'food',specialtyOutput:4,passiveJob:'chasseur',passiveResource:'food'},
+ fairy:{label:'Fées',specialty:'herboriste féerique',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'}
+});
+const CULTURE_RESEARCH_COST=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 const EXPEDITION_MS_PER_TILE=45*1000; // 45 secondes par parcelle à l'aller ET au retour.
 const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food'};
@@ -83,11 +92,14 @@ function elevation(x,y){
   const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55;
   return Math.round(Math.max(0,Math.min(3,1.2+h))*10)/10;
 }
+const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées'});
 async function init(){
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_players (
     id BIGSERIAL PRIMARY KEY, name VARCHAR(25) NOT NULL, token_hash CHAR(64) UNIQUE NOT NULL,
     x INTEGER NOT NULL, y INTEGER NOT NULL, created_at TIMESTAMPTZ DEFAULT now(), last_seen TIMESTAMPTZ DEFAULT now()
   )`);
+  await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS race VARCHAR(16) NOT NULL DEFAULT 'human'`);
+  await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS heritage_researched BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_discoveries (
     player_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,
     x INTEGER NOT NULL, y INTEGER NOT NULL,
@@ -150,6 +162,17 @@ async function init(){
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS rename_allowed BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS training_until_day INTEGER`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS training_job VARCHAR(32)`);
+  // V51 : sexe des personnages enregistré côté serveur, y compris les anciennes sauvegardes.
+  // Pour les anciens enfants, l'attribution déterministe est enregistrée une seule fois.
+  await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS sex CHAR(1) CHECK (sex IN ('M','F'))`);
+  await pool.query(`WITH ranked AS (
+    SELECT id,ROW_NUMBER() OVER(PARTITION BY player_id ORDER BY id) AS rn FROM origins_people
+  ) UPDATE origins_people p SET sex=CASE
+    WHEN r.rn=1 AND p.name='Ada' THEN 'F'
+    WHEN r.rn=2 AND p.name='Noé' THEN 'M'
+    WHEN MOD(p.id,2)=0 THEN 'F' ELSE 'M' END
+    FROM ranked r WHERE p.id=r.id AND p.sex IS NULL`);
+  await pool.query(`ALTER TABLE origins_people ALTER COLUMN sex SET NOT NULL`);
   // Les deux premiers habitants de chaque tribu sont les fondateurs, y compris pour les anciennes sauvegardes.
   await pool.query(`WITH ranked AS (SELECT id, ROW_NUMBER() OVER(PARTITION BY player_id ORDER BY id) AS rn FROM origins_people) UPDATE origins_people p SET rename_allowed=TRUE FROM ranked r WHERE p.id=r.id AND r.rn<=2`);
   // Les personnes nées de deux parents connus restent renommables ; les arrivants sans filiation restent verrouillés.
@@ -208,12 +231,12 @@ async function auth(req,res,next){
   if(account){
    if(!account.player_id)return res.status(409).json({error:'Associe une tribu à ton compte avant de jouer'});
    req.account=account;
-   const p=await pool.query('SELECT id,name,x,y FROM origins_players WHERE id=$1',[account.player_id]);
+   const p=await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE id=$1',[account.player_id]);
    if(!p.rows[0])return res.status(401).json({error:'Village introuvable'});
    req.player=p.rows[0];return next();
   }
   // Compatibilité : les clés V34-V36 restent valides pour récupérer son village.
-  const q=await pool.query('SELECT id,name,x,y FROM origins_players WHERE token_hash=$1',[hash(token)]);
+  const q=await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE token_hash=$1',[hash(token)]);
   if(!q.rows[0])return res.status(401).json({error:'Session inconnue'});
   req.player=q.rows[0];next();
  }catch(e){next(e)}
@@ -278,14 +301,16 @@ app.post('/api/admin/accounts/:id/suspension',adminAuth,throttle('admin-action',
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 });
 app.get('/api/admin/players',adminAuth,async(req,res)=>{
- const rows=await pool.query(`SELECT p.id,p.name,p.x,p.y,p.created_at,a.email AS account_email
+ const rows=await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.created_at,a.email AS account_email
  FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id ORDER BY p.id DESC LIMIT 100`);
  res.json({players:rows.rows});
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:37,day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:51,day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
+  const race=String(req.body?.race||'human');
+  if(!Object.hasOwn(RACES,race))return res.status(400).json({error:'Peuple inconnu'});
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -303,13 +328,13 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     }
     if(!found){await client.query('ROLLBACK');return res.status(503).json({error:'Aucun emplacement disponible'})}
     const token=crypto.randomBytes(32).toString('hex');
-    const p=(await client.query('INSERT INTO origins_players(name,token_hash,x,y) VALUES($1,$2,$3,$4) RETURNING id,name,x,y',[req.body.name.trim(),hash(token),x,y])).rows[0];
+    const p=(await client.query('INSERT INTO origins_players(name,token_hash,x,y,race) VALUES($1,$2,$3,$4,$5) RETURNING id,name,x,y,race',[req.body.name.trim(),hash(token),x,y,race])).rows[0];
     const cells=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(dx*dx+dy*dy<=5)cells.push([p.id,x+dx,y+dy]);
     for(const [id,a,b] of cells)await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,a,b]);
     await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4)',[p.id,x,y,'chief']);
     await client.query(`UPDATE origins_players SET last_day=$2 WHERE id=$1`,[p.id,worldDay()]);
-    await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day) VALUES
-      ($1,'Ada',24,'cueilleur',$2,$2),($1,'Noé',26,'bûcheron',$2,$2)`,[p.id,worldDay()]);
+    await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
+      ($1,'Ada',24,'cueilleur',$2,$2,'F'),($1,'Noé',26,'bûcheron',$2,$2,'M')`,[p.id,worldDay()]);
     await client.query('COMMIT');
     res.status(201).json({token,player:p,worldSize:WORLD});
   }catch(e){await client.query('ROLLBACK');console.error(e);res.status(500).json({error:'Erreur serveur'})}finally{client.release()}
@@ -392,7 +417,7 @@ async function syncVillage(id){
     await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
-    const people=(await client.query('SELECT id,name,age,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,worldDay()-player.last_day));
     const hasPort=Boolean((await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[id])).rowCount);
     if(elapsed){
@@ -400,7 +425,14 @@ async function syncVillage(id){
       for(const person of people){
         const effectiveJob=person.training_until_day && person.training_until_day<=worldDay()?person.training_job:person.job;
         const activeDays=person.training_until_day ? Math.max(0,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day))) : elapsed;
-        const key=production[effectiveJob];if(key && (effectiveJob!=='pêcheur'||hasPort))gain[key]+=activeDays*(effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1);
+        const culture=CULTURES[player.race]||CULTURES.human;
+        let key=production[effectiveJob],amount=effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
+        if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
+        if(key && (effectiveJob!=='pêcheur'||hasPort)){
+          if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
+          if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
+          gain[key]+=activeDays*amount;
+        }
       }
       // Un foyer/hutte protège les habitants ; météo défavorable augmente la fatigue.
 
@@ -423,8 +455,8 @@ async function syncVillage(id){
         [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,worldDay()]);
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
-    const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // L'expédition ne révèle sa destination qu'une fois la durée aller + séjour + retour écoulée.
     const currentExp=(await client.query('SELECT * FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL FOR UPDATE',[id])).rows[0];
@@ -441,7 +473,7 @@ async function syncVillage(id){
     const animals=(await client.query('SELECT id,species,sex,created_day,source,hunger,thirst,health FROM origins_animals WHERE player_id=$1 ORDER BY id',[id])).rows;
     const encounters=(await client.query('SELECT id,species,sex,biome,created_at FROM origins_animal_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 5',[id])).rows;
     await client.query('COMMIT');
-    return {resources:updated,people:currentPeople,homes,expedition,hasPort,animals,encounters,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,homes,expedition,hasPort,animals,encounters,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -454,7 +486,7 @@ app.post('/api/rename',auth,throttle('rename',30,60*1000),async(req,res)=>{
 });
 app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),job=req.body?.job;
-  if(!Number.isSafeInteger(id)||!professions.includes(job))return res.status(400).json({error:'Métier invalide'});
+  if(!Number.isSafeInteger(id)||(!professions.includes(job)&&job!==(CULTURES[req.player.race]||CULTURES.human).specialty))return res.status(400).json({error:'Métier invalide ou réservé à un autre peuple'});
   await syncVillage(req.player.id);
   const client=await pool.connect();
   try{
@@ -496,8 +528,10 @@ app.post('/api/birth',auth,throttle('birth',15,60*60*1000),async(req,res)=>{
     await client.query('UPDATE origins_players SET food=food-20 WHERE id=$1',[req.player.id]);
     const babyName=req.body?.name?.trim()||'Enfant '+(people.length-1);
     if(!nameOk(babyName))throw Object.assign(Error('Prénom invalide (2 à 24 caractères)'),{status:400});
-    const baby=(await client.query('INSERT INTO origins_people(player_id,name,age,mother_id,father_id,born_day,aged_at_day,rename_allowed) VALUES ($1,$2,0,$3,$4,$5,$5,TRUE) RETURNING *',
-      [req.player.id,babyName,a,b,worldDay()])).rows[0];
+    // Garçon / fille : déterminé par le serveur une seule fois, puis conservé en base.
+    const babySex=crypto.randomInt(2)===0?'M':'F';
+    const baby=(await client.query('INSERT INTO origins_people(player_id,name,age,sex,mother_id,father_id,born_day,aged_at_day,rename_allowed) VALUES ($1,$2,0,$6,$3,$4,$5,$5,TRUE) RETURNING *',
+      [req.player.id,babyName,a,b,worldDay(),babySex])).rows[0];
     await client.query('COMMIT');res.status(201).json({person:baby});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur naissance'})}finally{client.release()}
 });
@@ -564,7 +598,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:37,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex']}));
+app.get('/api/config',(req,res)=>res.json({version:51,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);
@@ -573,8 +607,8 @@ app.get('/api/chunk',auth,async(req,res)=>{
   // Ne jamais révéler les implantations des autres joueurs hors du brouillard de guerre.
   const discovered=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5',[req.player.id,x0,x0+31,y0,y0+31])).rows;
   const visible=new Set(discovered.map(d=>d.x+','+d.y));
-  const settlements=(await pool.query('SELECT id,name,x,y FROM origins_players WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 80',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
-  const buildings=(await pool.query('SELECT player_id,x,y,kind FROM origins_buildings WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
+  const settlements=(await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 80',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
+  const buildings=(await pool.query('SELECT b.player_id,b.x,b.y,b.kind,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
   const types=[],heights=[];
   for(let y=y0;y<y0+CHUNK;y++){
     const row=[],rise=[];
@@ -584,6 +618,19 @@ app.get('/api/chunk',auth,async(req,res)=>{
   res.json({cx,cy,types,heights,settlements,buildings,discovered});
 });
 // Recherche et construction navale : toutes les dépenses sont validées en base sous verrou.
+// Recherche propre au peuple. Coût prélevé atomiquement ; aucune recherche d'une autre race n'est possible.
+app.post('/api/research/heritage',auth,throttle('heritage',12,60*1000),async(req,res)=>{
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const p=(await client.query('SELECT heritage_researched,knowledge,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  if(!p)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  if(p.heritage_researched)throw Object.assign(Error('Tradition déjà découverte'),{status:409});
+  if(p.knowledge<CULTURE_RESEARCH_COST)throw Object.assign(Error('Il faut 30 points de savoir'),{status:409});
+  await client.query('UPDATE origins_players SET knowledge=knowledge-$2,heritage_researched=TRUE WHERE id=$1',[req.player.id,CULTURE_RESEARCH_COST]);
+  await client.query('COMMIT');res.json({ok:true,research:'heritage',race:p.race,cost:CULTURE_RESEARCH_COST});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Recherche indisponible'})}finally{client.release()}
+});
 app.post('/api/research/navigation',auth,throttle('research',15,60*1000),async(req,res)=>{
   await syncVillage(req.player.id);const client=await pool.connect();
   try{await client.query('BEGIN');const p=(await client.query('SELECT knowledge,navigation_researched FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
@@ -660,4 +707,60 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   finally{client.release()}
 });
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'Erreur interne'})});
+
+// Mise à zéro volontaire et idempotente du monde, activée uniquement
+// par METROPOLIS_RESET_ONCE sur Render. Le journal reste après TRUNCATE,
+// empêchant tout effacement lors des futurs redémarrages.
+async function applyOneTimeWorldReset(){
+  const resetId=(process.env.METROPOLIS_RESET_ONCE||'').trim();
+  if(!resetId)return;
+  if(!/^[A-Za-z0-9._-]{8,100}$/.test(resetId))throw new Error('METROPOLIS_RESET_ONCE invalide');
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query(`CREATE TABLE IF NOT EXISTS metropolis_reset_journal (
+      reset_id VARCHAR(100) PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS metropolis_world_meta (
+      id INTEGER PRIMARY KEY CHECK(id=1), started_at TIMESTAMPTZ NOT NULL
+    )`);
+    await client.query('SELECT pg_advisory_xact_lock(51003151)');
+    const prior=await client.query('SELECT 1 FROM metropolis_reset_journal WHERE reset_id=$1',[resetId]);
+    if(!prior.rowCount){
+      const rows=await client.query(`SELECT tablename FROM pg_tables
+        WHERE schemaname='public' AND left(tablename,8)='origins_'
+        ORDER BY tablename`);
+      const names=rows.rows.map(r=>r.tablename);
+      if(names.some(v=>!/^origins_[a-z0-9_]+$/.test(v)))throw new Error('Nom de table inattendu');
+      if(names.length){
+        const list=names.map(n=>`public."${n}"`).join(',');
+        await client.query(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+      }
+      await client.query('INSERT INTO metropolis_reset_journal(reset_id) VALUES($1)',[resetId]);
+      await client.query(`INSERT INTO metropolis_world_meta(id,started_at) VALUES(1,now())
+        ON CONFLICT(id) DO UPDATE SET started_at=excluded.started_at`);
+      console.log('METROPOLIS: remise a zero du monde terminee (une seule fois).');
+    }else console.log('METROPOLIS: remise a zero deja appliquee, progression conservee.');
+    await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK');throw e}
+  finally{client.release()}
+}
+
+// Le calendrier persiste en base, indépendamment des redéploiements.
+// En l'absence de reset, conserver l'époque historique existante.
+async function loadWorldEpoch(){
+  await pool.query(`CREATE TABLE IF NOT EXISTS metropolis_world_meta (
+    id INTEGER PRIMARY KEY CHECK(id=1), started_at TIMESTAMPTZ NOT NULL
+  )`);
+  await pool.query(`INSERT INTO metropolis_world_meta(id,started_at)
+    VALUES(1,to_timestamp($1::double precision / 1000.0))
+    ON CONFLICT(id) DO NOTHING`,[EPOCH]);
+  const result=await pool.query('SELECT started_at FROM metropolis_world_meta WHERE id=1');
+  const started=Date.parse(result.rows[0]?.started_at);
+  if(!Number.isFinite(started))throw new Error('Date de depart du monde invalide');
+  EPOCH=started;
+}
+
+await applyOneTimeWorldReset();
+await loadWorldEpoch();
 await init();app.listen(PORT,'0.0.0.0',()=>console.log(`Origins MMO alpha listening on ${PORT}`));

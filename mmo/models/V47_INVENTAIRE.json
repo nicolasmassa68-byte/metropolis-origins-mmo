@@ -1,0 +1,168 @@
+{
+  "version": "47",
+  "description": "Actifs GLB texturés des six peuples",
+  "assets": [
+    {
+      "race": "human",
+      "type": "hut",
+      "asset": "human_hut.glb",
+      "bytes": 5621020,
+      "geometries": 11,
+      "triangles": 15574,
+      "textured_geometry_count": 11
+    },
+    {
+      "race": "human",
+      "type": "chief",
+      "asset": "human_chief.glb",
+      "bytes": 5671384,
+      "geometries": 11,
+      "triangles": 17582,
+      "textured_geometry_count": 11
+    },
+    {
+      "race": "human",
+      "type": "citizen",
+      "asset": "human_citizen.glb",
+      "bytes": 246452,
+      "geometries": 6,
+      "triangles": 1812,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "dwarf",
+      "type": "hut",
+      "asset": "dwarf_hut.glb",
+      "bytes": 242820,
+      "geometries": 6,
+      "triangles": 1448,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "dwarf",
+      "type": "chief",
+      "asset": "dwarf_chief.glb",
+      "bytes": 250976,
+      "geometries": 6,
+      "triangles": 1792,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "dwarf",
+      "type": "citizen",
+      "asset": "dwarf_citizen.glb",
+      "bytes": 262752,
+      "geometries": 6,
+      "triangles": 2552,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "elf",
+      "type": "hut",
+      "asset": "elf_hut.glb",
+      "bytes": 288916,
+      "geometries": 6,
+      "triangles": 3832,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "elf",
+      "type": "chief",
+      "asset": "elf_chief.glb",
+      "bytes": 330124,
+      "geometries": 6,
+      "triangles": 5624,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "elf",
+      "type": "citizen",
+      "asset": "elf_citizen.glb",
+      "bytes": 285048,
+      "geometries": 7,
+      "triangles": 2040,
+      "textured_geometry_count": 7
+    },
+    {
+      "race": "dragon",
+      "type": "hut",
+      "asset": "dragon_hut.glb",
+      "bytes": 321352,
+      "geometries": 6,
+      "triangles": 4456,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "dragon",
+      "type": "chief",
+      "asset": "dragon_chief.glb",
+      "bytes": 352384,
+      "geometries": 6,
+      "triangles": 5812,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "dragon",
+      "type": "citizen",
+      "asset": "dragon_citizen.glb",
+      "bytes": 223808,
+      "geometries": 5,
+      "triangles": 2416,
+      "textured_geometry_count": 5
+    },
+    {
+      "race": "orc",
+      "type": "hut",
+      "asset": "orc_hut.glb",
+      "bytes": 232480,
+      "geometries": 6,
+      "triangles": 1016,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "orc",
+      "type": "chief",
+      "asset": "orc_chief.glb",
+      "bytes": 247632,
+      "geometries": 6,
+      "triangles": 1672,
+      "textured_geometry_count": 6
+    },
+    {
+      "race": "orc",
+      "type": "citizen",
+      "asset": "orc_citizen.glb",
+      "bytes": 212708,
+      "geometries": 5,
+      "triangles": 1924,
+      "textured_geometry_count": 5
+    },
+    {
+      "race": "fairy",
+      "type": "hut",
+      "asset": "fairy_hut.glb",
+      "bytes": 321108,
+      "geometries": 7,
+      "triangles": 2972,
+      "textured_geometry_count": 7
+    },
+    {
+      "race": "fairy",
+      "type": "chief",
+      "asset": "fairy_chief.glb",
+      "bytes": 402140,
+      "geometries": 8,
+      "triangles": 5020,
+      "textured_geometry_count": 8
+    },
+    {
+      "race": "fairy",
+      "type": "citizen",
+      "asset": "fairy_citizen.glb",
+      "bytes": 301676,
+      "geometries": 7,
+      "triangles": 2336,
+      "textured_geometry_count": 7
+    }
+  ]
+}

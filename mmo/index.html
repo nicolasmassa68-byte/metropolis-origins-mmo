@@ -2048,6 +2048,8 @@ function showPanel(id,keepOpen=false){
  });
  $('game').classList.add('sheet-open');
  $('game').classList.toggle('construction-open',id==='construction');
+ // Toujours ouvrir Habitants au début : accès immédiat aux initiatives et à la recherche.
+ if(id==='villagers')$('villagers').scrollTop=0;
  if(id==='actions'&&!scoutDirectoryLoaded&&!scoutBusy)
    fetchScoutTargets().catch(e=>status('⚠️ Liste des tribus : '+e.message));
  if(id==='tradePanel'&&village)renderCommercePanel();

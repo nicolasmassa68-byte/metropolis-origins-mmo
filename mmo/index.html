@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V53.2 — Explorateurs, scieries et bonus</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V53.3 — Explorateurs, scieries et bonus</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -212,7 +212,40 @@ body{background:#0b1c16}
 #game #villageCard #resourceHud button{min-width:0!important;min-height:44px!important;width:100%;padding:5px 1px!important;display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:3px!important;font-size:15px!important;line-height:1.1;border-radius:9px!important;box-shadow:none!important;background:#294a3b!important;white-space:nowrap}
 #game #villageCard #resourceHud strong{font-size:clamp(10px,2.8vw,13px)!important;line-height:1.1;color:#ffe1a3!important;overflow-wrap:anywhere;white-space:normal}
 #game #villageCard #resourceHud button.resource-low{background:#713e30!important;border-color:#e8a381aa!important}
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V53.2</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+
+/* V53.3 : le panneau Construire couvre toute la hauteur disponible entre entête et navigation. */
+#game:not([hidden]).construction-open .bottom{
+ top:max(58px,env(safe-area-inset-top))!important;
+ bottom:calc(82px + env(safe-area-inset-bottom))!important;
+ width:min(720px,calc(100% - 12px))!important;
+ max-height:none!important;height:auto!important;overflow:hidden!important;
+}
+#game:not([hidden]).construction-open .bottom #construction.active{
+ height:100%!important;max-height:none!important;min-height:0!important;
+ overflow-y:auto!important;overscroll-behavior:contain;
+ -webkit-overflow-scrolling:touch;
+}
+@media(min-width:900px){
+ #game:not([hidden]).construction-open .bottom{
+  top:72px!important;bottom:105px!important;left:20px!important;
+  transform:none!important;width:min(550px,calc(100vw - 40px))!important;
+ }
+}
+/* Bâtiments impossibles : gris et non sélectionnables, mais coûts et aide visibles. */
+#game #modeTools .build-tile.build-unavailable{
+ background:linear-gradient(155deg,#303b35,#222d28)!important;
+ border-color:#91a09566!important;box-shadow:none!important;
+}
+#game #modeTools .build-tile.build-unavailable .build-select{
+ color:#aeb8ac!important;opacity:1!important;cursor:not-allowed!important;
+}
+#game #modeTools .build-tile.build-unavailable .build-caption{color:#a4afa5!important}
+#game #modeTools .build-tile.build-unavailable .build-price{color:#f0b8a1!important}
+#game #modeTools .build-tile.build-unavailable .build-help{
+ background:#37493d!important;border-color:#95a5976c!important;
+ color:#f0dbbb!important;opacity:1!important;
+}
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V53.3</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -350,7 +383,7 @@ function tripView(e){
 let toastTimeout=null;function status(s){$('status').textContent=s;$('loginStatus').textContent=s;if(!$('game').hidden){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,4100)}}
 function closePanels(){
  document.querySelectorAll('.panel,[data-panel]').forEach(x=>x.classList.remove('active'));
- $('game')?.classList.remove('sheet-open');
+ $('game')?.classList.remove('sheet-open','construction-open');
 }
 function showPanel(id,keepOpen=false){
  const active=document.querySelector('.bottom .panel.active')?.id;
@@ -362,6 +395,7 @@ function showPanel(id,keepOpen=false){
   e.setAttribute('aria-expanded',String(Boolean(selected)));
  });
  $('game').classList.add('sheet-open');
+ $('game').classList.toggle('construction-open',id==='construction');
 }
 // Le joueur voit ses habitants et leur état immédiatement, sans devoir
 // défiler d'abord les recherches et les informations culturelles.
@@ -1399,6 +1433,10 @@ $('quickPlace').onclick=()=>{
  showBuildPreview(tile.x,tile.y,mode);
 };
 function chooseBuilding(kind){
+ const cost=config?.costs?.[kind],stock=village?.resources;
+ if(cost&&stock&&['wood','stone','food'].some(key=>Number(stock[key]||0)<Number(cost[key]||0))){
+  status('⚠️ Ressources insuffisantes pour '+(buildNames[kind]||kind)+'. Consulte le manque indiqué sur la fiche.');return;
+ }
  clearPreview();clearTileSelection();mode=kind;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===kind));
  $('currentAction').textContent='🔨 '+(buildNames[kind]||kind);
  status('🔨 '+(buildNames[kind]||kind)+' sélectionné : touche une parcelle ou appuie sur « Placer sur une parcelle libre ».');
@@ -1458,12 +1496,33 @@ function updateBuildingBonuses(){
 }
 function updateBuildingCards(){
  if(!config?.costs)return;
+ const stock=village?.resources;
+ let resetSelection=false;
  document.querySelectorAll('[data-build-price]').forEach(el=>{
-  const c=config.costs[el.dataset.buildPrice];
+  const kind=el.dataset.buildPrice,c=config.costs[kind];
+  const tile=el.closest('.build-tile'),select=tile?.querySelector('.build-select');
   if(!c){el.textContent='';return}
-  const count=Number(village?.buildings?.[el.dataset.buildPrice]||0);
-  el.textContent='🪵 '+c.wood+'  🪨 '+c.stone+'  🍎 '+c.food+(count?'  ·  ✅ '+count+' construit'+(count>1?'s':''):'');
+  const missing=stock?[['wood','bois'],['stone','pierre'],['food','nourriture']]
+   .filter(([key])=>Number(stock[key]||0)<Number(c[key]||0))
+   .map(([key,label])=>(Number(c[key]||0)-Number(stock[key]||0))+' '+label):[];
+  const unavailable=Boolean(stock&&missing.length);
+  tile?.classList.toggle('build-unavailable',unavailable);
+  if(select){
+   select.disabled=unavailable;
+   select.setAttribute('aria-disabled',String(unavailable));
+   select.title=unavailable?'Ressources insuffisantes : '+missing.join(', '):'Sélectionner '+(buildNames[kind]||kind);
+  }
+  const count=Number(village?.buildings?.[kind]||0);
+  el.textContent='🪵 '+c.wood+'  🪨 '+c.stone+'  🍎 '+c.food
+   +(count?'  ·  ✅ '+count+' construit'+(count>1?'s':''):'')
+   +(unavailable?'  ·  ⚠️ Manque : '+missing.join(', '):stock?'  ·  ✓ Disponible':'');
+  if(unavailable&&mode===kind){select?.classList.remove('selected');resetSelection=true}
  });
+ if(resetSelection){
+  mode='inspect';$('currentAction').textContent='👆 Consultation';
+  $('quickPlace').textContent='📍 Choisis un bâtiment pour le placer';
+  $('quickActionBuild').textContent='🔨 Construire';
+ }
 }
 document.querySelector('[data-mode="explore"]').onclick=()=>{
  clearPreview();clearTileSelection();mode='inspect';

@@ -1682,9 +1682,113 @@ function sawmillStructure(g,race){
   for(const z of [-.71,.71])woodenPole(g,-.91,1.93,z,.91,1.93,z,.055,timber);
  }
 }
+// V58.10 : parcelles cultivées en 3D. Chaque culture a sa propre géométrie,
+// et sa taille dépend uniquement de la progression sauvegardée côté serveur.
+function farmSoilStructure(group){
+ const dark=material(0x513824),earth=material(0x75502e),ridged=material(0x8c633a),border=material(0x84603a);
+ addMesh(group,cube,dark,0,.095,0,1.90,.17,1.84);
+ for(const z of [-.57,-.19,.19,.57]){
+  addMesh(group,cube,earth,0,.19,z,1.72,.085,.29);
+  addMesh(group,cube,ridged,0,.235,z,1.62,.02,.13);
+ }
+ for(const zz of [-.92,.92])addMesh(group,cube,border,0,.18,zz,2.0,.16,.075);
+ for(const xx of [-.99,.99])addMesh(group,cube,border,xx,.18,0,.075,.16,1.85);
+ return group;
+}
+function renderSeasonalCrop3D(field,plot,crop){
+ if(!plot||!crop)return;
+ const progress=Math.max(0,Number(plot.progress)||0);
+ const maxDays=Math.max(1,Number(crop.days)||1);
+ const growth=Math.max(.20,Math.min(1,.24+.76*progress/maxDays));
+ const ready=progress>=maxDays;
+ const count=activeGraphics==='mobile'?3:4;
+ const spacing=count===3?.49:.38;
+ const foliage=material(0x5c9144),foliageDark=material(0x37743c);
+ const foliageLight=material(0x87b65b),grain=material(ready?0xd9ae50:0x91aa58);
+ const root=material(0xd97828),soilPotato=material(0xa98250),flower=material(0xc9acd9);
+ const stalk=new THREE.CylinderGeometry(.018,.031,.74,5);
+ const spike=new THREE.ConeGeometry(.105,.32,6);
+ const leaf=new THREE.ConeGeometry(.062,.35,5);
+ const ball=new THREE.SphereGeometry(.20,7,5);
+ const small=new THREE.SphereGeometry(.11,7,5);
+ const rootCone=new THREE.ConeGeometry(.12,.33,7);
+ for(let i=0;i<count;i++)for(let j=0;j<count;j++){
+  const plant=new THREE.Group();
+  plant.position.set((i-(count-1)/2)*spacing,.26,(j-(count-1)/2)*spacing);
+  plant.scale.setScalar(growth);
+  field.add(plant);
+  if(plot.crop==='wheat'){
+   // Blé : épis dorés au bout d'une longue tige, feuilles lancéolées.
+   addMesh(plant,stalk,foliageDark,0,.38,0);
+   addMesh(plant,spike,grain,0,.85,0);
+   for(const side of [-1,1]){
+    const blade=addMesh(plant,leaf,foliage,side*.075,.35,0);
+    blade.rotation.z=side*1.05;
+   }
+   for(const side of [-1,1])addMesh(plant,small,grain,side*.046,.76,0,.55,.65,.52);
+  }else if(plot.crop==='carrot'){
+   // Carottes : pointe orange dans la terre et bouquet de fines fanes.
+   const carrot=addMesh(plant,rootCone,root,0,.10,0,.9,1,.9);
+   carrot.rotation.z=Math.PI;
+   for(const side of [-1,0,1]){
+    const blade=addMesh(plant,leaf,side===0?foliageLight:foliage,side*.067,.41,0,.83,1,.85);
+    blade.rotation.z=side*.57;
+   }
+   addMesh(plant,small,foliageDark,0,.32,0,.65,.5,.65);
+  }else if(plot.crop==='potato'){
+   // Pommes de terre : feuillage buissonnant et petites fleurs mauves.
+   addMesh(plant,stalk,foliageDark,0,.31,0,.8,.67,.8);
+   for(const [x,z] of [[-.17,0],[.17,0],[0,-.17],[0,.17]]){
+    const l=addMesh(plant,ball,foliage,x,.35,z,1.0,.53,.73);
+    l.rotation.z=x*1.6;
+   }
+   addMesh(plant,ball,foliageLight,0,.44,0,.7,.56,.7);
+   if(progress/maxDays>.6)for(const x of [-.11,.11])
+    addMesh(plant,small,flower,x,.53,0,.5,.38,.55);
+   if(ready)for(const x of [-.15,.16])
+    addMesh(plant,small,soilPotato,x,.155,.13,.8,.65,.72);
+  }else if(plot.crop==='cabbage'){
+   // Choux : rosette de grandes feuilles et pomme compacte au centre.
+   for(let leafN=0;leafN<6;leafN++){
+    const angle=leafN*Math.PI/3;
+    const x=Math.cos(angle)*.18,z=Math.sin(angle)*.18;
+    const l=addMesh(plant,ball,foliageDark,x,.27,z,1.08,.32,.82);
+    l.rotation.y=angle;
+   }
+   addMesh(plant,ball,foliageLight,0,.35,0,1.23,.90,1.23);
+   addMesh(plant,small,foliage,0,.46,0,.84,.35,.84);
+  }
+ }
+}
+const buildingLabelTextures=new Map();
+function addCompactBuildingLabel(group,name){
+ const caption=String(name||'').trim();
+ if(!caption)return;
+ let texture=buildingLabelTextures.get(caption);
+ if(!texture){
+  const c=document.createElement('canvas');c.width=384;c.height=76;
+  const ctx=c.getContext('2d');if(!ctx)return;
+  ctx.fillStyle='rgba(15,42,30,.93)';ctx.fillRect(6,7,372,62);
+  ctx.strokeStyle='#c9a974';ctx.lineWidth=3;ctx.strokeRect(7,8,370,60);
+  ctx.fillStyle='#ffecc5';ctx.textBaseline='middle';ctx.textAlign='center';
+  ctx.font='bold 27px system-ui';ctx.fillText(caption,192,38,343);
+  texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+  if(buildingLabelTextures.size>100){
+   const key=buildingLabelTextures.keys().next().value;
+   buildingLabelTextures.get(key)?.dispose();
+   buildingLabelTextures.delete(key);
+  }
+  buildingLabelTextures.set(caption,texture);
+ }
+ const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
+ sign.position.set(0,1.55,0);
+ sign.scale.set(activeGraphics==='mobile'?1.35:1.55,activeGraphics==='mobile'?.27:.31,1);
+ sign.renderOrder=48;group.add(sign);
+}
 function structure(kind,x,y,z,own,race='human'){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  if(kind==='sawmill'){sawmillStructure(g,race);return g;}
+ if(kind==='farm'){farmSoilStructure(g);return g;}
  if(glbNames[kind]){ if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true; }
  const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);
  if(kind==='chief'||kind==='hut'||kind==='store'||kind==='work')wovenRoundhouse(g,kind);
@@ -1709,9 +1813,9 @@ function structure(kind,x,y,z,own,race='human'){
   addMesh(g,new THREE.ConeGeometry(.29,.75,7),material(0xe38a39),0,.51,0);const light=new THREE.PointLight(0xffa65e,1.3,4,2);light.position.y=.6;g.add(light);
  }
  else if(kind==='palisade'){for(let i=-2;i<=2;i++){woodenPole(g,i*.30,.02,0,i*.30,1.43-(i%2)*.10,0,.15,timber)}woodenPole(g,-.67,.53,.20,.67,.53,.20,.05,timber)}
- else if(kind==='farm'||kind==='gather'){
+ else if(kind==='gather'){
   addMesh(g,cube,material(0x654e30),0,.08,0,1.55,.12,1.50);
-  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)addMesh(g,new THREE.ConeGeometry(.1,.37+(i+j+4)%3*.07,5),kind==='farm'?straw:green,i*.28,.31,j*.29);
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)addMesh(g,new THREE.ConeGeometry(.1,.37+(i+j+4)%3*.07,5),green,i*.28,.31,j*.29);
  }
  else if(kind==='guard'){
   for(const xx of [-.52,.52])for(const zz of [-.52,.52])woodenPole(g,xx,0,zz,xx,2.0,zz,.115,timber);

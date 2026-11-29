@@ -43,7 +43,8 @@ const COSTS=Object.freeze({
   gather:{wood:10,stone:2,food:0},farm:{wood:12,stone:5,food:8},
   guard:{wood:18,stone:12,food:0},palisade:{wood:9,stone:2,food:0},
   port:{wood:30,stone:12,food:0},
-  rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0}
+  rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0},
+  reservoir:{wood:18,stone:10,food:0}
 });
 // Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
 // V58.11 : les bordures décoratives des modèles GLB peuvent se toucher.
@@ -61,7 +62,7 @@ const FOOTPRINTS=Object.freeze({
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:[2.20,2.26],fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
 function footprint(kind,race){
- return kind==='rabbit_trap'?[.96,.93]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
+ return kind==='rabbit_trap'?[.96,.93]:kind==='reservoir'?[2.05,2.05]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
 }
 function buildingsOverlap(a,b){
  const [aw,ad]=footprint(a.kind,a.race),[bw,bd]=footprint(b.kind,b.race);
@@ -100,7 +101,7 @@ function worldClock(){
   minuteOfDay:Math.min(1439,Math.floor(((elapsed%DAY_MS)/DAY_MS)*1440)),
   dayLengthMs:DAY_MS,serverTimeMs:now};
 }
-const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur'];
+const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau'];
 const CULTURES=Object.freeze({
  human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
  dwarf:{label:'Nains',specialty:'mineur des profondeurs',resource:'stone',specialtyOutput:3,passiveJob:'tailleur de pierre',passiveResource:'stone'},
@@ -125,6 +126,7 @@ const BUILDING_EFFECTS=Object.freeze({
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
  pen:'+8 places pour les animaux par enclos ; nécessaire pour la reproduction.',
+ reservoir:'💧 +120 unités de stockage d’eau par réservoir (10 maximum). Un porteur d’eau actif remplit les réservoirs : 12 unités par jour de jeu avant bonus de compétence. L’eau est consommée par les habitants et les animaux.',
  rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
 });
 // Stockage équilibré V58 : progressif, distinct par catégorie.
@@ -140,7 +142,7 @@ function bonusForBuildings(counts){
  const n=k=>Math.max(0,Number(counts[k]||0));
  return {
   passive:{wood:2*Math.min(n('sawmill'),5),food:Math.min(n('gather'),5),stone:0,knowledge:0},
-  storageCaps:resourceCaps(n('store')),
+  storageCaps:{...resourceCaps(n('store')),water:Math.min(10,n('reservoir'))*120},
   storageCap:resourceCaps(n('store')).wood, // compatibilité anciens clients
 
   dailyEnergy:2*Math.min(n('fire'),2),
@@ -186,7 +188,7 @@ async function advanceFarmPlots(client,playerId){
  return rows.map(p=>({...p,ready:Number(p.progress)>=CROPS[p.crop]?.days&&Boolean(p.crop)}));
 }
 const EXPEDITION_MS_PER_TILE=45*1000; // 45 secondes par parcelle à l'aller ET au retour.
-const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food'};
+const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food','porteur d’eau':'water'};
 
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
@@ -292,6 +294,10 @@ async function init(){
   // Horloge de consommation réelle : le premier déploiement démarre maintenant, sans coût rétroactif.
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food_upkeep_at TIMESTAMPTZ NOT NULL DEFAULT now()`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food_upkeep_remainder DOUBLE PRECISION NOT NULL DEFAULT 0`);
+  // V58.18 : approvisionnement réel en eau, sans débit rétroactif des sauvegardes.
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water_upkeep_at TIMESTAMPTZ NOT NULL DEFAULT now()');
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water_upkeep_remainder DOUBLE PRECISION NOT NULL DEFAULT 0');
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS navigation_researched BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS boats INTEGER NOT NULL DEFAULT 0`);
   // V31 : bâtiments de capture, animaux apprivoisés et rencontres d'expédition.
@@ -411,6 +417,7 @@ async function init(){
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
   // V28 : migrations additives, sauvegardes V27 préservées.
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS hunger INTEGER NOT NULL DEFAULT 85`);
+  await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS thirst INTEGER NOT NULL DEFAULT 90');
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS energy INTEGER NOT NULL DEFAULT 90`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS health INTEGER NOT NULL DEFAULT 100`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS home_building_id BIGINT`);
@@ -909,7 +916,7 @@ app.get('/api/admin/audit',adminAuth,async(req,res)=>{
 app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',35,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id))return res.status(400).json({error:'Tribu invalide'});
  const id=Number(req.params.id),kind=req.body?.resource,mode=req.body?.mode,amount=req.body?.amount;
- const keys=['wood','stone','food','knowledge'];
+ const keys=['wood','stone','food','water','knowledge'];
  if(![...keys,'all'].includes(kind)||!['add','remove','set','fill'].includes(mode))
   return res.status(400).json({error:'Ressource ou opération invalide'});
  if(mode!=='fill'&&(!Number.isSafeInteger(amount)||amount<0||amount>1000))
@@ -1096,7 +1103,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.15,release:'58.15',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.18,release:'58.18',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1135,6 +1142,12 @@ const MEAT=Object.freeze({lapin:8,cochon:28,vache:40,taureau:45});
 function capacity(pens){return pens*8}
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
 const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2});
+const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3});
+function waterRate(peopleCount,animals){
+ const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_WATER.citizen;
+ const livestock=animals.reduce((sum,a)=>sum+(HOURLY_WATER[a.species]||0),0);
+ return {citizens,animals:livestock,total:citizens+livestock};
+}
 function foodRate(peopleCount,animals){
  const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen;
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
@@ -1163,9 +1176,9 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   const job=p.job;
   jobCounts[job]=(jobCounts[job]||0)+1;
   if(Number(p.age)<16||Number(p.health)<=20||p.training_until_day||busy.has(String(p.id)))continue;
-  let key=production[job],amount=job==='chasseur'?2:job==='pêcheur'?3:1;
+  let key=production[job],amount=job==='porteur d’eau'?12:job==='chasseur'?2:job==='pêcheur'?3:1;
   if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput}
-  if(!key||(job==='pêcheur'&&!buildingCounts.port))continue;
+  if(!key||(job==='pêcheur'&&!buildingCounts.port)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
   if(job===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
   if(job==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
@@ -1179,15 +1192,15 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
- const consumption=foodRate(people.length,animals);
+ const consumption=foodRate(people.length,animals),waterConsumption=waterRate(people.length,animals);
  const row=keys.map(key=>{
   const productionHour=daily[key]*2;
-  const consumptionHour=key==='food'?consumption.total:0;
+  const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
   const netHour=productionHour-consumptionHour;
   const stock=Number(resources[key]||0),cap=Number(bonuses.storageCaps[key]||0);
   return {key,stock,capacity:cap,productionHour,consumptionHour,netHour,
    // Pas de décompte trompeur si le stock est plein ou si le solde est positif.
-   autonomyHours:key==='food'&&netHour<0?Math.round(stock/(-netHour)*10)/10:null};
+   autonomyHours:['food','water'].includes(key)&&netHour<0?Math.round(stock/(-netHour)*10)/10:null};
  });
  const species={};
  for(const a of animals){
@@ -1519,7 +1532,7 @@ async function completeWorkOrders(client,playerId){
 
 const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
- hut:6,store:6,guard:7,work:8,sawmill:8,port:10
+ hut:6,store:6,reservoir:5,guard:7,work:8,sawmill:8,port:10
 });
 const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*60*1000;
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
@@ -1643,9 +1656,9 @@ async function syncVillage(id){
     for(const a of herdNeeds){
       const days=Math.min(14,Math.max(0,worldDay()-Number(a.cared_day||worldDay())));
       if(!days)continue;
-      const fed=Number(player.food)>0,care=activeBreeder&&fed;
+      const fed=Number(player.food)>0,hydrated=Number(player.water)>0,care=activeBreeder&&fed&&hydrated;
       const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus:2):-9)*days));
-      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(care?6+breederCareBonus:-12)*days));
+      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus:3):-12)*days));
       const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
@@ -1759,7 +1772,7 @@ async function syncVillage(id){
     await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
-    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,worldDay()-player.last_day));
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
@@ -1784,7 +1797,7 @@ async function syncVillage(id){
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const experience=new Map(xpBefore.map(p=>[String(p.person_id)+'|'+p.job,Number(p.xp)]));
     if(elapsed){
-      const gain={wood:0,stone:0,food:0,knowledge:0};
+      const gain={wood:0,stone:0,food:0,water:0,knowledge:0};
       for(const person of people){
         const effectiveJob=person.training_until_day && person.training_until_day<=worldDay()?person.training_job:person.job;
         const activeDays=person.training_until_day
@@ -1792,9 +1805,9 @@ async function syncVillage(id){
         const working=workingPeople.has(String(person.id));
         const active=person.age>=16 && Number(person.health)>20 && !working;
         const culture=CULTURES[player.race]||CULTURES.human;
-        let key=production[effectiveJob],amount=effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
+        let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
         if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
-        if(active && key && (effectiveJob!=='pêcheur'||hasPort)){
+        if(active && key && (effectiveJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
           if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
           if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
@@ -1816,16 +1829,18 @@ async function syncVillage(id){
       // Un foyer/hutte protège les habitants ; météo défavorable augmente la fatigue.
 
       const feed=Number(player.food)+gain.food>0;
+      const waterAvailable=Number(player.water)+gain.water>0;
       for(let i=0;i<people.length;i++){
         const person=people[i];
         const isChild=person.age<16;
         const underRoof=Boolean(person.home_building_id);
         let hunger=Math.max(0,Math.min(100,person.hunger+(feed?5:-13)*elapsed));
+        let thirst=Math.max(0,Math.min(100,Number(person.thirst)+(waterAvailable?5:-10)*elapsed));
         // Travail plus fatigant, logement et repos améliorent la récupération.
         let energy=Math.max(0,Math.min(100,person.energy+(underRoof?4:-2+bonuses.dailyEnergy)*elapsed-(isChild?0:person.job==='sans métier'?0:3)*elapsed));
         if(['Neige','Orage'].includes(weather().kind)&&!underRoof)energy=Math.max(0,energy-2*elapsed);
-        let health=Math.max(0,Math.min(100,person.health+((hunger<25||energy<20)?-4:2+bonuses.dailyHealth)*elapsed));
-        await client.query('UPDATE origins_people SET hunger=$1,energy=$2,health=$3 WHERE id=$4 AND player_id=$5',[hunger,energy,health,person.id,id]);
+        let health=Math.max(0,Math.min(100,person.health+((hunger<25||thirst<25||energy<20)?-4:2+bonuses.dailyHealth)*elapsed));
+        await client.query('UPDATE origins_people SET hunger=$1,thirst=$2,energy=$3,health=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,energy,health,person.id,id]);
       }
       // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
       const caps=bonuses.storageCaps;
@@ -1834,9 +1849,10 @@ async function syncVillage(id){
         stone=stone+LEAST(GREATEST(0,$7-stone),GREATEST(0,$3)),
         food=food+LEAST(GREATEST(0,$8-food),GREATEST(0,$4)),
         knowledge=knowledge+LEAST(GREATEST(0,$9-knowledge),GREATEST(0,$5)),
+        water=water+LEAST(GREATEST(0,$11-water),GREATEST(0,$12)),
         last_day=$10 WHERE id=$1`,
         [id,gain.wood,gain.stone,gain.food,gain.knowledge,
-         caps.wood,caps.stone,caps.food,caps.knowledge,worldDay()]);
+         caps.wood,caps.stone,caps.food,caps.knowledge,worldDay(),caps.water,gain.water]);
     }
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
@@ -1854,6 +1870,27 @@ async function syncVillage(id){
       await client.query('UPDATE origins_people SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
       await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
+    // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
+    const waterUpkeep=waterRate(people.length,animalsForUpkeep);
+    const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000));
+    const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
+    const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
+    const waterRemainder=Math.max(0,Math.min(.999999999,totalWaterDue-dueWater));
+    const waterStock=(await client.query('SELECT water FROM origins_players WHERE id=$1',[id])).rows[0];
+    const waterShortage=Math.max(0,dueWater-Math.min(dueWater,Number(waterStock.water)));
+    await client.query(`UPDATE origins_players SET water=GREATEST(0,water-$2),
+      water_upkeep_remainder=$3,water_upkeep_at=now() WHERE id=$1`,
+      [id,dueWater,waterRemainder]);
+    if(waterShortage>0){
+      const dehydration=Math.min(25,Math.max(1,Math.ceil(
+        waterShortage/Math.max(1,people.length+animalsForUpkeep.length)*12)));
+      await client.query(`UPDATE origins_people SET thirst=GREATEST(0,thirst-$2),
+        health=CASE WHEN thirst-$2<25 THEN GREATEST(0,health-2) ELSE health END WHERE player_id=$1`,
+        [id,dehydration]);
+      await client.query(`UPDATE origins_animals SET thirst=GREATEST(0,thirst-$2),
+        health=CASE WHEN thirst-$2<25 THEN GREATEST(0,health-2) ELSE health END WHERE player_id=$1`,
+        [id,dehydration]);
+    }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     await simulateFamilies(client,id,worldDay());
     await completeWorkOrders(client,id);
@@ -1863,8 +1900,8 @@ async function syncVillage(id){
     const caravansIncoming=(await client.query(caravanDetailQuery+
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
-    const updated=(await client.query('SELECT wood,food,stone,knowledge,milk,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
     const activeScout=(await client.query(`SELECT s.*,p.name AS target_name,p.x AS target_x,p.y AS target_y
@@ -1998,7 +2035,7 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
-    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -2031,6 +2068,7 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
       throw Object.assign(Error('Cet habitant est en mission d’éclaireur : attends son retour'),{status:409});
     if((await client.query("SELECT 1 FROM origins_caravans WHERE courier_id=$1 AND sender_id=$2 AND status<>'completed'",[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
+    if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const until=job==='sans métier'?null:worldDay()+TRAINING_DAYS;
@@ -2170,13 +2208,14 @@ app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,r
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
-    const owner=(await client.query('SELECT food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+    const owner=(await client.query('SELECT food,water FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
     const a=(await client.query('SELECT id,hunger,thirst,health FROM origins_animals WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
     if(!a)throw Object.assign(Error('Animal introuvable'),{status:404});
     if(Number(owner.food)<3)throw Object.assign(Error('Il faut 3 nourritures pour soigner cet animal'),{status:409});
-    await client.query('UPDATE origins_players SET food=food-3 WHERE id=$1',[req.player.id]);
+    if(Number(owner.water)<2)throw Object.assign(Error('Il faut 2 eaux pour soigner cet animal'),{status:409});
+    await client.query('UPDATE origins_players SET food=food-3,water=water-2 WHERE id=$1',[req.player.id]);
     await client.query('UPDATE origins_animals SET hunger=LEAST(100,hunger+25),thirst=LEAST(100,thirst+25),health=LEAST(100,health+12) WHERE id=$1',[id]);
-    await client.query('COMMIT');res.json({ok:true,cost:{food:3}});
+    await client.query('COMMIT');res.json({ok:true,cost:{food:3,water:2}});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Soin impossible'});}finally{client.release()}
 });
 // V58.16 : abattage honnête, quantité réellement conservée dans les réserves.
@@ -2327,7 +2366,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.15,release:'58.15',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.15,release:'58.15',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);

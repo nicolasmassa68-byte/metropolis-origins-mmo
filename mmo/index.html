@@ -5413,10 +5413,11 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(['sawmill','quarry','reservoir'].includes(kind)){
+ if(['sawmill','quarry','reservoir','farm'].includes(kind)){
   const group=new THREE.Group();
   if(kind==='sawmill')sawmillStructure(group,race);
   else if(kind==='quarry')quarryStructure(group,race);
+  else if(kind==='farm')farmSoilStructure(group);
   else waterReservoirStructure(group,race);
   return Promise.resolve(group);
  }

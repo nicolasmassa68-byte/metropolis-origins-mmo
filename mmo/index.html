@@ -1297,6 +1297,15 @@ body{background:#0b1c16}
  #game #villagers .citizen-stock-goal-row{padding:12px!important}
  #game #villagers .citizen-stock-goal-actions button{flex:1 1 100%!important}
 }
+/* Atelier de transport et convois attelés */
+#game #tradePanel .trade-cart-yard{margin:12px 0;padding:13px;border:1px solid #c0ae7d88;border-radius:13px;background:#1f4333}
+#game #tradePanel .trade-cart-yard-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#game #tradePanel .trade-cart-yard-head strong{color:#ffe0a6;font-size:14px}
+#game #tradePanel .trade-cart-yard-head span{color:#d5e4d1;font-size:11px}
+#game #tradePanel .trade-cart-yard>button{width:100%;min-height:44px;background:#dec185;border:1px solid #f1d7a1;border-radius:10px;color:#21392c;font-weight:800}
+#game #tradePanel .trade-cart-yard>button:disabled{opacity:.55}
+#game #tradePanel .trade-cart-yard>small{display:block;color:#e0e5c7;font-size:11px;margin-top:8px;line-height:1.55}
+#game #tradePanel #tradeCargoInfo{display:block;padding:9px 10px;background:#1c3e30;border-radius:9px}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -1519,9 +1528,17 @@ body{background:#0b1c16}
  <select id="tradeTarget" aria-label="Choisir une tribu découverte"></select>
  <label for="tradeCitizen">🚶 Citoyen transporteur</label>
  <select id="tradeCitizen" aria-label="Choisir un citoyen transporteur"></select>
-<label for="tradeHorse">🐎 Cheval de transport (facultatif)</label>
+<section class="trade-cart-yard" aria-label="Atelier de transport">
+ <div class="trade-cart-yard-head"><strong>🛞 Charrettes et transports</strong><span id="tradeCartCount">0 chariot</span></div>
+ <p class="note">Fabrique des chariots dans ton atelier après la recherche Charpenterie. Un cheval adulte permet de transporter jusqu'à 150 unités par convoi.</p>
+ <button type="button" id="tradeBuildCart">🛠️ Fabriquer un chariot</button>
+ <small id="tradeCartHint" aria-live="polite"></small>
+</section>
+<label for="tradeHorse">🐎 Cheval de transport (facultatif à pied, obligatoire avec chariot)</label>
 <select id="tradeHorse" aria-label="Choisir un cheval pour le convoi"><option value="">🚶 Transport à pied</option></select>
-<small class="note">−35 % sur les trajets aller et retour avec un cheval disponible. Quantité inchangée (maximum 50) : les futures calèches augmenteront le chargement.</small>
+<label for="tradeCart">🛞 Véhicule (facultatif)</label>
+<select id="tradeCart" aria-label="Choisir un chariot de transport"><option value="">🚶 Sans chariot · 50 unités max.</option></select>
+<small id="tradeCargoInfo" class="note">À pied ou à cheval : 50 unités ; avec chariot attelé : 150 unités. Le cheval seul accélère les trajets de 35 %, un chariot attelé de 25 %.</small>
  <label for="tradeKind">🎁 Don ou échange</label>
  <select id="tradeKind"><option value="gift">🎁 Envoyer un don</option><option value="trade">🤝 Proposer un échange</option></select>
  <div class="trade-fields">
@@ -1879,6 +1896,60 @@ function caravanStatus(c){
  }
  return '✅ Mission terminée';
 }
+let cartBuildBusy=false;
+function refreshTradeCarts(){
+ const select=$('tradeCart'),count=$('tradeCartCount'),hint=$('tradeCartHint');
+ if(!select)return;
+ const old=select.value;
+ const carts=village?.carts||[],rules=village?.cartRules||{cost:{wood:55,stone:18},max:4,capacity:150,footCapacity:50};
+ select.replaceChildren();
+ const empty=document.createElement('option');empty.value='';empty.textContent='🚶 Sans chariot · '+rules.footCapacity+' unités max.';select.append(empty);
+ for(const cart of carts){
+  const option=document.createElement('option');option.value=String(cart.id);
+  option.textContent='🛞 Chariot n°'+cart.id+(cart.occupied?' · En convoi':' · Libre');
+  option.disabled=Boolean(cart.occupied);
+  select.append(option);
+ }
+ if([...select.options].some(o=>o.value===old&&!o.disabled))select.value=old;
+ count.textContent=carts.length+' / '+rules.max+' chariots';
+ const cost=rules.cost||{wood:55,stone:18};
+ const hasWorkshop=Number(village?.buildings?.work||0)>0;
+ const hasTech=(village?.workshop?.researched||[]).includes('carpentry');
+ const affordable=Number(village?.resources?.wood||0)>=cost.wood&&Number(village?.resources?.stone||0)>=cost.stone;
+ const canBuild=carts.length<rules.max&&hasWorkshop&&hasTech&&affordable&&!cartBuildBusy;
+ const button=$('tradeBuildCart');
+ button.disabled=!canBuild;
+ button.textContent=cartBuildBusy?'Fabrication…':'🛠️ Fabriquer un chariot ('+cost.wood+' bois, '+cost.stone+' pierre)';
+ hint.textContent=!hasWorkshop?'🏗️ Construis un atelier pour fabriquer les chariots.':
+  !hasTech?'🔬 Recherche Charpenterie nécessaire.':
+  carts.length>=rules.max?'Maximum de chariots atteint.':
+  !affordable?'Ressources insuffisantes pour fabriquer un chariot.':
+  '✅ Atelier prêt. Les chariots appartiennent définitivement à ta tribu.';
+ const carrying=Boolean(select.value);
+ const cap=carrying?rules.capacity:rules.footCapacity;
+ const amount=$('tradeOfferedAmount'),requested=$('tradeWantedAmount');
+ amount.max=String(cap);requested.max=String(cap);
+ $('tradeCargoInfo').textContent=carrying?
+  '🛞 Capacité : '+cap+' unités. Sélectionne un cheval libre pour atteler le chariot (−25 % de durée).':
+  '🚶 Capacité : '+cap+' unités. Un cheval seul accélère les trajets de 35 %.';
+ if(carrying&&!$('tradeHorse').value){
+  $('tradeCargoInfo').textContent+=' ⚠️ Cheval obligatoire.';
+ }
+ return cap;
+}
+$('tradeBuildCart').onclick=async()=>{
+ if(cartBuildBusy||$('tradeBuildCart').disabled)return;
+ cartBuildBusy=true;renderCommercePanel();
+ try{
+  const result=await call('/api/carts/build','POST',{});
+  status(result.message||'🛞 Chariot fabriqué.');
+  await loadVillage();
+ }catch(e){status('⚠️ '+e.message)}
+ finally{cartBuildBusy=false;renderCommercePanel()}
+};
+$('tradeCart').onchange=renderCommercePanel;
+$('tradeHorse').onchange=renderCommercePanel;
+
 function renderCommercePanel(){
  if(!village)return;
  const known=village.knownTribes||[],oldTarget=$('tradeTarget').value;
@@ -1889,6 +1960,7 @@ function renderCommercePanel(){
  }
  if(known.some(t=>String(t.id)===oldTarget))targetSelect.value=oldTarget;
  refreshHorseSelect('tradeHorse','🚶 Transport à pied');
+ const cargoCapacity=refreshTradeCarts()||50;
  const courierSelect=$('tradeCitizen'),oldCourier=courierSelect.value;
  courierSelect.replaceChildren();
  for(const p of village.people||[]){
@@ -1906,10 +1978,11 @@ function renderCommercePanel(){
   '📦 '+busy+'/3 convois en cours · '+known.length+' tribu(s) découverte(s) accessibles.':
   '🔭 Découvre d’abord un autre village avec un éclaireur pour pouvoir commercer.';
  $('tradeSend').disabled=tradeBusy||!known.length||!courierSelect.value||busy>=3||
-  !Number.isSafeInteger(amount)||amount<1||amount>50||
+  !Number.isSafeInteger(amount)||amount<1||amount>cargoCapacity||
+  (Boolean($('tradeCart').value)&&!$('tradeHorse').value)||
   amount>Number(village.resources?.[offered]||0)||
   (mode==='trade'&&(!Number.isSafeInteger(Number($('tradeWantedAmount').value))||
-    Number($('tradeWantedAmount').value)<1||Number($('tradeWantedAmount').value)>50));
+    Number($('tradeWantedAmount').value)<1||Number($('tradeWantedAmount').value)>cargoCapacity));
  const incomingList=$('tradeIncoming');incomingList.replaceChildren();
  for(const c of incoming.slice(0,20)){
   const card=document.createElement('div');card.className='trade-card';
@@ -1980,11 +2053,11 @@ for(const field of ['tradeOfferedKind','tradeOfferedAmount','tradeWantedKind','t
 $('tradeSend').onclick=async()=>{
  if(!village||tradeBusy||$('tradeSend').disabled)return;
  const data={targetId:Number($('tradeTarget').value),courierId:Number($('tradeCitizen').value),
-  kind:$('tradeKind').value,horseId:$('tradeHorse').value||null,offeredKind:$('tradeOfferedKind').value,
+  kind:$('tradeKind').value,horseId:$('tradeHorse').value||null,cartId:$('tradeCart').value||null,offeredKind:$('tradeOfferedKind').value,
   offeredAmount:Number($('tradeOfferedAmount').value),
   requestedKind:$('tradeWantedKind').value,requestedAmount:Number($('tradeWantedAmount').value)};
  const target=(village.knownTribes||[]).find(t=>String(t.id)===String(data.targetId));
- const confirmText=($('tradeHorse').value?'🐎 Transport à cheval (−35 % de temps de trajet).\n':'')+'Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
+ const confirmText=($('tradeCart').value?'🛞 Chariot attelé : 150 unités max. (−25 % de trajet).\n':$('tradeHorse').value?'🐎 Transport à cheval (−35 % de trajet).\n':'')+'Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
    ' vers '+(target?.name||'la tribu')+
    (data.kind==='trade'?' en demandant '+data.requestedAmount+' '+(tradeResourceLabels[data.requestedKind]||data.requestedKind):' en don')+
    ' ? Le chargement sera déduit immédiatement de ta réserve.';

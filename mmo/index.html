@@ -759,7 +759,8 @@ $('confirmBuild').onclick=async()=>{
    const result=await call('/api/build','POST',b);
    clearPreview();mode='inspect';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('selected'));
    $('currentAction').textContent='👆 Consultation';
-   status('🏗️ Chantier démarré : '+(buildNames[b.kind]||b.kind)+' · '+timeLabel(result.duration_ms)+' avant la fin. Les bonus attendent la livraison.');
+   status('🏗️ Chantier démarré : '+(buildNames[b.kind]||b.kind)
+     +' · 👷 '+(result.construction?.worker_name||'Un habitant')+' affecté · '+timeLabel(result.duration_ms)+' avant la fin.');
    await loadVillage();await chunkAt(focus.cx,focus.cy);
   }
   catch(e){status('⚠️ '+e.message);$('previewWarning').textContent='⚠️ '+e.message;$('confirmBuild').disabled=false}
@@ -1768,7 +1769,10 @@ function updateNaturalSelection(node){
  const stock=Number(village?.resources?.[node.kind]||0);
  const cap=Number(village?.buildingBonuses?.storageCaps?.[node.kind])||100;
  const full=stock>=cap;
- const mission=workOrderOnTile(node),working=new Set((village?.workOrders||[]).map(w=>String(w.person_id)));
+ const mission=workOrderOnTile(node),working=new Set([
+  ...(village?.workOrders||[]).map(w=>String(w.person_id)),
+  ...(village?.constructionSites||[]).filter(site=>site.worker_id).map(site=>String(site.worker_id))
+ ]);
  const specialJob=village?.culture?.resource===node.kind?village.culture.specialty:null;
  const eligible=(village?.people||[]).filter(p=>
   p.age>=16&&Number(p.health)>20&&(p.job===workJobForKind[node.kind]||p.job===specialJob)
@@ -1842,6 +1846,10 @@ function renderConstructionSites(){
   const item=document.createElement('div');item.className='construction-site-item';
   const name=document.createElement('strong');
   name.textContent='🏗️ '+(buildNames[site.kind]||site.kind)+' · Parcelle '+site.x+', '+site.y;item.append(name);
+  if(site.worker_name){
+   const worker=document.createElement('span');worker.textContent='👷 '+site.worker_name+' travaille sur ce chantier';
+   item.append(worker);
+  }
   const remaining=document.createElement('span');
   remaining.dataset.constructionTimer=String(site.id);
   remaining.textContent='⏳ Travaux en cours…';item.append(remaining);
@@ -1866,7 +1874,7 @@ function updateConstructionTimers(checkCompletion=true){
   if(selectedTile?.construction&&String(selectedTile.construction.id)===String(site.id)){
    $('tileSelectionInfo').textContent='🏗️ Chantier '+(buildNames[site.kind]||site.kind)
     +' · '+state.percent+' % · '+(state.remaining>0?timeLabel(state.remaining)+' restantes':'Finalisation en cours…')
-    +'. Les bonus commencent après achèvement.';
+    +(site.worker_name?' · 👷 '+site.worker_name:'')+'. Les bonus commencent après achèvement.';
   }
   if(state.remaining<=0)finished=true;
  }
@@ -1915,7 +1923,7 @@ function renderHudActivities(){
  }
  for(const site of village.constructionSites||[]){
   addActivity('🏗️ '+(buildNames[site.kind]||site.kind)+' en construction',
-   'Parcelle '+site.x+', '+site.y+' · bonus après la fin des travaux',
+   (site.worker_name?'👷 '+site.worker_name+' · ':'')+'Parcelle '+site.x+', '+site.y+' · bonus après la fin des travaux',
    'construction','construction',site.id);
  }
  const day=Number(village.world?.day)||1;
@@ -2041,7 +2049,8 @@ function inspectTile(x,y){
  const buildingStatus=constructionProgress(construction||{duration_ms:1,started_at:new Date().toISOString()});
  $('tileSelectionInfo').textContent=ownedTrap?'🐇 Lecture de l’état du piège…'
   :construction?'🏗️ Travaux en cours · '+buildingStatus.percent+' % · '+timeLabel(buildingStatus.remaining)
-    +' restantes. Les bonus commencent une fois le chantier terminé.'
+    +' restantes.'+(construction.worker_name?' 👷 '+construction.worker_name+' est affecté au chantier.':'')
+    +' Les bonus commencent une fois le chantier terminé.'
   :known?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.'
    :natural?'Terrain découvert · Tu peux récolter les ressources naturelles présentes ici.'
    :'Terrain découvert · Aucune ressource naturelle récoltable sur cette parcelle.')
@@ -2221,7 +2230,9 @@ async function loadVillage(){
   const row=document.createElement('div');row.className='person';
   const name=document.createElement('span');name.className='person-name';name.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans`;
   const inTraining=Boolean(p.training_until_day&&p.training_until_day>village.world.day);
-  const job=document.createElement('select');job.disabled=p.age<16||inTraining;
+  const currentSite=(village.constructionSites||[]).find(q=>String(q.worker_id)===String(p.id));
+  const job=document.createElement('select');job.disabled=p.age<16||inTraining||Boolean(currentSite);
+  if(currentSite)job.title='En chantier : changement de métier disponible après les travaux';
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
   job.onchange=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const info=document.createElement('div');info.className='person-personal-row';info.append(name);
@@ -2233,6 +2244,12 @@ async function loadVillage(){
   const professionRow=document.createElement('div');professionRow.className='person-profession-row';
   professionRow.append(job,infoButton('job',p.job));
   row.append(info,professionRow);
+  if(currentSite){
+   const busy=document.createElement('div');busy.className='profession-skill';
+   busy.textContent='👷 En construction : '+(buildNames[currentSite.kind]||currentSite.kind)
+     +' · '+timeLabel(constructionProgress(currentSite).remaining)+' restantes. Métier indisponible.';
+   row.append(busy);
+  }
   if(p.job!=='sans métier'||inTraining){
    const skill=p.skill||{level:1,xp:0,nextXp:50,bonus:0};
    const level=Number(skill.level)||1;

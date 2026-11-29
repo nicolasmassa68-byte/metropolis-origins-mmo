@@ -3406,7 +3406,7 @@ function ensureCitizenModel(race,variant){
   }});
   citizenModels.set(id,{template:gltf.scene,clips:gltf.animations,blenderStaged:Boolean(gltf.__blenderStaged)});
   if(npcGroup?.parent===worldGroup)spawnVillagers();
- },undefined,e=>{citizenLoading.delete(id);citizenFailed.add(id);console.warn('Citoyen V51 non disponible : '+id,e)});
+ },e=>{citizenLoading.delete(id);citizenFailed.add(id);console.warn('Citoyen V51 non disponible : '+id,e)});
 }
 // Blender fauna: optional assets by species, old fauna stays as fallback.
 const animalAssetKinds={'lapin':'rabbit','cerf':'deer','sanglier':'boar','loup':'wolf',

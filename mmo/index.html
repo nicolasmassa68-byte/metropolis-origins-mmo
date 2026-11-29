@@ -1407,6 +1407,20 @@ function renderCommercePanel(){
     (c.kind==='trade'?' contre '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
   card.append(detail);
   const state=document.createElement('small');state.className='trade-state';state.textContent=caravanStatus(c);card.append(state);
+  if(['travel','awaiting'].includes(c.status)){
+   const recall=document.createElement('button');recall.type='button';
+   recall.textContent='↩️ Rappeler ce convoi';
+   recall.onclick=async()=>{
+    if(tradeBusy||!confirm('Rappeler le transporteur ? Les marchandises reviendront après le trajet retour.'))return;
+    tradeBusy=true;recall.disabled=true;
+    try{
+     const result=await call('/api/caravans/recall','POST',{id:Number(c.id)});
+     status('↩️ '+result.message);await loadVillage();
+    }catch(e){status('⚠️ '+e.message)}
+    finally{tradeBusy=false;renderCommercePanel()}
+   };
+   card.append(recall);
+  }
   outgoingList.append(card);
  }
  if(!shipments.length)outgoingList.append(Object.assign(document.createElement('p'),{className:'note',textContent:'Aucun convoi envoyé.'}));

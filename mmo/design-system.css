@@ -251,3 +251,57 @@ button:not(:disabled):active{transform:scale(.985)}
  }
  #game:not([hidden]) .bottom > .panel.active{padding-bottom:35px!important}
 }
+
+/* Mobile HUD alignment — 2026-11-29. Pure presentation; no game state changes. */
+@media(max-width:899px){
+ html,body,.shell,#game:not([hidden]),#game:not([hidden]) .viewport{
+  max-width:100%!important;overflow-x:clip!important;
+ }
+ #game:not([hidden]) .hud{
+  box-sizing:border-box!important;left:0!important;right:0!important;
+  top:max(7px,env(safe-area-inset-top,0px))!important;
+  width:100%!important;max-width:100%!important;
+  padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px))!important;
+  transform:none!important;min-width:0!important;
+ }
+ #game:not([hidden]) .hud>*{min-width:0!important}
+ #game:not([hidden]) #villageCard{
+  position:relative!important;left:auto!important;right:auto!important;
+  transform:none!important;flex-shrink:1!important;box-sizing:border-box!important;
+  min-width:0!important;
+  max-width:calc(100% - 4px)!important;
+ }
+ #game:not([hidden]) #villageCard #resourceHud{
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ }
+ #game:not([hidden]) #villageCard #resourceHud button{
+  min-width:0!important;max-width:100%!important;overflow:hidden!important;
+ }
+ #game:not([hidden]) .dock{
+  left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+  box-sizing:border-box!important;width:calc(100% - 16px)!important;
+  max-width:calc(100% - 16px)!important;
+  padding-left:3px!important;padding-right:3px!important;
+ }
+ #game:not([hidden]) .dock button{min-width:0!important;max-width:100%!important}
+ #game:not([hidden]) #overviewLauncher{
+  box-sizing:border-box!important;right:max(8px,env(safe-area-inset-right,0px))!important;
+  left:auto!important;transform:none!important;max-width:calc(50% - 12px)!important;
+  min-width:0!important;justify-content:center!important;text-align:center!important;
+ }
+ #game:not([hidden]) #overviewLauncher span{min-width:0!important}
+}
+@media(max-width:550px){
+ #game:not([hidden]) #villageCard{
+  width:min(310px,calc(100vw - 106px))!important;
+  max-width:min(310px,calc(100vw - 106px))!important;
+ }
+ #game:not([hidden]) #villageCard:not(.expanded){
+  width:min(245px,calc(100vw - 106px))!important;
+  max-width:min(245px,calc(100vw - 106px))!important;
+ }
+ #game:not([hidden]) #villageCard #resourceHud strong{
+  font-size:clamp(8px,2.4vw,11px)!important;
+ }
+}

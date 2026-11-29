@@ -1047,7 +1047,9 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
       if(!pens||count>=capacity(pens))throw Object.assign(Error('Construis un enclos avec de la place pour ramener cet animal vivant'),{status:409});
       await client.query('INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,$2,$3,$4,$5)',[req.player.id,event.species,event.sex,worldDay(),'expédition']);
     }else{
-      await client.query("UPDATE origins_players SET food=LEAST(1000 + 200*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store')),food+$2) WHERE id=$1",[req.player.id,MEAT[event.species]]);
+      await client.query(`UPDATE origins_players SET food=food+LEAST(
+ GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)
+ WHERE id=$1`,[req.player.id,MEAT[event.species]]);
     }
     await client.query('UPDATE origins_animal_encounters SET resolved_at=now(),decision=$2 WHERE id=$1',[eid,decision]);
     await client.query('COMMIT');res.json({decision,species:event.species,food:decision==='abattre'?MEAT[event.species]:0});
@@ -1109,7 +1111,9 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
   try{await client.query('BEGIN');await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
     const a=(await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2 RETURNING id,species,sex',[id,req.player.id])).rows[0];
     if(!a)throw Object.assign(Error('Animal introuvable'),{status:404});
-    await client.query("UPDATE origins_players SET food=LEAST(1000 + 200*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store')),food+$2) WHERE id=$1",[req.player.id,MEAT[a.species]]);
+    await client.query(`UPDATE origins_players SET food=food+LEAST(
+ GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)
+ WHERE id=$1`,[req.player.id,MEAT[a.species]]);
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
@@ -1312,9 +1316,9 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
    await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,'lapin',$2,$3,'piège')",
      [req.player.id,trap.rabbit_sex||'M',worldDay()]);
   }else{
-   await client.query(`UPDATE origins_players SET food=LEAST(
-     1000+200*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store')),
-     food+$2) WHERE id=$1`,[req.player.id,MEAT.lapin]);
+   await client.query(`UPDATE origins_players SET food=food+LEAST(
+ GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)
+ WHERE id=$1`,[req.player.id,MEAT.lapin]);
   }
   await client.query(`UPDATE origins_rabbit_trap_states
     SET rabbit_ready=FALSE,rabbit_sex=NULL,caught_day=NULL,checked_day=$2

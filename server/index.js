@@ -579,7 +579,7 @@ async function init(){
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     person_id BIGINT NOT NULL REFERENCES origins_people(id) ON DELETE CASCADE,
     x INTEGER NOT NULL,y INTEGER NOT NULL,
-    kind VARCHAR(8) NOT NULL CHECK(kind IN ('wood','stone','food','water')),
+    kind VARCHAR(8) NOT NULL CHECK(kind IN ('wood','stone','food','water','study')),
     started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     outward_ms BIGINT NOT NULL CHECK(outward_ms>0),
     work_ms BIGINT NOT NULL CHECK(work_ms>0),
@@ -588,13 +588,20 @@ async function init(){
     gained INTEGER NOT NULL DEFAULT 0
   )`);
   await pool.query('ALTER TABLE origins_work_orders DROP CONSTRAINT IF EXISTS origins_work_orders_kind_check');
-  await pool.query("ALTER TABLE origins_work_orders ADD CONSTRAINT origins_work_orders_kind_check CHECK(kind IN ('wood','stone','food','water'))");
+  await pool.query("ALTER TABLE origins_work_orders ADD CONSTRAINT origins_work_orders_kind_check CHECK(kind IN ('wood','stone','food','water','study'))");
   await pool.query(`ALTER TABLE origins_work_orders ADD COLUMN IF NOT EXISTS job VARCHAR(48)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_worker
     ON origins_work_orders(person_id) WHERE completed_at IS NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_tile
     ON origins_work_orders(player_id,x,y) WHERE completed_at IS NULL`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_work_owner ON origins_work_orders(player_id,completed_at)`);
+  // Registre des parcelles étudiées : une mission de savant ne peut être relancée
+  // au même emplacement qu'après deux jours de jeu.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_research_sites(
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL,last_day INTEGER NOT NULL,
+    PRIMARY KEY(player_id,x,y)
+  )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_people_owner ON origins_people(player_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_players_xy ON origins_players(x,y)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_buildings_xy ON origins_buildings(x,y)`);
@@ -1129,7 +1136,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.21,release:'58.21',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.22,release:'58.22',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1504,16 +1511,16 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
  [playerId,'level','⭐ '+name+' est maintenant '+job+' niveau '+current+' ! Ses bonus de métier progressent.',worldDay()]);
  return professionSkill(row.xp);
 }
-const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur',water:'porteur d’eau'};
+const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur',water:'porteur d’eau',study:'savant'};
 function qualifiedHarvestJob(kind,job,race){
  const culture=CULTURES[race]||CULTURES.human;
- return job===WORK_REQUIRED_JOB[kind]||(kind!=='water'&&job===culture.specialty&&culture.resource===kind);
+ return job===WORK_REQUIRED_JOB[kind]||(!['water','study'].includes(kind)&&job===culture.specialty&&culture.resource===kind);
 }
-const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes',water:'puise de l’eau'};
+const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes',water:'puise de l’eau',study:'étudie les vestiges'};
 function workDuration(kind,level,distance){
  const factor=1-Math.min(.42,(level-1)*.07);
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
- const workMs=Math.round(({wood:90,stone:120,food:75,water:120}[kind]||90)*1000*factor);
+ const workMs=Math.round(({wood:90,stone:120,food:75,water:120,study:180}[kind]||90)*1000*factor);
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
 }
 async function completeWorkOrders(client,playerId){
@@ -1524,6 +1531,31 @@ async function completeWorkOrders(client,playerId){
   const doneAt=new Date(work.started_at).getTime()+
    Number(work.outward_ms)+Number(work.work_ms)+Number(work.return_ms);
   if(Date.now()<doneAt)continue;
+  // Les savants étudient une parcelle connue. Le savoir et l'XP sont crédités
+  // après l'aller, l'étude et le retour, sans compter comme production passive.
+  if(work.kind==='study'){
+   const tile=biome(Number(work.x),Number(work.y));
+   const base=tile==='rock'||tile==='highland'||tile==='snowrock'?7:
+    tile==='forest'||tile==='pine'||tile==='rainforest'?5:4;
+   const owner=(await client.query('SELECT knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[playerId])).rows[0];
+   const stores=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[playerId])).rows[0].n);
+   const capacity=resourceCaps(stores).knowledge;
+   const xp=(await client.query(`SELECT xp FROM origins_profession_xp
+    WHERE person_id=$1 AND player_id=$2 AND job='savant'`,[work.person_id,playerId])).rows[0]?.xp||0;
+   const potential=base+Math.floor((professionLevel(xp)-1)/3);
+   const gained=Math.min(potential,Math.max(0,capacity-Number(owner.knowledge||0)));
+   if(gained>0)await client.query('UPDATE origins_players SET knowledge=knowledge+$2 WHERE id=$1',[playerId,gained]);
+   const gainedXp=35+gained*5;
+   await grantProfessionXp(client,playerId,work.person_id,'savant',gainedXp,work.name);
+   await client.query(`INSERT INTO origins_research_sites(player_id,x,y,last_day) VALUES($1,$2,$3,$4)
+    ON CONFLICT(player_id,x,y) DO UPDATE SET last_day=EXCLUDED.last_day`,
+    [playerId,work.x,work.y,worldDay()]);
+   await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
+   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+    [playerId,'work','🔬 '+work.name+' termine sa recherche : +'+gained+' savoir et +'+gainedXp+' XP de savant.'+
+     (gained<potential?' (stockage de savoir limité)':''),worldDay()]);
+   continue;
+  }
   // Récolte de l'eau au retour. Aucune source d'eau ne s'épuise.
   if(work.kind==='water'){
    const source=waterSourceInfo(Number(work.x),Number(work.y));
@@ -2425,7 +2457,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.21,release:'58.21',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.22,release:'58.22',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);
@@ -2641,7 +2673,10 @@ app.get('/api/chunk',auth,async(req,res)=>{
       yield:source.yield,woodCost:source.woodCost,remaining:999,max:999,renewable:true});
    }
   }
-  res.json({cx,cy,types,heights,settlements,buildings,constructionSites,discovered,natural});
+  const studied=(await pool.query(`SELECT x,y,last_day FROM origins_research_sites
+    WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
+    [req.player.id,x0,x0+31,y0,y0+31])).rows.filter(p=>visible.has(p.x+','+p.y));
+  res.json({cx,cy,types,heights,settlements,buildings,constructionSites,discovered,natural,studied});
 });
 // Recherche et construction navale : toutes les dépenses sont validées en base sous verrou.
 // Recherche propre au peuple. Coût prélevé atomiquement ; aucune recherche d'une autre race n'est possible.
@@ -2840,7 +2875,9 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
  if(!validateCoord(x,y)||!Number.isSafeInteger(personId)||personId<1)
   return res.status(400).json({error:'Sélectionne une parcelle et un habitant'});
  const source=waterSourceInfo(x,y);
- const kind=source?'water':naturalKind(x,y);
+ const study=req.body?.kind==='study';
+ const kind=study?'study':source?'water':naturalKind(x,y);
+ if(study&&terrain(x,y)==='water')return res.status(400).json({error:'Les recherches se font sur la terre ferme'});
  if(!kind)return res.status(400).json({error:'Aucune ressource exploitable sur cette parcelle'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
@@ -2858,6 +2895,12 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const known=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
     [req.player.id,x,y]);
   if(!known.rowCount)throw Object.assign(Error('Cette parcelle doit être explorée'),{status:403});
+  if(kind==='study'){
+   const previous=(await client.query('SELECT last_day FROM origins_research_sites WHERE player_id=$1 AND x=$2 AND y=$3',
+    [req.player.id,x,y])).rows[0];
+   if(previous&&worldDay()<Number(previous.last_day)+2)
+    throw Object.assign(Error('Cette parcelle a déjà été étudiée. Nouvelle recherche possible au jour '+(Number(previous.last_day)+2)),{status:409});
+  }
   const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
     UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y]);
   if(occupied.rowCount)throw Object.assign(Error('Un bâtiment ou chantier occupe cette parcelle'),{status:409});
@@ -2870,7 +2913,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const state=(await client.query(`SELECT kind,remaining,updated_day
     FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3`,
     [req.player.id,x,y])).rows[0];
-  const available=kind==='water'?{remaining:999}:naturalAmount(kind,state?.kind===kind?state:null,worldDay());
+  const available=['water','study'].includes(kind)?{remaining:999}:naturalAmount(kind,state?.kind===kind?state:null,worldDay());
   if(!available.remaining)throw Object.assign(Error('Le gisement est épuisé. Attends sa repousse.'),{status:409});
   const orders=(await client.query(`SELECT person_id,x,y FROM origins_work_orders
    WHERE player_id=$1 AND completed_at IS NULL`,[req.player.id])).rows;
@@ -2891,8 +2934,9 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
    FROM origins_buildings WHERE player_id=$1 AND kind='store'`,[req.player.id])).rows[0].n);
   const tankCount=kind==='water'?Number((await client.query(`SELECT COUNT(*)::int AS n
     FROM origins_buildings WHERE player_id=$1 AND kind='reservoir'`,[req.player.id])).rows[0].n):0;
-  const cap=kind==='water'?Math.min(10,tankCount)*120:resourceCaps(storeCount)[kind];
-  const stock=Number((await client.query(`SELECT ${kind} AS stock FROM origins_players WHERE id=$1`,
+  const resourceKey=kind==='study'?'knowledge':kind;
+  const cap=kind==='water'?Math.min(10,tankCount)*120:resourceCaps(storeCount)[resourceKey];
+  const stock=Number((await client.query(`SELECT ${resourceKey} AS stock FROM origins_players WHERE id=$1`,
     [req.player.id])).rows[0].stock);
   if(stock>=cap)throw Object.assign(Error('Stockage de ressources plein'),{status:409});
   const xp=(await client.query(`SELECT xp FROM origins_profession_xp
@@ -2911,7 +2955,9 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   res.status(202).json({ok:true,workOrder:{...work,person_name:worker.name},
     total_ms:duration.outward_ms+duration.work_ms+duration.return_ms,
     waterSource:kind==='water'?source:null,
-    message:kind==='water'?
+    message:kind==='study'
+      ?'🔬 '+worker.name+' part étudier une parcelle. Le savoir et l’XP de savant arrivent au retour.'
+      :kind==='water'?
       worker.name+' part collecter l’eau de '+source.label+'. '+(source.saltwater?
        source.woodCost+' bois consommés pour la distillation.':'Eau douce traitée avant stockage.'):
       worker.name+' part travailler. Les ressources et l’expérience seront gagnées au retour.'});

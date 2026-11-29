@@ -298,6 +298,9 @@ async function init(){
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water INTEGER NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water_upkeep_at TIMESTAMPTZ NOT NULL DEFAULT now()');
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water_upkeep_remainder DOUBLE PRECISION NOT NULL DEFAULT 0');
+  // Date d’entrée dans le système de besoins hydriques : pas de pénalité rétroactive.
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water_started_day INTEGER');
+  await pool.query('UPDATE origins_players SET water_started_day=$1 WHERE water_started_day IS NULL',[worldDay()]);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS navigation_researched BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS boats INTEGER NOT NULL DEFAULT 0`);
   // V31 : bâtiments de capture, animaux apprivoisés et rencontres d'expédition.
@@ -1611,6 +1614,10 @@ async function syncVillage(id){
   try{
     await client.query('BEGIN');
     const player=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+    if(player.water_started_day==null){
+      await client.query('UPDATE origins_players SET water_started_day=$2 WHERE id=$1',[id,worldDay()]);
+      player.water_started_day=worldDay();
+    }
     await finishConstructions(client,id);
     const farmPlots=await advanceFarmPlots(client,id);
     // Chaque piège se remplit indépendamment : rien n'est transféré automatiquement.
@@ -1657,9 +1664,10 @@ async function syncVillage(id){
     for(const a of herdNeeds){
       const days=Math.min(14,Math.max(0,worldDay()-Number(a.cared_day||worldDay())));
       if(!days)continue;
+      const hydrationDays=Math.min(days,Math.max(0,worldDay()-Number(player.water_started_day)));
       const fed=Number(player.food)>0,hydrated=Number(player.water)>0,care=activeBreeder&&fed&&hydrated;
       const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus:2):-9)*days));
-      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus:3):-12)*days));
+      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus:3):-12)*hydrationDays));
       const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
@@ -1831,12 +1839,13 @@ async function syncVillage(id){
 
       const feed=Number(player.food)+gain.food>0;
       const waterAvailable=Number(player.water)+gain.water>0;
+      const hydrationElapsed=Math.min(elapsed,Math.max(0,worldDay()-Number(player.water_started_day)));
       for(let i=0;i<people.length;i++){
         const person=people[i];
         const isChild=person.age<16;
         const underRoof=Boolean(person.home_building_id);
         let hunger=Math.max(0,Math.min(100,person.hunger+(feed?5:-13)*elapsed));
-        let thirst=Math.max(0,Math.min(100,Number(person.thirst)+(waterAvailable?5:-10)*elapsed));
+        let thirst=Math.max(0,Math.min(100,Number(person.thirst)+(waterAvailable?5:-10)*hydrationElapsed));
         // Travail plus fatigant, logement et repos améliorent la récupération.
         let energy=Math.max(0,Math.min(100,person.energy+(underRoof?4:-2+bonuses.dailyEnergy)*elapsed-(isChild?0:person.job==='sans métier'?0:3)*elapsed));
         if(['Neige','Orage'].includes(weather().kind)&&!underRoof)energy=Math.max(0,energy-2*elapsed);

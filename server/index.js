@@ -7,6 +7,7 @@ import {promisify} from 'node:util';
 import {citizenFitForWork,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
+import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
 const scrypt=promisify(crypto.scrypt);
 
 const PORT = Number(process.env.PORT || 10000);
@@ -129,7 +130,7 @@ const BUILDING_EFFECTS=Object.freeze({
  sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
  quarry:'⛏️ +2 pierre par jour et par tailleur de pierre (ou mineur des profondeurs) actif, par carrière, jusqu’à trois carrières. Aucune production si aucun mineur ne travaille.',
  store:'+80 bois, +60 pierre, +50 nourriture et +40 savoir stockables par réserve (5 réserves prises en compte).',
- work:'+1 savoir par jour pour chaque savant actif et accès à un arbre de 14 technologies avec prérequis, temps de recherche et bonus permanents.',
+ work:'+1 savoir par jour pour chaque savant actif ; recherches chronométrées débloquant bâtiments, métiers, époques et bonus permanents.',
  guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
@@ -185,6 +186,13 @@ const WORKSHOP_TECHS=Object.freeze([
  ...EXTENDED_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
+const WORKSHOP_CATALOG=Object.freeze(WORKSHOP_TECHS.map(t=>({...t,unlocks:describeUnlocks(t.id)})));
+async function requireDiscoveredTech(client,playerId,kind,mapping){
+ const required=mapping[kind];if(!required)return;
+ const result=await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id=$2 AND completed_at IS NOT NULL',[playerId,required]);
+ if(!result.rowCount)throw Object.assign(Error('🔒 Débloque « '+(WORKSHOP_BY_ID.get(required)?.name||required)+' » dans l’Atelier avant de continuer.'),{status:409});
+}
+
 const activeWorkshopTechs=async(client,playerId)=>new Set(
  (await client.query('SELECT tech_id FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL',[playerId]))
   .rows.map(r=>r.tech_id));
@@ -2287,7 +2295,10 @@ async function syncVillage(id){
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
     return {workshop:{
       hasAtelier:Boolean(buildingCounts.work),
-      catalog:WORKSHOP_TECHS,
+      catalog:WORKSHOP_CATALOG,
+       eras:ERAS,
+       progression:civilizationProgress(researchRows.filter(r=>r.completed_at).map(r=>r.tech_id)),
+       unlocks:{buildings:BUILDING_RESEARCH,jobs:JOB_RESEARCH},
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
@@ -2324,7 +2335,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
       throw Object.assign(Error('Cet habitant est en mission d’éclaireur : attends son retour'),{status:409});
     if((await client.query("SELECT 1 FROM origins_caravans WHERE courier_id=$1 AND sender_id=$2 AND status<>'completed'",[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
-    if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
+    await requireDiscoveredTech(client,req.player.id,job,JOB_RESEARCH);
+     if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const until=job==='sans métier'?null:worldDay()+TRAINING_DAYS;
@@ -3282,6 +3294,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     // Verrou global : deux joueurs ne peuvent pas placer simultanément des bâtiments qui se touchent.
     await client.query('SELECT pg_advisory_xact_lock(511303)');
     const player=(await client.query('SELECT wood,stone,food,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+     await requireDiscoveredTech(client,req.player.id,kind,BUILDING_RESEARCH);
     const explored=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[req.player.id,x,y]);
     if(!explored.rowCount)throw Object.assign(new Error('Terrain non découvert'),{status:403});
     if(kind==='rabbit_trap'||kind==='pen'){

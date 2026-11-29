@@ -1273,6 +1273,62 @@ async function launchExpedition(x,y){
  }catch(e){status('⚠️ '+e.message)}
  finally{expeditionBusy=false;$('quickExplore').disabled=false;$('exploreSelected').disabled=false}
 }
+
+function showFamilyStories(){
+ const citizens=village?.people||[],byId=new Map(citizens.map(p=>[String(p.id),p.name]));
+ const pairs=village?.couples||[],pregnant=pairs.filter(p=>p.due_day!==null);
+ $('familySummary').textContent='💞 '+pairs.length+' couple(s) · 🤰 '+pregnant.length+' grossesse(s) · 👶 Naissances automatiques';
+ const list=$('coupleList');list.replaceChildren();
+ if(!pairs.length){
+  const item=document.createElement('p');item.className='note';item.textContent='Aucun couple non apparenté pour le moment. Accueille des étrangers rencontrés en exploration pour diversifier la tribu.';list.append(item);
+ }
+ for(const p of pairs){
+  const item=document.createElement('div');item.className='couple-item';
+  item.textContent='💞 '+(byId.get(String(p.mother_id))||'Habitante')+' et '+(byId.get(String(p.father_id))||'Habitant')
+   +(p.due_day!==null?' · 🤰 '+(p.expecting_twins?'Jumeaux attendus':'Bébé attendu')+' vers le jour '+p.due_day:' · Pas de grossesse en cours');
+  list.append(item);
+ }
+}
+function showWorldEvents(){
+ const strangers=village?.strangers||[],animals=village?.encounters||[],log=village?.eventLog||[];
+ const choices=$('strangerChoices');choices.replaceChildren();
+ for(const person of strangers){
+  const item=document.createElement('div');item.className='event-item';
+  const heading=document.createElement('strong');
+  heading.textContent='👤 '+person.name+' · '+person.age+' ans · '+(person.sex==='F'?'Femme':'Homme');
+  const desc=document.createElement('p');
+  desc.textContent='Métier : '+person.job+' · Biome : '+(person.biome||'inconnu')+' · Aucun parent connu dans ta tribu.';
+  const actions=document.createElement('div');actions.className='choice-buttons';
+  for(const [decision,label] of [['accueillir','🏡 Accueillir'],['refuser','🚶 Refuser']]){
+   const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+   btn.onclick=async()=>{
+    for(const b of actions.querySelectorAll('button'))b.disabled=true;
+    try{
+     await call('/api/stranger/decide','POST',{id:Number(person.id),decision});
+     status(decision==='accueillir'?'🏡 '+person.name+' rejoint ta tribu.':'🚶 '+person.name+' est reparti.');
+     await loadVillage();
+    }catch(error){
+     status('⚠️ '+error.message);
+     for(const b of actions.querySelectorAll('button'))b.disabled=false;
+    }
+   };actions.append(btn);
+  }
+  item.append(heading,desc,actions);choices.append(item);
+ }
+ const feed=$('eventLog');feed.replaceChildren();
+ for(const event of log){
+  const row=document.createElement('div');row.className='event-item';row.textContent=event.message;
+  const day=document.createElement('small');day.textContent='Jour '+event.created_day;row.append(day);feed.append(row);
+ }
+ if(!log.length){const empty=document.createElement('p');empty.className='note';empty.textContent='Aucun événement pour le moment.';feed.append(empty)}
+ const last=log.length?Math.max(...log.map(e=>Number(e.id)||0)):0;
+ const key='mo_v54_last_event_'+String(player?.id||'none');
+ const saved=Number(localStorage.getItem(key)||0);
+ const fresh=last>saved||strangers.length>0||animals.length>0;
+ if(last>saved)localStorage.setItem(key,String(last));
+ const current=document.querySelector('.bottom .panel.active')?.id;
+ if(fresh&&!current&&$('buildConfirm').hidden)showPanel('eventsPanel',true);
+}
 async function loadVillage(){
  village=await call('/api/village');updateBuildingBonuses();updateBuildingCards();tripView(village.expedition);$('climate').textContent=`Jour ${village.world.day} · ${village.world.season}`;
  const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';const t=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);$('dayNight').textContent=t<.20||t>.77?'🌙 Nuit — habitants au repos':'☀️ Journée — habitants au travail';$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
@@ -1344,7 +1400,7 @@ async function loadVillage(){
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
- spawnVillagers();
+ showFamilyStories();showWorldEvents();spawnVillagers();
 }
 async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}

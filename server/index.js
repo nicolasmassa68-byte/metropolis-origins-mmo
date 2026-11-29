@@ -740,39 +740,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     await client.query('COMMIT');res.json({person:r,training_days:until?TRAINING_DAYS:0});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur affectation'})}finally{client.release()}
 });
-// Prototype de naissance : exige deux adultes distincts de la même tribu, une hutte et de la nourriture.
-// La parenté complexe et la mortalité arriveront avec la simulation des générations.
-app.post('/api/birth',auth,throttle('birth',15,60*60*1000),async(req,res)=>{
-  const a=Number(req.body?.mother),b=Number(req.body?.father);
-  if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a===b)return res.status(400).json({error:'Deux parents distincts requis'});
-  await syncVillage(req.player.id);
-  const client=await pool.connect();
-  try{
-    await client.query('BEGIN');
-    const p=(await client.query('SELECT food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-    const people=(await client.query('SELECT id,name,mother_id,father_id,age,training_until_day FROM origins_people WHERE player_id=$1 ORDER BY id',[req.player.id])).rows;
-    const ma=people.find(q=>Number(q.id)===a),fa=people.find(q=>Number(q.id)===b);
-    if(!ma||!fa||ma.age<18||fa.age<18)throw Object.assign(Error('Parents adultes requis'),{status:400});
-    if([ma,fa].some(p=>p.training_until_day&&p.training_until_day>worldDay()))throw Object.assign(Error('Un parent est en formation et indisponible'),{status:409});
-    // Interdit parents/enfants et fratrie; un arbre généalogique complet viendra plus tard.
-    const isParent=(child,parent)=>[child.mother_id,child.father_id].some(z=>z&&String(z)===String(parent.id));
-    const siblings=[ma.mother_id,ma.father_id].some(z=>z&&[fa.mother_id,fa.father_id].some(t=>t&&String(t)===String(z)));
-    if(isParent(ma,fa)||isParent(fa,ma)||siblings)throw Object.assign(Error('Parenté proche interdite'),{status:400});
-    const cooldown=await client.query('SELECT 1 FROM origins_people WHERE player_id=$1 AND mother_id=$2 AND father_id=$3 AND born_day>$4 LIMIT 1',[req.player.id,a,b,worldDay()-5]);
-    if(cooldown.rowCount)throw Object.assign(Error('Attends 5 jours de jeu entre deux naissances'),{status:409});
-    if(people.length>=30)throw Object.assign(Error('Maximum de 30 habitants pour cette alpha'),{status:409});
-    const huts=Number((await client.query(`SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='hut'`,[req.player.id])).rows[0].count);
-    if(huts<1||p.food<20)throw Object.assign(Error('Il faut une hutte et 20 nourritures'),{status:409});
-    await client.query('UPDATE origins_players SET food=food-20 WHERE id=$1',[req.player.id]);
-    const babyName=req.body?.name?.trim()||'Enfant '+(people.length-1);
-    if(!nameOk(babyName))throw Object.assign(Error('Prénom invalide (2 à 24 caractères)'),{status:400});
-    // Garçon / fille : déterminé par le serveur une seule fois, puis conservé en base.
-    const babySex=crypto.randomInt(2)===0?'M':'F';
-    const baby=(await client.query('INSERT INTO origins_people(player_id,name,age,sex,mother_id,father_id,born_day,aged_at_day,rename_allowed) VALUES ($1,$2,0,$6,$3,$4,$5,$5,TRUE) RETURNING *',
-      [req.player.id,babyName,a,b,worldDay(),babySex])).rows[0];
-    await client.query('COMMIT');res.status(201).json({person:baby});
-  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur naissance'})}finally{client.release()}
-});
+// V54 : les naissances se produisent automatiquement. L'ancien endpoint est fermé.
+app.post('/api/birth',auth,(req,res)=>res.status(410).json({error:'Naissances automatiques uniquement : couples non apparentés, nourriture et logement.'}));
 app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),home=req.body?.home===null?null:Number(req.body?.home);
   if(!Number.isSafeInteger(id)||(home!==null&&!Number.isSafeInteger(home)))return res.status(400).json({error:'Logement invalide'});
@@ -807,6 +776,38 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
     await client.query('UPDATE origins_animal_encounters SET resolved_at=now(),decision=$2 WHERE id=$1',[eid,decision]);
     await client.query('COMMIT');res.json({decision,species:event.species,food:decision==='abattre'?MEAT[event.species]:0});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de traiter la rencontre'})}finally{client.release()}
+});
+// Choix de l'accueil d'un inconnu, résolu atomiquement.
+app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,res)=>{
+ const eid=Number(req.body?.id),decision=req.body?.decision;
+ if(!Number.isSafeInteger(eid)||eid<1||!['accueillir','refuser'].includes(decision))
+  return res.status(400).json({error:'Choix de rencontre invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  const encounter=(await client.query('SELECT * FROM origins_stranger_encounters WHERE id=$1 AND player_id=$2 AND resolved_at IS NULL FOR UPDATE',[eid,req.player.id])).rows[0];
+  if(!encounter)throw Object.assign(Error('Rencontre déjà résolue ou introuvable'),{status:409});
+  if(decision==='accueillir'){
+   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[req.player.id])).rows[0].n);
+   if(count>=30)throw Object.assign(Error('Maximum de 30 habitants pour cette version'),{status:409});
+   const hut=(await client.query(`SELECT b.id,COUNT(p.id)::int AS occupied FROM origins_buildings b
+     LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
+     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COUNT(p.id)<3 ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
+   await client.query(`INSERT INTO origins_people
+     (player_id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
+     VALUES($1,$2,$3,$4,$5,NULL,NULL,$6,$6,FALSE,$7)`,
+     [req.player.id,encounter.name,encounter.age,encounter.sex,encounter.job,worldDay(),hut?.id||null]);
+  }
+  await client.query('UPDATE origins_stranger_encounters SET resolved_at=now(),decision=$2 WHERE id=$1',[eid,decision]);
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
+   req.player.id,decision==='accueillir'?'arrival':'refusal',decision==='accueillir'
+    ?'🏡 '+encounter.name+' rejoint la tribu et apporte une nouvelle lignée familiale indépendante.'
+    :'🚶 '+encounter.name+' reprend sa route.',worldDay()]);
+  await client.query('COMMIT');res.json({ok:true,decision,name:encounter.name});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de résoudre la rencontre'})}
+ finally{client.release()}
 });
 // V33: soins manuels : commande cote serveur, depense reelle et atomique.
 app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,res)=>{

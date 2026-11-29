@@ -710,7 +710,7 @@ let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onre
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=1.03,camDist=14.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
 const colors={water:0x387b90,grass:0x73965e,forest:0x416749,pine:0x305248,rainforest:0x285d46,rock:0x89918a,highland:0x77817a,snowrock:0xb3c5c4,tundra:0xaeb5a0,marsh:0x647a54,desert:0xc5ab76,scrub:0x968763,drygrass:0xa4a06b,fog:0x5c6e64};
 let expeditionEndsAt=0;
-let pendingBuild=null,ghostBuild=null,buildBusy=false;let codexSelect=null;
+let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false;let codexSelect=null;
 const buildNames={hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
 const codexJobs={
  'sans métier':['Sans métier','Aucune production. Disponible pour une formation de métier.'],
@@ -766,8 +766,9 @@ $('codexModal').addEventListener('click',e=>{if(e.target===$('codexModal'))$('co
 function infoButton(category,key){const b=document.createElement('button');b.type='button';b.className='codex-link';b.textContent='ⓘ';b.setAttribute('aria-label','Informations sur '+key);b.onclick=e=>{e.stopPropagation();codexOpen(category,key)};return b}
 
 function clearPreview(){
-  pendingBuild=null;$('buildConfirm').hidden=true;
+  pendingBuild=null;$('buildConfirm').hidden=true;$('game').classList.remove('placement-active');
   if(ghostBuild){ghostBuild.parent?.remove(ghostBuild);ghostBuild.traverse(o=>{if(o.isMesh&&o.material?.userData?.previewMaterial)o.material.dispose()});ghostBuild=null}
+  if(ghostOutline){ghostOutline.parent?.remove(ghostOutline);ghostOutline.traverse(o=>{if(o.isMesh){o.geometry?.dispose();o.material?.dispose()}});ghostOutline=null}
 }
 // Même emprise de bâtiments que le serveur V51.3 (/api/config).
 // Les modèles GLB font souvent 2 à 4 parcelles de large, jamais seulement une case.
@@ -777,7 +778,7 @@ function buildingFootprint(kind,race){
 }
 function buildingCollision(x,y,kind){
  const footprint=buildingFootprint(kind,player?.race||'human');
- const gap=Number(config?.buildingGap??.40);
+ const gap=Number(config?.buildingGap??.08);
  return [...(chunk?.buildings||[]),...(chunk?.constructionSites||[])].find(b=>{
   const existing=buildingFootprint(b.kind,b.race||player?.race||'human');
   return Math.abs(x-Number(b.x))<(footprint[0]+existing[0])/2+gap &&
@@ -795,21 +796,44 @@ function showBuildPreview(x,y,kind){
   const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
   const r=village.resources;
   const enough=r.wood>=cost.wood&&r.stone>=cost.stone&&r.food>=cost.food;
-  const water=chunk.types?.[ly]?.[lx]==='water';
-  const problem=occupied?'Cette parcelle est déjà occupée.':overlapping?'Trop près d’un bâtiment existant : laisse un espace libre autour des bâtiments.':!known?'Cette parcelle n’est pas encore explorée.':water?'Impossible de bâtir dans l’eau.':!enough?'Tu n’as pas assez de ressources.':'';
+  const tileType=chunk.types?.[ly]?.[lx],water=tileType==='water';
+  const trapInvalid=kind==='rabbit_trap'&&!['forest','grass'].includes(tileType);
+  const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Bâtiments trop proches : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
   structure(kind,lx-15.5,h+.06,ly-15.5,true);
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild)ghostBuild.traverse(o=>{if(o.isMesh){const mat=o.material.clone();mat.transparent=true;mat.opacity=.52;mat.depthWrite=false;mat.emissive?.setHex(problem?0x662222:0x16583b);mat.userData.previewMaterial=true;o.material=mat}});
+  // Bordure lumineuse de l'emprise du bâtiment, indépendante du modèle 3D.
+  const [fw,fd]=buildingFootprint(kind,player?.race||'human');
+  const cx=lx-15.5,cz=ly-15.5;
+  const outlineMaterial=new THREE.MeshBasicMaterial({color:problem?0xff735e:0x7aff9f,transparent:true,opacity:.85,depthTest:false});
+  ghostOutline=new THREE.Group();
+  for(const [w,d,ox,oz] of [[fw,.075,0,-fd/2],[fw,.075,0,fd/2],[.075,fd,-fw/2,0],[.075,fd,fw/2,0]]){
+   const edge=new THREE.Mesh(new THREE.BoxGeometry(w,.025,d),outlineMaterial.clone());
+   edge.position.set(cx+ox,h+.13,cz+oz);edge.renderOrder=35;ghostOutline.add(edge);
+  }
+  outlineMaterial.dispose();worldGroup.add(ghostOutline);
   $('previewTitle').textContent=buildNames[kind]||kind;
-  $('previewLocation').textContent=`Parcelle ${x}, ${y} · Aperçu translucide : aucune ressource prélevée`;
+  $('previewLocation').textContent=`Parcelle ${x}, ${y} · touche la carte pour déplacer l'aperçu`;
   const minutes=Number(config.constructionMinutes?.[kind]||6);
   $('previewCost').textContent=`🪵 ${cost.wood} bois  ·  🪨 ${cost.stone} pierre  ·  🍎 ${cost.food} nourriture · ⏳ ${minutes} min de construction`;
-  $('previewWarning').textContent=problem||'Les ressources sont dépensées au lancement. Le bâtiment ne sera utilisable qu’après la fin du chantier.';
+  $('previewWarning').textContent=problem||'✓ Place libre · paiement à la confirmation, bonus après chantier.';
+  $('previewWarning').classList.toggle('is-problem',Boolean(problem));
   $('confirmBuild').disabled=Boolean(problem);$('buildConfirm').hidden=false;
+  $('game').classList.add('placement-active');
   closePanels();
 }
+document.querySelectorAll('[data-build-dx][data-build-dy]').forEach(button=>{
+ button.onclick=()=>{
+  if(!pendingBuild||buildBusy)return;
+  const next={x:pendingBuild.x+Number(button.dataset.buildDx),y:pendingBuild.y+Number(button.dataset.buildDy),kind:pendingBuild.kind};
+  if(!chunk||next.x<chunk.cx*32||next.x>=chunk.cx*32+32||next.y<chunk.cy*32||next.y>=chunk.cy*32+32){
+   status('⛔ Limite du secteur : déplace la carte pour construire plus loin.');return;
+  }
+  showBuildPreview(next.x,next.y,next.kind);
+ };
+});
 $('cancelBuild').onclick=()=>{clearPreview();status('Construction annulée. Aucune ressource dépensée.')};
 $('confirmBuild').onclick=async()=>{
   if(buildBusy||!pendingBuild)return;

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {citizenFitForWork,citizenWorkEfficiency,citizenDailyOutput,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {planHousingAssignments} from './housing-allocation.js';
+import {CART_COST,CART_CAPACITY,FOOT_CAPACITY,MAX_CARTS,caravanCapacity,cartTravelDuration,validCargo} from './caravan-carts.js';
 import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets,stockRiskTiming} from './citizen-initiatives.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
@@ -660,6 +661,23 @@ async function init(){
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_caravans_target
     ON origins_caravans(target_id,status)`);
   await pool.query('ALTER TABLE origins_caravans ADD COLUMN IF NOT EXISTS horse_id BIGINT REFERENCES origins_animals(id) ON DELETE SET NULL');
+  // V62.13 : les chariots sont des équipements permanents ; aucun convoi ancien n'est modifié.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_carts(
+    id BIGSERIAL PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    built_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS origins_carts_owner ON origins_carts(player_id)');
+  await pool.query('ALTER TABLE origins_caravans ADD COLUMN IF NOT EXISTS cart_id BIGINT REFERENCES origins_carts(id) ON DELETE SET NULL');
+  // L'ancienne contrainte 50 est remplacée sans toucher aux quantités sauvegardées.
+  await pool.query('ALTER TABLE origins_caravans DROP CONSTRAINT IF EXISTS origins_caravans_offered_amount_check');
+  await pool.query('ALTER TABLE origins_caravans DROP CONSTRAINT IF EXISTS origins_caravans_requested_amount_check');
+  await pool.query(`ALTER TABLE origins_caravans ADD CONSTRAINT origins_caravans_offered_amount_check
+    CHECK(offered_amount BETWEEN 1 AND 150)`);
+  await pool.query(`ALTER TABLE origins_caravans ADD CONSTRAINT origins_caravans_requested_amount_check
+    CHECK(requested_amount BETWEEN 0 AND 150)`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_cart
+    ON origins_caravans(cart_id) WHERE status<>'completed' AND cart_id IS NOT NULL`);
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_horse ON origins_caravans(horse_id) WHERE status<>'completed' AND horse_id IS NOT NULL");
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_courier
     ON origins_caravans(courier_id) WHERE status<>'completed' AND courier_id IS NOT NULL`);
@@ -1896,7 +1914,7 @@ async function advanceCaravans(client,ownerId,buildingCounts){
 }
 const caravanDetailQuery=`SELECT c.id,c.sender_id,c.target_id,c.courier_id,c.kind,c.offered_kind,
   c.offered_amount,c.requested_kind,c.requested_amount,c.status,c.started_at,
-  c.outward_ms,c.return_ms,c.return_started_at,c.completed_at,c.horse_id,
+  c.outward_ms,c.return_ms,c.return_started_at,c.completed_at,c.horse_id,c.cart_id,
   src.name AS sender_name,dest.name AS target_name,person.name AS courier_name
   FROM origins_caravans c
   LEFT JOIN origins_players src ON src.id=c.sender_id
@@ -2348,6 +2366,9 @@ async function syncVillage(id){
     const caravansIncoming=(await client.query(caravanDetailQuery+
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
+    const carts=(await client.query(`SELECT t.id,t.built_at,
+      EXISTS(SELECT 1 FROM origins_caravans c WHERE c.cart_id=t.id AND c.status<>'completed') AS occupied
+      FROM origins_carts t WHERE t.player_id=$1 ORDER BY t.id`,[id])).rows;
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
@@ -2542,7 +2563,7 @@ async function syncVillage(id){
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
     },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
-      caravansOutgoing,caravansIncoming,traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
+      caravansOutgoing,caravansIncoming,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -2987,6 +3008,32 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  finally{client.release()}
 });
 app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+
+// Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
+app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id,wood,stone FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const workshop=await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work' LIMIT 1",[player.id]);
+  if(!workshop.rowCount)throw Object.assign(Error('Construis un Atelier avant de fabriquer un chariot'),{status:409});
+  const researched=await client.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='carpentry' AND completed_at IS NOT NULL",[player.id]);
+  if(!researched.rowCount)throw Object.assign(Error('Recherche Charpenterie nécessaire'),{status:409});
+  const owned=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_carts WHERE player_id=$1',[player.id])).rows[0].n);
+  if(owned>=MAX_CARTS)throw Object.assign(Error('Maximum '+MAX_CARTS+' chariots par tribu'),{status:409});
+  if(Number(player.wood)<CART_COST.wood||Number(player.stone)<CART_COST.stone)
+   throw Object.assign(Error('Il faut '+CART_COST.wood+' bois et '+CART_COST.stone+' pierre'),{status:409});
+  await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3 WHERE id=$1',[player.id,CART_COST.wood,CART_COST.stone]);
+  const cart=(await client.query('INSERT INTO origins_carts(player_id) VALUES($1) RETURNING id,built_at',[player.id])).rows[0];
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+    [player.id,'construction','🛞 Un chariot a été fabriqué : convois jusqu’à '+CART_CAPACITY+' ressources avec un cheval.',worldDay()]);
+  await client.query('COMMIT');
+  res.status(201).json({ok:true,cart,message:'🛞 Chariot construit ! Attelle un cheval depuis Commerce pour transporter '+CART_CAPACITY+' unités.'});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de fabriquer le chariot'});}
+ finally{client.release()}
+});
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);

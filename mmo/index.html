@@ -1313,10 +1313,6 @@ async function loadVillage(){
  $('quickSummary').textContent=`🏘️ ${village.people.length} habitants · 🍎 ${r.food} nourriture · ${alerts.length?'⚠️ '+alerts.length+' alertes':'Tout va bien'}`;
  const jobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur',village.culture?.specialty].filter(Boolean);if(village.culture?.specialty){const c=village.culture;codexJobs[c.specialty]=[c.specialty,`Métier exclusif des ${c.label}. Production de base : +${c.specialtyOutput} ${c.resource} par jour de jeu actif ; +1 supplémentaire après la recherche culturelle. Formation obligatoire de 3 jours.`]}const jobCodex=$('jobCodex');jobCodex.replaceChildren();for(const j of jobs){const b=document.createElement('button');b.textContent=j+' ⓘ';b.style.cssText='font-size:11px;padding:5px 7px;margin:2px';b.onclick=()=>codexOpen('job',j);jobCodex.append(b)}
  const names=new Map(village.people.map(q=>[String(q.id),q.name]));$('people').replaceChildren();$('family').replaceChildren();
- const adults=village.people.filter(q=>q.age>=18&&!(q.training_until_day&&q.training_until_day>village.world.day));
- for(const id of ['mother','father']){const el=$(id),previous=el.value;el.replaceChildren();for(const p of adults){const o=document.createElement('option');o.value=String(p.id);o.textContent=p.name+' ('+p.age+' ans)';el.append(o)}if(adults.some(q=>String(q.id)===previous))el.value=previous}
- if(adults.length>=2&&$('mother').value===$('father').value)$('father').value=String(adults[1].id);
- $('birth').disabled=adults.length<2;
  for(const p of village.people){
   const row=document.createElement('div');row.className='person';
   const name=document.createElement('span');name.className='person-name';name.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans`;
@@ -1343,7 +1339,7 @@ async function loadVillage(){
   const houseRow=document.createElement('div');houseRow.className='house-row';houseRow.append(houses);row.append(houseRow);
   $('people').append(row);
   const line=document.createElement('div');line.className='familyline';
-  line.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans · ${p.job}`;
+  line.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans · ${p.job}${p.twin_group_id?' · 👶 Jumeau/jumelle':''}`;
   const parents=document.createElement('small');parents.textContent='Parents : '+[p.mother_id,p.father_id].filter(Boolean).map(id=>names.get(String(id))||'Inconnu').join(' et ')||'Fondateur';
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
@@ -1400,7 +1396,6 @@ $('restore').onclick=async()=>{try{api=endpoint();const key=$('restoreKey').valu
 $('reload').onclick=()=>refresh().catch(e=>status('⚠️ '+e.message));$('home').onclick=()=>chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true}).catch(e=>status('⚠️ '+e.message));$('north').onclick=()=>chunkAt(focus.cx,focus.cy-1).catch(e=>status('⚠️ '+e.message));$('south').onclick=()=>chunkAt(focus.cx,focus.cy+1).catch(e=>status('⚠️ '+e.message));$('west').onclick=()=>chunkAt(focus.cx-1,focus.cy).catch(e=>status('⚠️ '+e.message));$('east').onclick=()=>chunkAt(focus.cx+1,focus.cy).catch(e=>status('⚠️ '+e.message));$('zoomIn').onclick=()=>{camDist=clamp(camDist-5,9,75);updateCam()};$('zoomOut').onclick=()=>{camDist=clamp(camDist+5,9,75);updateCam()};$('refreshPeople').onclick=()=>loadVillage().catch(e=>status('⚠️ '+e.message));
 $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigation','POST',{});status('📜 Navigation primitive recherchée ! Construis une pirogue depuis le port.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
 $('craftBoat').onclick=async()=>{try{await call('/api/boat','POST',{});status('🛶 Nouvelle pirogue construite ! Tu peux explorer la mer.');await loadVillage();await chunkAt(focus.cx,focus.cy)}catch(e){status('⚠️ '+e.message)}};
-$('birth').onclick=async()=>{try{const mother=Number($('mother').value),father=Number($('father').value);if(!mother||!father||mother===father)throw Error('Choisis deux parents adultes distincts');const result=await call('/api/birth','POST',{mother,father,name:$('babyName').value.trim()||undefined});$('babyName').value='';status(`${result.person?.sex==='F'?'👧 Une fille':'👦 Un garçon'} est né${result.person?.sex==='F'?'e':''} : ${result.person?.name||'nouveau-né'} !`);await loadVillage()}catch(e){status('⚠️ '+e.message)}};
 $('exportKey').onclick=()=>{const blob=new Blob([JSON.stringify({api,token},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='metropolis-cle-tribu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Clé sauvegardée. Ne la communique à personne.')} ;$('forget').onclick=()=>{if(confirm('Effacer la session de cet appareil ? Conserve ta clé privée pour récupérer ta tribu.')){localStorage.removeItem('mo_mmo_token');location.reload()}};
 // Raccourcis accessibles sans raycasting (important sur Safari mobile).
 function nearestFrontier(){

@@ -49,6 +49,16 @@ export function initiativeShortages(resources,caps,{maxRatio=.32,targets=null,ne
  }
  return planned.sort((a,b)=>a.importance-b.importance||a.ratio-b.ratio);
 }
+// Prévisions informatives : durée avant d'atteindre le seuil et avant épuisement.
+// Null signifie que le stock ne décroît pas au rythme net actuellement observé.
+export function stockRiskTiming(stock,goal,netPerHour){
+ const current=Number(stock),target=Number(goal),net=Number(netPerHour);
+ if(![current,target,net].every(Number.isFinite))return {toTargetHours:null,toEmptyHours:null};
+ const toTargetHours=current<=target?0:net<0?(current-target)/-net:null;
+ const toEmptyHours=current<=0?0:net<0?current/-net:null;
+ const safe=n=>n===null?null:Math.round(Math.max(0,n)*100)/100;
+ return {toTargetHours:safe(toTargetHours),toEmptyHours:safe(toEmptyHours)};
+}
 export function findInitiative({shortages=[],people=[],busyIds=[],tiles=[],matchesJob}={}){
  const busy=new Set(busyIds.map(String));
  for(const shortage of shortages){

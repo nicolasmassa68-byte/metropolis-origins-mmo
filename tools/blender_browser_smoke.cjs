@@ -43,6 +43,16 @@ const path=require('node:path');
   await page.screenshot({path:'blender-browser-screenshots/'+label+'.png',fullPage:true});
   console.log('PASS',file,stats);
  }
+ // Verify the actual game enables Blender by default (not only the standalone viewer).
+ await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>localStorage.getItem('metropolis_blender3d_preference')!==undefined,{timeout:10000}).catch(()=>{});
+ const hasToggle=await page.locator('#blender3DToggle').count();
+ if(!hasToggle)throw Error('Blender graphics switch missing in real game');
+ await page.waitForFunction(()=>document.querySelector('#blender3DToggle')?.textContent?.includes('Revenir aux graphismes actuels'),{timeout:20000});
+ console.log('PASS: Blender is enabled by default in real game');
+ await page.goto('http://127.0.0.1:8765/index.html?blender3d=0',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('#blender3DToggle')?.textContent?.includes('Tester le nouveau monde 3D'),{timeout:20000});
+ console.log('PASS: rollback query option works');
  await browser.close();
  if(runtimeErrors.length)throw Error('Browser errors: '+runtimeErrors.slice(0,8).join(' | '));
  console.log('Browser visual smoke: '+cases.length+' assets rendered. Failed network requests:',failedRequests.slice(0,8));

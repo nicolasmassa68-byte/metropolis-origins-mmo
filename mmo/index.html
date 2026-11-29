@@ -2300,7 +2300,7 @@ function tripView(trips){
  }
  b.style.display='block';
 }
-let toastTimeout=null;function status(s){$('status').textContent=s;$('loginStatus').textContent=s;if(!$('game').hidden){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,4100)}}
+let toastTimeout=null;function status(s){$('status').textContent=s;$('loginStatus').textContent=s;if(!$('game').hidden){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,1800)}}
 function closePanels(){
  document.querySelectorAll('.panel,[data-panel]').forEach(x=>x.classList.remove('active'));
  $('game')?.classList.remove('sheet-open','construction-open');
@@ -3266,7 +3266,7 @@ function wovenRoundhouse(g,variant='hut'){
  const peak=chief?1.30:storage?1.17:1.11,roofBase=base+height+.12,edge=radius*1.25;
  const thatch=surfaceTexture('thatch');
  // Couronnes superposées : l'effet de chaume épais de la référence, avec bords irréguliers.
- const layers=7;
+ const layers=5;
  for(let i=0;i<layers;i++){
   const r1=edge*(1-i/layers),r2=edge*(1-(i+1)/layers)+.018;
   const low=roofBase+peak*i/layers-.06,high=roofBase+peak*(i+1)/layers+.055;
@@ -3483,7 +3483,7 @@ function addCompactBuildingLabel(group,name){
  if(!texture){
   const c=document.createElement('canvas');c.width=384;c.height=76;
   const ctx=c.getContext('2d');if(!ctx)return;
-  ctx.fillStyle='rgba(15,42,30,.93)';ctx.fillRect(6,7,372,62);
+  ctx.fillStyle='rgba(15,42,30,.75)';ctx.fillRect(6,7,372,62);
   ctx.strokeStyle='#c9a974';ctx.lineWidth=3;ctx.strokeRect(7,8,370,60);
   ctx.fillStyle='#ffecc5';ctx.textBaseline='middle';ctx.textAlign='center';
   ctx.font='bold 27px system-ui';ctx.fillText(caption,192,38,343);
@@ -3497,7 +3497,7 @@ function addCompactBuildingLabel(group,name){
  }
  const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
  sign.position.set(0,1.55,0);
- sign.scale.set(activeGraphics==='mobile'?1.35:1.55,activeGraphics==='mobile'?.27:.31,1);
+ sign.scale.set(activeGraphics==='mobile'?1.02:1.35,activeGraphics==='mobile'?.21:.27,1);
  sign.renderOrder=48;group.add(sign);
 }
 // V58.24 — réservoir en 3D, architecture en bois/pierre selon le peuple.
@@ -3833,16 +3833,16 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  // Un gisement épuisé ne garde ni arbre ni rocher 3D pendant sa repousse.
  if(occupiedNaturalCells.has(x+','+y)||(node&&Number(node.remaining)<=0))continue;
  const forest=['forest','pine','rainforest','scrub'].includes(type);
- if(forest&&n>.29){
-  const count=n>.84?4:n>.60?3:2;
+ if(forest&&n>.48){
+  const count=n>.88?2:1;
   for(let k=0;k<count;k++){
    const dx=(rng(x*9+k*17,y*13)-.5)*.84,dz=(rng(x*11,y*7+k*17)-.5)*.84;
-   const scale=(.49+rng(y+k*5,x)*.37),px=lx-15.5+dx,pz=ly-15.5+dz;
-   const kind=type==='pine'?'conifer':(k===2?'sapling':'broadleaf');
+   const scale=(.62+rng(y+k*5,x)*.42),px=lx-15.5+dx,pz=ly-15.5+dz;
+   const kind=type==='pine'?'conifer':(n>.82?'broadleaf':'sapling');
    placeNature(kind,px,h-.025,pz,scale,rng(x+k,y+k)*6.28);
   }
  }
- if(['grass','drygrass','marsh'].includes(type)&&n>.79){placeNature('sapling',lx-15.5,h,ly-15.5,.20+n*.1,n*6.28)}
+ if(['grass','drygrass','marsh'].includes(type)&&n>.94){placeNature('sapling',lx-15.5,h,ly-15.5,.26+n*.06,n*6.28)}
  if(['rock','highland','snowrock'].includes(type)&&n>.49){placeNature('boulder',lx-15.5+(n-.5)*.4,h-.06,ly-15.5,.38+n*.21,n*6.28)}
 }
 // Building yards: subtle footpaths, respecting fog-of-war and grid picking.
@@ -3877,37 +3877,38 @@ if(plants.length){
 }
 // Premium mobile vegetation: one draw call per instanced mesh, biome-tinted blades.
 // Decorative only: discovered/undiscovered rules and resource gathering are unchanged.
+// Visual V2: low, natural ground cover instead of thousands of triangular spikes.
 const mobileVegetation=activeGraphics==='mobile';
-const grassBudget=mobileVegetation?2800:3800,flowerBudget=mobileVegetation?260:360;
-const bladeGeo=new THREE.ConeGeometry(.095,.40,5),bladeMat=material(0xffffff),flowerMat=material(0xffffff);
+const grassBudget=mobileVegetation?680:1250,flowerBudget=mobileVegetation?40:90;
+const bladeGeo=new THREE.IcosahedronGeometry(.15,0),bladeMat=material(0xffffff),flowerMat=material(0xffffff);
 const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,grassBudget);
 const flowers=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.075,0),flowerMat,flowerBudget);
 const grassShade=new THREE.Color(),flowerShade=new THREE.Color();
 const biomeVegetation={
- forest:0x648751,pine:0x557c51,rainforest:0x397f57,grass:0x85a961,
- scrub:0x8c9460,drygrass:0xb6a16c,marsh:0x6d966b,highland:0x8e9a72,
+ forest:0x5e8050,pine:0x55754c,rainforest:0x4d845d,grass:0x7ea35c,
+ scrub:0x87945f,drygrass:0xb29b63,marsh:0x73966f,highland:0x8e9a72,
  tundra:0xa4ad85,desert:0xb8a77c
 };
 let gc=0,fc=0;
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
- const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;if(!discovered.has(wx+','+wy))continue;
+ const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;
+ if(!discovered.has(wx+','+wy)||villageVisualClearance(wx,wy))continue;
  const biome=chunk.types[ly][lx];if(biome==='water'||biome==='snowrock')continue;
  const hh=.24+(Number(height[ly][lx])||1)*.27;
- const density=['forest','pine','rainforest','grass','scrub','drygrass','marsh'].includes(biome)?9:4;
+ const density=['forest','pine','rainforest'].includes(biome)?2:['grass','scrub','drygrass','marsh'].includes(biome)?1:0;
  for(let k=0;k<density&&gc<grassBudget;k++){
   const r=rng(wx*11+k*17,wy*13+k*31),q=rng(wx*23+k*41,wy*29+k*7);
-  const sx=.65+r*.72,sy=.55+q*1.15;
-  dummy.position.set(lx-15.5+(r-.5)*.84,hh+.2*sy,ly-15.5+(q-.5)*.84);
-  dummy.rotation.set(0,r*6.28,0);dummy.scale.set(sx,sy,sx);dummy.updateMatrix();
+  const sx=.43+r*.35,sy=.17+q*.17,sz=.43+q*.35;
+  dummy.position.set(lx-15.5+(r-.5)*.84,hh+.035,ly-15.5+(q-.5)*.84);
+  dummy.rotation.set(0,r*6.28,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();
   grass.setMatrixAt(gc,dummy.matrix);
-  grassShade.setHex(biomeVegetation[biome]||0x829765);
-  grassShade.multiplyScalar(.84+.26*rng(wx+k*7,wy-k*9));
-  grass.setColorAt(gc,grassShade);gc++;
-  if(fc<flowerBudget&&r>.91&&k===1&&['grass','drygrass','scrub','highland'].includes(biome)){
-   dummy.position.y=hh+.13;dummy.scale.set(.7,.7,.7);dummy.updateMatrix();
+  grassShade.setHex(biomeVegetation[biome]||0x7f9765).multiplyScalar(.92+.10*rng(wx+k*7,wy-k*9));
+  grass.setColorAt(gc++,grassShade);
+  if(fc<flowerBudget&&r>.965&&k===0&&['grass','drygrass','scrub'].includes(biome)){
+   dummy.position.y=hh+.065;dummy.scale.set(.32,.20,.32);dummy.updateMatrix();
    flowers.setMatrixAt(fc,dummy.matrix);
-   flowerShade.setHex(q>.62?0xf6d692:q>.32?0xeed6ba:0xd9a5a4);
-   flowers.setColorAt(fc,flowerShade);fc++;
+   flowerShade.setHex(q>.66?0xf2d28c:q>.33?0xe8d8c4:0xd9b2aa);
+   flowers.setColorAt(fc++,flowerShade);
   }
  }
 }

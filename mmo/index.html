@@ -2216,9 +2216,39 @@ function showWorldEvents(){
  const current=document.querySelector('.bottom .panel.active')?.id;
  if(fresh&&!current&&$('buildConfirm').hidden)showPanel('eventsPanel',true);
 }
+
+let worldClockSyncedAt=0;
+function renderWorldClock(){
+ if(!village?.world)return;
+ const time=village.world;
+ const dayLength=Number(time.dayLengthMs)||1800000;
+ const baseMinutes=Number(time.minuteOfDay);
+ const firstDay=Number(time.day)||1;
+ if(time.minuteOfDay===undefined||!Number.isFinite(baseMinutes)){
+  $('climate').textContent='📅 Jour '+firstDay+' · '+(time.season||'Printemps');
+  $('clockTime').textContent='🕒 En attente du serveur…';
+  return;
+ }
+ // Heure du serveur, puis progression locale entre les synchronisations.
+ const elapsed=Math.max(0,Date.now()-worldClockSyncedAt);
+ const absoluteMinutes=baseMinutes+Math.floor(elapsed*1440/dayLength);
+ const day=firstDay+Math.floor(absoluteMinutes/1440);
+ const minute=((absoluteMinutes%1440)+1440)%1440;
+ const hours=Math.floor(minute/60),mins=minute%60;
+ const night=minute<Math.floor(.20*1440)||minute>=Math.floor(.77*1440);
+ const seasons=['Printemps','Été','Automne','Hiver'];
+ const season=seasons[Math.floor((day-1)/30)%4];
+ $('climate').textContent='📅 Jour '+day+' · '+season;
+ $('clockTime').textContent='🕒 '+String(hours).padStart(2,'0')+':'+String(mins).padStart(2,'0')
+  +' · '+(night?'🌙 Nuit':'☀️ Jour');
+ const dayNight=$('dayNight');
+ if(dayNight)dayNight.textContent=night?'🌙 Nuit — habitants au repos':'☀️ Journée — habitants au travail';
+}
 async function loadVillage(){
- village=await call('/api/village');updateBuildingBonuses();updateBuildingCards();tripView(village.expedition);$('climate').textContent=`Jour ${village.world.day} · ${village.world.season}`;
- const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';const t=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);$('dayNight').textContent=t<.20||t>.77?'🌙 Nuit — habitants au repos':'☀️ Journée — habitants au travail';$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
+ village=await call('/api/village');
+ worldClockSyncedAt=Date.now();renderWorldClock();
+ updateBuildingBonuses();updateBuildingCards();tripView(village.expedition);
+ const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';renderWorldClock();$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
  const c=village.culture||{};const rs=village.resources||{};
  $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
  $('cultureDetails').textContent=`Bonus permanent : +1 ${c.passiveResource||'nourriture'}/jour pour chaque ${c.passiveJob||'cueilleur'} actif. Métier culturel : +${c.specialtyOutput||2} ${c.resource||'bois'}/jour. ${rs.heritage_researched?'✅ Tradition maîtrisée : +1 production/jour des spécialistes.':'📜 Recherche culturelle : 30 savoir pour +1 production/jour des spécialistes.'}`;

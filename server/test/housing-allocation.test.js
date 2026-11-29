@@ -45,3 +45,11 @@ test('no overbooking and no reassignment of already housed residents',()=>{
  assert.equal(assignments.length,1);
  assert.equal(assignments[0].homeId,'1');
 });
+
+test('groups a homeless single parent with their child if two beds are free',()=>{
+ const assignments=planHousingAssignments({
+  huts:[{id:1,capacity:3,occupied:2},{id:2,capacity:3,occupied:0}],
+  people:[{id:21,age:30,home_building_id:null},{id:22,age:7,home_building_id:null,mother_id:21}]
+ });
+ assert.deepEqual(assignments,[{personId:21,homeId:'2'},{personId:22,homeId:'2'}]);
+});

@@ -746,6 +746,21 @@ async function applyOneTimeWorldReset(){
   finally{client.release()}
 }
 
+// Le calendrier persiste en base, indépendamment des redéploiements.
+// En l'absence de reset, conserver l'époque historique existante.
+async function loadWorldEpoch(){
+  await pool.query(`CREATE TABLE IF NOT EXISTS metropolis_world_meta (
+    id INTEGER PRIMARY KEY CHECK(id=1), started_at TIMESTAMPTZ NOT NULL
+  )`);
+  await pool.query(`INSERT INTO metropolis_world_meta(id,started_at)
+    VALUES(1,to_timestamp($1::double precision / 1000.0))
+    ON CONFLICT(id) DO NOTHING`,[EPOCH]);
+  const result=await pool.query('SELECT started_at FROM metropolis_world_meta WHERE id=1');
+  const started=Date.parse(result.rows[0]?.started_at);
+  if(!Number.isFinite(started))throw new Error('Date de depart du monde invalide');
+  EPOCH=started;
+}
+
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
 await init();app.listen(PORT,'0.0.0.0',()=>console.log(`Origins MMO alpha listening on ${PORT}`));

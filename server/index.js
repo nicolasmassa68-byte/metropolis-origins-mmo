@@ -211,13 +211,14 @@ function biome(x,y){
 function waterSourceInfo(x,y){
  if(!validateCoord(x,y)||terrain(x,y)!=='water')return null;
  let near=0,wide=0;
- for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+ // Un rayon plus large reconnaît aussi les côtes des grandes zones maritimes.
+ for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){
   const xx=x+dx,yy=y+dy;
   if(validateCoord(xx,yy)&&terrain(xx,yy)==='water'){
    wide++;if(Math.abs(dx)<=2&&Math.abs(dy)<=2)near++;
   }
  }
- const type=wide>=52?'sea':near<=15?'river':'pond';
+ const type=wide>=82?'sea':near<=15?'river':'pond';
  const label=type==='sea'?'mer':type==='river'?'rivière':'plan d’eau';
  const shore=[[1,0],[-1,0],[0,1],[0,-1]]
   .some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)!=='water');

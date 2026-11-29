@@ -533,6 +533,73 @@ app.post('/api/accounts/claim',accountAuth,throttle('claim',8,60*60*1000),async(
  try{await pool.query('UPDATE origins_accounts SET player_id=$1 WHERE id=$2 AND player_id IS NULL',[p.id,req.account.id]);await pool.query('UPDATE origins_players SET token_hash=$2 WHERE id=$1',[p.id,hash(crypto.randomBytes(32).toString('hex'))]);res.json({ok:true})}catch(e){if(e.code==='23505')return res.status(409).json({error:'Tribu déjà liée à un autre compte'});throw e}
 });
 app.post('/api/accounts/logout',accountAuth,async(req,res)=>{const raw=(req.get('Authorization')||'').replace(/^Bearer\s+/i,'');await pool.query('DELETE FROM origins_account_sessions WHERE token_hash=$1',[hash(raw)]);res.json({ok:true})});
+// V58.8 : recommencer sa propre partie sans supprimer son compte ni réinitialiser le MMO.
+// Confirmation forte : session de compte + mot de passe actuel + texte exact.
+// Toute l'opération est atomique : une erreur restitue intégralement l'ancienne partie.
+app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60*60*1000),async(req,res)=>{
+ const name=typeof req.body?.name==='string'?req.body.name.trim():'';
+ const race=req.body?.race;
+ const password=req.body?.password;
+ if(req.body?.confirmation!=='EFFACER')
+  return res.status(400).json({error:'Saisis EFFACER pour confirmer la réinitialisation'});
+ if(!nameOk(name))return res.status(400).json({error:'Nom de tribu : 2 à 25 caractères'});
+ if(typeof race!=='string'||!Object.hasOwn(RACES,race))
+  return res.status(400).json({error:'Choisis un peuple valide'});
+ if(typeof password!=='string'||!password.length)
+  return res.status(400).json({error:'Mot de passe actuel requis'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  // Même verrou global que la création de tribus : emplacement et compte cohérents.
+  await client.query('SELECT pg_advisory_xact_lock(894011)');
+  const account=(await client.query(
+   'SELECT id,player_id,password_hash FROM origins_accounts WHERE id=$1 AND suspended_at IS NULL FOR UPDATE',
+   [req.account.id])).rows[0];
+  if(!account||!account.player_id)
+   throw Object.assign(Error('Ce compte ne possède plus de tribu à recommencer'),{status:409});
+  if(!await passwordVerify(password,account.password_hash))
+   throw Object.assign(Error('Mot de passe actuel incorrect'),{status:403});
+  const oldPlayer=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[account.player_id])).rows[0];
+  if(!oldPlayer)throw Object.assign(Error('Ancienne tribu introuvable'),{status:409});
+  // Les relations vers origins_players utilisent ON DELETE CASCADE / SET NULL :
+  // habitants, découvertes, bâtiments, missions, ressources et faune sont supprimés.
+  await client.query('UPDATE origins_accounts SET player_id=NULL WHERE id=$1',[account.id]);
+  await client.query('DELETE FROM origins_players WHERE id=$1',[oldPlayer.id]);
+  const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_players')).rows[0].n);
+  if(count>=2000)throw Object.assign(Error('Monde complet : impossible de recommencer'),{status:409});
+  let x,y,found=false;
+  for(let i=0;i<2000;i++){
+   const ang=(count+i)*2.3999632297,r=35*Math.sqrt(count+i+1);
+   x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
+   y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
+   if(terrain(x,y)==='water')continue;
+   const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
+   if(!near.rowCount){found=true;break;}
+  }
+  if(!found)throw Object.assign(Error('Aucun nouvel emplacement disponible'),{status:503});
+  // Un nouveau token de tribu, jamais retourné : la session du compte reste valable.
+  const key=hash(crypto.randomBytes(32).toString('hex'));
+  const player=(await client.query(
+   'INSERT INTO origins_players(name,token_hash,x,y,race,last_day) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,x,y,race',
+   [name,key,x,y,race,worldDay()])).rows[0];
+  for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25)
+   await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+     [player.id,x+dx,y+dy]);
+  await client.query("INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,'chief')",
+    [player.id,x,y]);
+  await client.query(`INSERT INTO origins_people
+    (player_id,name,age,job,born_day,aged_at_day,sex,rename_allowed)
+    VALUES ($1,'Ada',24,'cueilleur',$2,$2,'F',TRUE),
+           ($1,'Noé',26,'bûcheron',$2,$2,'M',TRUE)`,[player.id,worldDay()]);
+  await client.query('UPDATE origins_accounts SET player_id=$2 WHERE id=$1',[account.id,player.id]);
+  await client.query('COMMIT');
+  res.json({ok:true,player,accountPreserved:true,message:'Nouvelle tribu créée avec deux fondateurs'});
+ }catch(e){
+  await client.query('ROLLBACK');
+  console.error('Réinitialisation de partie impossible :',e.code||e.message);
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible de recommencer la partie : ancienne sauvegarde conservée'});
+ }finally{client.release()}
+});
 app.get('/api/admin/overview',adminAuth,async(req,res)=>{
  const [players,accounts,people,buildings,animals]=await Promise.all([
   pool.query('SELECT COUNT(*)::int AS n FROM origins_players'),pool.query('SELECT COUNT(*)::int AS n FROM origins_accounts'),pool.query('SELECT COUNT(*)::int AS n FROM origins_people'),pool.query('SELECT COUNT(*)::int AS n FROM origins_buildings'),pool.query('SELECT COUNT(*)::int AS n FROM origins_animals')]);
@@ -801,7 +868,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.7,release:'58.7',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.8,release:'58.8',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1575,7 +1642,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.7,release:'58.7',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels']}));
+app.get('/api/config',(req,res)=>res.json({version:58.8,release:'58.8',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels']}));
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

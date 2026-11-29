@@ -52,6 +52,8 @@ const COSTS=Object.freeze({
 // On contrôle la collision des volumes utiles en retirant 0,32 parcelle
 // aux boîtes englobantes artistiques ; les centres ne peuvent toujours pas
 // partager une même parcelle. La même tolérance est transmise au client.
+const UPGRADE_BUILDINGS=new Set(['sawmill','gather','quarry','work','store','reservoir','fire','guard']);
+function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||!UPGRADE_BUILDINGS.has(kind))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60]};
 const FOOTPRINTS=Object.freeze({
@@ -209,21 +211,22 @@ function resourceCaps(stores){
   key,RESOURCE_CAP_BASE[key]+RESOURCE_CAP_STORE[key]*count
  ]));
 }
-function bonusForBuildings(counts,techs=new Set()){
+function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
+ const extra=k=>Math.max(0,Number(levelExtra[k]||0));
  const n=k=>Math.max(0,Number(counts[k]||0));
  const has=id=>techs.has(id);
  return {
-  passive:{wood:(2+(has('carpentry')?1:0))*Math.min(n('sawmill'),5),
-   food:(1+(has('basketry')?1:0))*Math.min(n('gather'),5),stone:0,knowledge:0},
-  storageCaps:{...resourceCaps(n('store')),water:Math.min(10,n('reservoir'))*120},
+  passive:{wood:(2+(has('carpentry')?1:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
+   food:(1+(has('basketry')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
+  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]])),water:Math.min(10,n('reservoir'))*120+extra('reservoir')*120},
   storageCap:resourceCaps(n('store')).wood, // compatibilité anciens clients
 
-  dailyEnergy:2*Math.min(n('fire'),2),
-  dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0),
+  dailyEnergy:2*Math.min(n('fire'),2)+extra('fire'),
+  dailyHealth:Math.min(n('guard'),2)+extra('guard')+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0),
   workerBonus:{
    woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0),
-   stonecutter:2*Math.min(3,n('quarry'))+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0),
-   scholar:(n('work')>0?1:0)+(has('writing')?1:0)+(has('archives')?2:0),
+   stonecutter:2*Math.min(3,n('quarry'))+extra('quarry')+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0),
+   scholar:(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0),
    fisher:n('port')>0?1:0,
    watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)
   },
@@ -360,6 +363,7 @@ async function init(){
   )`);
   // V58.9 : nom personnalisé conservé pour chaque enclos.
   await pool.query(`ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS custom_name VARCHAR(32)`);
+   await pool.query(`ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_farm_plots (
     building_id BIGINT PRIMARY KEY REFERENCES origins_buildings(id) ON DELETE CASCADE,
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -1996,9 +2000,11 @@ async function syncVillage(id){
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
     const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,worldDay()-player.last_day));
-    const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
+    const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n, SUM(GREATEST(0,level-1))::int AS upgrades FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
+     const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
-    const bonuses=bonusForBuildings(buildingCounts,techs);
+    const bonuses=bonusForBuildings(buildingCounts,techs,buildingLevelExtras);
+     const buildingLevels=(await client.query('SELECT id,kind,x,y,level,custom_name FROM origins_buildings WHERE player_id=$1 ORDER BY kind,id',[id])).rows;
     const hasPort=Boolean(buildingCounts.port);
     const activeWorkRows=(await client.query(
       'SELECT person_id FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL',[id])).rows;
@@ -2266,7 +2272,7 @@ async function syncVillage(id){
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
-    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -3216,6 +3222,31 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   return res.status(500).json({error:'Impossible de lancer la mission de récolte'});
  }finally{client.release()}
 });
+// V60.2 : niveaux persistants avec paiement et contrôle d'appartenance transactionnels.
+app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Bâtiment invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const building=(await client.query('SELECT id,kind,x,y,level FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
+  if(!building)throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
+  const level=Number(building.level)||1;
+  if(!UPGRADE_BUILDINGS.has(building.kind))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
+  if(level>=5)throw Object.assign(Error('Ce bâtiment est déjà au niveau maximal (5)'),{status:409});
+  const cost=buildingUpgradeCost(building.kind,level);
+  for(const key of ['wood','stone','food','knowledge'])if(Number(player[key]||0)<cost[key])
+   throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
+  await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
+  const upgraded=(await client.query('UPDATE origins_buildings SET level=level+1 WHERE id=$1 AND player_id=$2 RETURNING id,kind,x,y,level',[id,req.player.id])).rows[0];
+  await client.query('COMMIT');
+  res.json({building:upgraded,cost,message:'Bâtiment amélioré au niveau '+upgraded.level});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible d’améliorer ce bâtiment'});}
+ finally{client.release()}
+});
+
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const x=req.body?.x,y=req.body?.y,kind=req.body?.kind,cost=COSTS[kind];
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});

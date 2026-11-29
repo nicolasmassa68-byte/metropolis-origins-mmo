@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V56 — Métiers et expéditions de travail, scieries et bonus</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V56.1 — Métiers et pièges corrigés, scieries et bonus</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -284,7 +284,7 @@ body{background:#0b1c16}
 #game .profession-skill{margin:8px 0;padding:8px;border:1px solid #abcb9b55;border-radius:10px;background:#1f4333;font-size:12px;color:#e9dfc3}
 #game .profession-skill progress{display:block;width:100%;height:8px;margin:7px 0;accent-color:#e4c18b}
 #game .profession-skill details{font-size:11px;color:#d4decb;margin-top:8px}
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V56</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V56.1</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -1271,29 +1271,35 @@ async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
  }
  const retained=(sameSector&&!recenter&&!movingTrapId&&mode==='inspect'&&selectedTile)
   ?{x:selectedTile.x,y:selectedTile.y}:null;
- clearPreview();clearTileSelection(Boolean(movingTrapId));drawChunk();
+ // Ne jamais réouvrir un panneau caché pendant un rafraîchissement.
+ // Le déplacement continue seulement tant que l'utilisateur voit son panneau.
+ const keepTrapMove=movingTrapId!==null&&!$('tileSelection').hidden;
+ clearPreview();clearTileSelection(keepTrapMove);drawChunk();
  if(retained)inspectTile(retained.x,retained.y);
 }
 // Le toucher sur la carte ne lance AUCUNE exploration : il n'inspecte que le terrain.
 // Seuls les boutons dédiés peuvent appeler launchExpedition().
 let selectedTile=null,expeditionBusy=false,movingTrapId=null,trapMoveBusy=false,harvestBusy=false;
 function clearTileSelection(keepMoving=false){
- selectedTile=null;if(!keepMoving)movingTrapId=null;
- $('tileSelection').hidden=!keepMoving;
+ // Un événement de clic ne doit jamais être interprété comme keepMoving=true.
+ const preserve=keepMoving===true && movingTrapId!==null;
+ selectedTile=null;
+ if(!preserve)movingTrapId=null;
+ $('tileSelection').hidden=!preserve;
  $('naturalActions').hidden=true;
  $('trapActions').hidden=true;
- $('trapCancelMove').hidden=!keepMoving;
- if(keepMoving){
+ $('trapCancelMove').hidden=!preserve;
+ if(preserve){
   $('tileSelectionTitle').textContent='📍 Déplacement du piège';
   $('tileSelectionInfo').textContent='Touche une parcelle libre, en forêt ou en plaine. Le piège sera déplacé gratuitement.';
   $('exploreSelected').hidden=true;
  }
 }
-$('closeTileSelection').onclick=clearTileSelection;
+$('closeTileSelection').onclick=()=>{clearTileSelection();};
 $('trapCancelMove').onclick=()=>{
- movingTrapId=null;$('trapCancelMove').hidden=true;
- if(selectedTile?.trapId)inspectTile(selectedTile.x,selectedTile.y);else clearTileSelection();
- status('Déplacement annulé.');
+ // Quitte complètement ce mode et referme l'encart.
+ clearTileSelection();
+ status('✅ Déplacement du piège annulé.');
 };
 $('exploreSelected').onclick=()=>{
  if(!selectedTile||selectedTile.known)return;

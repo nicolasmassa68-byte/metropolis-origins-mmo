@@ -625,7 +625,7 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
       if(!pens||count>=capacity(pens))throw Object.assign(Error('Construis un enclos avec de la place pour ramener cet animal vivant'),{status:409});
       await client.query('INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,$2,$3,$4,$5)',[req.player.id,event.species,event.sex,worldDay(),'expédition']);
     }else{
-      await client.query('UPDATE origins_players SET food=LEAST(1000,food+$2) WHERE id=$1',[req.player.id,MEAT[event.species]]);
+      await client.query("UPDATE origins_players SET food=LEAST(1000 + 200*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store')),food+$2) WHERE id=$1",[req.player.id,MEAT[event.species]]);
     }
     await client.query('UPDATE origins_animal_encounters SET resolved_at=now(),decision=$2 WHERE id=$1',[eid,decision]);
     await client.query('COMMIT');res.json({decision,species:event.species,food:decision==='abattre'?MEAT[event.species]:0});
@@ -655,7 +655,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
   try{await client.query('BEGIN');await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
     const a=(await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2 RETURNING id,species,sex',[id,req.player.id])).rows[0];
     if(!a)throw Object.assign(Error('Animal introuvable'),{status:404});
-    await client.query('UPDATE origins_players SET food=LEAST(1000,food+$2) WHERE id=$1',[req.player.id,MEAT[a.species]]);
+    await client.query("UPDATE origins_players SET food=LEAST(1000 + 200*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store')),food+$2) WHERE id=$1",[req.player.id,MEAT[a.species]]);
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
@@ -736,11 +736,17 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     }
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});
+    // Métier explorateur : formation terminée avant de compter le bonus, aucun blocage des joueurs sans explorateur.
+    const explorers=Number((await client.query(
+      "SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1 AND job='explorateur' AND age>=16 AND health>20 AND training_until_day IS NULL",
+      [p.id])).rows[0].n);
+    const speedBonus=explorers?Math.min(.45,.25+.10*(explorers-1)):0;
     const distance=Math.max(1,Math.ceil(Math.hypot(x-p.x,y-p.y)));
-    const eachLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
+    const baseLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
+    const eachLeg=Math.round(baseLeg*(1-speedBonus));
     const stay=60*1000;
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms) VALUES($1,$2,$3,$4,$5,$4) RETURNING *',[p.id,x,y,eachLeg,stay])).rows[0];
-    await client.query('COMMIT');res.status(202).json({expedition:trip,message:sea?'Expédition maritime lancée : navigation aller et retour':'Expédition terrestre lancée : aller et retour'});
+    await client.query('COMMIT');res.status(202).json({expedition:trip,explorers,speedBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{

@@ -4,6 +4,8 @@ on:
     paths:
       - 'mmo/blender-staging/**'
       - 'mmo/blender-viewer.html'
+      - 'mmo/index.html'
+      - 'mmo/sw.js'
       - 'tools/blender_browser_smoke.cjs'
       - '.github/workflows/blender-browser-smoke.yml'
   workflow_dispatch:

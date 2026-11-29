@@ -102,6 +102,38 @@ def colors(race):
  p=RACES[race]
  return {k:material(race+'_'+k,v) for k,v in p.items()}
 
+def animate_character(root):
+ """Four small seamless Blender actions, exported as named glTF clips.
+ Keeps the geometry lightweight. Full limb rigs can replace them later."""
+ original_location=root.location.copy()
+ original_rotation=root.rotation_euler.copy()
+ actions={
+  'Idle':[(1,0,0),(12,.014,.006),(24,0,0),(36,-.008,-.006),(48,0,0)],
+  'Walk':[(1,0,-.045),(7,.035,.035),(13,0,.045),(19,.035,-.035),(25,0,-.045)],
+  'Work':[(1,0,-.035),(8,-.012,.045),(16,.025,-.03),(24,0,-.035)],
+  'Sleep':[(1,0,0),(16,.008,.006),(32,0,0)]
+ }
+ root.animation_data_create()
+ for name,keyframes in actions.items():
+  action=bpy.data.actions.new(name+'_'+root.name)
+  root.animation_data.action=action
+  for frame,height,sway in keyframes:
+   root.location=(original_location.x,original_location.y,original_location.z+height)
+   root.rotation_euler=(original_rotation.x,original_rotation.y,original_rotation.z+sway)
+   root.keyframe_insert(data_path='location',frame=frame,group='Body')
+   root.keyframe_insert(data_path='rotation_euler',frame=frame,group='Body')
+  track=root.animation_data.nla_tracks.new()
+  track.name=name
+  strip=track.strips.new(name,1,action)
+  strip.action_frame_start=1
+  strip.action_frame_end=keyframes[-1][0]
+  strip.repeat=1.0
+  strip.extrapolation='NOTHING'
+ root.animation_data.action=None
+ root.location=original_location
+ root.rotation_euler=original_rotation
+ bpy.context.scene.frame_set(1)
+
 def villager(race,variant):
  reset();rand=random.Random(race+variant)
  m=colors(race);is_child='child' in variant;female=variant.endswith('female')
@@ -152,6 +184,7 @@ def villager(race,variant):
  else:ellipsoid('collar',(0,0,1.40),(.34,.32,.11),trim)
  root=group('Character_'+race+'_'+variant);parent_all(root)
  if is_child:root.scale=(.72,.72,.72)
+ animate_character(root)
  return root
 
 def building(race,kind):

@@ -27,17 +27,25 @@ export function normalizeStockTargets(input,caps){
  }
  return result;
 }
-export function initiativeShortages(resources,caps,{maxRatio=.32,targets=null}={}){
+export function initiativeShortages(resources,caps,{maxRatio=.32,targets=null,netPerHour=null,horizonHours=2}={}){
  const planned=[];
  const goals=effectiveStockTargets(caps,targets,{maxRatio});
  for(const kind of INITIATIVE_RESOURCES){
   const cap=Number(caps?.[kind]||0),stock=Number(resources?.[kind]||0);
   if(!Number.isFinite(cap)||cap<=0||!Number.isFinite(stock))continue;
   const ratio=Math.max(0,stock)/cap;
-  if(stock>=goals[kind]||goals[kind]<=0)continue;
-  // La faim et la soif sont traitées en priorité, puis les matériaux.
+  const rate=Number(netPerHour?.[kind]);
+  const hasForecast=netPerHour!=null&&Number.isFinite(rate);
+  const projected=hasForecast?
+   Math.max(0,Math.min(cap,stock+rate*Math.max(0,Math.min(6,Number(horizonHours)||0)))):stock;
+  if(projected>=goals[kind]||goals[kind]<=0)continue;
+  // Une pénurie imminente de nourriture/eau prend le pas sur les matériaux.
+  // Les seuils restent ceux du joueur, sans consommation supplémentaire.
   const importance=({food:0,water:1,wood:2,stone:3})[kind];
-  planned.push({kind,ratio,importance,goal:goals[kind],missing:goals[kind]-stock});
+  const risk=goals[kind]>0?(goals[kind]-projected)/goals[kind]:0;
+  planned.push({kind,ratio,importance,goal:goals[kind],missing:Math.max(0,goals[kind]-stock),
+   projected:Math.round(projected*10)/10,netHour:hasForecast?rate:null,risk,
+   anticipated:stock>=goals[kind]});
  }
  return planned.sort((a,b)=>a.importance-b.importance||a.ratio-b.ratio);
 }

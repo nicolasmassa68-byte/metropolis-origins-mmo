@@ -1324,8 +1324,16 @@ function showWorldEvents(){
  const last=log.length?Math.max(...log.map(e=>Number(e.id)||0)):0;
  const key='mo_v54_last_event_'+String(player?.id||'none');
  const saved=Number(localStorage.getItem(key)||0);
- const fresh=last>saved||strangers.length>0||animals.length>0;
+ const pendingIds=[...strangers.map(p=>'stranger:'+p.id),...animals.map(p=>'animal:'+p.id)];
+ const pendingKey='mo_v54_seen_encounters_'+String(player?.id||'none');
+ let seenIds=[];
+ try{seenIds=JSON.parse(localStorage.getItem(pendingKey)||'[]')}catch{}
+ if(!Array.isArray(seenIds))seenIds=[];
+ const known=new Set(seenIds);
+ const newEncounter=pendingIds.some(id=>!known.has(id));
+ const fresh=last>saved||newEncounter;
  if(last>saved)localStorage.setItem(key,String(last));
+ if(newEncounter)localStorage.setItem(pendingKey,JSON.stringify([...new Set([...seenIds,...pendingIds])].slice(-100)));
  const current=document.querySelector('.bottom .panel.active')?.id;
  if(fresh&&!current&&$('buildConfirm').hidden)showPanel('eventsPanel',true);
 }

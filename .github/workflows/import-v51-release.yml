@@ -1,0 +1,75 @@
+name: Importer archive V51 propre
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+concurrency:
+  group: metropolis-v51-import
+  cancel-in-progress: false
+jobs:
+  import-v51:
+    if: github.event.release.tag_name == 'game-v51-clean'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Télécharger le ZIP V51 depuis la Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/metropolis-package"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'MetroPolis_Origins_V51_CLEAN_Deploy.zip' --dir "$RUNNER_TEMP/metropolis-package"
+          test -s "$RUNNER_TEMP/metropolis-package/MetroPolis_Origins_V51_CLEAN_Deploy.zip"
+      - name: Contrôler et extraire l'archive
+        env:
+          PACKAGE: ${{ runner.temp }}/metropolis-package/MetroPolis_Origins_V51_CLEAN_Deploy.zip
+          EXTRACT_TO: ${{ runner.temp }}/metropolis-extract
+        run: |
+          python3 - <<'PY'
+          import os, sys, zipfile, stat
+          from pathlib import PurePosixPath
+          path=os.environ['PACKAGE']
+          dst=os.environ['EXTRACT_TO']
+          with zipfile.ZipFile(path) as z:
+              infos=z.infolist()
+              if not (120 <= len(infos) <= 500): sys.exit('Nombre de fichiers inattendu')
+              if sum(i.file_size for i in infos)>220*1024*1024: sys.exit('Archive trop volumineuse')
+              paths={i.filename for i in infos}
+              required={'index.html','mmo/index.html','server/index.js','server/package.json','mmo/models/human_citizen_child_male.glb','mmo/models/human_citizen_child_female.glb'}
+              if not required.issubset(paths): sys.exit('Fichiers V51 manquants')
+              if b'version:51' not in z.read('server/index.js'): sys.exit('La version serveur n est pas 51')
+              if b'METROPOLIS_RESET_ONCE' not in z.read('server/index.js'): sys.exit('Remise a zero V51 absente')
+              for i in infos:
+                  p=PurePosixPath(i.filename)
+                  if p.is_absolute() or '..' in p.parts or '\\' in i.filename:
+                      sys.exit('Chemin interdit dans le ZIP: '+i.filename)
+                  if stat.S_ISLNK(i.external_attr >> 16): sys.exit('Lien symbolique interdit')
+              if z.testzip() is not None: sys.exit('Archive ZIP corrompue')
+              os.makedirs(dst,exist_ok=True)
+              z.extractall(dst)
+          PY
+      - name: Créer une branche de livraison vérifiable
+        env:
+          EXTRACT_TO: ${{ runner.temp }}/metropolis-extract
+        run: |
+          set -euo pipefail
+          BRANCH="import-v51-${GITHUB_RUN_ID}"
+          git switch -c "$BRANCH"
+          rsync -a --exclude '.git/' --exclude '.github/' "$EXTRACT_TO/" ./
+          node --check server/index.js
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'Le dépôt contient déjà ces fichiers.'
+          else
+            git commit -m 'V51 clean: six peuples, personnages, reset unique'
+            git push origin "HEAD:$BRANCH"
+            echo "Branche prête: $BRANCH"
+          fi

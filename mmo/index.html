@@ -1363,6 +1363,27 @@ const naturalActions={
  stone:{icon:'🪨',title:'Rochers',verb:'⛏️ Miner la pierre',unit:'pierre'},
  food:{icon:'🌿',title:'Plantes sauvages',verb:'🧺 Cueillir les plantes',unit:'nourriture'}
 };
+const workJobForKind={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'};
+let lastWorkPoll=0;
+function workDurationMs(work){
+ return Number(work.outward_ms)+Number(work.work_ms)+Number(work.return_ms);
+}
+function workElapsedMs(work){
+ return Math.max(0,Date.now()-new Date(work.started_at).getTime());
+}
+function timeLabel(ms){
+ const seconds=Math.max(0,Math.ceil(ms/1000));
+ return Math.floor(seconds/60)+' min '+String(seconds%60).padStart(2,'0')+' s';
+}
+function workStage(work){
+ const elapsed=workElapsedMs(work),out=Number(work.outward_ms),job=Number(work.work_ms);
+ return elapsed<out?'🚶 Aller':elapsed<out+job
+  ?work.kind==='wood'?'🪓 Coupe du bois':work.kind==='stone'?'⛏️ Extraction':'🧺 Cueillette'
+  :elapsed<workDurationMs(work)?'🏡 Retour au village':'✅ Arrivée prévue';
+}
+function workOrderOnTile(node){
+ return (village?.workOrders||[]).find(w=>Number(w.x)===Number(node?.x)&&Number(w.y)===Number(node?.y));
+}
 function updateNaturalSelection(node){
  const ui=naturalActions[node?.kind];
  if(!ui){$('naturalActions').hidden=true;return}
@@ -1371,32 +1392,89 @@ function updateNaturalSelection(node){
  const stock=Number(village?.resources?.[node.kind]||0);
  const cap=Number(village?.buildingBonuses?.storageCap)||1000;
  const full=stock>=cap;
- $('naturalStatus').textContent=ui.icon+' '+ui.title+' · '+amount+'/'+max+' unités disponibles.'
-  +(amount<=0?' 🌱 Gisement épuisé. Reconstitution à partir du jour '+(node.next_day||'?')+'.':'')
-  +(full?' 📦 Stockage plein.':'');
- $('harvestSelected').disabled=harvestBusy||amount<=0||full;
- $('harvestSelected').textContent=amount<=0?'🌱 En cours de repousse'
+ const mission=workOrderOnTile(node),working=new Set((village?.workOrders||[]).map(w=>String(w.person_id)));
+ const eligible=(village?.people||[]).filter(p=>
+  p.age>=16&&Number(p.health)>20&&p.job===workJobForKind[node.kind]
+  &&!p.training_until_day&&!working.has(String(p.id)));
+ const select=$('harvestWorker'),previous=select.value;
+ select.replaceChildren();
+ for(const person of eligible){
+  const option=document.createElement('option');
+  option.value=String(person.id);
+  option.textContent=person.name+' · Niveau '+(person.skill?.level||1);
+  select.append(option);
+ }
+ if(eligible.some(p=>String(p.id)===previous))select.value=previous;
+ select.disabled=Boolean(mission)||!eligible.length;
+ $('naturalStatus').textContent=mission
+  ?'⏳ '+mission.person_name+' travaille sur cette parcelle. '+workStage(mission)+' · retour dans '+timeLabel(workDurationMs(mission)-workElapsedMs(mission))+'.'
+  :ui.icon+' '+ui.title+' · '+amount+'/'+max+' unités disponibles.'
+   +(amount<=0?' 🌱 Gisement épuisé. Reconstitution à partir du jour '+(node.next_day||'?')+'.':'')
+   +(full?' 📦 Stockage plein.':'')
+   +(!eligible.length?' 👷 Aucun '+workJobForKind[node.kind]+' disponible : forme un habitant ou attends son retour.':'');
+ $('harvestSelected').disabled=harvestBusy||Boolean(mission)||!eligible.length
+  ||(village?.workOrders||[]).length>=3||amount<=0||full;
+ $('harvestSelected').textContent=mission?'⏳ Travail en cours'
+  :amount<=0?'🌱 En cours de repousse'
   :full?'📦 Stockage plein'
-  :ui.verb+' (+'+Math.min(amount,Number(node.yield)||1)+' '+ui.unit+')';
+  :!eligible.length?'👷 Métier requis : '+workJobForKind[node.kind]
+  :(village?.workOrders||[]).length>=3?'⏳ 3 missions simultanées maximum'
+  :ui.verb+' · Envoyer en mission';
 }
+$('harvestWorker').onchange=()=>{
+ if(selectedTile?.natural)updateNaturalSelection(selectedTile.natural);
+};
 $('harvestSelected').onclick=async()=>{
  if(harvestBusy||!selectedTile?.natural)return;
  const x=selectedTile.x,y=selectedTile.y,kind=selectedTile.natural.kind;
+ const workerId=Number($('harvestWorker').value);
+ if(!Number.isSafeInteger(workerId)||workerId<1){status('Choisis un habitant formé pour ce travail.');return}
  harvestBusy=true;$('harvestSelected').disabled=true;
  try{
-  const result=await call('/api/harvest','POST',{x,y});
-  const label={wood:'bois',stone:'pierre',food:'nourriture'}[result.kind]||result.kind;
-  status('✅ Récolte effectuée : +'+result.gained+' '+label+' pour ta tribu !');
+  const result=await call('/api/harvest','POST',{x,y,workerId});
+  status('⏳ '+result.workOrder.person_name+' part en mission. Retour dans '+timeLabel(result.total_ms)+'. Les ressources arriveront à son retour.');
   await loadVillage();
-  await chunkAt(focus.cx,focus.cy);
-  if(x>=focus.cx*32&&x<focus.cx*32+32&&y>=focus.cy*32&&y<focus.cy*32+32)
-   inspectTile(x,y);
+  if(selectedTile?.natural)updateNaturalSelection(selectedTile.natural);
  }catch(e){status('⚠️ '+e.message)}
  finally{
   harvestBusy=false;
   if(selectedTile?.natural&&selectedTile.natural.kind===kind)updateNaturalSelection(selectedTile.natural);
  }
 };
+function renderWorkOrders(){
+ const box=$('workOrdersSummary');box.replaceChildren();
+ const current=village?.workOrders||[];
+ const title=document.createElement('strong');
+ title.textContent='⏳ Missions de travail · '+current.length+'/3 en cours';box.append(title);
+ if(!current.length){const empty=document.createElement('p');empty.className='note';empty.textContent='Aucun habitant en mission. Touche un arbre, un rocher ou des plantes sur la carte.';box.append(empty)}
+ for(const work of current){
+  const item=document.createElement('div');item.className='job-mission';
+  const label={wood:'🪓 Bois',stone:'⛏️ Pierre',food:'🧺 Plantes'}[work.kind]||'Travail';
+  item.textContent=label+' · '+work.person_name+' · Parcelle '+work.x+', '+work.y;
+  const timer=document.createElement('div');
+  timer.dataset.workTimer=String(work.id);item.append(timer);box.append(item);
+ }
+ updateWorkTimers();
+}
+function updateWorkTimers(){
+ if(!village?.workOrders?.length)return;
+ let finished=false;
+ for(const work of village.workOrders){
+  const elapsed=workElapsedMs(work),remaining=workDurationMs(work)-elapsed;
+  const timer=document.querySelector('[data-work-timer="'+String(work.id)+'"]');
+  if(timer)timer.textContent=workStage(work)+' · '+timeLabel(remaining);
+  if(remaining<=0)finished=true;
+ }
+ if(selectedTile?.natural&&workOrderOnTile(selectedTile.natural)){
+  const mission=workOrderOnTile(selectedTile.natural);
+  $('naturalStatus').textContent='⏳ '+mission.person_name+' · '+workStage(mission)+' · '+timeLabel(workDurationMs(mission)-workElapsedMs(mission));
+ }
+ // Les ressources ne sont livrées qu'après la synchronisation du retour.
+ if(finished&&!refreshing&&!harvestBusy&&Date.now()-lastWorkPoll>7000){
+  lastWorkPoll=Date.now();
+  loadVillage().then(()=>chunkAt(focus.cx,focus.cy)).catch(e=>status('⚠️ '+e.message));
+ }
+}
 function inspectTile(x,y){
  if(!chunk)return;
  const lx=x-chunk.cx*32,ly=y-chunk.cy*32;

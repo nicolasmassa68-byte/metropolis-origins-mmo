@@ -2883,6 +2883,7 @@ for(const b of chunk.buildings){
  if(lx<0||ly<0||lx>=32||ly>=32)continue;
  const h=.25+(Number(height[ly][lx])||1)*.27,own=String(b.player_id)===String(player.id);
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,b.race||(own?player.race:'human'));
+ if(own&&Number(b.level)>1)addCompactBuildingLabel(model,'⭐ NIVEAU '+Math.min(5,Number(b.level)));
  if(own&&b.kind==='farm'){
   const plot=(village?.farmPlots||[]).find(p=>String(p.building_id)===String(b.id));
   const spec=config?.crops?.[plot?.crop];

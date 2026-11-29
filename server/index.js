@@ -3821,6 +3821,10 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
   const building=(await client.query('SELECT id,kind,x,y,level FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',
     [id,req.player.id])).rows[0];
   if(!building)throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
+  const secondary=(await client.query('SELECT id,x,y FROM origins_secondary_cities WHERE player_id=$1',[req.player.id])).rows[0];
+  const localCity=secondary&&Math.hypot(building.x-secondary.x,building.y-secondary.y)<=8&&
+    Math.hypot(building.x-secondary.x,building.y-secondary.y)<Math.hypot(building.x-req.player.x,building.y-req.player.y)?secondary:null;
+  const payer=localCity?(await client.query('SELECT wood,stone,food,knowledge FROM origins_city_economies WHERE city_id=$1 FOR UPDATE',[localCity.id])).rows[0]:player;
   const level=Number(building.level)||1;
   if(!UPGRADE_BUILDINGS.has(building.kind))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
   if(level>=5)throw Object.assign(Error('Ce bâtiment est déjà au niveau maximal (5)'),{status:409});
@@ -3829,7 +3833,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
     [req.player.id,building.x,building.y])).rowCount;
   if(ongoing)throw Object.assign(Error('Un chantier est déjà en cours sur ce bâtiment'),{status:409});
   const worker=(await client.query(`SELECT p.id,p.name,p.job FROM origins_people p
-    WHERE p.player_id=$1 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
+    WHERE p.player_id=$1 AND p.secondary_city_id IS NOT DISTINCT FROM $2 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
     AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
@@ -3837,15 +3841,16 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
     AND NOT EXISTS (SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
     AND NOT EXISTS (SELECT 1 FROM origins_workshop_research wr WHERE wr.scholar_id=p.id AND wr.completed_at IS NULL)
     ORDER BY CASE WHEN p.job='sans métier' THEN 0 ELSE 1 END,p.id LIMIT 1 FOR UPDATE OF p`,
-    [req.player.id])).rows[0];
+    [req.player.id,localCity?.id||null])).rows[0];
   if(!worker)throw Object.assign(Error('Aucun citoyen adulte disponible pour améliorer ce bâtiment'),{status:409});
   const cost=buildingUpgradeCost(building.kind,level);
-  for(const key of ['wood','stone','food','knowledge'])if(Number(player[key]||0)<cost[key])
+  for(const key of ['wood','stone','food','knowledge'])if(Number(payer[key]||0)<cost[key])
    throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
      ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
   const durationMs=upgradeDurationMs(building.kind,level);
-  await client.query(`UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5
-    WHERE id=$1`,[req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
+  const table=localCity?'origins_city_economies':'origins_players',key=localCity?'city_id':'id';
+  await client.query('UPDATE '+table+' SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5 WHERE '+key+'=$1',
+    [localCity?localCity.id:req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
   const site=(await client.query(`INSERT INTO origins_construction_sites
     (player_id,x,y,kind,duration_ms,worker_id,building_id,upgrade_to_level)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8)

@@ -2122,11 +2122,36 @@ function citizenBusyActivity(person){
  if((village?.caravansOutgoing||[]).some(a=>String(a.courier_id)===id&&a.status!=='completed'))return {type:'away',label:'📦 En caravane'};
  return null;
 }
+// Hiérarchie des besoins : les missions actives et les formations restent prioritaires.
+// Aucune nourriture ni eau n'est débitée ici ; le serveur reste seul responsable des besoins.
+function citizenNeedDecision(person){
+ const mission=citizenBusyActivity(person);
+ if(mission)return {kind:'mission',label:mission.label,priority:0};
+ if(person.training_until_day&&Number(person.training_until_day)>Number(village?.world?.day||0))
+  return {kind:'training',label:'📚 En formation',priority:0};
+ const value=key=>Number.isFinite(Number(person[key]))&&person[key]!=null?Number(person[key]):null;
+ const energy=value('energy'),health=value('health'),hunger=value('hunger'),thirst=value('thirst');
+ const food=Number(village?.resources?.food||0),water=Number(village?.resources?.water||0);
+ // La situation la plus critique détermine l'activité visuelle.
+ const needs=[];
+ if(health!==null&&health<=28)needs.push({kind:'rest',label:'❤️ Se remet de sa fatigue',priority:health-7});
+ if(energy!==null&&energy<=32)needs.push({kind:'rest',label:'💤 A besoin de repos',priority:energy-3});
+ if(thirst!==null&&thirst<=35)needs.push({kind:'water',label:water>0?'💧 Cherche à boire':'⚠️ Cherche de l’eau (réserve vide)',priority:thirst-5});
+ if(hunger!==null&&hunger<=35)needs.push({kind:'food',label:food>0?'🍎 Cherche à manger':'⚠️ Cherche de la nourriture (réserve vide)',priority:hunger});
+ needs.sort((a,b)=>a.priority-b.priority);
+ return needs[0]||{kind:'normal',label:'',priority:100};
+}
 function citizenRoutineName(person,phase=citizenDayFraction()){
  const mission=citizenBusyActivity(person);
  if(mission)return mission.label;
- if(person.training_until_day&&Number(person.training_until_day)>Number(village?.world?.day||0))return '📚 En formation';
  if(phase<.19||phase>=.9)return '💤 Se repose chez soi';
+ const need=citizenNeedDecision(person);
+ if(need.kind==='training')return need.label;
+ if(need.kind!=='normal'){
+  if(need.kind==='rest')return need.label;
+  if(phase<.38)return '🚶 '+need.label.replace(/^[^ ]+ /,'');
+  return need.label;
+ }
  if(phase<.28)return '🌅 Se prépare pour la journée';
  if(phase<.38)return Number(person.age)<16?'🧸 Va jouer':'🚶 Se rend à son travail';
  if(phase<.69)return Number(person.age)<16?'🧸 Joue près du village':person.job==='sans métier'?'🌿 Vie du village':'🛠️ '+person.job;
@@ -2284,11 +2309,21 @@ function spawnVillagers(){
    destination={x:Number(assignment.x),y:Number(assignment.y),kind:'mission'};
   }
   const social=myBuildings.find(b=>b.kind==='chief')||center;
+  const need=citizenNeedDecision(person);
+  // Un citoyen sans mission peut se diriger vers un lieu de repos ou de ravitaillement.
+  // Les lieux disponibles sont ceux réellement construits sur la carte.
+  let needDestination=null;
+  if(need.kind==='rest')needDestination=home;
+  else if(need.kind==='water')needDestination=myBuildings.find(b=>b.kind==='reservoir')||social;
+  else if(need.kind==='food')needDestination=myBuildings.find(b=>b.kind==='store')||
+   myBuildings.find(b=>b.kind==='fire')||social;
   const origin=citizenNearbyCell(home,destination,pass,i);
   const end=citizenNearbyCell(destination,home,pass,i+4);
   const meet=citizenNearbyCell(social,home,pass,i+8);
   const workRoute=citizenRoutePoints(citizenFindRoute(origin,end,pass));
   const socialRoute=citizenRoutePoints(citizenFindRoute(origin,meet,pass));
+  const needEnd=needDestination?citizenNearbyCell(needDestination,home,pass,i+12):origin;
+  const needRoute=citizenRoutePoints(citizenFindRoute(origin,needEnd,pass));
   const model=new THREE.Group(),asset=citizenModels.get(race+'_'+variant);
   let mixer=null,actions=null;
   if(asset){
@@ -2310,7 +2345,7 @@ function spawnVillagers(){
   npcGroup.add(model);
   const now=performance.now()/1000;
   npcs.push({id:String(person.id),person,model,home:workRoute[0],goal:workRoute[workRoute.length-1],
-   workRoute,socialRoute,training:trained,child,busy:Boolean(mission),phase:(i*1.73)%6.28,
+   workRoute,socialRoute,needRoute,needKind:need.kind,training:trained,child,busy:Boolean(mission),phase:(i*1.73)%6.28,
    last:now,mixer,actions,currentClip:'Idle',prev:null});
  }
  updateCitizenRoutineBadges();
@@ -2331,7 +2366,20 @@ function animateVillagers(){
   // 00h–05h : sommeil, le citoyen rentre dans sa maison ; pas d'avatar dehors.
   const asleep=dayPart<.19||dayPart>=.90;
   n.model.visible=!asleep;
+  const needsAttention=n.needKind==='rest'||n.needKind==='food'||n.needKind==='water';
   if(asleep){point=n.home;clip='Sleep'}
+  else if(needsAttention){
+   if(n.needKind==='rest'){
+    // Repos : le citoyen reste à proximité de son propre logement.
+    point=n.home;clip='Idle';
+   }else if(dayPart<.38){
+    point=citizenRouteAt(n.needRoute,citizenEase(Math.max(0,(dayPart-.19)/.19)));clip='Walk';
+   }else if(dayPart<.79){
+    point=citizenRouteAt(n.needRoute,1);clip='Idle';
+   }else{
+    point=citizenRouteAt(n.needRoute,1-citizenEase((dayPart-.79)/.11));clip='Walk';
+   }
+  }
   else if(dayPart<.28){point=n.home;clip='Idle'}
   else if(dayPart<.38){
    point=citizenRouteAt(n.workRoute,citizenEase((dayPart-.28)/.10));clip='Walk';

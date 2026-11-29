@@ -41,9 +41,11 @@ const COSTS=Object.freeze({
   rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0}
 });
 // Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
-// Marge de sécurité réduite à 0,08 parcelle : bâtiments plus proches sans superposer leurs emprises GLB.
-// La même table est envoyée au client via /api/config pour prévisualiser le blocage.
-const BUILDING_GAP=0.08;
+// V58.11 : les bordures décoratives des modèles GLB peuvent se toucher.
+// On contrôle la collision des volumes utiles en retirant 0,32 parcelle
+// aux boîtes englobantes artistiques ; les centres ne peuvent toujours pas
+// partager une même parcelle. La même tolérance est transmise au client.
+const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60]};
 const FOOTPRINTS=Object.freeze({
  human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
@@ -916,7 +918,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.10,release:'58.10',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.11,release:'58.11',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1807,7 +1809,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.10,release:'58.10',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.11,release:'58.11',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);
@@ -2189,7 +2191,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
       WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=6 AND ABS(c.y-$2)<=6`,[x,y]);
     const newBuilding={x,y,kind,race:player.race};
     if(near.rows.some(b=>buildingsOverlap(newBuilding,b)))
-      throw Object.assign(new Error('Emplacement trop proche d’un autre bâtiment : laisse de la place autour des constructions.'),{status:409});
+      throw Object.assign(new Error('Emprise du bâtiment en conflit avec une autre construction : déplace d’une case.'),{status:409});
     if(player.wood<cost.wood||player.stone<cost.stone||player.food<cost.food)throw Object.assign(new Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+' pierre, '+cost.food+' nourriture'),{status:409});
     // Un citoyen adulte, en santé, hors formation et sans mission devient bâtisseur.
     // Priorité aux sans-métier afin de préserver les spécialistes du village.

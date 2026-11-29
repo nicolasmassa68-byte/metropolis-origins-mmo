@@ -2443,7 +2443,9 @@ const qualityControl=$('graphicsPreset');
 if(qualityControl){qualityControl.value=localStorage.getItem('metropolis_graphics_v42')||'auto';qualityControl.addEventListener('change',()=>{
  localStorage.setItem('metropolis_graphics_v42',qualityControl.value);applyGraphics();status('🎨 Qualité '+qualityControl.options[qualityControl.selectedIndex].text+' appliquée.');
 });}
+const waterWaveTimes=[];
 function animateEnvironment(dt){
+ for(const uniform of waterWaveTimes)uniform.value=dt;
  // Rotation subtile des arbres (racines fixes) ; pas de mouvement de ressources cachées.
  if(activeGraphics!=='mobile')for(const a of windActors){a.g.rotation.z=Math.sin(dt*a.speed+a.phase)*a.amplitude;
  a.g.rotation.x=Math.cos(dt*a.speed*.8+a.phase)*a.amplitude*.43;}
@@ -2471,6 +2473,13 @@ function makeCaravanVisual(hasHorse){
  for(const z of [-.24,.24])box(.075,.35,.075,0,.53,z,wood);
  box(.45,.23,.55,0,.53,0,cloth);
  if(hasHorse){
+  if(blender3DPreview)ensureAnimalWorldModel('horse');
+  const template=blender3DPreview?animalWorldModels.get('horse'):null;
+  if(template){
+   const horse=template.clone(true);horse.scale.setScalar(.32);
+   horse.position.set(0,.10,-.84);horse.rotation.y=Math.PI;g.add(horse);
+  }else{
+
   const horse=new THREE.Group();
   horse.add(new THREE.Mesh(new THREE.BoxGeometry(.30,.37,.60),rim));
   const head=new THREE.Mesh(new THREE.BoxGeometry(.20,.34,.22),rim);
@@ -2479,7 +2488,8 @@ function makeCaravanVisual(hasHorse){
    const leg=new THREE.Mesh(new THREE.BoxGeometry(.07,.34,.07),rim);
    leg.position.set(x,-.34,z);horse.add(leg);
   }
-  horse.position.set(0,.54,-.84);g.add(horse);
+   horse.position.set(0,.54,-.84);g.add(horse);
+  }
   for(const x of [-.24,.24])box(.035,.035,.68,x,.40,-.63,wood);
  }
  g.scale.setScalar(.78);
@@ -3988,7 +3998,7 @@ function decorateRaceArchitecture(group,kind,race){
 }
 
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
-function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];buildingRayTargets=[];tileIndex=[];
+function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
 const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
  .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
@@ -4028,6 +4038,16 @@ if(waterCells.length){
   new THREE.MeshStandardMaterial({color:0x5ca7ba,roughness:.27,metalness:.06,
     transparent:true,opacity:.56,depthWrite:false,side:THREE.DoubleSide}):
   new THREE.MeshBasicMaterial({color:0x6daaa3,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
+ if(blenderWaterGeometry){
+  // GPU wave displacement keeps a single instanced draw call on mobile.
+  waterMaterial.onBeforeCompile=shader=>{
+   const wave={value:0};shader.uniforms.uFlowTime=wave;waterWaveTimes.push(wave);
+   shader.vertexShader=shader.vertexShader.replace('#include <common>',
+    '#include <common>\\nuniform float uFlowTime;');
+   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\\ntransformed.y += 0.012 * sin(position.x*17.0 + uFlowTime*.85) + 0.008 * cos(position.z*14.0 - uFlowTime*.7);');
+  };
+ }
  const waterSurface=new THREE.InstancedMesh(blenderWaterGeometry||new THREE.PlaneGeometry(1.015,1.015),waterMaterial,waterCells.length);
  const waterTransform=new THREE.Object3D();
  const waterTint=new THREE.Color();

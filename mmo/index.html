@@ -1667,6 +1667,38 @@ async function loadVillage(){
     info.append(edit);
   }
   row.append(info,job,infoButton('job',p.job));
+  if(p.job!=='sans métier'||inTraining){
+   const skill=p.skill||{level:1,xp:0,nextXp:50,bonus:0};
+   const level=Number(skill.level)||1;
+   const caption=document.createElement('div');caption.className='profession-skill';
+   const currentJob=p.profession||p.job;
+   const base=25*(level-1)*level,next=skill.nextXp===null?null:Number(skill.nextXp)||50;
+   const exp=Number(skill.xp)||0;
+   const currentBonus=currentJob==='explorateur'
+    ?'Trajets : +'+Math.round((level-1)*2.5)+' % de vitesse (avant plafond)'
+    :currentJob==='éleveur'?'Meilleurs soins des animaux grâce à l’expérience'
+    :'Production : +'+(Number(skill.bonus)||0)+' unité(s)/jour au niveau actuel';
+   const heading=document.createElement('strong');
+   heading.textContent='⭐ '+currentJob+' · Niveau '+level+' · '+exp+' XP';
+   caption.append(heading);
+   const progress=document.createElement('progress');
+   progress.max=next===null?1:Math.max(1,next-base);
+   progress.value=next===null?1:Math.min(progress.max,Math.max(0,exp-base));
+   progress.setAttribute('aria-label','Progression '+currentJob+' niveau '+level);
+   caption.append(progress);
+   const detail=document.createElement('span');
+   detail.textContent=(next===null?'🏆 Niveau maximum':'Encore '+Math.max(0,next-exp)+' XP jusqu’au niveau '+(level+1))
+     +' · '+currentBonus;
+   caption.append(detail);
+   const others=(village.professionSkills||[]).filter(entry=>String(entry.person_id)===String(p.id)&&entry.job!==currentJob);
+   if(others.length){
+    const history=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='📚 Autres métiers maîtrisés';history.append(summary);
+    for(const entry of others){const line=document.createElement('p');line.textContent=entry.job+' · Niveau '+entry.level+' · '+entry.xp+' XP';history.append(line)}
+    caption.append(history);
+   }
+   row.append(caption);
+  }
   if(inTraining){const training=document.createElement('div');training.className='need-badges';training.textContent=`📚 Formation : ${p.training_job} · encore ${p.training_until_day-village.world.day} jour(s) · indisponible, production suspendue`;row.append(training)}
   const needs=document.createElement('div');needs.className='need-badges';
   for(const [icon,label,value,limit] of [['🍎','Faim',p.hunger,35],['💤','Énergie',p.energy,25],['❤️','Santé',p.health,50]]){const b=document.createElement('span');b.className=Number(value)<limit?'bad':'';b.textContent=`${icon} ${label} ${value??'–'}%`;needs.append(b)}
@@ -1684,7 +1716,7 @@ async function loadVillage(){
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
- showFamilyStories();showWorldEvents();spawnVillagers();
+ renderWorkOrders();showFamilyStories();showWorldEvents();spawnVillagers();
 }
 async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
@@ -1908,7 +1940,7 @@ if(token&&api)(async()=>{
   }
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
-})();setInterval(()=>{if(player&&!document.hidden){if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
+})();setInterval(()=>{if(player&&!document.hidden){updateWorkTimers();if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

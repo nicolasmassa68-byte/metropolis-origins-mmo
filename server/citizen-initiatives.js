@@ -47,7 +47,19 @@ export function initiativeShortages(resources,caps,{maxRatio=.32,targets=null,ne
    projected:Math.round(projected*10)/10,netHour:hasForecast?rate:null,risk,
    anticipated:stock>=goals[kind]});
  }
- return planned.sort((a,b)=>a.importance-b.importance||a.ratio-b.ratio);
+ // Nourriture et eau sont vitales ; parmi elles, traiter l'urgence réelle,
+ // puis les déficits prévus. Les matériaux restent derrière les besoins vitaux.
+ return planned.sort((a,b)=>{
+  const groupA=a.importance<2?0:1,groupB=b.importance<2?0:1;
+  if(groupA!==groupB)return groupA-groupB;
+  const first=(a.missing>0?0:1),second=(b.missing>0?0:1);
+  if(first!==second)return first-second;
+  if(first===0&&a.risk!==b.risk)return b.risk-a.risk;
+  const etaA=stockRiskTiming(resources[a.kind],a.goal,a.netHour).toTargetHours;
+  const etaB=stockRiskTiming(resources[b.kind],b.goal,b.netHour).toTargetHours;
+  if(etaA!==etaB)return (etaA??Infinity)-(etaB??Infinity);
+  return a.importance-b.importance;
+ });
 }
 // Prévisions informatives : durée avant d'atteindre le seuil et avant épuisement.
 // Null signifie que le stock ne décroît pas au rythme net actuellement observé.

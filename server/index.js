@@ -5,6 +5,7 @@ import pg from 'pg';
 import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {citizenFitForWork,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
+import {planHousingAssignments} from './housing-allocation.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
@@ -551,6 +552,9 @@ async function init(){
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS energy INTEGER NOT NULL DEFAULT 90`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS health INTEGER NOT NULL DEFAULT 100`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS home_building_id BIGINT`);
+  // Autoriser le joueur à refuser l'attribution automatique pour un citoyen précis.
+  // Valeur FALSE pour tous les anciens habitants : aucun logement ancien n'est déplacé.
+  await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS housing_auto_opt_out BOOLEAN NOT NULL DEFAULT FALSE');
   // V60.7 : souvenirs des soins quotidiens, sans toucher aux personnages déjà enregistrés.
   await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS last_meal_day INTEGER');
   await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS last_drink_day INTEGER');
@@ -1527,6 +1531,33 @@ const BABY_NAMES={
  M:['Nolan','Élio','Ezio','Malo','Liam','Sohan','Noam','Téo','Yann','Maël','Ewen','Ilyan'],
  F:['Léna','Alma','Elya','Louna','Mila','Iris','Yuna','Élise','Nina','Rose','Ava','Inès']
 };
+// Attribue uniquement des lits libres à des citoyens sans foyer.
+// Les couples et les enfants rejoignent leurs proches dans la mesure du possible.
+// Appel sous verrou transactionnel du joueur (sync ou changement manuel de logement).
+async function autoHouseCitizens(client,playerId){
+ const huts=(await client.query(`SELECT b.id,b.level,3+GREATEST(0,b.level-1) AS capacity,
+   COUNT(p.id)::int AS occupied
+   FROM origins_buildings b LEFT JOIN origins_people p
+     ON p.home_building_id=b.id AND p.player_id=$1
+   WHERE b.player_id=$1 AND b.kind='hut'
+   GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
+ if(!huts.some(h=>Number(h.occupied)<Number(h.capacity)))return [];
+ const people=(await client.query(`SELECT id,age,mother_id,father_id,home_building_id,housing_auto_opt_out
+   FROM origins_people WHERE player_id=$1 ORDER BY id`,[playerId])).rows;
+ if(!people.some(p=>p.home_building_id==null&&!p.housing_auto_opt_out))return [];
+ const couples=(await client.query('SELECT mother_id,father_id FROM origins_couples WHERE player_id=$1 ORDER BY id',[playerId])).rows;
+ const allocations=planHousingAssignments({people,huts,couples});
+ const applied=[];
+ for(const a of allocations){
+  const result=await client.query(`UPDATE origins_people
+    SET home_building_id=$3 WHERE id=$1 AND player_id=$2
+      AND home_building_id IS NULL AND housing_auto_opt_out=FALSE`,
+    [a.personId,playerId,a.homeId]);
+  if(result.rowCount)applied.push(a);
+ }
+ return applied;
+}
+
 // La synchronisation est transactionnelle et verrouille déjà le joueur.
 // L'état des couples, conceptions et naissances est durable en base de données.
 async function simulateFamilies(client,playerId,day){
@@ -1598,7 +1629,6 @@ async function simulateFamilies(client,playerId,day){
       [playerId,name,sex,m.id,f.id,day,home.id])).rows[0];
     names.push(name);ids.push(baby.id);
    }
-   home.occupied=Number(home.occupied)+babies;
    if(babies===2)await client.query('UPDATE origins_people SET twin_group_id=$1 WHERE id=ANY($2::bigint[]) AND player_id=$3',
     [ids[0],ids,playerId]);
    home.occupied=Number(home.occupied)+babies;population+=babies;
@@ -2181,7 +2211,11 @@ async function syncVillage(id){
       }
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
+    // Récupère les places libres dès qu'une hutte vient d'être construite ou améliorée.
+    // Deux passages légers permettent aussi aux nouveau-nés de rejoindre un parent.
+    await autoHouseCitizens(client,id);
     await simulateFamilies(client,id,worldDay());
+    await autoHouseCitizens(client,id);
     await completeWorkOrders(client,id);
     await advanceCaravans(client,id,buildingCounts);
     const caravansOutgoing=(await client.query(caravanDetailQuery+
@@ -2190,8 +2224,8 @@ async function syncVillage(id){
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
-    const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
     const activeScout=(await client.query(`SELECT s.*,p.name AS target_name,p.x AS target_x,p.y AS target_y
       FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id
@@ -2377,19 +2411,43 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
 });
 // V54 : les naissances se produisent automatiquement. L'ancien endpoint est fermé.
 app.post('/api/birth',auth,(req,res)=>res.status(410).json({error:'Naissances automatiques uniquement : couples non apparentés, nourriture et logement.'}));
+// Attribution manuelle prioritaire et option de retour au placement automatique.
 app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
-  const id=Number(req.body?.id),home=req.body?.home===null?null:Number(req.body?.home);
-  if(!Number.isSafeInteger(id)||(home!==null&&!Number.isSafeInteger(home)))return res.status(400).json({error:'Logement invalide'});
+ const id=Number(req.body?.id);
+ const auto=req.body?.home==='auto';
+ const home=auto||req.body?.home===null?null:Number(req.body?.home);
+ if(!Number.isSafeInteger(id)||id<1||(!auto&&home!==null&&(!Number.isSafeInteger(home)||home<1)))
+  return res.status(400).json({error:'Logement invalide'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  if(!player.rowCount)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const citizen=await client.query('SELECT id FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id]);
+  if(!citizen.rowCount)throw Object.assign(Error('Habitant introuvable'),{status:404});
   if(home!==null){
-    const h=await pool.query("SELECT id,level FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",[home,req.player.id]);
-    if(!h.rowCount)return res.status(404).json({error:'Cette hutte ne t’appartient pas'});
-    const occupants=await pool.query('SELECT COUNT(*)::int AS total FROM origins_people WHERE player_id=$1 AND home_building_id=$2 AND id<>$3',[req.player.id,home,id]);
-    if(occupants.rows[0].total>=Number(h.rows[0].level)+2)return res.status(409).json({error:'Hutte complète ('+(Number(h.rows[0].level)+2)+' habitants maximum)'});
+   const hut=(await client.query("SELECT id,level FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",
+     [home,req.player.id])).rows[0];
+   if(!hut)throw Object.assign(Error('Cette hutte ne t’appartient pas'),{status:404});
+   const occupied=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_people
+     WHERE player_id=$1 AND home_building_id=$2 AND id<>$3`,[req.player.id,home,id])).rows[0].n);
+   const capacity=Number(hut.level)+2;
+   if(occupied>=capacity)throw Object.assign(Error('Hutte complète ('+capacity+' habitants maximum)'),{status:409});
   }
-  const r=await pool.query('UPDATE origins_people SET home_building_id=$1 WHERE id=$2 AND player_id=$3 RETURNING id,name,home_building_id',[home,id,req.player.id]);
-  if(!r.rowCount)return res.status(404).json({error:'Habitant introuvable'});
-  res.json({person:r.rows[0]});
+  await client.query(`UPDATE origins_people SET home_building_id=$3,housing_auto_opt_out=$4
+    WHERE id=$1 AND player_id=$2`,[id,req.player.id,home,!auto&&home===null]);
+  if(auto)await autoHouseCitizens(client,req.player.id);
+  const updated=(await client.query('SELECT id,name,home_building_id,housing_auto_opt_out FROM origins_people WHERE id=$1 AND player_id=$2',[id,req.player.id])).rows[0];
+  await client.query('COMMIT');
+  res.json({person:updated});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(e.status)return res.status(e.status).json({error:e.message});
+  console.error('Échec attribution logement',e);
+  res.status(500).json({error:'Impossible de modifier le logement'});
+ }finally{client.release()}
 });
+
 // V58.24 : montures réservées aux chevaux adultes en bonne santé, jamais à deux missions simultanées.
 async function reserveHorse(client,playerId,horseId){
  if(horseId===null||horseId===undefined||horseId==='')return null;

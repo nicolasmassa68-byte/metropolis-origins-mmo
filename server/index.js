@@ -1070,7 +1070,7 @@ async function syncVillage(id){
       await client.query(`UPDATE origins_players SET
         wood=wood+LEAST(GREATEST(0,$7-wood),GREATEST(0,$2)),
         stone=stone+LEAST(GREATEST(0,$8-stone),GREATEST(0,$3)),
-        food=GREATEST(0,food-$6)+LEAST(GREATEST(0,$9-GREATEST(0,food-$6)),GREATEST(0,$4)),
+        food=GREATEST(0,food-$6+LEAST(GREATEST(0,$9-GREATEST(0,food-$6)),GREATEST(0,$4))),
         knowledge=knowledge+LEAST(GREATEST(0,$10-knowledge),GREATEST(0,$5)),
         last_day=$11 WHERE id=$1`,
         [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,

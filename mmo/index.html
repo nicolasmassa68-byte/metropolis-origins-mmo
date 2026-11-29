@@ -303,9 +303,32 @@ function citizenFallback(model,race,child){
  const head=new THREE.Mesh(headGeo,material({human:0xd4ac83,dwarf:0xb8a293,elf:0xd4c19b,dragon:0xa26b58,orc:0x799269,fairy:0xd2a9bf}[race]));head.position.y=.9;model.add(head);
  model.scale.setScalar(child?.63:1);
 }
+const citizenNameTextures=new Map();
+const citizenMarkerGeometry=new THREE.RingGeometry(.20,.29,20);
+function citizenNameTag(name){
+ const key=String(name||'Habitant').slice(0,24);
+ let texture=citizenNameTextures.get(key);
+ if(!texture){
+  const c=document.createElement('canvas');c.width=320;c.height=76;
+  const g=c.getContext('2d');
+  if(!g)return null;
+  g.fillStyle='rgba(12,30,22,.86)';g.fillRect(7,7,306,61);
+  g.strokeStyle='rgba(237,204,147,.88)';g.lineWidth=2;g.strokeRect(7,7,306,61);
+  g.fillStyle='#ffedc7';g.textAlign='center';g.textBaseline='middle';
+  g.font='bold 28px system-ui, sans-serif';g.fillText(key,160,38,286);
+  texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+  citizenNameTextures.set(key,texture);
+ }
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:false}));
+ sprite.position.set(0,2.1,0);sprite.scale.set(1.7,.41,1);
+ return sprite;
+}
 function spawnVillagers(){
  if(npcGroup?.parent)npcGroup.parent.remove(npcGroup);
- for(const n of npcs)if(n.mixer)n.mixer.stopAllAction();
+ for(const n of npcs){
+  if(n.mixer)n.mixer.stopAllAction();
+  n.model.traverse(o=>{if(o.isSprite||o.userData?.citizenMarker)o.material?.dispose()});
+ }
  npcs=[];if(!worldGroup||!chunk||!village||!player)return;
  const myBuildings=chunk.buildings.filter(b=>String(b.player_id)===String(player.id));
  if(!myBuildings.length)return;
@@ -322,7 +345,17 @@ function spawnVillagers(){
   ensureCitizenModel(race,variant);
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
   const options=myBuildings.filter(b=>(trained?['chief','work']:targets[person.job]||['hut','chief']).includes(b.kind));
-  const goal=local(options[i%Math.max(1,options.length)]||home),start=local(home);
+  const destination=options[i%Math.max(1,options.length)]||home;
+  const goal=local(destination),start=local(home);
+  // Les anciens modèles étaient masqués au centre de la maison du chef.
+  const angle=i*2.39996323+.45,radius=2.15+(i%3)*.20;
+  start.x+=Math.cos(angle)*radius;start.z+=Math.sin(angle)*radius;
+  if(destination===home){
+   goal.x=start.x+.52*Math.cos(angle+1.05);
+   goal.z=start.z+.52*Math.sin(angle+1.05);
+  }else{
+   goal.x+=Math.cos(angle)*1.12;goal.z+=Math.sin(angle)*1.12;
+  }
   const model=new THREE.Group();const asset=citizenModels.get(race+'_'+variant);
   let mixer=null,actions=null;
   if(asset){
@@ -333,9 +366,12 @@ function spawnVillagers(){
    actions={};for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
    if(actions.Idle)actions.Idle.play();
   }else citizenFallback(model,race,child);
+  const marker=new THREE.Mesh(citizenMarkerGeometry,new THREE.MeshBasicMaterial({color:0xf0cd88,transparent:true,opacity:.8,depthTest:false,depthWrite:false,side:THREE.DoubleSide}));
+  marker.rotation.x=-Math.PI/2;marker.position.y=.045;marker.userData.citizenMarker=true;model.add(marker);
+  const nameLabel=citizenNameTag(person.name);if(nameLabel)model.add(nameLabel);
   model.userData.citizenRace=race;model.userData.citizenVariant=variant;
   npcGroup.add(model);
-  const offset=(i%5)*.19-.38,offz=(Math.floor(i/5)%5)*.15-.30;
+  const offset=0,offz=0;
   npcs.push({model,start,goal,training:trained,child,offset,offz,phase:(i*1.73)%6.28,journey:4.5+(i%4)*1.5,at:performance.now()/1000,last:performance.now()/1000,mixer,actions,currentClip:'Idle'});
  }
 }

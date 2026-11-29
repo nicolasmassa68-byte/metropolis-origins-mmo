@@ -1906,14 +1906,14 @@ const caravanDetailQuery=`SELECT c.id,c.sender_id,c.target_id,c.courier_id,c.kin
 // V62.9 : les citoyens prennent une seule initiative prudente par jour de jeu.
 // Le serveur réutilise les missions de récolte, les ressources et l'XP existantes.
 // Aucun achat, aucune mission de savant ou exploration lancée sans le joueur.
-async function startCitizenInitiative(client,playerId,player,bonuses){
+async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour={}){
  if(!player.auto_initiatives_enabled||Number(player.auto_initiative_day)>=worldDay())return null;
  const active=(await client.query(`SELECT person_id,x,y,initiative_auto FROM origins_work_orders
    WHERE player_id=$1 AND completed_at IS NULL`,[playerId])).rows;
  if(active.length>=3||active.filter(w=>w.initiative_auto).length>=1)return null;
  const stores=bonuses?.storageCaps||{};
  const resources=(await client.query('SELECT food,water,wood,stone FROM origins_players WHERE id=$1',[playerId])).rows[0];
- const shortages=initiativeShortages(resources,stores,{targets:player.auto_stock_targets});
+ const shortages=initiativeShortages(resources,stores,{targets:player.auto_stock_targets,netPerHour,horizonHours:2});
  if(!shortages.length)return null;
  const people=(await client.query(`SELECT id,age,job,health,energy,hunger,thirst,training_until_day,name
    FROM origins_people WHERE player_id=$1 ORDER BY id`,[playerId])).rows;
@@ -2324,7 +2324,24 @@ async function syncVillage(id){
     await simulateFamilies(client,id,worldDay());
     await autoHouseCitizens(client,id);
     await completeWorkOrders(client,id);
-    await startCitizenInitiative(client,id,player,bonuses);
+    // Mêmes taux de production et de consommation que les statistiques du village :
+    // on projette les stocks à deux heures sans débit supplémentaire.
+    const forecastResources=(await client.query(
+      'SELECT wood,stone,food,water,knowledge,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
+    const forecastPeople=(await client.query(`SELECT id,age,job,health,energy,hunger,thirst,
+      training_until_day,home_building_id FROM origins_people WHERE player_id=$1 ORDER BY id`,[id])).rows;
+    for(const resident of forecastPeople){
+      resident.skill=professionSkill(experience.get(String(resident.id)+'|'+resident.job)||0);
+    }
+    const forecastStats=villageStatistics({
+      player,resources:forecastResources,people:forecastPeople,animals:animalsForUpkeep,
+      buildingCounts,bonuses,buildingLevelExtras,
+      workOrders:[...workingPeople].map(person_id=>({person_id})),
+      constructionSites:[],expeditions:[],scouting:null,caravans:[],
+      farmPlots:[],enclosures:[],couples:[],discoveryCount:0
+    });
+    const forecastNet=Object.fromEntries(forecastStats.resources.map(q=>[q.key,q.netHour]));
+    await startCitizenInitiative(client,id,player,bonuses,forecastNet);
     await advanceCaravans(client,id,buildingCounts);
     const caravansOutgoing=(await client.query(caravanDetailQuery+
       "WHERE c.sender_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
@@ -2466,7 +2483,18 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
+    const forecastSummary=initiativeShortages(updated,bonuses.storageCaps,{
+      targets:updated.auto_stock_targets,
+      netPerHour:Object.fromEntries(statistics.resources.map(q=>[q.key,q.netHour])),
+      horizonHours:2
+    });
     return {initiatives:{
+      forecastHours:2,
+      projected:statistics.resources.filter(q=>['food','water','wood','stone'].includes(q.key)).map(q=>({
+        kind:q.key,netHour:q.netHour,stock:q.stock,
+        projected:Math.max(0,Math.min(q.capacity,q.stock+q.netHour*2)),
+        atRisk:forecastSummary.some(r=>r.kind===q.key)
+      })),
       enabled:Boolean(updated.auto_initiatives_enabled),
       lastDay:Number(updated.auto_initiative_day||0),
       active:workOrders.filter(w=>w.initiative_auto).length,

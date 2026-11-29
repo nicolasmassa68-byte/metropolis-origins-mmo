@@ -2505,7 +2505,7 @@ function renderFarmPanel(){
  select.replaceChildren();
  for(const plot of plots){
   const option=document.createElement('option');option.value=String(plot.building_id);
-  option.textContent='🌱 Champ '+plot.x+', '+plot.y;
+  option.textContent='🌱 '+(plot.custom_name||'Champ '+plot.x+', '+plot.y)+(plot.crop?' · '+(farmOptions()[plot.crop]?.icon||'🌿'):'');
   select.append(option);
  }
  if(plots.some(p=>String(p.building_id)===String(selectedFarmId)))select.value=String(selectedFarmId);
@@ -2521,6 +2521,10 @@ function renderFarmPanel(){
  }
  if(Object.hasOwn(crops,currentSelection))seedPicker.value=currentSelection;
  const plot=plots.find(p=>String(p.building_id)===String(selectedFarmId));
+ $('farmNameControls').hidden=!plot;
+ if(plot&&document.activeElement!==$('farmNameInput'))
+  $('farmNameInput').value=plot.custom_name||'';
+ $('farmRenameButton').disabled=!plot||farmBusy;
  const chosen=crops[seedPicker.value],planted=crops[plot?.crop];
  const today=Number(village?.world?.day)||1;
  const rainy=['Pluie','Orage'].includes(village?.world?.weather?.kind);
@@ -2535,9 +2539,9 @@ function renderFarmPanel(){
  if(!plot){
   fieldSummary.textContent='🌱 Aucun champ construit. Construis-en un puis touche-le sur la carte.';
  }else if(!planted){
-  fieldSummary.textContent='🌾 Champ '+selectedFarmId+' · Terrain libre. Choisis des graines pour commencer.';
+  fieldSummary.textContent='🌾 '+(plot.custom_name||'Champ '+plot.x+', '+plot.y)+' · Terrain libre. Choisis des graines pour commencer.';
  }else{
-  fieldSummary.textContent=planted.icon+' '+planted.name+' · '+progress+'/'+planted.days
+  fieldSummary.textContent='🌱 '+(plot.custom_name||'Champ '+plot.x+', '+plot.y)+' · '+planted.icon+' '+planted.name+' · '+progress+'/'+planted.days
     +' journées de croissance · '+(ready?'✅ Prêt à récolter':inSeason?'🌿 Croissance possible':'🍂 Hors saison, croissance en pause')
     +' · '+(rainy?'🌧️ Arrosage naturel':wetted?'💧 Arrosé aujourd’hui':'☀️ À arroser');
  }
@@ -2561,6 +2565,20 @@ function renderFarmPanel(){
  $('farmHarvest').textContent=ready?'🧺 Récolter +'+planted.yield+' 🍎':'🧺 Récolter';
  $('farmWater').textContent=rainy?'🌧️ Arrosé par la pluie':wetted?'💧 Déjà arrosé':'💧 Arroser';
 }
+$('farmRenameButton').onclick=async()=>{
+ const id=Number(selectedFarmId),name=$('farmNameInput').value.trim();
+ if(!id||name.length<2||name.length>32){
+  status('⚠️ Donne un nom de 2 à 32 caractères à ce champ.');return;
+ }
+ $('farmRenameButton').disabled=true;
+ try{
+  await call('/api/farms/rename','POST',{id,name});
+  status('✅ Champ renommé « '+name+' ».');
+  await loadVillage();
+  if(chunk)await chunkAt(focus.cx,focus.cy);
+ }catch(e){status('⚠️ '+e.message)}
+ finally{$('farmRenameButton').disabled=false}
+};
 $('farmChoose').onchange=()=>{
  selectedFarmId=Number($('farmChoose').value);
  renderFarmPanel();

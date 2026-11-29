@@ -811,6 +811,107 @@ body{background:#0b1c16}
 #game #tradePanel .trade-card small{font-size:11px;color:#d5e0cb;line-height:1.4}
 #game #tradePanel .trade-card .trade-buttons{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 #game #tradePanel .trade-card button{min-height:42px}
+
+/* V58.16 — Élevage immersif, cartes tactiles et vraies récompenses d'abattage */
+#game #animalsPanel{--animal-gold:#eac48b;--animal-ink:#10291e;color:#f5efdf}
+#game #animalsPanel .livestock-hero{
+ position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+ margin:-3px -3px 12px!important;padding:20px 14px 18px!important;min-height:112px;
+ border:1px solid #bba06c82;border-radius:17px;
+ background:
+ radial-gradient(ellipse at 93% 100%,#738c4838 0,transparent 58%),
+ radial-gradient(circle at 5% 90%,#5273457a 0,transparent 38%),
+ linear-gradient(125deg,#10281e,#214d35 59%,#103324);
+ box-shadow:inset 0 0 26px #0e2018,0 8px 18px #091a1335;
+}
+#game #animalsPanel .livestock-hero:after{
+ content:'🌾';position:absolute;right:53px;bottom:2px;opacity:.38;font-size:33px;pointer-events:none
+}
+#game #animalsPanel .livestock-hero-copy{min-width:0;flex:1}
+#game #animalsPanel .livestock-kicker{display:block;color:#d9bd80;font-size:10px;font-weight:800;letter-spacing:1.6px}
+#game #animalsPanel .livestock-hero h2{margin:5px 0!important;font-size:clamp(20px,4.7vw,29px);line-height:1.12;color:#ffe3a7;text-shadow:0 2px 6px #001c16}
+#game #animalsPanel .livestock-hero p{margin:8px 0 0;font-size:12px;color:#d4deca;line-height:1.4}
+#game #animalsPanel .livestock-hero .close-panel{position:relative;z-index:2;flex:0 0 44px;min-height:44px;background:#1f4636;border:1px solid #71977a}
+#game #animalsPanel .animal-help{margin:0 0 12px;padding:8px 11px;background:#193b2d;border:1px solid #78987a73;border-radius:12px;color:#d7e6d2;font-size:12px}
+#game #animalsPanel .animal-help summary{cursor:pointer;color:#f4d8a2;font-weight:700}
+#game #animalsPanel .animal-help p{line-height:1.55;margin:9px 0 4px}
+#game #animalsPanel #animalSummary{padding:0!important;margin:12px 0 10px!important;border:1px solid #ac996975!important;border-radius:15px!important;background:linear-gradient(145deg,#244536,#19382c)!important;overflow:hidden}
+#game #animalsPanel .livestock-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:13px 6px 11px}
+#game #animalsPanel .livestock-counts>div{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;border-right:1px solid #aeb99545}
+#game #animalsPanel .livestock-counts>div:last-child{border-right:0}
+#game #animalsPanel .livestock-counts span{font-size:23px}
+#game #animalsPanel .livestock-counts strong{font-size:20px;color:#fff4d5;font-variant-numeric:tabular-nums}
+#game #animalsPanel .livestock-counts small{width:100%;text-align:center;font-size:11px;color:#d8e6d4}
+#game #animalsPanel .livestock-overview{display:flex;justify-content:center;flex-wrap:wrap;gap:7px 12px;padding:10px 6px;background:#102e24a6;border-top:1px solid #9fa47752;font-size:11px}
+#game #animalsPanel .livestock-overview b{color:#ffe2ae}
+#game #animalsPanel .livestock-overview .breeder-active{color:#9fe2a8}
+#game #animalsPanel .livestock-overview .breeder-inactive{color:#ffd096}
+#game #animalsPanel #animalFoodSummary{margin:10px 0 14px!important;padding:13px!important;border:1px solid #9aab7c73!important;border-radius:14px!important;background:linear-gradient(115deg,#244a35,#17382b)!important}
+#game #animalsPanel #animalFoodSummary>strong{display:block;font-size:14px;color:#ffe0a6}
+#game #animalsPanel .livestock-food-rate{margin-top:5px;color:#fff3d3;font-size:21px;font-weight:800}
+#game #animalsPanel .livestock-food-rate small{font-size:11px;font-weight:400;color:#d8e5ce}
+#game #animalsPanel .livestock-species-rates{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+#game #animalsPanel .livestock-species-rates span{padding:5px 8px;border-radius:9px;background:#163529;border:1px solid #8a9b775e;font-size:11px}
+#game #animalsPanel #animalFoodSummary>small{font-size:11px;color:#c4d7c3}
+#game #animalHerd.jobs{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;overflow:visible!important;max-height:none!important;margin:0!important}
+#game #animalHerd .person.animal-card{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ gap:10px!important;grid-template-columns:none!important;min-width:0!important;
+ margin:0!important;padding:12px!important;border-radius:17px!important;
+ border:1px solid #a39a72a3!important;
+ background:linear-gradient(165deg,#234b35,#173a2d 63%,#173227)!important;
+ box-shadow:0 6px 15px #091b1560,inset 0 1px #e9c78e27!important
+}
+#game #animalHerd .animal-card-header{display:flex;align-items:center;gap:10px;min-height:83px}
+#game #animalHerd .animal-portrait{
+ flex:0 0 82px;min-width:82px;height:82px;display:grid;place-items:center;
+ font-size:56px;line-height:1;border:1px solid #c0a37680;border-radius:13px;
+ background:radial-gradient(ellipse at 50% 100%,#668a4588,transparent 68%),linear-gradient(145deg,#476d48,#183f32 65%,#263d2b);
+ box-shadow:inset 0 -12px 15px #142c2040;
+}
+#game #animalHerd .species-lapin .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#85935a,transparent 70%),linear-gradient(155deg,#5d7949,#263b2b)}
+#game #animalHerd .species-cochon .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#b087625e,transparent 70%),linear-gradient(145deg,#577a48,#293c2b)}
+#game #animalHerd .species-vache .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#929f5a66,transparent 70%),linear-gradient(145deg,#647f49,#25412c)}
+#game #animalHerd .animal-card-identity{flex:1;min-width:0;display:grid;gap:6px}
+#game #animalHerd .animal-card-identity strong{font-size:19px;color:#ffe1a4;line-height:1.1}
+#game #animalHerd .animal-card-identity small{font-size:11px;color:#d7decc;line-height:1.3}
+#game #animalHerd .animal-card-header>button{flex:0 0 auto;padding:6px 8px;align-self:start;min-width:30px}
+#game #animalHerd .animal-facts{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:#d5e0d1}
+#game #animalHerd .animal-facts>span{display:inline-flex;align-items:center;gap:3px;padding:6px 9px;border-radius:9px;border:1px solid #8da48048;background:#173428}
+#game #animalHerd .animal-condition.excellent{color:#a7eda6}
+#game #animalHerd .animal-condition.good{color:#d2ecb2}
+#game #animalHerd .animal-condition.warning{color:#ffdc91}
+#game #animalHerd .animal-condition.critical{color:#ff9e92}
+#game #animalHerd .animal-pen-choice{display:grid!important;grid-template-columns:1fr!important;gap:5px!important;margin:0!important;font-size:12px}
+#game #animalHerd .animal-pen-choice>span{color:#e4d6ae;font-weight:650}
+#game #animalHerd .animal-pen-choice select{width:100%!important;max-width:100%!important;min-height:43px!important;border-radius:10px}
+#game #animalHerd .animal-meters{display:grid;gap:9px;padding:11px 10px;background:#0e2d23a3;border:1px solid #a0ac7d46;border-radius:12px}
+#game #animalHerd .animal-meter-line{display:grid;grid-template-columns:78px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:12px}
+#game #animalHerd .animal-meter-line>span{color:#e7e4cf}
+#game #animalHerd .animal-meter-line>b{text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+#game #animalHerd .animal-meter-track{height:11px;border-radius:99px;background:#0b221b;overflow:hidden;border:1px solid #78907480}
+#game #animalHerd .animal-meter-track>i{display:block;height:100%;border-radius:99px;background:linear-gradient(180deg,#b9ed73,#78b94b);transition:width .25s ease}
+#game #animalHerd .animal-meter-track>i.warning{background:linear-gradient(180deg,#ffe09e,#c8933e)}
+#game #animalHerd .animal-meter-track>i.critical{background:linear-gradient(180deg,#ff9d87,#c9584c)}
+#game #animalHerd .animal-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#game #animalHerd .animal-actions button{min-width:0!important;min-height:67px!important;display:flex!important;flex-direction:column!important;justify-content:center;align-items:center;gap:6px;border-radius:12px;padding:9px 5px!important;white-space:normal!important;text-align:center}
+#game #animalHerd .animal-actions strong{font-size:12px;line-height:1.25;color:#fff2d6}
+#game #animalHerd .animal-actions small{font-size:10px;line-height:1.3;color:#f6dfa9}
+#game #animalHerd .animal-care{background:linear-gradient(165deg,#346246,#214431)!important;border-color:#a8b67e!important}
+#game #animalHerd .animal-slaughter{background:linear-gradient(165deg,#854632,#663124)!important;border-color:#c79a70!important}
+#game #animalHerd .animal-actions button:disabled{opacity:.52!important;cursor:not-allowed!important}
+#game #animalHerd .animal-storage-note{margin:0;color:#ffdd99;font-size:11px;line-height:1.4}
+@media(min-width:650px){
+ #game #animalHerd{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #game #animalHerd .animal-card-header{min-height:90px}
+ #game #animalsPanel .livestock-hero h2{font-size:28px}
+}
+@media(max-width:360px){
+ #game #animalHerd .animal-portrait{flex-basis:68px;min-width:68px;height:73px;font-size:45px}
+ #game #animalHerd .animal-card-identity strong{font-size:17px}
+ #game #animalHerd .animal-meter-line{grid-template-columns:67px minmax(0,1fr) 38px;gap:5px}
+ #game #animalHerd .animal-actions strong{font-size:11px}
+}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.15</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -948,7 +1049,18 @@ body{background:#0b1c16}
  <progress id="scoutProgress" max="100" value="0" hidden aria-label="Avancement de l’éclaireur"></progress>
  <h3>📍 Tribus découvertes</h3><div id="scoutKnownList" aria-live="polite"></div>
 </section>
-</div><div id="construction" class="card panel"><div class="panel-head"><h2>🔨 Construire</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="constructionSitesSummary" class="construction-sites-summary" aria-live="polite"></div><div id="constructionResources" class="construction-resources" role="group" aria-label="Ressources disponibles pour construire"><div class="construction-resources-caption">📦 Ressources disponibles</div><div class="construction-resources-grid"><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🪵</span><strong id="buildResWood">—</strong><small>Bois</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🪨</span><strong id="buildResStone">—</strong><small>Pierre</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🍎</span><strong id="buildResFood">—</strong><small>Nourriture</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">📚</span><strong id="buildResKnowledge">—</strong><small>Savoir</small></div></div></div><div class="guide">Choisis un bâtiment ci-dessous. Touche un bâtiment puis une parcelle sur la carte. Ajuste sa position avec les flèches avant de confirmer la construction.</div><div id="buildingBenefitsSummary" class="guide" aria-live="polite">Les bonus de tes bâtiments apparaîtront ici.</div><div id="modeTools"><button data-mode="hut">Hutte</button><button data-mode="fire">Foyer</button><button data-mode="farm">Champ</button><button data-mode="store">Réserve</button><button data-mode="work">Atelier</button><button data-mode="sawmill">Scierie</button><button data-mode="gather">Collecte</button><button data-mode="palisade">Palissade</button><button data-mode="guard">Garde</button><button data-mode="port">⚓ Port primitif</button><button data-mode="rabbit_trap">🐇 Piège à lapins</button><button data-mode="pen">🐖 Enclos</button></div><details class="drawer" style="margin:12px 0"><summary>🎨 Voir les références architecturales</summary><p class="guide">Modèles 3D glTF texturés (GLB) : huttes, maison du chef, réserve, atelier et tour de garde. La planche reste une référence visuelle : les modèles sont des actifs de jeu originaux, au style néolithique.</p><img src="./art/architecture-neolithique.png" alt="Planche de références de neuf bâtiments préhistoriques en chaume, terre et bois" loading="lazy" style="width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:12px" /></details><p class="guide">🏛️ Les habitations, réserves, ateliers, enclos, ports, palissades, tours, foyers, champs et zones de collecte adoptent automatiquement le style de ton peuple. Le coût et les règles de construction restent identiques.</p><p class="guide"><a href="./model-viewer.html" target="_blank" rel="noopener" style="color:#f0d7a4">🔎 Voir les bâtiments et décorations des six peuples en 3D</a></p><div id="costs"></div><div class="guide" style="margin-top:9px"><strong>⚓ Navigation primitive</strong><p>Construis un port en bois sur une côte, puis recherche la navigation (25 savoir) pour fabriquer une pirogue (35 bois, 8 pierre). Explore ensuite les cases maritimes.</p><div id="navSummary" class="note">Recherche non effectuée.</div><div class="bar"><button id="researchNavigation">📜 Rechercher navigation</button><button id="craftBoat">🛶 Construire bateau</button></div></div></div><div id="villagers" class="card panel"><div class="panel-head"><h2>👥 Habitants et besoins</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="needsSummary" class="guide"></div><div id="foodConsumptionSummary" class="guide">🍎 Calcul de la consommation horaire…</div><details class="drawer"><summary>🎭 Apparence des peuples — modèles 3D V49</summary><p class="guide">Chaque peuple possède un citoyen GLB et des bâtiments spécifiques : habitat, réserve, atelier, palissade, tour, foyer, champs et collecte. Les décorations varient aussi selon le peuple. Leur apparence dépend du peuple enregistré à la fondation de la tribu. Depuis la V51, filles et garçons utilisent des modèles GLB distincts avec animations articulées et conservent leur identité en grandissant.</p></details><section id="culturePanel" class="culture-panel"><div class="culture-heading">🏛️ Héritage de ton peuple</div><div id="cultureSummary" class="culture-summary">Chargement de la civilisation…</div><div id="cultureDetails" class="culture-details"></div><button id="researchHeritage" type="button">📜 Étudier notre tradition (30 savoir)</button></section><div class="guide" id="jobGuide">📖 Infos métiers : <span id="jobCodex"></span></div><div class="guide">Renommage autorisé uniquement pour les deux fondateurs et les enfants nés dans ta tribu. Garçons et filles ont leurs modèles 3D et conservent leur sexe à l’âge adulte. Une formation de métier dure 3 jours de jeu : aucun travail pendant ce temps.</div><div id="stocks" class="stat"></div><div id="people" class="jobs"></div></div><div id="animalsPanel" class="card panel"><div class="panel-head"><h2>🐇 Piégeage et élevage</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide">Construis un piège dans une forêt ou une plaine et un enclos pour accueillir les lapins. Affecte un éleveur (formation de trois jours) pour permettre la reproduction des animaux adultes mâle et femelle. La faune rencontrée dépend du biome exploré. Les expéditions peuvent ramener des animaux sauvages. Les lapins pris au piège restent dedans : sélectionne le piège sur la carte pour les récupérer vivants ou en nourriture.</div><div id="enclosureFocus" class="building-detail-banner" hidden aria-live="polite"></div>
+</div><div id="construction" class="card panel"><div class="panel-head"><h2>🔨 Construire</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="constructionSitesSummary" class="construction-sites-summary" aria-live="polite"></div><div id="constructionResources" class="construction-resources" role="group" aria-label="Ressources disponibles pour construire"><div class="construction-resources-caption">📦 Ressources disponibles</div><div class="construction-resources-grid"><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🪵</span><strong id="buildResWood">—</strong><small>Bois</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🪨</span><strong id="buildResStone">—</strong><small>Pierre</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">🍎</span><strong id="buildResFood">—</strong><small>Nourriture</small></div><div class="construction-resource"><span class="resource-icon" aria-hidden="true">📚</span><strong id="buildResKnowledge">—</strong><small>Savoir</small></div></div></div><div class="guide">Choisis un bâtiment ci-dessous. Touche un bâtiment puis une parcelle sur la carte. Ajuste sa position avec les flèches avant de confirmer la construction.</div><div id="buildingBenefitsSummary" class="guide" aria-live="polite">Les bonus de tes bâtiments apparaîtront ici.</div><div id="modeTools"><button data-mode="hut">Hutte</button><button data-mode="fire">Foyer</button><button data-mode="farm">Champ</button><button data-mode="store">Réserve</button><button data-mode="work">Atelier</button><button data-mode="sawmill">Scierie</button><button data-mode="gather">Collecte</button><button data-mode="palisade">Palissade</button><button data-mode="guard">Garde</button><button data-mode="port">⚓ Port primitif</button><button data-mode="rabbit_trap">🐇 Piège à lapins</button><button data-mode="pen">🐖 Enclos</button></div><details class="drawer" style="margin:12px 0"><summary>🎨 Voir les références architecturales</summary><p class="guide">Modèles 3D glTF texturés (GLB) : huttes, maison du chef, réserve, atelier et tour de garde. La planche reste une référence visuelle : les modèles sont des actifs de jeu originaux, au style néolithique.</p><img src="./art/architecture-neolithique.png" alt="Planche de références de neuf bâtiments préhistoriques en chaume, terre et bois" loading="lazy" style="width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:12px" /></details><p class="guide">🏛️ Les habitations, réserves, ateliers, enclos, ports, palissades, tours, foyers, champs et zones de collecte adoptent automatiquement le style de ton peuple. Le coût et les règles de construction restent identiques.</p><p class="guide"><a href="./model-viewer.html" target="_blank" rel="noopener" style="color:#f0d7a4">🔎 Voir les bâtiments et décorations des six peuples en 3D</a></p><div id="costs"></div><div class="guide" style="margin-top:9px"><strong>⚓ Navigation primitive</strong><p>Construis un port en bois sur une côte, puis recherche la navigation (25 savoir) pour fabriquer une pirogue (35 bois, 8 pierre). Explore ensuite les cases maritimes.</p><div id="navSummary" class="note">Recherche non effectuée.</div><div class="bar"><button id="researchNavigation">📜 Rechercher navigation</button><button id="craftBoat">🛶 Construire bateau</button></div></div></div><div id="villagers" class="card panel"><div class="panel-head"><h2>👥 Habitants et besoins</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="needsSummary" class="guide"></div><div id="foodConsumptionSummary" class="guide">🍎 Calcul de la consommation horaire…</div><details class="drawer"><summary>🎭 Apparence des peuples — modèles 3D V49</summary><p class="guide">Chaque peuple possède un citoyen GLB et des bâtiments spécifiques : habitat, réserve, atelier, palissade, tour, foyer, champs et collecte. Les décorations varient aussi selon le peuple. Leur apparence dépend du peuple enregistré à la fondation de la tribu. Depuis la V51, filles et garçons utilisent des modèles GLB distincts avec animations articulées et conservent leur identité en grandissant.</p></details><section id="culturePanel" class="culture-panel"><div class="culture-heading">🏛️ Héritage de ton peuple</div><div id="cultureSummary" class="culture-summary">Chargement de la civilisation…</div><div id="cultureDetails" class="culture-details"></div><button id="researchHeritage" type="button">📜 Étudier notre tradition (30 savoir)</button></section><div class="guide" id="jobGuide">📖 Infos métiers : <span id="jobCodex"></span></div><div class="guide">Renommage autorisé uniquement pour les deux fondateurs et les enfants nés dans ta tribu. Garçons et filles ont leurs modèles 3D et conservent leur sexe à l’âge adulte. Une formation de métier dure 3 jours de jeu : aucun travail pendant ce temps.</div><div id="stocks" class="stat"></div><div id="people" class="jobs"></div></div><div id="animalsPanel" class="card panel" aria-label="Piégeage et élevage">
+ <div class="panel-head livestock-hero">
+  <div class="livestock-hero-copy"><span class="livestock-kicker">🐾 VIE DU TROUPEAU</span>
+   <h2>🐖 Piégeage et élevage</h2>
+   <p>Surveille tes animaux, leurs enclos et leurs réserves.</p>
+  </div>
+  <button class="close-panel" aria-label="Masquer le panneau">✕</button>
+ </div>
+ <details class="animal-help"><summary>ℹ️ Comment fonctionne l’élevage ?</summary>
+  <p>Construis des pièges en forêt ou en plaine et des enclos pour accueillir les animaux. Un éleveur formé pendant trois jours permet la reproduction des adultes mâles et femelles. Les expéditions ramènent parfois des animaux sauvages. Sélectionne un piège sur la carte pour récupérer une prise.</p>
+ </details>
+ <div id="enclosureFocus" class="building-detail-banner" hidden aria-live="polite"></div>
 <div id="penNameControls" class="pen-name-controls" hidden>
  <label for="penNameInput">✏️ Nom de cet enclos</label>
  <div class="farm-bar"><input id="penNameInput" type="text" minlength="2" maxlength="32" placeholder="Ex. Prairie des lapins"/><button id="penRenameButton" type="button" class="primary">Renommer</button></div>
@@ -3624,10 +3736,28 @@ async function loadVillage(){
  $('foodConsumptionSummary').textContent='🍎 Consommation réelle : '+rate(hourly.total)+'/h'
    +' · 👥 Habitants '+rate(hourly.citizens)+'/h'
    +' · 🐾 Animaux '+rate(hourly.animals)+'/h. Les champs et métiers produisent par jour de jeu.';
- $('animalFoodSummary').textContent='🍎 Animaux : '+rate(hourly.animals)+' nourriture/heure réelle'
-   +' · 🐇 Lapin 0,25/h · 🐖 Cochon 0,5/h · 🐄 Vache 1/h.'
-   +' Les éleveurs améliorent les soins et l’eau.';
- $('animalSummary').textContent=`🐇 ${creatures.filter(a=>a.species==='lapin').length} lapin(s) · 🐖 ${creatures.filter(a=>a.species==='cochon').length} cochon(s) · 🐄 ${creatures.filter(a=>a.species==='vache').length} vache(s) · Places ${creatures.length}/${village.animalCapacity||0} · Enclos ${pens.length} · Pièges ${village.traps||0} · ${village.activeBreeder?'✅ Éleveur actif':'⚠️ Sans éleveur'}`;
+
+ // V58.16 : tableau de bord compact, lisible et fidèle aux données serveur.
+ const animalCounts={
+  lapin:creatures.filter(a=>a.species==='lapin').length,
+  cochon:creatures.filter(a=>a.species==='cochon').length,
+  vache:creatures.filter(a=>a.species==='vache').length
+ };
+ const herdSummary=$('animalSummary');
+ herdSummary.innerHTML='<div class="livestock-counts">'
+  +'<div><span>🐇</span><strong>'+animalCounts.lapin+'</strong><small>Lapins</small></div>'
+  +'<div><span>🐖</span><strong>'+animalCounts.cochon+'</strong><small>Cochons</small></div>'
+  +'<div><span>🐄</span><strong>'+animalCounts.vache+'</strong><small>Vaches</small></div></div>'
+  +'<div class="livestock-overview"><span>🏡 Places <b>'+creatures.length+' / '+(Number(village.animalCapacity)||0)+'</b></span>'
+  +'<span>🪵 Enclos <b>'+pens.length+'</b></span>'
+  +'<span>🪤 Pièges <b>'+(Number(village.traps)||0)+'</b></span>'
+  +'<span class="'+(village.activeBreeder?'breeder-active':'breeder-inactive')+'">'
+  +(village.activeBreeder?'✓ Éleveur actif':'⚠ Sans éleveur')+'</span></div>';
+ const foodSummary=$('animalFoodSummary');
+ foodSummary.innerHTML='<strong>🍎 Consommation du troupeau</strong>'
+  +'<div class="livestock-food-rate">'+rate(hourly.animals)+' <small>nourriture / heure réelle</small></div>'
+  +'<div class="livestock-species-rates"><span>🐇 0,25/h</span><span>🐖 0,5/h</span><span>🐄 1/h</span></div>'
+  +'<small>Un éleveur améliore les soins, l’hygiène et l’accès à l’eau.</small>';
  const encounters=$('encounterChoices');encounters.replaceChildren();
  for(const e of pending){
   const box=document.createElement('div');box.className='guide';
@@ -3654,14 +3784,36 @@ async function loadVillage(){
   box.append(actions);encounters.append(box);
  }
  updateTrapEnclosure();
+
  const herd=$('animalHerd');herd.replaceChildren();
+ const animalIcons={lapin:'🐇',cochon:'🐖',vache:'🐄'};
+ const animalNames={lapin:'Lapin',cochon:'Cochon',vache:'Vache'};
+ const slaughterYields=village.slaughterYields||{lapin:8,cochon:28,vache:40};
+ const roomForFood=Math.max(0,Number(storageCaps.food||100)-Number(r.food||0));
  for(const a of creatures){
-  const row=document.createElement('div');row.className='person animal-card';
-  const label=document.createElement('span');
-  label.textContent=`${a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':'🐄'} ${a.species} ${a.sex==='M'?'♂':'♀'} · ${a.source}`;
-  row.append(label,infoButton('animal',a.species));
+  const species=animalNames[a.species]?a.species:'lapin';
+  const fullYield=Math.max(0,Number(slaughterYields[a.species]||0));
+  const gain=Math.min(roomForFood,fullYield);
+  const row=document.createElement('article');row.className='person animal-card species-'+species;
+  const header=document.createElement('div');header.className='animal-card-header';
+  const portrait=document.createElement('div');portrait.className='animal-portrait';portrait.setAttribute('aria-hidden','true');
+  portrait.textContent=animalIcons[species];
+  const heading=document.createElement('div');heading.className='animal-card-identity';
+  const speciesName=document.createElement('strong');speciesName.textContent=animalNames[species];
+  const origin=document.createElement('small');origin.textContent=(a.source||'Élevage')+' · '+(a.sex==='M'?'♂ Mâle':'♀ Femelle');
+  heading.append(speciesName,origin);
+  header.append(portrait,heading,infoButton('animal',a.species));
+  row.append(header);
+  const condition=Math.min(...[a.hunger,a.thirst,a.health].map(v=>Math.max(0,Math.min(100,Number(v)||0))));
+  const conditionText=condition>=85?'Excellent':condition>=60?'Bon':condition>=35?'À surveiller':'Critique';
+  const conditionStyle=condition>=85?'excellent':condition>=60?'good':condition>=35?'warning':'critical';
+  const facts=document.createElement('div');facts.className='animal-facts';
+  const state=document.createElement('span');state.className='animal-condition '+conditionStyle;
+  state.textContent='♥ État : '+conditionText;
+  const number=document.createElement('span');number.textContent='🐾 Enclos : '+creatures.filter(x=>String(x.pen_building_id)===String(a.pen_building_id)).length+' animal(aux)';
+  facts.append(state,number);row.append(facts);
   const penLabel=document.createElement('label');penLabel.className='animal-pen-choice';
-  penLabel.textContent='🏡 Enclos affecté';
+  const penTitle=document.createElement('span');penTitle.textContent='🏡 Enclos affecté';
   const selector=document.createElement('select');
   selector.setAttribute('aria-label','Enclos de '+a.species+' n°'+a.id);
   fillEnclosureOptions(selector,a.pen_building_id);
@@ -3671,8 +3823,7 @@ async function loadVillage(){
   }
   selector.disabled=!pens.length;
   selector.onchange=async()=>{
-   const dest=Number(selector.value);
-   if(!dest)return;
+   const dest=Number(selector.value);if(!dest)return;
    selector.disabled=true;
    try{
     await call('/api/animals/assign-pen','POST',{id:Number(a.id),penId:dest});
@@ -3682,25 +3833,58 @@ async function loadVillage(){
    }catch(e){status('⚠️ '+e.message);await loadVillage()}
    finally{selector.disabled=false}
   };
-  penLabel.append(selector);row.append(penLabel);
-  const meters=document.createElement('div');meters.className='meter';
+  penLabel.append(penTitle,selector);row.append(penLabel);
+  const meters=document.createElement('div');meters.className='animal-meters';
   for(const [em,tx,val] of [['🍎','Faim',a.hunger],['💧','Soif',a.thirst],['❤️','Santé',a.health]]){
-   const el=document.createElement('span');el.className=Number(val)<35?'low':'';
-   el.textContent=`${em} ${tx} ${val??'–'}%`;meters.append(el);
+   const pct=Math.max(0,Math.min(100,Number(val)||0));
+   const line=document.createElement('div');line.className='animal-meter-line';
+   const label=document.createElement('span');label.textContent=em+' '+tx;
+   const track=document.createElement('div');track.className='animal-meter-track';
+   track.setAttribute('role','progressbar');track.setAttribute('aria-label',tx);
+   track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(pct));
+   const fill=document.createElement('i');fill.className=pct<35?'critical':pct<65?'warning':'';
+   fill.style.width=pct+'%';track.append(fill);
+   const count=document.createElement('b');count.textContent=pct+' %';
+   line.append(label,track,count);meters.append(line);
   }
   row.append(meters);
-  const care=document.createElement('button');care.textContent='🩹 Nourrir / soigner (3 🍎)';
-  care.onclick=async()=>{try{await call('/api/animals/care','POST',{id:Number(a.id)});status('Animal nourri, abreuvé et soigné.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
-  const slaughter=document.createElement('button');slaughter.textContent='🍖 Abattre';
+  const actions=document.createElement('div');actions.className='animal-actions';
+  const care=document.createElement('button');care.type='button';care.className='animal-care';
+  const careName=document.createElement('strong');careName.textContent='🌿 Nourrir / soigner';
+  const careCost=document.createElement('small');careCost.textContent='Coût : 3 🍎';
+  care.append(careName,careCost);
+  care.disabled=Number(r.food)<3;
+  if(care.disabled)care.title='Pas assez de nourriture';
+  care.onclick=async()=>{
+   care.disabled=true;
+   try{await call('/api/animals/care','POST',{id:Number(a.id)});status('🌿 Animal nourri, abreuvé et soigné.');await loadVillage()}
+   catch(e){status('⚠️ '+e.message);await loadVillage()}
+  };
+  const slaughter=document.createElement('button');slaughter.type='button';slaughter.className='animal-slaughter';
+  const slaughterName=document.createElement('strong');slaughterName.textContent='🍖 Abattre';
+  const slaughterReward=document.createElement('small');
+  slaughterReward.textContent=gain>=fullYield?'Récupération : +'+gain+' 🍎':'Récupération : +'+gain+' / '+fullYield+' 🍎';
+  slaughter.append(slaughterName,slaughterReward);
+  slaughter.disabled=gain<=0;
+  if(slaughter.disabled)slaughter.title='Réserves de nourriture pleines';
   slaughter.onclick=async()=>{
-   if(!confirm('Abattre cet animal pour obtenir de la nourriture ?'))return;
+   const warn=gain<fullYield?' (réserves presque pleines : le reste sera perdu)':'';
+   if(!confirm('Abattre cet animal ? Nourriture prévue : +'+gain+' 🍎'+warn+'. Cette action est définitive.'))return;
+   slaughter.disabled=true;
    try{
     const res=await call('/api/animals/slaughter','POST',{id:Number(a.id)});
-    status('+'+res.food+' nourriture');await loadVillage();
+    status('🍖 +'+res.food+' nourriture réellement récupérée'+(res.limitedByStorage?' (stockage limité)':''));
+    await loadVillage();
     if(chunk)await chunkAt(focus.cx,focus.cy);
-   }catch(e){status('⚠️ '+e.message)}
+   }catch(e){status('⚠️ '+e.message);await loadVillage()}
   };
-  row.append(care,slaughter);herd.append(row);
+  actions.append(care,slaughter);row.append(actions);
+  if(gain<fullYield){
+   const note=document.createElement('p');note.className='animal-storage-note';
+   note.textContent=gain<=0?'⚠️ Nourriture au maximum : abattage bloqué.':'⚠️ Place en réserve : '+roomForFood+' 🍎. Rendement total de cet animal : '+fullYield+' 🍎.';
+   row.append(note);
+  }
+  herd.append(row);
  }
  renderEnclosureFocus();
  renderFarmPanel();

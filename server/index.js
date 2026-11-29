@@ -1232,7 +1232,34 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
   const netHour=productionHour-consumptionHour;
   const stock=Number(resources[key]||0),cap=Number(bonuses.storageCaps[key]||0);
+  // Décomposition chiffrée avec les mêmes calculs que les totaux affichés.
+  // Les travailleurs en mission, construction ou formation sont déjà exclus de "workers".
+  const productionSources=[];
+  const passive=Number(bonuses.passive?.[key]||0)*2;
+  if(passive>0)productionSources.push({
+   type:'building',
+   label:key==='wood'?'Scieries ('+Number(buildingCounts.sawmill||0)+')':
+    key==='food'?'Zones de collecte ('+Number(buildingCounts.gather||0)+')':'Bâtiments',
+   amountHour:passive
+  });
+  for(const w of workers.filter(w=>w.resource===key))
+   productionSources.push({type:'citizen',label:w.name+' · '+w.job,amountHour:w.perHour});
+  const consumptionSources=[];
+  if(key==='food'||key==='water'){
+   const rules=key==='food'?HOURLY_FOOD:HOURLY_WATER;
+   for(const p of people){
+    consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)});
+   }
+   for(const a of animals){
+    const type=a.species||'animal';
+    const rate=Number(rules[type]||0);
+    if(rate>0)consumptionSources.push({
+     type:'animal',label:(a.name||type+' n°'+a.id)+' · '+type,amountHour:rate
+    });
+   }
+  }
   return {key,stock,capacity:cap,productionHour,consumptionHour,netHour,
+   breakdown:{production:productionSources,consumption:consumptionSources},
    // Pas de décompte trompeur si le stock est plein ou si le solde est positif.
    autonomyHours:['food','water'].includes(key)&&netHour<0?Math.round(stock/(-netHour)*10)/10:null};
  });

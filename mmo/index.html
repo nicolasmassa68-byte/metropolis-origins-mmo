@@ -2525,6 +2525,56 @@ $('adminApplyResources').onclick=async()=>{
   await loadAdminTribe();await loadAdminAudit();
  }catch(e){adminFlash(e.message,true)}finally{btn.disabled=false}
 };
+$('adminAddCitizen').onclick=async()=>{
+ const id=adminSelectedId();
+ if(!id){adminFlash('Sélectionne la tribu qui recevra le citoyen.',true);return}
+ const name=$('adminNewName').value.trim(),sex=$('adminNewSex').value,job=$('adminNewJob').value;
+ let age;
+ try{
+  age=adminIntInput('adminNewAge',0,99);
+  if(name.length<2||name.length>24)throw Error('Entre un prénom de 2 à 24 caractères.');
+  if(age<16&&job!=='sans métier')throw Error('Les enfants de moins de 16 ans doivent être sans métier.');
+ }catch(e){adminFlash(e.message,true);return}
+ const tribe=adminTribeData?.tribe?.name||'cette tribu';
+ if(!confirm('Ajouter '+name+' ('+age+' ans) à '+tribe+' ? Ce nouvel arrivant n’aura pas de parents connus.'))return;
+ const button=$('adminAddCitizen');button.disabled=true;
+ try{
+  const result=await call('/api/admin/tribes/'+id+'/people','POST',{name,age,sex,job});
+  adminFlash('👤 '+result.citizen.name+' ajouté à '+tribe+(result.homeless?' · aucun logement disponible':'')+'.');
+  await loadAdminTribe();
+  $('adminCitizenSelect').value=String(result.citizen.id);
+  adminCitizenDetail();
+  $('adminCreatePersonDrawer').open=false;
+  await loadAdminAudit();
+ }catch(e){adminFlash(e.message,true)}
+ finally{button.disabled=false}
+};
+$('adminSaveCitizen').onclick=async()=>{
+ const id=adminSelectedId(),personId=Number($('adminCitizenSelect').value);
+ const person=adminTribeData?.people?.find(p=>Number(p.id)===personId);
+ if(!id||!person){adminFlash('Choisis une tribu et un habitant.',true);return}
+ const name=$('adminEditName').value.trim(),sex=$('adminEditSex').value,job=$('adminEditJob').value;
+ let age,health,hunger,energy;
+ try{
+  age=adminIntInput('adminEditAge',0,99);
+  health=adminIntInput('adminEditHealth',0,100);
+  hunger=adminIntInput('adminEditHunger',0,100);
+  energy=adminIntInput('adminEditEnergy',0,100);
+  if(name.length<2||name.length>24)throw Error('Le prénom doit contenir 2 à 24 caractères.');
+  if(age<16&&job!=='sans métier')throw Error('Un enfant doit être sans métier.');
+ }catch(e){adminFlash(e.message,true);return}
+ if(!confirm('Enregistrer les modifications de '+person.name+' ?\nÂge : '+person.age+' → '+age
+  +'\nPrénom : '+person.name+' → '+name+'\nMétier : '+person.job+' → '+job
+  +'\nSanté : '+health+' · Faim : '+hunger+' · Énergie : '+energy))return;
+ const button=$('adminSaveCitizen');button.disabled=true;
+ try{
+  await call('/api/admin/tribes/'+id+'/people/'+personId+'/edit','POST',
+   {name,age,sex,job,health,hunger,energy});
+  adminFlash('✏️ '+name+' modifié. Âge '+age+' ans, état et métier enregistrés.');
+  await loadAdminTribe();await loadAdminAudit();
+ }catch(e){adminFlash(e.message,true)}
+ finally{button.disabled=false}
+};
 $('adminGrantXp').onclick=async()=>{
  const id=adminSelectedId(),personId=Number($('adminCitizenSelect').value),amount=Number($('adminXpAmount').value);
  if(!id||!Number.isSafeInteger(personId)||personId<1){adminFlash('Choisis une tribu et un habitant.',true);return}

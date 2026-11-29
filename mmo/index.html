@@ -1312,6 +1312,129 @@ $('scoutLaunch').onclick=async()=>{
  finally{scoutBusy=false;renderScoutPanel()}
 };
 
+const tradeResourceLabels={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',knowledge:'📚 Savoir'};
+let tradeBusy=false;
+function tradeTimeLeft(c){
+ if(c.status==='travel')
+  return Math.max(0,new Date(c.started_at).getTime()+Number(c.outward_ms)-Date.now());
+ if(c.status.startsWith('returning_')&&c.return_started_at)
+  return Math.max(0,new Date(c.return_started_at).getTime()+Number(c.return_ms)-Date.now());
+ return null;
+}
+function caravanStatus(c){
+ if(c.status==='travel')return '🚶 Aller · '+timeLabel(tradeTimeLeft(c))+' restantes';
+ if(c.status==='awaiting')return '📬 Arrivé · attend la décision du destinataire';
+ if(c.status.startsWith('returning_')){
+  const left=tradeTimeLeft(c);
+  return left>0?'🏠 Retour · '+timeLabel(left)+' restantes':
+    '📦 Retour à valider · si la réserve est pleine, le chargement attend';
+ }
+ return '✅ Mission terminée';
+}
+function renderCommercePanel(){
+ if(!village)return;
+ const known=village.knownTribes||[],oldTarget=$('tradeTarget').value;
+ const targetSelect=$('tradeTarget');targetSelect.replaceChildren();
+ for(const target of known){
+  const option=document.createElement('option');
+  option.value=String(target.id);option.textContent='🏘️ '+target.name;targetSelect.append(option);
+ }
+ if(known.some(t=>String(t.id)===oldTarget))targetSelect.value=oldTarget;
+ const courierSelect=$('tradeCitizen'),oldCourier=courierSelect.value;
+ courierSelect.replaceChildren();
+ for(const p of village.people||[]){
+  if(Number(p.age)<16||Number(p.health)<=20||p.training_until_day||busyCitizenIds().has(String(p.id)))continue;
+  const option=document.createElement('option');option.value=String(p.id);
+  option.textContent='🚶 '+p.name+' · '+p.job;courierSelect.append(option);
+ }
+ if([...courierSelect.options].some(o=>o.value===oldCourier))courierSelect.value=oldCourier;
+ const shipments=(village.caravansOutgoing||[]),incoming=(village.caravansIncoming||[]);
+ const busy=shipments.filter(x=>x.status!=='completed').length;
+ const offered=$('tradeOfferedKind').value,amount=Number($('tradeOfferedAmount').value);
+ const mode=$('tradeKind').value;
+ $('tradeWanted').hidden=mode!=='trade';
+ $('tradeInfo').textContent=known.length?
+  '📦 '+busy+'/3 convois en cours · '+known.length+' tribu(s) découverte(s) accessibles.':
+  '🔭 Découvre d’abord un autre village avec un éclaireur pour pouvoir commercer.';
+ $('tradeSend').disabled=tradeBusy||!known.length||!courierSelect.value||busy>=3||
+  !Number.isSafeInteger(amount)||amount<1||amount>50||
+  amount>Number(village.resources?.[offered]||0)||
+  (mode==='trade'&&(!Number.isSafeInteger(Number($('tradeWantedAmount').value))||
+    Number($('tradeWantedAmount').value)<1||Number($('tradeWantedAmount').value)>50));
+ const incomingList=$('tradeIncoming');incomingList.replaceChildren();
+ for(const c of incoming.slice(0,20)){
+  const card=document.createElement('div');card.className='trade-card';
+  card.append(document.createElement('strong'));
+  card.lastChild.textContent=(c.kind==='gift'?'🎁 Don':'🤝 Échange')+' de '+(c.sender_name||'Tribu disparue');
+  const offer=document.createElement('small');
+  offer.textContent='Reçu : '+c.offered_amount+' '+(tradeResourceLabels[c.offered_kind]||c.offered_kind)+
+    (c.kind==='trade'?' · demandé : '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
+  card.append(offer);
+  const state=document.createElement('small');state.className='trade-state';state.textContent=caravanStatus(c);card.append(state);
+  if(c.status==='awaiting'){
+   const buttons=document.createElement('div');buttons.className='trade-buttons';
+   for(const [decision,label] of [['accept','✓ Accepter'],['decline','✕ Refuser']]){
+    const button=document.createElement('button');button.textContent=label;
+    button.className=decision==='accept'?'primary':'';
+    button.onclick=async()=>{
+     if(tradeBusy)return;
+     if(decision==='accept'&&!confirm('Accepter '+(c.kind==='trade'?'cet échange':'ce don')+' ?'))return;
+     tradeBusy=true;button.disabled=true;
+     try{
+      await call('/api/caravans/decide','POST',{id:Number(c.id),decision});
+      status(decision==='accept'?'📦 Marchandises acceptées.':'↩️ Convoi refusé.');
+      await loadVillage();
+     }catch(e){status('⚠️ '+e.message)}
+     finally{tradeBusy=false;renderCommercePanel()}
+    };buttons.append(button);
+   }
+   card.append(buttons);
+  }
+  incomingList.append(card);
+ }
+ if(!incoming.length)incomingList.append(Object.assign(document.createElement('p'),{className:'note',textContent:'Aucun convoi reçu.'}));
+ const outgoingList=$('tradeOutgoing');outgoingList.replaceChildren();
+ for(const c of shipments.slice(0,20)){
+  const card=document.createElement('div');card.className='trade-card';
+  const title=document.createElement('strong');
+  title.textContent=(c.kind==='gift'?'🎁 Don':'🤝 Échange')+' vers '+(c.target_name||'Tribu disparue');
+  card.append(title);
+  const detail=document.createElement('small');
+  detail.textContent='🚶 '+(c.courier_name||'Transporteur')+' · '+c.offered_amount+
+    ' '+(tradeResourceLabels[c.offered_kind]||c.offered_kind)+
+    (c.kind==='trade'?' contre '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
+  card.append(detail);
+  const state=document.createElement('small');state.className='trade-state';state.textContent=caravanStatus(c);card.append(state);
+  outgoingList.append(card);
+ }
+ if(!shipments.length)outgoingList.append(Object.assign(document.createElement('p'),{className:'note',textContent:'Aucun convoi envoyé.'}));
+}
+$('tradeKind').onchange=renderCommercePanel;
+for(const field of ['tradeOfferedKind','tradeOfferedAmount','tradeWantedKind','tradeWantedAmount','tradeTarget','tradeCitizen']){
+ $(field).onchange=renderCommercePanel;
+ $(field).oninput=renderCommercePanel;
+}
+$('tradeSend').onclick=async()=>{
+ if(!village||tradeBusy||$('tradeSend').disabled)return;
+ const data={targetId:Number($('tradeTarget').value),courierId:Number($('tradeCitizen').value),
+  kind:$('tradeKind').value,offeredKind:$('tradeOfferedKind').value,
+  offeredAmount:Number($('tradeOfferedAmount').value),
+  requestedKind:$('tradeWantedKind').value,requestedAmount:Number($('tradeWantedAmount').value)};
+ const target=(village.knownTribes||[]).find(t=>String(t.id)===String(data.targetId));
+ const confirmText='Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
+   ' vers '+(target?.name||'la tribu')+
+   (data.kind==='trade'?' en demandant '+data.requestedAmount+' '+(tradeResourceLabels[data.requestedKind]||data.requestedKind):' en don')+
+   ' ? Le chargement sera déduit immédiatement de ta réserve.';
+ if(!confirm(confirmText))return;
+ tradeBusy=true;renderCommercePanel();
+ try{
+  const result=await call('/api/caravans/send','POST',data);
+  status('🚚 '+result.message);
+  await loadVillage();
+ }catch(e){status('⚠️ '+e.message)}
+ finally{tradeBusy=false;renderCommercePanel()}
+};
+
 function activeExpeditions(){return village?.expeditions||[]}
 function caravanActiveCouriers(){
  return (village?.caravansOutgoing||[]).filter(c=>c.status!=='completed'&&c.courier_id).map(c=>String(c.courier_id));
@@ -1390,6 +1513,7 @@ function showPanel(id,keepOpen=false){
  $('game').classList.toggle('construction-open',id==='construction');
  if(id==='actions'&&!scoutDirectoryLoaded&&!scoutBusy)
    fetchScoutTargets().catch(e=>status('⚠️ Liste des tribus : '+e.message));
+ if(id==='tradePanel'&&village)renderCommercePanel();
 }
 // Le joueur voit ses habitants et leur état immédiatement, sans devoir
 // défiler d'abord les recherches et les informations culturelles.
@@ -2690,6 +2814,12 @@ function renderHudActivities(){
    '👣 '+(expedition.person_name||'Habitant')+' · Parcelle '+expedition.x+', '+expedition.y+' · découverte au retour',
    'actions','expedition',expedition.id);
  }
+ for(const shipment of (village.caravansOutgoing||[]).filter(c=>c.status!=='completed')){
+  addActivity('🚚 Convoi '+(shipment.kind==='gift'?'de don':'commercial'),
+    (shipment.courier_name||'Transporteur')+' → '+(shipment.target_name||'autre tribu')+
+      ' · '+shipment.offered_amount+' '+shipment.offered_kind,
+    'tradePanel','caravan',shipment.id);
+ }
  if(village.scouting){
   addActivity('🔭 Éclaireur vers une autre tribu',
     (village.scouting.person_name||'Citoyen')+' · cible : '+village.scouting.target_name+' · position révélée au retour',
@@ -2756,6 +2886,17 @@ function updateHudActivityTimers(){
    const elapsed=Date.now()-started;
    stage=elapsed<outward?'🚶 Aller':elapsed<outward+stay?'🔎 Exploration':elapsed<all?'🏠 Retour':'✅ Terminé';
    remaining=all-elapsed;
+  }else if(card.dataset.hudTimerType==='caravan'){
+   const shipment=(village.caravansOutgoing||[]).find(c=>String(c.id)===card.dataset.hudTimerId);
+   if(!shipment)continue;
+   const left=tradeTimeLeft(shipment);
+   started=shipment.status==='travel'?new Date(shipment.started_at).getTime():
+    new Date(shipment.return_started_at||shipment.started_at).getTime();
+   all=Number(shipment.status==='travel'?shipment.outward_ms:shipment.return_ms)||1;
+   remaining=left??0;
+   stage=shipment.status==='travel'?'🚶 Aller':shipment.status==='awaiting'?'📬 En attente':
+    shipment.status==='completed'?'✅ Livré':'🏠 Retour';
+   if(left===null){started=Date.now();all=1;remaining=1;}
   }else if(card.dataset.hudTimerType==='scout'){
    const scout=village.scouting;
    if(!scout||String(scout.id)!==card.dataset.hudTimerId)continue;
@@ -3627,7 +3768,7 @@ async function loadVillage(){
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
- renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();renderTribeStatistics();spawnVillagers();
+ renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();renderCommercePanel();renderTribeStatistics();spawnVillagers();
 }
 async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){

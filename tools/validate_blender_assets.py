@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Check Blender export inventory and basic GLB integrity without optional dependencies."""
+import argparse
+import json
+import struct
+from pathlib import Path
+RACES=('human','dwarf','elf','dragon','orc','fairy')
+BUILDINGS=('chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor')
+VARIANTS=('male','female','child_male','child_female')
+NATURE=('broadleaf','conifer','sapling','boulder','bush','flowers','reeds','grass_clump')
+ANIMALS=('rabbit','deer','boar','wolf','cow','bull','horse','sheep','goat','chicken')
+def expected():
+ return ([f'models/{r}_citizen_{v}.glb' for r in RACES for v in VARIANTS]
+  +[f'models/{r}_{b}.glb' for r in RACES for b in BUILDINGS]
+  +[f'environment/{n}.glb' for n in NATURE]
+  +[f'animals/{a}.glb' for a in ANIMALS]
+  +['environment/water_tile.glb'])
+def validate(path):
+ content=path.read_bytes()
+ if len(content)<32 or content[:4]!=b'glTF':return False,'invalid GLB signature'
+ version,size=struct.unpack_from('<II',content,4)
+ if version!=2 or size!=len(content):return False,'invalid GLB version/length'
+ jlen,jtype=struct.unpack_from('<I4s',content,12)
+ if jtype!=b'JSON':return False,'missing JSON chunk'
+ try:
+  model=json.loads(content[20:20+jlen])
+ except Exception as e:return False,'corrupted glTF JSON: '+str(e)
+ if not model.get('meshes'):return False,'no visible meshes'
+ if not model.get('materials'):return False,'no materials'
+ return True,{'bytes':len(content),'meshes':len(model['meshes']),'materials':len(model['materials']),'animations':len(model.get('animations',[]))}
+if __name__=='__main__':
+ parser=argparse.ArgumentParser()
+ parser.add_argument('directory',type=Path)
+ args=parser.parse_args()
+ failures=[];inventory={}
+ for rel in expected():
+  p=args.directory/rel
+  if not p.exists():failures.append(rel+': missing');continue
+  ok,result=validate(p)
+  if not ok:failures.append(rel+': '+result)
+  else:inventory[rel]=result
+ manifest={'version':1,'generator':'Blender procedural asset factory','count':len(inventory),'assets':inventory}
+ (args.directory/'assets-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
+ print('Validated GLB:',len(inventory),'/',len(expected()))
+ for e in failures:print('FAILED',e)
+ if failures:raise SystemExit(1)

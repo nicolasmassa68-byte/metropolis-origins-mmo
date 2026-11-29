@@ -1150,9 +1150,12 @@ function spawnAnimals(){
  herdModels=[];if(!worldGroup||!chunk||!village||!player)return;
  const pens=chunk.buildings.filter(b=>b.kind==='pen'&&String(b.player_id)===String(player.id));
  if(!pens.length)return;
- const animals=(village.animals||[]).slice(0,Math.min(32,pens.length*8));
+ const assignedPens=new Map(pens.map(p=>[String(p.id),p]));
+ const animals=(village.animals||[]).slice(0,Math.min(80,pens.length*8));
  for(let i=0;i<animals.length;i++){
-  const a=animals[i],p=pens[Math.floor(i/8)%pens.length],lx=p.x-chunk.cx*32,lz=p.y-chunk.cy*32;
+  const a=animals[i],p=assignedPens.get(String(a.pen_building_id));
+  if(!p)continue;
+  const lx=p.x-chunk.cx*32,lz=p.y-chunk.cy*32;
   if(lx<0||lx>=32||lz<0||lz>=32)continue;
   const group=new THREE.Group(),t=a.species==='lapin'?.42:a.species==='cochon'?.74:1.05;
   const col=a.species==='lapin'?0xc2a788:a.species==='cochon'?0x9c725a:0xb9ad8d;
@@ -2151,6 +2154,18 @@ function updateWorkTimers(){
 const buildingIcons={chief:'🏛️',hut:'🏠',fire:'🔥',farm:'🌾',gather:'🌿',
  sawmill:'🪚',store:'📦',work:'⚒️',guard:'🏹',palisade:'🪵',
  port:'⚓',pen:'🐖',rabbit_trap:'🐇'};
+function enclosureName(p){return 'Enclos '+p.x+', '+p.y+' ('+p.occupied+'/8)'}
+function renderEnclosureFocus(){
+ const info=$('enclosureFocus');
+ const pen=(village?.enclosures||[]).find(p=>String(p.id)===String(selectedPenId));
+ if(!pen){info.hidden=true;return}
+ const residents=(village?.animals||[]).filter(a=>String(a.pen_building_id)===String(pen.id));
+ const names=residents.map(a=>(a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':'🐄')+' '+a.species).join(', ');
+ info.hidden=false;info.textContent='🐖 Enclos · Parcelle '+pen.x+', '+pen.y
+  +' · '+residents.length+'/8 animaux'
+  +'\n'+(names||'Aucun animal dans cet enclos. Utilise les listes ci-dessous pour en ajouter.')
+  +'\n'+(village?.activeBreeder?'✅ Éleveur actif':'⚠️ Aucun éleveur actif');
+}
 function openOwnedBuilding(building){
  if(!building||String(building.player_id)!==String(player?.id))return;
  const kind=building.kind;
@@ -2160,13 +2175,7 @@ function openOwnedBuilding(building){
  const title=(buildingIcons[kind]||'🏠')+' '+(buildNames[kind]||kind);
  if(kind==='pen'){
   showPanel('animalsPanel',true);
-  const animalCount=(village?.animals||[]).length;
-  const max=Number(village?.animalCapacity)||0;
-  $('enclosureFocus').hidden=false;
-  $('enclosureFocus').textContent='🐖 Enclos sélectionné · Parcelle '+building.x+', '+building.y
-   +'\nCapacité de la tribu : '+animalCount+'/'+max+' animaux · 8 places supplémentaires par enclos.'
-   +'\n'+(village?.activeBreeder?'✅ Un éleveur actif s’occupe de tes animaux.':'⚠️ Aucun éleveur actif pour les soins et la reproduction.')
-   +'\nLes animaux appartiennent au troupeau de la tribu, pas à un enclos individuel.';
+  selectedPenId=building.id;renderEnclosureFocus();
   return;
  }
  $('buildingDetailTitle').textContent=title;

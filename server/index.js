@@ -2518,6 +2518,18 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
 // V54 : les naissances se produisent automatiquement. L'ancien endpoint est fermé.
 app.post('/api/birth',auth,(req,res)=>res.status(410).json({error:'Naissances automatiques uniquement : couples non apparentés, nourriture et logement.'}));
 // Attribution manuelle prioritaire et option de retour au placement automatique.
+// L'activation est sous contrôle du joueur ; désactiver ne supprime pas les missions déjà parties.
+app.post('/api/initiatives/settings',auth,throttle('initiatives-settings',20,60*1000),async(req,res)=>{
+ if(typeof req.body?.enabled!=='boolean')return res.status(400).json({error:'Réglage invalide'});
+ try{
+  const result=await pool.query(`UPDATE origins_players SET auto_initiatives_enabled=$2
+    WHERE id=$1 RETURNING auto_initiatives_enabled`,[req.player.id,req.body.enabled]);
+  if(!result.rowCount)return res.status(404).json({error:'Tribu introuvable'});
+  return res.json({enabled:Boolean(result.rows[0].auto_initiatives_enabled)});
+ }catch(e){console.error('Paramétrage des initiatives',e);
+  return res.status(500).json({error:'Impossible d’enregistrer ce réglage'});
+ }
+});
 app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
  const id=Number(req.body?.id);
  const auto=req.body?.home==='auto';

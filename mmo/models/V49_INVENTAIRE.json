@@ -1,0 +1,258 @@
+{
+  "version": 49,
+  "races": [
+    "human",
+    "dwarf",
+    "elf",
+    "dragon",
+    "orc",
+    "fairy"
+  ],
+  "kinds": [
+    "guard",
+    "fire",
+    "farm",
+    "gather",
+    "decor"
+  ],
+  "assets": [
+    {
+      "race": "human",
+      "kind": "guard",
+      "size": 2437656,
+      "parts": 6,
+      "source": "V44 detailed asset retained"
+    },
+    {
+      "race": "human",
+      "kind": "fire",
+      "size": 162408,
+      "parts": 5,
+      "source": "V44 detailed asset retained"
+    },
+    {
+      "race": "human",
+      "kind": "farm",
+      "size": 215792,
+      "parts": 4,
+      "source": "V44 detailed asset retained"
+    },
+    {
+      "race": "human",
+      "kind": "gather",
+      "size": 179820,
+      "parts": 3,
+      "source": "V44 detailed asset retained"
+    },
+    {
+      "race": "human",
+      "kind": "decor",
+      "size": 148964,
+      "parts": 3,
+      "mesh_elements": 17,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dwarf",
+      "kind": "guard",
+      "size": 366492,
+      "parts": 6,
+      "mesh_elements": 56,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dwarf",
+      "kind": "fire",
+      "size": 313260,
+      "parts": 5,
+      "mesh_elements": 35,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dwarf",
+      "kind": "farm",
+      "size": 325516,
+      "parts": 5,
+      "mesh_elements": 44,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dwarf",
+      "kind": "gather",
+      "size": 286856,
+      "parts": 5,
+      "mesh_elements": 7,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dwarf",
+      "kind": "decor",
+      "size": 289000,
+      "parts": 5,
+      "mesh_elements": 16,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "elf",
+      "kind": "guard",
+      "size": 350300,
+      "parts": 5,
+      "mesh_elements": 70,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "elf",
+      "kind": "fire",
+      "size": 330032,
+      "parts": 5,
+      "mesh_elements": 51,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "elf",
+      "kind": "farm",
+      "size": 160304,
+      "parts": 2,
+      "mesh_elements": 45,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "elf",
+      "kind": "gather",
+      "size": 180632,
+      "parts": 3,
+      "mesh_elements": 19,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "elf",
+      "kind": "decor",
+      "size": 248964,
+      "parts": 4,
+      "mesh_elements": 27,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dragon",
+      "kind": "guard",
+      "size": 298448,
+      "parts": 5,
+      "mesh_elements": 43,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dragon",
+      "kind": "fire",
+      "size": 250848,
+      "parts": 4,
+      "mesh_elements": 32,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dragon",
+      "kind": "farm",
+      "size": 240012,
+      "parts": 4,
+      "mesh_elements": 44,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dragon",
+      "kind": "gather",
+      "size": 230324,
+      "parts": 4,
+      "mesh_elements": 14,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "dragon",
+      "kind": "decor",
+      "size": 235356,
+      "parts": 4,
+      "mesh_elements": 17,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "orc",
+      "kind": "guard",
+      "size": 232300,
+      "parts": 4,
+      "mesh_elements": 44,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "orc",
+      "kind": "fire",
+      "size": 255032,
+      "parts": 4,
+      "mesh_elements": 31,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "orc",
+      "kind": "farm",
+      "size": 189048,
+      "parts": 3,
+      "mesh_elements": 45,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "orc",
+      "kind": "gather",
+      "size": 165460,
+      "parts": 3,
+      "mesh_elements": 16,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "orc",
+      "kind": "decor",
+      "size": 108932,
+      "parts": 2,
+      "mesh_elements": 11,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "fairy",
+      "kind": "guard",
+      "size": 435332,
+      "parts": 6,
+      "mesh_elements": 93,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "fairy",
+      "kind": "fire",
+      "size": 428544,
+      "parts": 6,
+      "mesh_elements": 68,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "fairy",
+      "kind": "farm",
+      "size": 550788,
+      "parts": 6,
+      "mesh_elements": 153,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "fairy",
+      "kind": "gather",
+      "size": 310580,
+      "parts": 4,
+      "mesh_elements": 58,
+      "source": "V49 original textured GLB"
+    },
+    {
+      "race": "fairy",
+      "kind": "decor",
+      "size": 353240,
+      "parts": 5,
+      "mesh_elements": 54,
+      "source": "V49 original textured GLB"
+    }
+  ],
+  "server_modified": false,
+  "note": "24 cultural building GLBs + 6 cultural ornament GLBs; 4 existing human buildings reused."
+}

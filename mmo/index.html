@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V37.1 — Menu corrigé</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V51 — Bâtiments détaillés</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -89,21 +89,26 @@ button:focus-visible,input:focus-visible{outline:2px solid #e8c485;outline-offse
  #game:not([hidden]) .dock button span{font-size:9px}
  #game:not([hidden]) .bottom{bottom:calc(78px + env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 155px)!important}
 }
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V37.1</span></h1><small>Monde persistant · Renaissance · Monde partagé · Civilisations vivantes</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+/* V42 — réglages graphiques et interaction accessibles */
+.graphics-quality{display:grid;gap:7px}.graphics-quality label{display:block;color:#f2d5a5}.graphics-quality select{width:100%;min-height:44px;background:#1f3a30;color:#f5e9d1}
+@media (max-width:720px){.graphics-quality select{font-size:16px}}
+.race-picker{width:100%;padding:12px;margin:6px 0 2px;background:#1a3128;color:#f5e8d4;border:1px solid #6f8a6f;border-radius:10px;font-size:16px}.race-notice{font-size:13px;color:#d4dece;margin:5px 0 12px;line-height:1.55}.race-chip{display:inline-block;font-size:12px;color:#eccd94;border:1px solid #8e8159;border-radius:9px;padding:3px 8px;margin-top:3px}.culture-panel{margin:12px 0;padding:14px;border:1px solid #a48f60;border-radius:14px;background:linear-gradient(130deg,#2c3b2b,#162b24);box-shadow:inset 0 0 24px #dca35b0b}.culture-heading{font-size:15px;font-weight:800;color:#f5dc9a}.culture-summary{font-size:13px;line-height:1.55;padding:7px 0;color:#e5e9d7}.culture-details{font-size:12px;line-height:1.6;color:#cbd9c5;margin-bottom:9px}.culture-panel button{width:100%;margin-top:5px}.race-notice{min-height:45px}</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V51</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
 <div id="loginFields"><label for="accountEmail">Adresse e-mail</label><input id="accountEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="accountPassword">Mot de passe</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="12" placeholder="Ton mot de passe"><button id="accountLogin" class="primary">Entrer dans mon village</button></div>
-<div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
+<div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><label for="regRace">Peuple de départ (choix définitif)</label><select id="regRace" class="race-picker"><option value="human">🧑 Humains — villages de chaume et torchis</option><option value="dwarf">⛏️ Nains — pierres sculptées et forge</option><option value="elf">🌿 Elfes — bois vivant et toitures végétales</option><option value="dragon">🐉 Draconiens — salles d’écailles et pierre volcanique</option><option value="orc">🪓 Orcs — bastions de rondins et peaux</option><option value="fairy">🧚 Fées — maisons fleuries et champignons géants</option></select><p class="race-notice" id="raceDescription">Les Humains construisent des villages en chaume et torchis. Le choix est définitif pour cette tribu.</p><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
 <details class="drawer"><summary>🔑 J'ai une ancienne clé de tribu</summary><label for="restoreKey">Clé privée de récupération (64 caractères)</label><input id="restoreKey" type="password" autocomplete="off" placeholder="Clé de tribu"><button id="restore" type="button">Retrouver mon village</button></details><p id="loginStatus" class="warning" aria-live="polite"></p></div></div></section>
 <section id="adminView" hidden><h2>🛡️ Administration du monde</h2><p class="micro" id="adminIdentity"></p><div id="adminStats"></div><h3>Comptes et modération</h3><div id="adminAccounts"></div><h3>Dernières tribus</h3><div id="adminPlayers"></div><div class="bar"><button id="adminRefresh">Actualiser</button><button id="adminCreateTribe">Créer ma tribu personnelle</button><button id="adminLogout">Déconnexion</button></div></section>
-<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle"><div class="build-sheet"><div class="preview-eyebrow">🔨 PRÉVISUALISATION · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Confirmer la construction</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill"><strong id="identity">Tribu</strong><div id="climate">Saison et jour</div><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line">🧭 Explorer</div></div><div class="actions"><button id="home" title="Retour au camp">⌂</button><button id="zoomIn" title="Zoom avant">＋</button><button id="zoomOut" title="Zoom arrière">－</button><button id="reload" title="Synchroniser">↻</button></div></div><div class="coord">Glisser : pivoter · Pincer : zoomer · Toucher une parcelle : agir</div></section>
-<nav class="dock" aria-label="Menu principal"><button data-panel="actions" class="active">🧭<span>Carte</span></button><button data-panel="construction">🔨<span>Construire</span></button><button data-panel="villagers">👥<span>Habitants</span></button><button data-panel="familyPanel">🌳<span>Familles</span></button><button data-panel="animalsPanel">🐇<span>Élevage</span></button><button data-panel="settingsPanel">⚙️<span>Options</span></button></nav><section class="bottom"><div id="actions" class="card panel active"><div class="panel-head"><h2>🧭 Exploration</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="quick-summary" id="quickSummary">Ton village se développe…</div><div id="expeditionBanner" class="guide" style="display:none" aria-live="polite"></div><div class="guide">Une expédition suit trois phases : aller, exploration sur place et retour. La carte se dévoile seulement au retour.</div><div class="bar"><button data-mode="explore" class="selected">🧭 Explorer</button><button id="north">↑ Nord</button><button id="west">← Ouest</button><button id="east">Est →</button><button id="south">↓ Sud</button></div></div><div id="construction" class="card panel"><div class="panel-head"><h2>🔨 Construire</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide">Touche le nom d’un bâtiment pour lire sa fiche, puis appuie sur « Choisir et placer ». Touche ensuite une parcelle libre : son aperçu apparaît. Confirme pour dépenser les ressources, ou annule pour garder tes réserves.</div><div id="modeTools"><button data-mode="hut">Hutte</button><button data-mode="fire">Foyer</button><button data-mode="farm">Champ</button><button data-mode="store">Réserve</button><button data-mode="work">Atelier</button><button data-mode="gather">Collecte</button><button data-mode="palisade">Palissade</button><button data-mode="guard">Garde</button><button data-mode="port">⚓ Port primitif</button><button data-mode="rabbit_trap">🐇 Piège à lapins</button><button data-mode="pen">🐖 Enclos</button></div><div id="costs"></div><div class="guide" style="margin-top:9px"><strong>⚓ Navigation primitive</strong><p>Construis un port en bois sur une côte, puis recherche la navigation (25 savoir) pour fabriquer une pirogue (35 bois, 8 pierre). Explore ensuite les cases maritimes.</p><div id="navSummary" class="note">Recherche non effectuée.</div><div class="bar"><button id="researchNavigation">📜 Rechercher navigation</button><button id="craftBoat">🛶 Construire bateau</button></div></div></div><div id="villagers" class="card panel"><div class="panel-head"><h2>👥 Habitants et besoins</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="needsSummary" class="guide"></div><div class="guide" id="jobGuide">📖 Infos métiers : <span id="jobCodex"></span></div><div class="guide">Renommage autorisé uniquement pour les deux fondateurs et les enfants nés dans ta tribu. Une formation de métier dure 3 jours de jeu : aucun travail pendant ce temps.</div><div id="stocks" class="stat"></div><div id="people" class="jobs"></div></div><div id="animalsPanel" class="card panel"><div class="panel-head"><h2>🐇 Piégeage et élevage</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide">Construis un piège dans une forêt ou une plaine et un enclos pour accueillir les lapins. Affecte un éleveur (formation de trois jours) pour permettre la reproduction des animaux adultes mâle et femelle. La faune rencontrée dépend du biome exploré. Les expéditions peuvent ramener des animaux sauvages.</div><div id="animalSummary" class="quick-summary">Aucun animal pour le moment.</div><div id="encounterChoices"></div><div id="animalHerd" class="jobs"></div></div><div id="familyPanel" class="card panel"><div class="panel-head"><h2>🌳 Familles et naissances</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><label class="muted" for="babyName">Prénom du nouveau-né (facultatif)</label><input id="babyName" maxlength="24" placeholder="Prénom du bébé" style="width:100%;margin-top:5px"><div class="birth-parents"><select id="mother" aria-label="Premier parent"></select><select id="father" aria-label="Second parent"></select></div><div class="bar"><button id="birth">👶 Naissance</button></div><details class="drawer"><summary>🌳 Arbre familial</summary><div id="family" class="family"></div></details></div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button></div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
+<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle"><div class="build-sheet"><div class="preview-eyebrow">🔨 PRÉVISUALISATION · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Confirmer la construction</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div><div id="climate">Saison et jour</div><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line">🧭 Explorer</div></div><div class="actions"><button id="home" title="Retour au camp">⌂</button><button id="zoomIn" title="Zoom avant">＋</button><button id="zoomOut" title="Zoom arrière">－</button><button id="reload" title="Synchroniser">↻</button></div></div><div class="coord">Glisser : pivoter · Pincer : zoomer · Toucher une parcelle : agir</div></section>
+<nav class="dock" aria-label="Menu principal"><button data-panel="actions" class="active">🧭<span>Carte</span></button><button data-panel="construction">🔨<span>Construire</span></button><button data-panel="villagers">👥<span>Habitants</span></button><button data-panel="familyPanel">🌳<span>Familles</span></button><button data-panel="animalsPanel">🐇<span>Élevage</span></button><button data-panel="settingsPanel">⚙️<span>Options</span></button></nav><section class="bottom"><div id="actions" class="card panel active"><div class="panel-head"><h2>🧭 Exploration</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="quick-summary" id="quickSummary">Ton village se développe…</div><div id="expeditionBanner" class="guide" style="display:none" aria-live="polite"></div><div class="guide">Une expédition suit trois phases : aller, exploration sur place et retour. La carte se dévoile seulement au retour.</div><div class="bar"><button data-mode="explore" class="selected">🧭 Explorer</button><button id="north">↑ Nord</button><button id="west">← Ouest</button><button id="east">Est →</button><button id="south">↓ Sud</button></div></div><div id="construction" class="card panel"><div class="panel-head"><h2>🔨 Construire</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide">Touche le nom d’un bâtiment pour lire sa fiche, puis appuie sur « Choisir et placer ». Touche ensuite une parcelle libre : son aperçu apparaît. Confirme pour dépenser les ressources, ou annule pour garder tes réserves.</div><div id="modeTools"><button data-mode="hut">Hutte</button><button data-mode="fire">Foyer</button><button data-mode="farm">Champ</button><button data-mode="store">Réserve</button><button data-mode="work">Atelier</button><button data-mode="gather">Collecte</button><button data-mode="palisade">Palissade</button><button data-mode="guard">Garde</button><button data-mode="port">⚓ Port primitif</button><button data-mode="rabbit_trap">🐇 Piège à lapins</button><button data-mode="pen">🐖 Enclos</button></div><details class="drawer" style="margin:12px 0"><summary>🏕️ Architecture préhistorique — planche d’inspiration</summary><p class="guide">Modèles 3D glTF texturés (GLB) : huttes, maison du chef, réserve, atelier et tour de garde. La planche reste une référence visuelle : les modèles sont des actifs de jeu originaux, au style néolithique.</p><img src="./art/architecture-neolithique.png" alt="Planche de références de neuf bâtiments préhistoriques en chaume, terre et bois" loading="lazy" style="width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:12px" /></details><p class="guide">🏛️ Les habitations, réserves, ateliers, enclos, ports, palissades, tours, foyers, champs et zones de collecte adoptent automatiquement le style de ton peuple. Le coût et les règles de construction restent identiques.</p><p class="guide"><a href="./model-viewer.html" target="_blank" rel="noopener" style="color:#f0d7a4">🔎 Voir les bâtiments et décorations des six peuples en 3D</a></p><div id="costs"></div><div class="guide" style="margin-top:9px"><strong>⚓ Navigation primitive</strong><p>Construis un port en bois sur une côte, puis recherche la navigation (25 savoir) pour fabriquer une pirogue (35 bois, 8 pierre). Explore ensuite les cases maritimes.</p><div id="navSummary" class="note">Recherche non effectuée.</div><div class="bar"><button id="researchNavigation">📜 Rechercher navigation</button><button id="craftBoat">🛶 Construire bateau</button></div></div></div><div id="villagers" class="card panel"><div class="panel-head"><h2>👥 Habitants et besoins</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div id="needsSummary" class="guide"></div><details class="drawer"><summary>🎭 Apparence des peuples — modèles 3D V49</summary><p class="guide">Chaque peuple possède un citoyen GLB et des bâtiments spécifiques : habitat, réserve, atelier, palissade, tour, foyer, champs et collecte. Les décorations varient aussi selon le peuple. Leur apparence dépend du peuple enregistré à la fondation de la tribu. Depuis la V51, filles et garçons utilisent des modèles GLB distincts avec animations articulées et conservent leur identité en grandissant.</p></details><section id="culturePanel" class="culture-panel"><div class="culture-heading">🏛️ Héritage de ton peuple</div><div id="cultureSummary" class="culture-summary">Chargement de la civilisation…</div><div id="cultureDetails" class="culture-details"></div><button id="researchHeritage" type="button">📜 Étudier notre tradition (30 savoir)</button></section><div class="guide" id="jobGuide">📖 Infos métiers : <span id="jobCodex"></span></div><div class="guide">Renommage autorisé uniquement pour les deux fondateurs et les enfants nés dans ta tribu. Garçons et filles ont leurs modèles 3D et conservent leur sexe à l’âge adulte. Une formation de métier dure 3 jours de jeu : aucun travail pendant ce temps.</div><div id="stocks" class="stat"></div><div id="people" class="jobs"></div></div><div id="animalsPanel" class="card panel"><div class="panel-head"><h2>🐇 Piégeage et élevage</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide">Construis un piège dans une forêt ou une plaine et un enclos pour accueillir les lapins. Affecte un éleveur (formation de trois jours) pour permettre la reproduction des animaux adultes mâle et femelle. La faune rencontrée dépend du biome exploré. Les expéditions peuvent ramener des animaux sauvages.</div><div id="animalSummary" class="quick-summary">Aucun animal pour le moment.</div><div id="encounterChoices"></div><div id="animalHerd" class="jobs"></div></div><div id="familyPanel" class="card panel"><div class="panel-head"><h2>🌳 Familles et naissances</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><label class="muted" for="babyName">Prénom du nouveau-né (facultatif)</label><input id="babyName" maxlength="24" placeholder="Prénom du bébé" style="width:100%;margin-top:5px"><div class="birth-parents"><select id="mother" aria-label="Premier parent"></select><select id="father" aria-label="Second parent"></select></div><p class="note">À chaque naissance, le serveur enregistre garçon ou fille. Ce choix reste identique en grandissant et en changeant d’appareil.</p><div class="bar"><button id="birth">👶 Naissance</button></div><details class="drawer"><summary>🌳 Arbre familial</summary><div id="family" class="family"></div></details></div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button></div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='explore',tileIndex=[],worldGroup=null,rayTargets=[],focus={cx:32,cy:32};
-$('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=1.22,camDist=12.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
+$('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=1.03,camDist=14.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
 const colors={water:0x387b90,grass:0x73965e,forest:0x416749,pine:0x305248,rainforest:0x285d46,rock:0x89918a,highland:0x77817a,snowrock:0xb3c5c4,tundra:0xaeb5a0,marsh:0x647a54,desert:0xc5ab76,scrub:0x968763,drygrass:0xa4a06b,fog:0x5c6e64};
 let expeditionEndsAt=0;
 let pendingBuild=null,ghostBuild=null,buildBusy=false;let codexSelect=null;
@@ -210,14 +215,47 @@ document.querySelectorAll('[data-panel]').forEach(e=>e.onclick=()=>showPanel(e.d
 
 async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
 function endpoint(){const url=$('endpoint').value.trim().replace(/\/$/,'');if(!/^https:\/\/[a-z\d.-]+(?::\d+)?$/i.test(url))throw Error('Une adresse de serveur HTTPS est requise');return url}
-function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,matchMedia('(max-width:720px)').matches?1.35:1.85));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.24;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0x91afb6);scene.fog=new THREE.FogExp2(0x91afb6,.020);camera=new THREE.PerspectiveCamera(46,1,.1,115);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xd8edf0,0x42573b,2.1);scene.add(skyLight);const sun=new THREE.DirectionalLight(0xffdda7,2.15);sun.position.set(-20,50,30);scene.add(sun);const base=new THREE.Mesh(new THREE.PlaneGeometry(84,84),new THREE.MeshStandardMaterial({color:0x567863,roughness:1}));base.rotation.x=-Math.PI/2;base.position.y=-.56;scene.add(base);worldGroup=new THREE.Group();scene.add(worldGroup);const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
+// V42: le preset reste local au périphérique ; aucune incidence sur les comptes MMO.
+let activeGraphics='auto',graphicsSun=null,graphicsSky=null,windActors=[],fireActors=[],graphicsTick=0;
+function chosenQuality(){const v=localStorage.getItem('metropolis_graphics_v42')||'auto';return v==='auto'?(matchMedia('(pointer:coarse)').matches?'mobile':'balanced'):v}
+function applyGraphics(){
+ if(!renderer)return;
+ activeGraphics=chosenQuality();
+ const dpr=window.devicePixelRatio||1;
+ renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?1.1:activeGraphics==='balanced'?1.65:2));
+ renderer.shadowMap.enabled=activeGraphics!=='mobile';
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.needsUpdate=true;
+ if(graphicsSun){graphicsSun.castShadow=activeGraphics!=='mobile';
+  const res=activeGraphics==='ultra'?2048:1024;
+  if(graphicsSun.shadow.mapSize.x!==res){graphicsSun.shadow.mapSize.set(res,res);graphicsSun.shadow.map?.dispose();graphicsSun.shadow.map=null;}}
+ renderer.toneMappingExposure=activeGraphics==='mobile'?1.16:1.24;
+ const node=document.getElementById('graphicsPreset');if(node)node.value=localStorage.getItem('metropolis_graphics_v42')||'auto';
+}
+const qualityControl=$('graphicsPreset');
+if(qualityControl){qualityControl.value=localStorage.getItem('metropolis_graphics_v42')||'auto';qualityControl.addEventListener('change',()=>{
+ localStorage.setItem('metropolis_graphics_v42',qualityControl.value);applyGraphics();status('🎨 Qualité '+qualityControl.options[qualityControl.selectedIndex].text+' appliquée.');
+});}
+function animateEnvironment(dt){
+ // Rotation subtile des arbres (racines fixes) ; pas de mouvement de ressources cachées.
+ if(activeGraphics!=='mobile')for(const a of windActors){a.g.rotation.z=Math.sin(dt*a.speed+a.phase)*a.amplitude;
+ a.g.rotation.x=Math.cos(dt*a.speed*.8+a.phase)*a.amplitude*.43;}
+ for(const a of fireActors){a.glow.intensity=.7+.34*Math.sin(dt*7+a.phase)+.19*Math.sin(dt*13+a.phase);
+  a.flame.scale.set(.9+.13*Math.cos(dt*9+a.phase),.87+.18*Math.sin(dt*11+a.phase),.9);}
+}
+function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0xa6bfc2,.014);camera=new THREE.PerspectiveCamera(46,1,.1,115);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();// Neutral hills outside the playable sector: no hidden biome or resource is revealed.
+const backdropGeo=new THREE.PlaneGeometry(120,120,70,70);backdropGeo.rotateX(-Math.PI/2);const bgPos=backdropGeo.attributes.position;const bgColors=[];const bgC=new THREE.Color();for(let i=0;i<bgPos.count;i++){const x=bgPos.getX(i),z=bgPos.getZ(i);const wave=Math.sin(x*.115)*Math.cos(z*.14)*.52+Math.sin(z*.29+x*.12)*.17;bgPos.setY(i,-.65+wave);bgC.setHSL(.295,.19,.23+(wave+.69)*.029);bgColors.push(bgC.r,bgC.g,bgC.b)}backdropGeo.setAttribute('color',new THREE.Float32BufferAttribute(bgColors,3));backdropGeo.computeVertexNormals();const base=new THREE.Mesh(backdropGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));base.receiveShadow=true;scene.add(base);worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
    // Cycle jour/nuit local partagé selon une horloge de 30 minutes, sans prétendre à une simulation continue serveur.
    const phase=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);
    const daylight=Math.max(.52,(Math.sin(phase*2*Math.PI-Math.PI/2)+1)/2);
-   sun.intensity=1.15+daylight*1.7;skyLight.intensity=1.65+daylight*1.15;
-   scene.background.setRGB(.36+daylight*.36,.49+daylight*.30,.51+daylight*.28);
+   // Golden-hour arc in screen space, high-contrast daytime and readable nights.
+   const hourAngle=phase*2*Math.PI-Math.PI/2;
+   sun.position.set(-20+Math.cos(hourAngle)*15,18+daylight*34,16+Math.sin(hourAngle)*12);
+   sun.target.position.set(anchor.x,0,anchor.z);sun.target.updateMatrixWorld();
+   sun.intensity=.55+daylight*2.15;skyLight.intensity=.95+daylight*.95;
+   sun.color.setHSL(.092+daylight*.04,.50,.66+daylight*.06);
+   scene.background.setRGB(.35+daylight*.31,.43+daylight*.31,.46+daylight*.31);
    scene.fog.color.copy(scene.background);
-   animateVillagers();animateAnimals();renderer.render(scene,camera)})();let gestureStart=null,gestureRotated=false;
+   animateVillagers();animateAnimals();if(graphicsTick++%2===0)animateEnvironment(performance.now()/1000);renderer.render(scene,camera)})();let gestureStart=null,gestureRotated=false;
  cv.addEventListener('pointerdown',e=>{if(pointer.size===0){gestureStart={x:e.clientX,y:e.clientY,t:performance.now()};gestureRotated=false}if(pointer.size>0)gestureRotated=true;cv.setPointerCapture(e.pointerId);pointer.set(e.pointerId,{x:e.clientX,y:e.clientY});});
  cv.addEventListener('pointermove',e=>{if(!pointer.has(e.pointerId))return;const old=pointer.get(e.pointerId);const dx=e.clientX-old.x,dy=e.clientY-old.y;pointer.set(e.pointerId,{x:e.clientX,y:e.clientY});if(gestureStart&&Math.hypot(e.clientX-gestureStart.x,e.clientY-gestureStart.y)>12)gestureRotated=true;
  if(pointer.size===1){if(gestureRotated){camAngle-=dx*.009;camElev=clamp(camElev+dy*.006,.65,1.43);updateCam()}}
@@ -227,31 +265,104 @@ function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.We
 function updateCam(){if(!camera)return;camera.position.set(anchor.x+Math.sin(camAngle)*camDist*Math.cos(camElev),anchor.y+Math.sin(camElev)*camDist,anchor.z+Math.cos(camAngle)*camDist*Math.cos(camElev));camera.lookAt(anchor)}
 // V27 : les positions visibles sont animées localement. Les métiers et filiations viennent du serveur.
 const bodyGeo=new THREE.CylinderGeometry(.17,.20,.55,6),headGeo=new THREE.SphereGeometry(.20,7,5);
+// V51 — sexe conservé par le serveur : garçon/fille, puis homme/femme.
+// Le repli par identifiant ne sert qu'en cas de connexion à une ancienne API.
+function citizenSex(person){
+ if(person.sex==='M'||person.sex==='F')return person.sex;
+ return Number(person.id)%2===0?'F':'M';
+}
+function citizenLabel(person){
+ const sex=citizenSex(person),child=Number(person.age)<16;
+ return child?(sex==='F'?'👧 Fille':'👦 Garçon'):(sex==='F'?'👩 Femme':'👨 Homme');
+}
+function visualCitizenVariant(person){
+ const variant=citizenSex(person)==='F'?'female':'male';
+ return Number(person.age)<16?'child_'+variant:variant;
+}
+function citizenProfession(job){
+ const j=String(job||'').toLocaleLowerCase('fr');
+ if(/formation|sans métier/.test(j))return 'idle';
+ if(/mineur|pierre|forge/.test(j))return 'miner';
+ if(/bûcheron|bois|artisan/.test(j))return 'woodcutter';
+ if(/chass|guerr|traqueur/.test(j))return 'hunter';
+ if(/pêch|marin/.test(j))return 'fisher';
+ if(/élev|bétail/.test(j))return 'breeder';
+ if(/savan|érudit|herboris|mag|savoir/.test(j))return 'scholar';
+ if(/cueill|ferm|cultiv|agric/.test(j))return 'farmer';
+ return 'work';
+}
+const citizenRoles=['work','hunter','scholar','farmer','fisher','breeder','miner','woodcutter'];
+function applyCitizenOutfit(root,profession){
+ root.traverse(o=>{
+  if(o.name?.startsWith('Outfit_')&&citizenRoles.includes(o.name.slice(7)))o.visible=o.name==='Outfit_'+profession;
+  if(o.name?.startsWith('Tool_')&&citizenRoles.includes(o.name.slice(5)))o.visible=o.name==='Tool_'+profession;
+ });
+}
+function citizenFallback(model,race,child){
+ const cloth=new THREE.Mesh(bodyGeo,material({human:0x9c897a,dwarf:0x626878,elf:0x6a9375,dragon:0x76575b,orc:0x805646,fairy:0x9e80b1}[race]));cloth.position.y=.42;model.add(cloth);
+ const head=new THREE.Mesh(headGeo,material({human:0xd4ac83,dwarf:0xb8a293,elf:0xd4c19b,dragon:0xa26b58,orc:0x799269,fairy:0xd2a9bf}[race]));head.position.y=.9;model.add(head);
+ model.scale.setScalar(child?.63:1);
+}
 function spawnVillagers(){
+ if(npcGroup?.parent)npcGroup.parent.remove(npcGroup);
+ for(const n of npcs)if(n.mixer)n.mixer.stopAllAction();
  npcs=[];if(!worldGroup||!chunk||!village||!player)return;
  const myBuildings=chunk.buildings.filter(b=>String(b.player_id)===String(player.id));
  if(!myBuildings.length)return;
  const home=myBuildings.find(b=>b.kind==='chief')||myBuildings[0];
- const targets={bûcheron:['gather','work'],cueilleur:['gather','farm'],chasseur:['guard','gather'], 'tailleur de pierre':['work'],savant:['work','chief'],éleveur:['pen']};
+ const targets={bûcheron:['gather','work'],cueilleur:['gather','farm'],chasseur:['guard','gather'], 'tailleur de pierre':['work'],savant:['work','chief'],éleveur:['pen'],pêcheur:['port']};
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
  const hs=chunk.heights;
  const local=(b)=>{const lx=b.x-chunk.cx*32,lz=b.y-chunk.cy*32;return {x:lx-15.5,z:lz-15.5,y:.25+(Number(hs[lz]?.[lx])||1)*.27}};
- village.people.slice(0,30).forEach((person,i)=>{
-  const options=myBuildings.filter(b=>(person.training_until_day?['chief','work']:targets[person.job]||['hut','chief']).includes(b.kind));
+ const race=raceIds.includes(village.race)?village.race:'human';
+ const people=village.people.slice(0,activeGraphics==='mobile'?8:activeGraphics==='balanced'?18:30);
+ for(let i=0;i<people.length;i++){
+  const person=people[i];const child=Number(person.age)<16;
+  const variant=visualCitizenVariant(person);
+  ensureCitizenModel(race,variant);
+  const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
+  const options=myBuildings.filter(b=>(trained?['chief','work']:targets[person.job]||['hut','chief']).includes(b.kind));
   const goal=local(options[i%Math.max(1,options.length)]||home),start=local(home);
-  const model=new THREE.Group();const small=person.age<16,scale=small?.62:1;
-  const cloth=new THREE.Mesh(bodyGeo,material([0x8fa1b8,0xc29269,0x849c70,0xb78b9d][i%4]));cloth.position.y=.42;model.add(cloth);
-  const head=new THREE.Mesh(headGeo,material(0xd4ac83));head.position.y=.90;model.add(head);
-  model.scale.setScalar(scale);npcGroup.add(model);
+  const model=new THREE.Group();const asset=citizenModels.get(race+'_'+variant);
+  let mixer=null,actions=null;
+  if(asset){
+   const clone=asset.template.clone(true);model.add(clone);
+   model.scale.setScalar(citizenScaleNew[race]||.87);
+   applyCitizenOutfit(clone,child?'idle':citizenProfession(person.job));
+   mixer=new THREE.AnimationMixer(clone);
+   actions={};for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
+   if(actions.Idle)actions.Idle.play();
+  }else citizenFallback(model,race,child);
+  model.userData.citizenRace=race;model.userData.citizenVariant=variant;
+  npcGroup.add(model);
   const offset=(i%5)*.19-.38,offz=(Math.floor(i/5)%5)*.15-.30;
-  npcs.push({model,start,goal,training:Boolean(person.training_until_day),offset,offz,phase:(i*1.73)%6.28,journey:4.5+(i%4)*1.5,at:performance.now()/1000});
- });
+  npcs.push({model,start,goal,training:trained,child,offset,offz,phase:(i*1.73)%6.28,journey:4.5+(i%4)*1.5,at:performance.now()/1000,last:performance.now()/1000,mixer,actions,currentClip:'Idle'});
+ }
+}
+function setCitizenClip(n,clip){
+ if(!n.actions)return;
+ const chosen=n.actions[clip]||n.actions.Idle;if(!chosen||n.currentClip===clip)return;
+ const previous=n.actions[n.currentClip];
+ chosen.reset();chosen.setEffectiveTimeScale(clip==='Work'?.78:clip==='Sleep'?.75:1);chosen.setEffectiveWeight(1);chosen.play();
+ if(previous&&previous!==chosen)previous.crossFadeTo(chosen,.23,false);
+ n.currentClip=clip;
 }
 function animateVillagers(){if(!npcs.length)return;const now=performance.now()/1000;
- // Un jour de jeu dure 30 min : matin = travail, nuit = repos. Animation locale uniquement.
  const dayPart=(Date.now()-Date.UTC(2026,10,18))%(30*60*1000)/(30*60*1000);
  const working=dayPart>.20&&dayPart<.77;
- for(const n of npcs){const pulse=(now-n.at)/n.journey+n.phase;const v=(!working||n.training)?0:(Math.sin(pulse)+1)/2;const x=n.start.x+(n.goal.x-n.start.x)*v+n.offset,z=n.start.z+(n.goal.z-n.start.z)*v+n.offz;n.model.position.set(x,n.start.y+(n.goal.y-n.start.y)*v+.05+Math.abs(Math.cos(pulse))*.035,z);n.model.rotation.y=Math.atan2(n.goal.x-n.start.x,n.goal.z-n.start.z)+(Math.cos(pulse)>0?0:Math.PI)}}
+ for(const n of npcs){
+  const pulse=(now-n.at)/n.journey+n.phase;
+  const v=(!working||n.training||n.child)?0:(Math.sin(pulse)+1)/2;
+  const x=n.start.x+(n.goal.x-n.start.x)*v+n.offset,z=n.start.z+(n.goal.z-n.start.z)*v+n.offz;
+  const moving=working&&!n.training&&!n.child&&Math.abs(Math.cos(pulse))>.24&&Math.hypot(n.goal.x-n.start.x,n.goal.z-n.start.z)>.15;
+  const nearWork=working&&!n.training&&!n.child&&v>.78;
+  const clip=!working?'Sleep':n.training?'Idle':moving?'Walk':nearWork?'Work':'Idle';
+  setCitizenClip(n,clip);
+  if(n.mixer){n.mixer.update(Math.min(.06,Math.max(0,now-n.last)));n.last=now;}
+  n.model.position.set(x,n.start.y+(n.goal.y-n.start.y)*v+.035,z);
+  n.model.rotation.y=Math.atan2(n.goal.x-n.start.x,n.goal.z-n.start.z)+(Math.cos(pulse)>0?0:Math.PI);
+ }
+}
 // V33: animaux 3D légers, animés localement près des enclos du propriétaire.
 function spawnAnimals(){
  herdModels=[];if(!worldGroup||!chunk||!village||!player)return;
@@ -278,52 +389,361 @@ function animateAnimals(){
   a.group.rotation.y=angle+Math.PI/2;
  }
 }
-const matCache=new Map();function material(hex,roughness=1){const key=hex+','+roughness;if(!matCache.has(key))matCache.set(key,new THREE.MeshStandardMaterial({color:hex,roughness,metalness:0}));return matCache.get(key)}
-function addMesh(group,geo,mat,x,y,z,sx=1,sy=1,sz=1){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);group.add(m);return m}
-const cube=new THREE.BoxGeometry(1,1,1),cone=new THREE.ConeGeometry(1,1,5),roof=new THREE.ConeGeometry(1,1,4),cylinder=new THREE.CylinderGeometry(1,1,1,6);
-function structure(kind,x,y,z,own){const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);const timber=material(own?0x91663d:0x677f83),roofMat=material(own?0xc3a06b:0x72aabe),stone=material(0x858a81),straw=material(0xb5a56f),green=material(0x65854d);
-if(kind==='rabbit_trap'){addMesh(g,cube,timber,0,.14,0,.92,.18,.84);addMesh(g,cube,material(0x98724c),0,.45,0,.75,.55,.09);addMesh(g,cylinder,timber,-.43,.5,0,.08,.86,.08)}
-if(kind==='pen'){for(const xx of [-.72,.72])for(const zz of [-.72,.72])addMesh(g,cylinder,timber,xx,.48,zz,.11,.92,.11);for(const zz of [-.72,.72])addMesh(g,cube,timber,0,.63,zz,1.54,.12,.1);for(const xx of [-.72,.72])addMesh(g,cube,timber,xx,.63,0,.1,.12,1.54)}
-if(kind==='port'){addMesh(g,cube,timber,0,.18,0,1.65,.30,1.5);for(const xx of [-.65,.65])for(const zz of [-.55,.55])addMesh(g,cylinder,timber,xx,.42,zz,.16,.84,.16);addMesh(g,cube,material(0x785639),0,.12,1.05,.65,.16,.8);addMesh(g,cone,material(0xe8dbb1),0,1.30,0,.8,1.15,.13);addMesh(g,cylinder,timber,0,1.06,0,.08,1.7,.08)}
-else if(kind==='fire'){addMesh(g,cylinder,stone,0,.15,0,.58,.22,.58);addMesh(g,cone,material(0xff8d37),0,.76,0,.32,.96,.32);addMesh(g,cone,material(0xf6c966),0,.79,0,.14,.57,.14)}
-else if(kind==='palisade'){for(let i=-1;i<=1;i++)addMesh(g,cylinder,timber,i*.35,.65,0,.16,1.3,.16)}
-else if(kind==='farm'||kind==='gather'){addMesh(g,cube,material(0x55442b),0,.07,0,1.4,.14,1.4);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)addMesh(g,cone,kind==='farm'?straw:green,i*.38,.32,j*.38,.11,.42,.11)}
-else if(kind==='guard'){for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2)addMesh(g,cylinder,timber,i*.55,1,j*.55,.16,2,.16);addMesh(g,cube,timber,0,2,0,1.6,.3,1.6);addMesh(g,roof,roofMat,0,2.62,0,1.45,1,1.45)}
-else if(kind==='store'){addMesh(g,cube,stone,0,.6,0,1.7,1.2,1.5);addMesh(g,roof,roofMat,0,1.6,0,1.5,.85,1.5);addMesh(g,cube,timber,-.45,.32,.82,.37,.65,.15)}
-else if(kind==='work'){addMesh(g,cube,timber,0,.6,0,1.5,1.2,1.5);addMesh(g,roof,material(0x555f59),0,1.57,0,1.48,1.1,1.48);addMesh(g,cube,stone,1,.4,0,.65,.55,.6);addMesh(g,cube,material(0x413b36),1,.85,0,.85,.3,.7)}
-else{const chief=kind==='chief';addMesh(g,cube,chief?stone:timber,0,chief?.95:.62,0,chief?2.2:1.55,chief?1.9:1.25,chief?2.1:1.5);addMesh(g,roof,roofMat,0,chief?2.35:1.6,0,chief?2:1.42,chief?1.45:1.1,chief?2:1.42);addMesh(g,cube,material(0x493d2e),0,.45,chief?1.08:.78,.46,.9,.1);if(chief){addMesh(g,cylinder,timber,1.32,1.4,0,.14,2.8,.14);addMesh(g,cone,material(0xe8bc62),1.32,2.94,0,.48,.7,.12)}}
-// Petits détails réalistes : poutres, seuil, fûts et ombre au pied du bâtiment.
-if(['chief','hut','store','work'].includes(kind)){
- for(const side of [-1,1]){addMesh(g,cube,timber,side*(kind==='chief'?1.03:.73),.71,0,.11,1.3,.11);addMesh(g,cube,timber,0,.71,side*(kind==='chief'?1.03:.73),.11,1.3,.11)}
- addMesh(g,cube,material(0x856b4c),0,.06,1.02,1.18,.10,.48);
- for(const xx of [-.47,.47])addMesh(g,cylinder,material(0x705037),xx,.24,1.30,.14,.38,.14);
+// V40: véritables actifs 3D glTF 2.0 avec textures PBR embarquées.
+// Les fichiers GLB sont indépendants du jeu. Si un chargement échoue,
+// les modèles procéduraux V39 restent visibles et les sauvegardes ne sont jamais touchées.
+const neolithicModels=new Map();
+const modelWaiters=new Map();
+const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dragon:'🐉 Draconiens',orc:'🪓 Orcs',fairy:'🧚 Fées'};
+const raceDescriptions={human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
+const cultureJobDescriptions={human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
+const raceIds=['human','dwarf','elf','dragon','orc','fairy'];
+const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor'];
+const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
+const glbNames={hut:'roundhouse',chief:'chief_hall',store:'granary',work:'workshop',guard:'watchtower',pen:'pen',port:'port',rabbit_trap:'rabbit_trap',fire:'fire',palisade:'palisade',farm:'farm',gather:'gather'};
+const glbLoader=new GLTFLoader();
+// V51 : GLB rigged with animated transform joints. 6 races × adult male/female + child male/female.
+// Models are lazy loaded by race and visual variant, preserving bandwidth on mobile.
+const citizenModels=new Map(),citizenLoading=new Set(),citizenFailed=new Set();
+const citizenScaleNew={human:.88,dwarf:.88,elf:.86,dragon:.80,orc:.82,fairy:.92};
+function ensureCitizenModel(race,variant){
+ const id=race+'_'+variant;
+ if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
+ citizenLoading.add(id);
+ glbLoader.load('./models/'+race+'_citizen_'+variant+'.glb',gltf=>{
+  citizenLoading.delete(id);
+  gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
+   for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat?.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
+  }});
+  citizenModels.set(id,{template:gltf.scene,clips:gltf.animations});
+  if(npcGroup?.parent===worldGroup)spawnVillagers();
+ },undefined,e=>{citizenLoading.delete(id);citizenFailed.add(id);console.warn('Citoyen V51 non disponible : '+id,e)});
 }
-return g}
+function startCitizenLoading(){ /* chargement lors de la découverte de la tribu */ }
+
+// V41: texturized environmental assets loaded as separate GLB models.
+const environmentModels=new Map();
+const environmentNames=['broadleaf','conifer','sapling','boulder'];
+let environmentRequestStarted=false;
+function loadEnvironmentModels(){
+ if(environmentRequestStarted)return;environmentRequestStarted=true;
+ for(const name of environmentNames){
+  glbLoader.load('./environment/'+name+'.glb',gltf=>{
+   gltf.scene.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;
+    const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+    for(const mat of mats){if(!mat)continue;if(mat.isMeshStandardMaterial){mat.roughness=Math.max(mat.roughness,.68);mat.metalness=Math.min(mat.metalness,.05);}
+      if(mat.map)mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
+   }});
+   environmentModels.set(name,gltf.scene);
+   // Rebuild visible chunk once an asset is available, without changing simulation state.
+   if(chunk&&worldGroup)drawChunk();
+  },undefined,e=>console.warn('Décor 3D de secours pour '+name,e));
+ }
+}
+const groundDetail=new THREE.TextureLoader().load('./environment/ground-detail.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});
+groundDetail.wrapS=groundDetail.wrapT=THREE.RepeatWrapping;groundDetail.colorSpace=THREE.SRGBColorSpace;
+groundDetail.anisotropy=4;
+const premiumGround=new THREE.TextureLoader().load('./environment/forest-floor-v43.webp',()=>{if(chunk&&worldGroup)drawChunk()},undefined,()=>{});
+premiumGround.wrapS=premiumGround.wrapT=THREE.RepeatWrapping;premiumGround.colorSpace=THREE.SRGBColorSpace;premiumGround.anisotropy=8;
+const groundNormal=new THREE.TextureLoader().load('./environment/ground-normal.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});
+groundNormal.wrapS=groundNormal.wrapT=THREE.RepeatWrapping;groundNormal.colorSpace=THREE.NoColorSpace;
+
+
+let modelsRequested=false;
+const requestedBuildings=new Set();
+function ensureBuildingModel(id){
+ if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
+ requestedBuildings.add(id);
+ glbLoader.load('./models/'+id+'.glb',gltf=>{
+   const model=gltf.scene;
+   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;
+     for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
+       if(!mat)continue;mat.side=THREE.DoubleSide;
+       if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.24);mat.roughness=Math.max(mat.roughness,.57)}
+       if(mat.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}
+       mat.needsUpdate=true;
+     }
+   });
+   neolithicModels.set(id,model);
+   for(const container of modelWaiters.get(id)||[]){
+     if(container.userData.glbFallback&&container.parent){container.clear();container.add(model.clone(true));container.userData.glbFallback=false}
+   }
+   modelWaiters.delete(id);
+ },undefined,error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
+}
+function attachGlb(group,kind,race='human'){
+ const id=raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
+ if(!id)return false;
+ const template=neolithicModels.get(id);
+ if(template){group.add(template.clone(true));return true}
+ if(!modelWaiters.has(id))modelWaiters.set(id,[]);
+ modelWaiters.get(id).push(group);
+ ensureBuildingModel(id);
+ return false;
+}
+function startGlbLoading(){
+ if(modelsRequested)return;modelsRequested=true;
+ // Load only generic assets until the player and visible structures are known.
+ for(const [kind,id] of Object.entries(glbNames))if(!raceModelTypes.includes(kind))ensureBuildingModel(id);
+}
+const matCache=new Map();function material(hex,roughness=1){const key=hex+','+roughness;if(!matCache.has(key))matCache.set(key,new THREE.MeshStandardMaterial({color:hex,roughness,metalness:0}));return matCache.get(key)}
+function addMesh(group,geo,mat,x,y,z,sx=1,sy=1,sz=1){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;m.receiveShadow=true;group.add(m);return m}
+const cube=new THREE.BoxGeometry(1,1,1),cone=new THREE.ConeGeometry(1,1,5),roof=new THREE.ConeGeometry(1,1,4),cylinder=new THREE.CylinderGeometry(1,1,1,6);
+// V40 — modèles néolithiques inspirés de la planche d'architecture fournie.
+// Les textures sont dessinées localement au démarrage (aucune image distante, pas de données de jeu modifiées).
+const prehistoricMaterials={};
+function surfaceTexture(type){
+ if(prehistoricMaterials[type])return prehistoricMaterials[type];
+ const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');
+ const palette={thatch:['#ad8853','#dfc18a','#7f603c'],clay:['#a68b6c','#d0b596','#77634f'],wattle:['#7a5735','#b18a57','#493b2c'],bark:['#86684a','#baa17b','#574836']}[type];
+ ctx.fillStyle=palette[0];ctx.fillRect(0,0,256,256);
+ // Fragments déterministes : pas de variations de matériaux à chaque rafraîchissement du monde.
+ let seed=type.split('').reduce((a,ch)=>a*31+ch.charCodeAt(0),11)>>>0;
+ function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
+ for(let k=0;k<2000;k++){
+  const xx=rand()*256,yy=rand()*256,sz=type==='thatch'?2+rand()*22:2+rand()*9;
+  ctx.strokeStyle=palette[rand()>.48?1:2];ctx.globalAlpha=.08+rand()*.35;ctx.lineWidth=.5+rand()*2;
+  ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx+(type==='wattle'?sz:rand()*5-2),yy+(type==='wattle'?rand()*2-1:sz));ctx.stroke();
+ }
+ ctx.globalAlpha=.58;
+ if(type==='wattle'){for(let y=8;y<256;y+=13){ctx.strokeStyle=y%2?'#513b2b':'#c3a073';ctx.lineWidth=4;ctx.beginPath();for(let x=0;x<=256;x+=6){let v=y+Math.sin(x*.065+y)*2;if(x===0)ctx.moveTo(x,v);else ctx.lineTo(x,v)}ctx.stroke()}}
+ if(type==='thatch'){for(let y=0;y<256;y+=24){ctx.strokeStyle='#6d5131';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(256,y);ctx.stroke();for(let x=3;x<256;x+=8){ctx.strokeStyle=palette[rand()>.5?1:2];ctx.lineWidth=1+rand()*1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*5-2,y+12+rand()*10);ctx.stroke()}}}
+ if(type==='clay'){ctx.strokeStyle='#6c5a49';ctx.lineWidth=1.5;for(let i=0;i<28;i++){const x=rand()*256,y=rand()*256;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*14-7,y+rand()*15);ctx.lineTo(x+rand()*23-11,y+rand()*26);ctx.stroke()}}
+ ctx.globalAlpha=1;
+ const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(4,renderer?.capabilities?.getMaxAnisotropy?.()||1);
+ prehistoricMaterials[type]=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:1,side:THREE.DoubleSide});return prehistoricMaterials[type];
+}
+function woodenPole(g,x1,y1,z1,x2,y2,z2,thickness=.075,mat=material(0x705238)){
+ const a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2),delta=b.clone().sub(a);
+ const m=addMesh(g,new THREE.CylinderGeometry(thickness*.83,thickness,delta.length(),6),mat,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2);
+ m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());return m;
+}
+function stoneFooting(g,r){const rock=material(0x827c6b);for(let n=0;n<11;n++){const a=n*2*Math.PI/11;addMesh(g,new THREE.DodecahedronGeometry(.15,0),rock,Math.sin(a)*(r+.04),.08,Math.cos(a)*(r+.04),1.25,.78,.85)}}
+function wovenRoundhouse(g,variant='hut'){
+ const chief=variant==='chief',storage=variant==='store',work=variant==='work';
+ const radius=chief?1.12:storage?.80:.91,height=chief?1.60:storage?1.02:1.26;
+ const base=storage?.54:0,wall=storage?'wattle':chief?'clay':work?'bark':'clay';
+ const wood=material(0x715036),cord=material(0x99805b),clay=surfaceTexture(wall);
+ // Mur ouvert sur l'entrée : porte réellement dégagée et pas un rectangle peint sur un cube.
+ const a=.31;
+ const wallMesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,20,1,true,a,Math.PI*2-2*a),clay);
+ wallMesh.position.y=base+height/2;wallMesh.castShadow=true;wallMesh.receiveShadow=true;g.add(wallMesh);
+ // Branchages verticaux et armature, visibles sous les enduits en terre.
+ for(let n=0;n<17;n++){const ang=a+(Math.PI*2-2*a)*n/16;woodenPole(g,Math.sin(ang)*radius*.99,base+.08,Math.cos(ang)*radius*.99,Math.sin(ang)*radius*.99,base+height,Math.cos(ang)*radius*.99,.044,wood)}
+ for(const angle of [-a,a]){const xx=Math.sin(angle)*radius,zz=Math.cos(angle)*radius;woodenPole(g,xx,base,zz,xx,base+height+.18,zz,.09,wood)}
+ woodenPole(g,-Math.sin(a)*radius,base+height+.03,Math.cos(a)*radius,Math.sin(a)*radius,base+height+.03,Math.cos(a)*radius,.09,wood);
+ // Seuil, sol et profondeur de la porte.
+ addMesh(g,new THREE.CylinderGeometry(radius*.95,radius*.95,.09,20),material(0x66523e),0,base+.06,0);
+ const doorway=addMesh(g,new THREE.PlaneGeometry(radius*.50,height*.78),material(0x231e19),0,base+height*.48,radius*.972);doorway.material.side=THREE.DoubleSide;
+ stoneFooting(g,radius);
+ const peak=chief?1.30:storage?1.17:1.11,roofBase=base+height+.12,edge=radius*1.25;
+ const thatch=surfaceTexture('thatch');
+ // Couronnes superposées : l'effet de chaume épais de la référence, avec bords irréguliers.
+ const layers=7;
+ for(let i=0;i<layers;i++){
+  const r1=edge*(1-i/layers),r2=edge*(1-(i+1)/layers)+.018;
+  const low=roofBase+peak*i/layers-.06,high=roofBase+peak*(i+1)/layers+.055;
+  const collar=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.035,r2),r1,high-low,20,1,true),thatch);
+  collar.position.y=(high+low)/2;collar.castShadow=true;collar.receiveShadow=true;g.add(collar);
+  for(let j=0;j<12;j++){
+   const ang=j*Math.PI/6+i*.18,r=r1*(.97+(j%3)*.016);
+   woodenPole(g,Math.sin(ang)*r,low-.065,Math.cos(ang)*r,Math.sin(ang+.018)*r*.94,low-.16-(j%3)*.025,Math.cos(ang+.018)*r*.94,.012,material(j%3===0?0xc6ab78:0x997345));
+  }
+ }
+ for(let i=0;i<6;i++){
+  const a=i*Math.PI/3+.12;woodenPole(g,Math.sin(a)*edge*.85,roofBase+.16,Math.cos(a)*edge*.85,Math.sin(a)*.06,roofBase+peak+.11,Math.cos(a)*.06,.045,wood);
+ }
+ // Assemblage de perches au sommet.
+ for(let k=-1;k<=1;k++)woodenPole(g,k*.08,roofBase+peak-.15,-.13,k*.14,roofBase+peak+.28,.08,.037,wood);
+ // Pas de verre ni de fenêtres modernes dans les cabanes de l'âge de pierre.
+ if(chief){
+  const red=material(0x935c43);for(let k=0;k<6;k++){const a=.70+k*.78;const x=Math.sin(a)*(radius+.01),z=Math.cos(a)*(radius+.01);addMesh(g,new THREE.SphereGeometry(.044,5,4),red,x,base+.83,z)}
+  for(let i=0;i<4;i++){const a=1+i*.7;woodenPole(g,Math.sin(a)*radius,base+.54,Math.cos(a)*radius,Math.sin(a+.12)*radius,base+.66,Math.cos(a+.12)*radius,.018,red)}
+ }
+ if(storage){for(let x of [-.54,.54])for(let z of [-.54,.54])woodenPole(g,x,.07,z,x,.68,z,.105,wood);
+  for(let i=0;i<4;i++)woodenPole(g,-.23+i*.15,.12,radius+.18,-.23+i*.15,.53,radius-.07,.035,wood);
+ }
+ if(work){
+  // Auvent, établi et poteries pour différencier immédiatement l'atelier des huttes.
+  for(let x of [-.67,.67])woodenPole(g,x,0,radius+1.02,x,1.31,radius+1.02,.08,wood);
+  const awning=new THREE.Mesh(new THREE.BoxGeometry(1.76,.10,1.2),surfaceTexture('bark'));awning.position.set(0,1.44,radius+.55);awning.rotation.x=-.19;awning.castShadow=true;g.add(awning);
+  addMesh(g,cube,wood,-.52,.40,radius+1.01,.60,.15,.45);
+  for(let i=0;i<3;i++)addMesh(g,new THREE.CylinderGeometry(.15,.23,.36,9),surfaceTexture('clay'),.35+i*.21,.19,radius+1.05+i*.13);
+ }
+ // Baskets et pierres de seuil, visibles à proximité sans bloquer le passage.
+ addMesh(g,new THREE.CylinderGeometry(.18,.15,.27,9),surfaceTexture('wattle'),radius*.82,.17,radius*.84);
+ addMesh(g,new THREE.DodecahedronGeometry(.20,0),material(0x9b927f),-.45,.11,radius+.28,1.4,.42,.90);
+}
+function reedShelter(g){
+ const wood=material(0x6a4b33);
+ for(const x of [-.90,.90])for(const z of [-.70,.70])woodenPole(g,x,.05,z,x,1.45,z,.085,wood);
+ for(const z of [-.70,.70])woodenPole(g,-1.03,1.43,z,1.03,1.43,z,.08,wood);
+ const roof=new THREE.Mesh(new THREE.CylinderGeometry(.15,1.28,1.02,12,1,true),surfaceTexture('thatch'));roof.scale.z=.90;roof.position.y=1.76;roof.castShadow=true;g.add(roof);
+ for(let n=0;n<9;n++){let x=-.93+n*.23;woodenPole(g,x,.9,.81,x,1.23,.81,.029,wood)}
+ addMesh(g,cube,wood,-.63,.43,.20,.68,.19,.4);
+ for(let i=0;i<3;i++)addMesh(g,new THREE.CylinderGeometry(.14,.20,.31,8),surfaceTexture('clay'),.30+i*.22,.19,-.18);
+}
+function structure(kind,x,y,z,own,race='human'){
+ const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
+ if(glbNames[kind]){ if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true; }
+ const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);
+ if(kind==='chief'||kind==='hut'||kind==='store'||kind==='work')wovenRoundhouse(g,kind);
+ else if(kind==='rabbit_trap'){
+  addMesh(g,cube,timber,0,.14,0,.92,.18,.84);for(let i=-1;i<=1;i++)woodenPole(g,i*.25,.22,-.41,i*.25,.62,.40,.035,timber);
+  addMesh(g,new THREE.CylinderGeometry(.35,.47,.35,8),surfaceTexture('wattle'),0,.42,-.01);
+ }
+ else if(kind==='pen'){
+  for(const xx of [-.72,.72])for(const zz of [-.72,.72])woodenPole(g,xx,0,zz,xx,1.05,zz,.09,timber);
+  for(const zz of [-.72,.72])for(const yy of [.40,.75])woodenPole(g,-.72,yy,zz,.72,yy,zz,.062,timber);
+  for(const xx of [-.72,.72])for(const yy of [.40,.75])woodenPole(g,xx,yy,-.72,xx,yy,.72,.062,timber);
+ }
+ else if(kind==='port'){
+  for(let i=-2;i<=2;i++)addMesh(g,cube,timber,i*.32,.23,0,.29,.16,1.7);
+  for(const xx of [-.7,.7])for(const zz of [-.55,.55])woodenPole(g,xx,0,zz,xx,.63,zz,.12,timber);
+  woodenPole(g,-.7,.78,-.60,.7,.78,-.60,.06,timber);
+  addMesh(g,new THREE.CylinderGeometry(.22,.30,.40,8),surfaceTexture('wattle'),.4,.42,.34);
+ }
+ else if(kind==='fire'){
+  for(let k=0;k<10;k++){const a=k*Math.PI/5;addMesh(g,new THREE.DodecahedronGeometry(.17,0),stone,Math.sin(a)*.52,.08,Math.cos(a)*.52)}
+  for(let k=0;k<4;k++){const a=k*Math.PI/4;woodenPole(g,Math.sin(a)*.32,.16,Math.cos(a)*.32,-Math.sin(a)*.32,.16,-Math.cos(a)*.32,.07,timber)}
+  addMesh(g,new THREE.ConeGeometry(.29,.75,7),material(0xe38a39),0,.51,0);const light=new THREE.PointLight(0xffa65e,1.3,4,2);light.position.y=.6;g.add(light);
+ }
+ else if(kind==='palisade'){for(let i=-2;i<=2;i++){woodenPole(g,i*.30,.02,0,i*.30,1.43-(i%2)*.10,0,.15,timber)}woodenPole(g,-.67,.53,.20,.67,.53,.20,.05,timber)}
+ else if(kind==='farm'||kind==='gather'){
+  addMesh(g,cube,material(0x654e30),0,.08,0,1.55,.12,1.50);
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)addMesh(g,new THREE.ConeGeometry(.1,.37+(i+j+4)%3*.07,5),kind==='farm'?straw:green,i*.28,.31,j*.29);
+ }
+ else if(kind==='guard'){
+  for(const xx of [-.52,.52])for(const zz of [-.52,.52])woodenPole(g,xx,0,zz,xx,2.0,zz,.115,timber);
+  addMesh(g,cube,timber,0,1.82,0,1.42,.22,1.42);
+  const guardRoof=new THREE.Mesh(new THREE.CylinderGeometry(.03,1.04,.95,10,1,true),surfaceTexture('thatch'));guardRoof.position.y=2.40;g.add(guardRoof);
+  for(let k=0;k<5;k++)woodenPole(g,-.46+k*.23,.08,.82,-.46+k*.23,1.87,.82,.035,timber);
+ }
+ else reedShelter(g);
+ return g;
+}
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
-function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();rayTargets=[];tileIndex=[];const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
+function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];tileIndex=[];const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
 // V37 : terrain continu. Les 32x32 cellules partagent visuellement leurs angles,
 // tout en préservant le brouillard de guerre individuel et le choix précis des parcelles.
-const positions=[],colors3d=[],triTiles=[],worldColor=new THREE.Color();
-const cornerHeight=(cx,cy)=>{let sum=0,count=0;for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++){const ix=clamp(cx+dx,0,31),iy=clamp(cy+dz,0,31);sum+=Number(height[iy][ix])||1;count++}return .18+(sum/count)*.29};
-const vcolor=(x,y,known,type)=>{if(!known)return new THREE.Color().setHSL(.34,.10,.28+rng(x,y)*.032);
- const shade=colors[type]||0x73965e;const col=new THREE.Color(shade);const n=rng(x*3+13,y*7+4);
- col.multiplyScalar(.87+n*.24);return col};
+const positions=[],colors3d=[],uvs=[],triTiles=[],worldColor=new THREE.Color();
+const hSample=(ix,iy)=>{const a=clamp(Math.floor(ix),0,31),b=clamp(Math.floor(iy),0,31);return Number(height[b][a])||1};
+const cornerHeight=(cx,cy)=>{let total=0;for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++)total+=hSample(cx+dx,cy+dz);return .16+total/4*.29};
+const vcolor=(x,y,known,type)=>{if(!known)return new THREE.Color().setHSL(.31,.12,.34+rng(x,y)*.024);const col=new THREE.Color(colors[type]||0x73965e);col.multiplyScalar(.78+rng(x*3+13,y*7+4)*.34);return col};
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32,known=discovered.has(x+','+y),type=known?chunk.types[ly][lx]:'fog';
  if(known)knownCount++;
- const y00=cornerHeight(lx,ly),y10=cornerHeight(lx+1,ly),y01=cornerHeight(lx,ly+1),y11=cornerHeight(lx+1,ly+1);
- const px=lx-16,pz=ly-16;const tile={x,y,type,known};
- const verts=[[px,y00,pz],[px+1,y10,pz],[px,y01,pz+1],[px+1,y10,pz],[px+1,y11,pz+1],[px,y01,pz+1]];
- const base=vcolor(x,y,known,type);
- for(let k=0;k<6;k++){positions.push(...verts[k]);const cc=base.clone().multiplyScalar(k===0||k===5?.96:1.04);colors3d.push(cc.r,cc.g,cc.b)}
- triTiles.push(tile,tile);
+ const a=cornerHeight(lx,ly),b=cornerHeight(lx+1,ly),c=cornerHeight(lx,ly+1),d=cornerHeight(lx+1,ly+1);
+ const tile={x,y,type,known},base=vcolor(x,y,known,type),steps=3;
+ for(let j=0;j<steps;j++)for(let i=0;i<steps;i++){
+  const make=(fx,fz)=>{let yy=a*(1-fx)*(1-fz)+b*fx*(1-fz)+c*(1-fx)*fz+d*fx*fz;
+   if(known&&type!=='water')yy+=(rng(x*21+Math.floor(fx*9),y*13+Math.floor(fz*9))-.5)*.055*Math.sin(Math.PI*fx)*Math.sin(Math.PI*fz);
+   if(type==='water')yy-=.09;return [lx-16+fx,yy,ly-16+fz]};
+  const x0=i/steps,x1=(i+1)/steps,z0=j/steps,z1=(j+1)/steps;
+  const v=[make(x0,z0),make(x1,z0),make(x0,z1),make(x1,z0),make(x1,z1),make(x0,z1)];
+  for(let k=0;k<6;k++){positions.push(...v[k]);uvs.push((v[k][0]+16)/2,(v[k][2]+16)/2);const variation=.96+rng(x*31+i*7+k,y*19+j*13)*.075;const col=base.clone().multiplyScalar(variation);colors3d.push(col.r,col.g,col.b)}
+  triTiles.push(tile,tile);
+ }
 }
-const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));geometry.computeVertexNormals();
-const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,side:THREE.DoubleSide});
-const ground=new THREE.Mesh(geometry,groundMat);ground.userData.tiles=triTiles;worldGroup.add(ground);rayTargets.push(ground);
+const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeVertexNormals();
+const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:premiumGround,normalMap:groundNormal,normalScale:new THREE.Vector2(.27,.27),roughness:.92,metalness:0,side:THREE.DoubleSide});
+const ground=new THREE.Mesh(geometry,groundMat);ground.userData.tiles=triTiles;ground.receiveShadow=true;worldGroup.add(ground);rayTargets.push(ground);
 const mist=new THREE.Mesh(new THREE.PlaneGeometry(32,32),new THREE.MeshBasicMaterial({color:0xbed0c1,transparent:true,opacity:.045,depthWrite:false}));
-mist.rotation.x=-Math.PI/2;mist.position.y=.05;worldGroup.add(mist);
-const treeTrunk=new THREE.InstancedMesh(cylinder,material(0x665139),220),treeTop=new THREE.InstancedMesh(cone,material(0x31553e),220);let tc=0;const rockMesh=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.55,0),material(0x969a92),170);let rc=0;for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;const type=chunk.types[ly][lx],h=.24+(Number(height[ly][lx])||1)*.27,n=rng(x,y);if(['forest','pine','rainforest','scrub'].includes(type)&&n>.69&&tc<220){const xx=lx-15.5+.18*(rng(y,x)-.5),zz=ly-15.5;dummy.rotation.set(0,0,0);dummy.position.set(xx,h+.45,zz);dummy.scale.set(.15,.92,.15);dummy.updateMatrix();treeTrunk.setMatrixAt(tc,dummy.matrix);dummy.position.y=h+1.38;dummy.scale.set(type==='scrub'?.57:.78,1.65,type==='scrub'?.57:.78);dummy.updateMatrix();treeTop.setMatrixAt(tc,dummy.matrix);tc++}if(['rock','highland','snowrock'].includes(type)&&n>.77&&rc<170){dummy.position.set(lx-15.5,h+.30,ly-15.5);dummy.scale.set(.72,.63,.72);dummy.rotation.set(0,n*6.28,0);dummy.updateMatrix();rockMesh.setMatrixAt(rc++,dummy.matrix)}}treeTrunk.count=treeTop.count=tc;rockMesh.count=rc;treeTrunk.instanceMatrix.needsUpdate=true;treeTop.instanceMatrix.needsUpdate=true;rockMesh.instanceMatrix.needsUpdate=true;worldGroup.add(treeTrunk,treeTop,rockMesh);
+mist.rotation.x=-Math.PI/2;mist.position.y=.05; // Atmospheric fog handles distant fading; avoid a flat overlay plane.
+// V49: race-specific GLB ornamentation around explored settlements.
+// V43 premium surroundings: props are strictly visual, restricted to discovered tiles.
+// High quality on desktop, reduced object budgets on battery-powered devices.
+const detailGroup=new THREE.Group();worldGroup.add(detailGroup);
+const earthMat=new THREE.MeshStandardMaterial({color:0x8b704b,map:groundDetail,roughness:1,polygonOffset:true,polygonOffsetFactor:-2});
+const twigMat=surfaceTexture('bark'),basketMat=surfaceTexture('wattle');
+const jarMat=new THREE.MeshStandardMaterial({color:0xb1805d,roughness:.97});
+const pathMat=new THREE.MeshStandardMaterial({color:0x947b54,map:groundDetail,transparent:true,opacity:.94,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3});
+function surfaceY(fx,fz){const gx=fx+16,gz=fz+16;return cornerHeight(gx,gz)}
+function createPathPoint(ax,az,bx,bz,k){
+ const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);if(len<.08)return;
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.31+Math.min(.2,len*.045),len),pathMat);
+ mesh.rotation.x=-Math.PI/2;
+ mesh.position.set((ax+bx)/2,surfaceY((ax+bx)/2,(az+bz)/2)+.026,(az+bz)/2);
+ mesh.rotateOnWorldAxis(new THREE.Vector3(0,1,0),-Math.atan2(dx,dz));
+ detailGroup.add(mesh);
+}
+function addSettlementProps(b,lx,ly,h){
+ const x=lx-15.5,z=ly-15.5,seed=rng(b.x*9,b.y*7);
+ if(['hut','chief','work','store'].includes(b.kind)){
+  // Hand-made basket, pottery, firewood and a stone grinding slab. Never touch server state.
+  const basket=new THREE.Group();basket.position.set(x+.77,h,z+.66);basket.rotation.y=seed*6.28;detailGroup.add(basket);
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.14,.11,.26,10,1,true),basketMat);body.position.y=.17;body.castShadow=true;basket.add(body);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.144,.025,5,12),basketMat);rim.rotation.x=Math.PI/2;rim.position.y=.3;basket.add(rim);
+  const pot=new THREE.Mesh(new THREE.SphereGeometry(.15,10,7),jarMat);pot.scale.set(1,1.15,.88);pot.position.set(x-.72,h+.17,z+.69);pot.castShadow=true;detailGroup.add(pot);
+  for(let i=0;i<3;i++){const log=new THREE.Mesh(new THREE.CylinderGeometry(.065,.075,.53,7),twigMat);log.rotation.z=Math.PI/2+(seed-.5)*.24;log.position.set(x-.84,h+.07+i*.11,z-.69+i*.09);log.castShadow=true;detailGroup.add(log)}
+ }
+ if(['work','chief'].includes(b.kind)){
+  const slab=new THREE.Mesh(new THREE.DodecahedronGeometry(.23,0),new THREE.MeshStandardMaterial({color:0x8c8271,roughness:1}));slab.scale.set(1.3,.28,.8);slab.position.set(x+.84,h+.06,z-.74);slab.receiveShadow=true;detailGroup.add(slab)
+ }
+}
+function addVillagePaths(){
+ const homes=chunk.buildings.filter(b=>String(b.player_id)===String(player.id)&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','farm','pen','fire'].includes(b.kind));
+ if(!homes.length)return;
+ // A short network of rustic footpaths, using only currently visible and discovered cells.
+ const hub=homes.find(b=>b.kind==='chief')||homes[0];
+ const max=activeGraphics==='mobile'?8:20;
+ let pathCount=0;
+ for(const b of homes){if(b===hub||pathCount>=max)continue;
+  const dx=b.x-hub.x,dz=b.y-hub.y,dist=Math.hypot(dx,dz);
+  if(dist>8||dist<.8)continue;
+  const segments=Math.max(2,Math.ceil(dist*3));let ok=true;
+  for(let i=0;i<=segments;i++){const fx=hub.x+dx*i/segments,fz=hub.y+dz*i/segments;
+   if(!discovered.has(Math.round(fx)+','+Math.round(fz))){ok=false;break}}
+  if(!ok)continue;
+  for(let i=0;i<segments;i++){
+   const t=i/segments,u=(i+1)/segments;
+   const wiggle=Math.sin(t*Math.PI)*(.1+rng(b.x,b.y)*.07);
+   const p=(s)=>[hub.x+dx*s+Math.sin(s*5)*wiggle,hub.y+dz*s+Math.cos(s*4)*wiggle];
+   const a=p(t),c=p(u);
+   createPathPoint(a[0]-chunk.cx*32-15.5,a[1]-chunk.cy*32-15.5,c[0]-chunk.cx*32-15.5,c[1]-chunk.cy*32-15.5,i)
+  }pathCount++
+ }
+}
+
+// V41: textured trees, saplings and boulders, visible only on explored terrain.
+// Fallback to lightweight primitives if GLB assets fail to download.
+const trunkMat=material(0x5b4632),leafMat=material(0x395c3f),stoneMat=material(0x858c82);
+const fallbackTrunk=new THREE.CylinderGeometry(.11,.16,1.2,7),fallbackCrown=new THREE.IcosahedronGeometry(.66,1),fallbackStone=new THREE.DodecahedronGeometry(.5,1);
+let environmentalCount=0;
+function placeNature(kind,x,y,z,scale,rot=0){
+ const base=environmentModels.get(kind);
+ if(base){const tree=base.clone(true);tree.position.set(x,y,z);tree.scale.setScalar(scale);tree.rotation.y=rot;worldGroup.add(tree);
+  if(kind!=='boulder'&&windActors.length<42&&rng(x*3,z*4)>.28){windActors.push({g:tree,phase:rng(x,z)*6.283,speed:.28+rng(z,x)*.42,amplitude:.008+rng(x+5,z+8)*.014});}
+ }
+ else{const group=new THREE.Group();group.position.set(x,y,z);group.rotation.y=rot;
+  if(kind==='boulder'){addMesh(group,fallbackStone,stoneMat,0,.22,0,scale,scale*.7,scale);}
+  else{addMesh(group,fallbackTrunk,trunkMat,0,.58*scale,0,scale,scale,scale);addMesh(group,fallbackCrown,leafMat,0,1.5*scale,0,scale,scale,scale);}worldGroup.add(group);}
+ environmentalCount++;
+}
+for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
+ const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;
+ const type=chunk.types[ly][lx],h=cornerHeight(lx+.5,ly+.5),n=rng(x,y);
+ const forest=['forest','pine','rainforest','scrub'].includes(type);
+ if(forest&&n>.29){
+  const count=n>.84?3:n>.60?2:1;
+  for(let k=0;k<count;k++){
+   const dx=(rng(x*9+k*17,y*13)-.5)*.84,dz=(rng(x*11,y*7+k*17)-.5)*.84;
+   const scale=(.39+rng(y+k*5,x)*.26),px=lx-15.5+dx,pz=ly-15.5+dz;
+   const kind=type==='pine'?'conifer':(k===2?'sapling':'broadleaf');
+   placeNature(kind,px,h-.025,pz,scale,rng(x+k,y+k)*6.28);
+  }
+ }
+ if(['grass','drygrass','marsh'].includes(type)&&n>.79){placeNature('sapling',lx-15.5,h,ly-15.5,.20+n*.1,n*6.28)}
+ if(['rock','highland','snowrock'].includes(type)&&n>.49){placeNature('boulder',lx-15.5+(n-.5)*.4,h-.06,ly-15.5,.38+n*.21,n*6.28)}
+}
+// Building yards: subtle footpaths, respecting fog-of-war and grid picking.
+const soilMat=new THREE.MeshStandardMaterial({color:0x816a4b,roughness:1,transparent:true,opacity:.85,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+for(const b of chunk.buildings){if(String(b.player_id)!==String(player.id))continue;
+ const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;if(lx<0||lx>=32||ly<0||ly>=32)continue;
+ if(!discovered.has(b.x+','+b.y)||!['hut','chief','work','store','fire'].includes(b.kind))continue;
+ const h=cornerHeight(lx+.5,ly+.5);const patch=new THREE.Mesh(new THREE.CircleGeometry(.33,10),soilMat);
+ patch.rotation.x=-Math.PI/2;patch.position.set(lx-15.5,h+.015,ly-15.18);worldGroup.add(patch);
+}
 // V36: decorative vegetation drawn *only on explored parcels*. Instanced for mobile performance.
 // It is cosmetic: does not reveal unknown biomes or create harvestable resources.
 const bladeGeo=new THREE.ConeGeometry(.11,.46,4),bladeMat=material(0x819b64),flowerMat=material(0xd6bf7e);
@@ -341,11 +761,26 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  }
 }
 grass.count=gc;flowers.count=fc;grass.instanceMatrix.needsUpdate=true;flowers.instanceMatrix.needsUpdate=true;worldGroup.add(grass,flowers);
-for(const b of chunk.buildings){const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;if(lx<0||ly<0||lx>=32||ly>=32)continue;const h=.25+(Number(height[ly][lx])||1)*.27;const own=String(b.player_id)===String(player.id);structure(b.kind,lx-15.5,h,ly-15.5,own);
+let raceDecorCount=0;
+for(const b of chunk.buildings){const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;if(lx<0||ly<0||lx>=32||ly>=32)continue;const h=.25+(Number(height[ly][lx])||1)*.27;const own=String(b.player_id)===String(player.id);structure(b.kind,lx-15.5,h,ly-15.5,own,b.race|| (own?player.race:'human'));
+if(own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
+// V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
+if(discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
+   (activeGraphics!=='mobile'||b.kind==='chief')&&raceDecorCount<(activeGraphics==='mobile'?3:16)){
+ const decor=new THREE.Group();decor.position.set(lx-15.5+.96,h,ly-15.5+.82);
+ decor.rotation.y=rng(b.x*13,b.y*7)*Math.PI*2;
+ decor.scale.setScalar(activeGraphics==='mobile'?.48:.63);
+ detailGroup.add(decor);
+ if(!attachGlb(decor,'decor',b.race||(own?player.race:'human')))decor.userData.glbFallback=true;
+ raceDecorCount++;
+}
+if(b.kind==='fire'&&fireActors.length<3){const flame=new THREE.Mesh(new THREE.ConeGeometry(.15,.43,7),new THREE.MeshBasicMaterial({color:0xff9b39,transparent:true,opacity:.8,depthWrite:false}));flame.position.set(lx-15.5,h+.27,ly-15.5);worldGroup.add(flame);const glow=new THREE.PointLight(0xff9a47,1.0,3.8,2);glow.position.set(lx-15.5,h+.55,ly-15.5);worldGroup.add(glow);fireActors.push({flame,glow,phase:rng(b.x,b.y)*6.28});}
+
 if(own&&(b.kind==='chief'||b.kind==='hut')){const ox=lx-15.5,oz=ly-15.5;const yard=new THREE.Group();yard.position.set(ox,h,oz);worldGroup.add(yard);
 for(let k=0;k<3;k++)addMesh(yard,new THREE.DodecahedronGeometry(.14,0),material(k===0?0x988d6d:0x6b735b),1.25+(k%2)*.28,.09,(k-1)*.35,.8,.65,.65);
 addMesh(yard,cylinder,material(0x6e4d31),-.85,.14,.9,.10,.3,.10);
 }}
+addVillagePaths();
 // Pirogues visibles près du port du joueur (indication visuelle ; trajet maritime simulé côté serveur).
 if(village?.resources?.boats>0){const p=chunk.buildings.find(b=>b.kind==='port'&&String(b.player_id)===String(player.id));if(p){const bx=p.x-chunk.cx*32-15.5,bz=p.y-chunk.cy*32-15.5;for(let n=0;n<Math.min(3,Number(village.resources.boats));n++){const boat=new THREE.Group();boat.position.set(bx+.45+n*.32,.39,bz+1.05+n*.19);worldGroup.add(boat);addMesh(boat,cube,material(0x654328),0,0,0,.72,.20,1.35);addMesh(boat,cube,material(0xb89564),0,.20,0,.48,.15,.95);addMesh(boat,cylinder,material(0x604b30),0,.63,0,.045,.88,.045);addMesh(boat,cone,material(0xddd4b2),0,.68,0,.43,.60,.10)}}}
 for(const p of chunk.settlements){const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;const marker=addMesh(worldGroup,cone,material(String(p.id)===String(player.id)?0xffca69:0x73c2f2),lx-15.5,3.35,ly-15.5,.40,.78,.40);marker.rotation.z=Math.PI}
@@ -360,6 +795,11 @@ async function action(x,y){if(mode!=='explore'){showBuildPreview(x,y,mode);retur
 async function loadVillage(){
  village=await call('/api/village');tripView(village.expedition);$('climate').textContent=`Jour ${village.world.day} · ${village.world.season}`;
  const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';const t=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);$('dayNight').textContent=t<.20||t>.77?'🌙 Nuit — habitants au repos':'☀️ Journée — habitants au travail';$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
+ const c=village.culture||{};const rs=village.resources||{};
+ $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
+ $('cultureDetails').textContent=`Bonus permanent : +1 ${c.passiveResource||'nourriture'}/jour pour chaque ${c.passiveJob||'cueilleur'} actif. Métier culturel : +${c.specialtyOutput||2} ${c.resource||'bois'}/jour. ${rs.heritage_researched?'✅ Tradition maîtrisée : +1 production/jour des spécialistes.':'📜 Recherche culturelle : 30 savoir pour +1 production/jour des spécialistes.'}`;
+ $('researchHeritage').disabled=Boolean(rs.heritage_researched)||Number(rs.knowledge)<30;
+ $('researchHeritage').textContent=rs.heritage_researched?'✅ Tradition maîtrisée':'📜 Étudier notre tradition (30 savoir)';
  const r=village.resources; $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
  const creatures=village.animals||[],pending=village.encounters||[];
  $('animalSummary').textContent=`🐇 ${creatures.filter(a=>a.species==='lapin').length} lapin(s) · 🐖 ${creatures.filter(a=>a.species==='cochon').length} cochon(s) · 🐄 ${creatures.filter(a=>a.species==='vache').length} vache(s) · Places ${creatures.length}/${village.animalCapacity||0} · Pièges ${village.traps||0} · ${village.activeBreeder?'✅ Éleveur actif':'⚠️ Aucun éleveur actif : reproduction suspendue'}`;
@@ -381,7 +821,7 @@ async function loadVillage(){
  const alerts=village.people.filter(p=>p.hunger<35||p.energy<25||p.health<50);
  $('needsSummary').textContent=alerts.length?`⚠️ ${alerts.length} habitant(s) nécessitent de l'attention. Construis des huttes et assure les réserves de nourriture.`:'✅ Les habitants vont bien. Gère leurs métiers et leur logement.';
  $('quickSummary').textContent=`🏘️ ${village.people.length} habitants · 🍎 ${r.food} nourriture · ${alerts.length?'⚠️ '+alerts.length+' alertes':'Tout va bien'}`;
- const jobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur'];const jobCodex=$('jobCodex');jobCodex.replaceChildren();for(const j of jobs){const b=document.createElement('button');b.textContent=j+' ⓘ';b.style.cssText='font-size:11px;padding:5px 7px;margin:2px';b.onclick=()=>codexOpen('job',j);jobCodex.append(b)}
+ const jobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur',village.culture?.specialty].filter(Boolean);if(village.culture?.specialty){const c=village.culture;codexJobs[c.specialty]=[c.specialty,`Métier exclusif des ${c.label}. Production de base : +${c.specialtyOutput} ${c.resource} par jour de jeu actif ; +1 supplémentaire après la recherche culturelle. Formation obligatoire de 3 jours.`]}const jobCodex=$('jobCodex');jobCodex.replaceChildren();for(const j of jobs){const b=document.createElement('button');b.textContent=j+' ⓘ';b.style.cssText='font-size:11px;padding:5px 7px;margin:2px';b.onclick=()=>codexOpen('job',j);jobCodex.append(b)}
  const names=new Map(village.people.map(q=>[String(q.id),q.name]));$('people').replaceChildren();$('family').replaceChildren();
  const adults=village.people.filter(q=>q.age>=18&&!(q.training_until_day&&q.training_until_day>village.world.day));
  for(const id of ['mother','father']){const el=$(id),previous=el.value;el.replaceChildren();for(const p of adults){const o=document.createElement('option');o.value=String(p.id);o.textContent=p.name+' ('+p.age+' ans)';el.append(o)}if(adults.some(q=>String(q.id)===previous))el.value=previous}
@@ -389,7 +829,7 @@ async function loadVillage(){
  $('birth').disabled=adults.length<2;
  for(const p of village.people){
   const row=document.createElement('div');row.className='person';
-  const name=document.createElement('span');name.className='person-name';name.textContent=`${p.age<16?'🧒':'🧑'} ${p.name} · ${p.age} ans`;
+  const name=document.createElement('span');name.className='person-name';name.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans`;
   const inTraining=Boolean(p.training_until_day&&p.training_until_day>village.world.day);
   const job=document.createElement('select');job.disabled=p.age<16||inTraining;
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
@@ -413,14 +853,14 @@ async function loadVillage(){
   const houseRow=document.createElement('div');houseRow.className='house-row';houseRow.append(houses);row.append(houseRow);
   $('people').append(row);
   const line=document.createElement('div');line.className='familyline';
-  line.textContent=`${p.name} · ${p.age} ans · ${p.job}`;
+  line.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans · ${p.job}`;
   const parents=document.createElement('small');parents.textContent='Parents : '+[p.mother_id,p.father_id].filter(Boolean).map(id=>names.get(String(id))||'Inconnu').join(' et ')||'Fondateur';
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
  spawnVillagers();
 }
-async function refresh(recenter=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32));else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;status('Monde synchronisé. Touche une parcelle pour explorer ou construire.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+async function refresh(recenter=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32));else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;status('Monde synchronisé. Touche une parcelle pour explorer ou construire.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';
@@ -444,12 +884,14 @@ async function showAdmin(){
  $('adminPlayers').replaceChildren();for(const p of listing.players){const row=document.createElement('div');row.textContent=`#${p.id} — ${p.name} (${p.x}, ${p.y}) ${p.account_email?'· compte lié':''}`;$('adminPlayers').append(row)}
 }
 async function accountSignOut(){try{if(accountInfo)await call('/api/accounts/logout','POST',{})}catch{}localStorage.removeItem('mo_mmo_token');token='';accountInfo=null;location.reload()}
+$('researchHeritage').onclick=async()=>{if(!confirm('Dépenser 30 savoir pour améliorer définitivement la production des spécialistes de ton peuple ?'))return;try{await call('/api/research/heritage','POST',{});status('✅ Tradition ancestrale découverte !');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
+$('regRace').addEventListener('change',()=>{$('raceDescription').textContent=(raceDescriptions[$('regRace').value]||'')+' · '+(cultureJobDescriptions[$('regRace').value]||'')+' · Le choix est définitif.'});
 $('tabLogin').onclick=()=>{$('loginFields').hidden=false;$('registerFields').hidden=true;$('tabLogin').classList.add('primary');$('tabRegister').classList.remove('primary')};
 $('tabRegister').onclick=()=>{$('loginFields').hidden=true;$('registerFields').hidden=false;$('tabLogin').classList.remove('primary');$('tabRegister').classList.add('primary')};
 $('accountLogin').onclick=async()=>{try{api=endpoint();const data=await call('/api/accounts/login','POST',{email:$('accountEmail').value.trim(),password:$('accountPassword').value});$('accountPassword').value='';await enterAccount(data)}catch(e){status('⚠️ '+e.message)}};
 $('accountRegister').onclick=async()=>{let oldToken=token;try{
  api=endpoint();if($('regPassword').value.length<12)throw Error('Mot de passe : 12 caractères minimum');
- const tribe=await call('/api/join','POST',{name:$('regTribe').value.trim()});
+ const tribe=await call('/api/join','POST',{name:$('regTribe').value.trim(),race:$('regRace').value});
  const key=tribe.token;const registered=await call('/api/accounts/register','POST',{email:$('regEmail').value.trim(),password:$('regPassword').value,tribeKey:key});
  $('regPassword').value='';await enterAccount(registered);
  }catch(e){token=oldToken;status('⚠️ '+e.message+' — Si la tribu a été créée, contacte le support pour rattacher sa clé.')}
@@ -463,12 +905,12 @@ $('accountLogout').onclick=accountSignOut;
 $('adminLogout').onclick=accountSignOut;
 $('adminRefresh').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminOpen').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
-$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const t=await call('/api/join','POST',{name});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
+$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
 $('restore').onclick=async()=>{try{api=endpoint();const key=$('restoreKey').value.trim().toLowerCase();if(!/^[a-f0-9]{64}$/.test(key))throw Error('Clé invalide (64 caractères)');token=key;await refresh(true);localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token);$('restoreKey').value=''}catch(e){token='';status('⚠️ '+e.message)}};
 $('reload').onclick=()=>refresh().catch(e=>status('⚠️ '+e.message));$('home').onclick=()=>chunkAt(Math.floor(player.x/32),Math.floor(player.y/32)).catch(e=>status('⚠️ '+e.message));$('north').onclick=()=>chunkAt(focus.cx,focus.cy-1).catch(e=>status('⚠️ '+e.message));$('south').onclick=()=>chunkAt(focus.cx,focus.cy+1).catch(e=>status('⚠️ '+e.message));$('west').onclick=()=>chunkAt(focus.cx-1,focus.cy).catch(e=>status('⚠️ '+e.message));$('east').onclick=()=>chunkAt(focus.cx+1,focus.cy).catch(e=>status('⚠️ '+e.message));$('zoomIn').onclick=()=>{camDist=clamp(camDist-5,9,75);updateCam()};$('zoomOut').onclick=()=>{camDist=clamp(camDist+5,9,75);updateCam()};$('refreshPeople').onclick=()=>loadVillage().catch(e=>status('⚠️ '+e.message));
 $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigation','POST',{});status('📜 Navigation primitive recherchée ! Construis une pirogue depuis le port.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
 $('craftBoat').onclick=async()=>{try{await call('/api/boat','POST',{});status('🛶 Nouvelle pirogue construite ! Tu peux explorer la mer.');await loadVillage();await chunkAt(focus.cx,focus.cy)}catch(e){status('⚠️ '+e.message)}};
-$('birth').onclick=async()=>{try{const mother=Number($('mother').value),father=Number($('father').value);if(!mother||!father||mother===father)throw Error('Choisis deux parents adultes distincts');await call('/api/birth','POST',{mother,father,name:$('babyName').value.trim()||undefined});$('babyName').value='';status('👶 Une naissance a été enregistrée !');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
+$('birth').onclick=async()=>{try{const mother=Number($('mother').value),father=Number($('father').value);if(!mother||!father||mother===father)throw Error('Choisis deux parents adultes distincts');const result=await call('/api/birth','POST',{mother,father,name:$('babyName').value.trim()||undefined});$('babyName').value='';status(`${result.person?.sex==='F'?'👧 Une fille':'👦 Un garçon'} est né${result.person?.sex==='F'?'e':''} : ${result.person?.name||'nouveau-né'} !`);await loadVillage()}catch(e){status('⚠️ '+e.message)}};
 $('exportKey').onclick=()=>{const blob=new Blob([JSON.stringify({api,token},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='metropolis-cle-tribu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Clé sauvegardée. Ne la communique à personne.')} ;$('forget').onclick=()=>{if(confirm('Effacer la session de cet appareil ? Conserve ta clé privée pour récupérer ta tribu.')){localStorage.removeItem('mo_mmo_token');location.reload()}};
 function chooseBuilding(kind){
  clearPreview();mode=kind;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===kind));

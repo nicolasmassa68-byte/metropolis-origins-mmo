@@ -1,0 +1,256 @@
+{
+  "version": 48,
+  "buildings": [
+    {
+      "race": "human",
+      "building": "store",
+      "bytes": 4708176,
+      "parts": 9,
+      "source": "V44 detailed model"
+    },
+    {
+      "race": "human",
+      "building": "work",
+      "bytes": 5728412,
+      "parts": 13,
+      "source": "V44 detailed model"
+    },
+    {
+      "race": "human",
+      "building": "pen",
+      "bytes": 235288,
+      "parts": 4,
+      "source": "V44 detailed model"
+    },
+    {
+      "race": "human",
+      "building": "port",
+      "bytes": 215652,
+      "parts": 4,
+      "source": "V44 detailed model"
+    },
+    {
+      "race": "human",
+      "building": "palisade",
+      "bytes": 158572,
+      "parts": 3,
+      "source": "V44 detailed model"
+    },
+    {
+      "race": "dwarf",
+      "building": "store",
+      "bytes": 310368,
+      "parts": 5,
+      "details": 51,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dwarf",
+      "building": "work",
+      "bytes": 310372,
+      "parts": 5,
+      "details": 48,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dwarf",
+      "building": "pen",
+      "bytes": 236112,
+      "parts": 4,
+      "details": 36,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dwarf",
+      "building": "port",
+      "bytes": 186048,
+      "parts": 3,
+      "details": 38,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dwarf",
+      "building": "palisade",
+      "bytes": 181268,
+      "parts": 3,
+      "details": 17,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "elf",
+      "building": "store",
+      "bytes": 404496,
+      "parts": 5,
+      "details": 101,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "elf",
+      "building": "work",
+      "bytes": 422044,
+      "parts": 5,
+      "details": 109,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "elf",
+      "building": "pen",
+      "bytes": 250192,
+      "parts": 4,
+      "details": 33,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "elf",
+      "building": "port",
+      "bytes": 195384,
+      "parts": 3,
+      "details": 47,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "elf",
+      "building": "palisade",
+      "bytes": 128456,
+      "parts": 2,
+      "details": 16,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dragon",
+      "building": "store",
+      "bytes": 337020,
+      "parts": 6,
+      "details": 43,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dragon",
+      "building": "work",
+      "bytes": 348712,
+      "parts": 6,
+      "details": 48,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dragon",
+      "building": "pen",
+      "bytes": 222124,
+      "parts": 4,
+      "details": 25,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dragon",
+      "building": "port",
+      "bytes": 290772,
+      "parts": 5,
+      "details": 42,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "dragon",
+      "building": "palisade",
+      "bytes": 229764,
+      "parts": 4,
+      "details": 12,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "orc",
+      "building": "store",
+      "bytes": 234652,
+      "parts": 4,
+      "details": 48,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "orc",
+      "building": "work",
+      "bytes": 304992,
+      "parts": 5,
+      "details": 46,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "orc",
+      "building": "pen",
+      "bytes": 176436,
+      "parts": 3,
+      "details": 23,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "orc",
+      "building": "port",
+      "bytes": 129572,
+      "parts": 2,
+      "details": 43,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "orc",
+      "building": "palisade",
+      "bytes": 165016,
+      "parts": 3,
+      "details": 23,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "fairy",
+      "building": "store",
+      "bytes": 509368,
+      "parts": 6,
+      "details": 126,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "fairy",
+      "building": "work",
+      "bytes": 505364,
+      "parts": 7,
+      "details": 97,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "fairy",
+      "building": "pen",
+      "bytes": 408732,
+      "parts": 6,
+      "details": 69,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "fairy",
+      "building": "port",
+      "bytes": 317332,
+      "parts": 5,
+      "details": 49,
+      "source": "V48 textured sculptural procedural asset"
+    },
+    {
+      "race": "fairy",
+      "building": "palisade",
+      "bytes": 272980,
+      "parts": 4,
+      "details": 41,
+      "source": "V48 textured sculptural procedural asset"
+    }
+  ],
+  "races": [
+    "human",
+    "dwarf",
+    "elf",
+    "dragon",
+    "orc",
+    "fairy"
+  ],
+  "kinds": [
+    "store",
+    "work",
+    "pen",
+    "port",
+    "palisade"
+  ],
+  "server_modified": false
+}

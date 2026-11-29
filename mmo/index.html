@@ -1791,6 +1791,7 @@ function showTrapState(data){
  $('trapMove').disabled=ready;
  $('trapMove').title=ready?'Récupère le lapin avant de déplacer le piège':'Déplacer le piège gratuitement';
  $('trapCollectLive').hidden=!ready;$('trapCollectFood').hidden=!ready;
+ updateTrapEnclosure();
 }
 async function refreshTrapState(id){
  try{
@@ -1822,8 +1823,9 @@ for(const [id,decision] of [['trapCollectLive','enclos'],['trapCollectFood','nou
   const trapId=selectedTile.trapId;
   $('trapCollectLive').disabled=true;$('trapCollectFood').disabled=true;
   try{
-   const result=await call('/api/trap/collect','POST',{id:trapId,decision});
-   status(decision==='enclos'?'🐇 Lapin transféré dans ton enclos.':'🍎 +'+result.food+' nourriture récupérée.');
+   const result=await call('/api/trap/collect','POST',{id:trapId,decision,
+    ...(decision==='enclos'?{penId:Number($('trapTargetPen').value)}:{})});
+   status(decision==='enclos'?'🐇 Lapin transféré dans l’enclos choisi.':'🍎 +'+result.food+' nourriture récupérée.');
    await loadVillage();await refreshTrapState(trapId);
   }catch(e){status('⚠️ '+e.message)}
   finally{$('trapCollectLive').disabled=false;$('trapCollectFood').disabled=false}
@@ -2155,6 +2157,26 @@ const buildingIcons={chief:'🏛️',hut:'🏠',fire:'🔥',farm:'🌾',gather:'
  sawmill:'🪚',store:'📦',work:'⚒️',guard:'🏹',palisade:'🪵',
  port:'⚓',pen:'🐖',rabbit_trap:'🐇'};
 function enclosureName(p){return 'Enclos '+p.x+', '+p.y+' ('+p.occupied+'/8)'}
+function fillEnclosureOptions(select,current=null,freeOnly=false){
+ select.replaceChildren();
+ const pens=village?.enclosures||[];
+ for(const p of pens){
+  if(freeOnly&&Number(p.occupied)>=8)continue;
+  const opt=document.createElement('option');
+  opt.value=String(p.id);opt.textContent='🐖 '+enclosureName(p);
+  opt.disabled=Number(p.occupied)>=8&&String(current)!==String(p.id);
+  select.append(opt);
+ }
+ if(current!==null&&pens.some(p=>String(p.id)===String(current)))select.value=String(current);
+ return select.options.length>0;
+}
+function updateTrapEnclosure(){
+ const label=$('trapPenLabel'),chooser=$('trapTargetPen');
+ if(!label||!chooser)return;
+ const available=fillEnclosureOptions(chooser,null,true);
+ label.hidden=!selectedTile?.rabbitReady||!available;
+ $('trapCollectLive').disabled=Boolean(selectedTile?.rabbitReady)&&!available;
+}
 function renderEnclosureFocus(){
  const info=$('enclosureFocus');
  const pen=(village?.enclosures||[]).find(p=>String(p.id)===String(selectedPenId));

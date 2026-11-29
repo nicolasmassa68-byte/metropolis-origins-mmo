@@ -17,3 +17,26 @@
 #game .building-upgrade-max{color:#afe4b1;font-weight:800;font-size:12px;text-align:center;padding:10px}
 #game .building-upgrades-empty{font-size:12px;color:#d7dfd0;padding:13px;border:1px dashed #b6bc9d5c;border-radius:13px}
 @media(max-width:750px){#game .building-upgrades-list{grid-template-columns:minmax(0,1fr)}}
+
+/* V60.3 — amélioration contextuelle dans la fiche d'un bâtiment cliqué sur la carte */
+#game #buildingDetailsPanel .building-detail-upgrade{
+ display:flex;flex-direction:column;gap:12px;
+ margin:18px 0 16px;padding:15px;
+ border:1px solid #d5b9829c;border-radius:16px;
+ background:linear-gradient(135deg,#2c4c36,#163428);
+ box-shadow:inset 0 1px 0 #ffffff17,0 8px 20px #00000024;
+}
+#game #buildingDetailsPanel .building-detail-upgrade[hidden]{display:none!important}
+#game #buildingDetailsPanel .building-detail-upgrade .building-upgrade-title{align-items:center}
+#game #buildingDetailsPanel .building-detail-upgrade .building-upgrade-title strong{font-size:16px}
+#game #buildingDetailsPanel .building-detail-upgrade .building-upgrade-level{font-size:12px;padding:8px 10px}
+#game #buildingDetailsPanel .building-detail-upgrade .building-upgrade-effect{font-size:12px;min-height:0;margin:0}
+#game #buildingDetailsPanel .building-detail-upgrade .building-upgrade-cost{font-size:13px;line-height:1.55;padding:12px}
+#game #buildingDetailsPanel .building-detail-upgrade .building-detail-upgrade-button{
+ min-height:47px;border-radius:12px;
+ background:linear-gradient(120deg,#f1d7a3,#dabb7d)!important;
+ color:#2b281c!important;border:1px solid #ffebbf!important;font-weight:800;
+}
+#game #buildingDetailsPanel .building-detail-upgrade .building-detail-upgrade-button:disabled{
+ background:#2b4a39!important;color:#cfd9cf!important;border-color:#78947b!important;
+}

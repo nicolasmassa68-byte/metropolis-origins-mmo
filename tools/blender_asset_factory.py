@@ -182,6 +182,67 @@ def villager(race,variant):
   for sign in (-1,1):tube('side_hair',[(sign*.23,-.04,head_y+.24),(sign*.28,.03,head_y-.19)],.08,hair)
  if race=='dwarf':ellipsoid('miner_cap',(0,-.015,head_y+.34),(.38,.29,.12),leather)
  else:ellipsoid('collar',(0,0,1.40),(.34,.32,.11),trim)
+ # Sculpted details and recognizably different silhouettes for each civilization.
+ amber=material('polished_brass',(0.60,0.40,0.16,1),metallic=.52,roughness=.38)
+ linen=material('linen_cloth',(.65,.53,.37,1))
+ skin_light=material('skin_highlight',(0.95,.77,.59,1))
+ for sign in (-1,1):
+  ellipsoid('cheekbone',(sign*.235,-.275,head_y-.125),(.085,.045,.072),skin)
+  ellipsoid('eye_glint',(sign*.131,-.320,head_y+.074),(.017,.015,.020),skin_light)
+  ellipsoid('sleeve_cuff',(sign*(width+.14),-.015,.855),(.18,.18,.045),leather)
+  ellipsoid('boot_leather_anklet',(sign*width*.47,-.07,.335),(.21,.22,.07),leather)
+  ellipsoid('belt_rivet',(sign*.29,-.315,.83),(.046,.025,.048),amber)
+ # Fitted sleeveless apron and structured tabard to avoid marshmallow torsos.
+ ellipsoid('leather_breastplate',(0,-.305,1.10),(.24,.065,.30),leather)
+ ellipsoid('woven_tunic_flap',(0,-.225,.65),(.25,.095,.35),linen)
+ tube('stitched_apron_seam',[(-.21,-.293,.48),(-.22,-.31,.83),(-.20,-.337,1.06)],.017,amber)
+ tube('stitched_apron_seam',[(.21,-.293,.48),(.22,-.31,.83),(.20,-.337,1.06)],.017,amber)
+ if race=='dwarf':
+  # Engraved helmet, layered shoulder armor, thick braided beard and compact pickaxe.
+  ellipsoid('cap_front_brow',(0,-.24,head_y+.305),(.34,.16,.085),leather)
+  ellipsoid('bronze_cap_emblem',(0,-.345,head_y+.32),(.075,.035,.075),amber)
+  for sign in (-1,1):
+   ellipsoid('reinforced_armor',(sign*(width+.065),-.055,1.32),(.26,.26,.115),leather)
+   ellipsoid('armor_stud',(sign*(width+.07),-.301,1.34),(.075,.038,.075),amber)
+   for i in range(4):
+    ellipsoid('braided_beard_segment',(sign*.17,-.37,head_y-.25-i*.105),
+      (.086,.070,.080),hair if i%2 else amber if i==3 else hair,12,9)
+   tube('heavy_moustache',[(sign*.05,-.36,head_y-.095),
+     (sign*.16,-.37,head_y-.115),(sign*.29,-.28,head_y-.09)],.058,hair)
+  tube('pickaxe_handle',[(.20,.31,.52),(.29,.34,1.34),(.43,.39,1.94)],.045,wood if 'wood' in globals() else leather)
+  tube('pickaxe_iron_head',[(.16,.39,1.97),(.43,.39,2.01),(.69,.39,1.84)],.075,trim)
+ elif race=='human':
+  ellipsoid('tunic_collar',(0,-.23,1.38),(.26,.10,.08),linen)
+  for sign in (-1,1):
+   tube('travel_satchel_strap',[(sign*.24,-.28,1.42),(-sign*.20,-.35,1.03)],.026,leather)
+ elif race=='elf':
+  for sign in (-1,1):
+   tube('copperleaf_hair',[(sign*.19,.01,head_y+.30),
+     (sign*.31,.11,head_y+.08),(sign*.40,.12,head_y-.35)],.065,hair)
+   ellipsoid('forest_armor_leaf',(sign*(width+.13),-.04,1.35),(.20,.17,.12),trim)
+   ellipsoid('leaf_brooch',(sign*.25,-.345,1.24),(.08,.034,.14),amber)
+  tube('slim_quiver_strap',[(-.26,-.32,1.36),(.24,-.34,.83)],.025,leather)
+ elif race=='orc':
+  for sign in (-1,1):
+   ellipsoid('heavy_bracers',(sign*(width+.17),-.025,1.03),(.20,.20,.16),leather)
+   cone('bone_shoulder_tusk',(sign*(width+.18),.02,1.58),.14,.005,.35,linen,9)
+  ellipsoid('war_buckle',(0,-.35,.83),(.17,.05,.15),amber)
+ elif race=='dragon':
+  for i in range(7):
+   for sign in (-1,1):
+    ellipsoid('scale_plate',(sign*(.20+i%2*.09),-.28,1.33-i*.105),
+      (.095,.043,.085),trim if i%2 else leather,10,7)
+  for sign in (-1,1):
+   ellipsoid('horn_crest',(sign*.13,-.09,head_y+.34),(.15,.16,.18),leather)
+ elif race=='fairy':
+  flower=material('pollen_golden',(.88,.69,.19,1),metallic=.14,roughness=.5)
+  for sign in (-1,1):
+   # Layered translucent wing lobes remain visible from a top-down mobile camera.
+   wing=material('wing',(0.66,.86,.92,.72),roughness=.29,alpha=.72)
+   ellipsoid('upper_wing_lobe',(sign*.44,.20,1.62),(.31,.075,.36),wing)
+   ellipsoid('lower_wing_lobe',(sign*.37,.20,1.24),(.23,.075,.25),wing)
+   ellipsoid('wing_pollen_dot',(sign*.50,.12,1.64),(.07,.025,.07),flower)
+  ellipsoid('flower_necklace',(0,-.32,1.35),(.15,.045,.10),flower)
  root=group('Character_'+race+'_'+variant);parent_all(root)
  if is_child:root.scale=(.72,.72,.72)
  animate_character(root)

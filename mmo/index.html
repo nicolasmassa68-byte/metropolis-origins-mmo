@@ -346,7 +346,7 @@ $('hudExpand').onclick=()=>{
 };
 document.querySelectorAll('#resourceHud [data-resource]').forEach(b=>b.onclick=()=>showPanel('villagers',true));
 $('quickActionExplore').onclick=()=>showPanel('actions',true);
-$('quickActionBuild').onclick=()=>mode==='explore'?showPanel('construction',true):$('quickPlace').click();
+$('quickActionBuild').onclick=()=>mode==='inspect'?showPanel('construction',true):$('quickPlace').click();
 
 
 async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
@@ -1186,21 +1186,22 @@ $('quickExplore').onclick=()=>{
  if(!chunk){status('La carte du village n’est pas encore chargée.');return;}
  const tile=nearestFrontier();
  if(!tile){status('Aucune nouvelle parcelle terrestre dans ce secteur. Déplace la carte avec les flèches.');return;}
- clearPreview();mode='explore';
- document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode==='explore'));
- $('currentAction').textContent='🧭 Explorer';
+ clearPreview();clearTileSelection();mode='inspect';
+ document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('selected'));
+ $('currentAction').textContent='👆 Consultation';
  $('quickActionBuild').textContent='🔨 Construire';
  closePanels();
- action(tile.x,tile.y);
+ // Action VOLONTAIRE par le bouton uniquement.
+ launchExpedition(tile.x,tile.y);
 };
 $('quickPlace').onclick=()=>{
- if(mode==='explore'){status('Choisis d’abord un bâtiment dans la liste ci-dessus, puis appuie sur Placer.');return;}
+ if(mode==='inspect'){status('Choisis d’abord un bâtiment dans la liste ci-dessus, puis appuie sur Placer.');return;}
  const tile=nearestBuildable(mode);
  if(!tile){status('Pas assez d’espace libre pour ce bâtiment. Explore plus loin et laisse de la place entre les constructions.');return;}
  showBuildPreview(tile.x,tile.y,mode);
 };
 function chooseBuilding(kind){
- clearPreview();mode=kind;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===kind));
+ clearPreview();clearTileSelection();mode=kind;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===kind));
  $('currentAction').textContent='🔨 '+(buildNames[kind]||kind);
  status('🔨 '+(buildNames[kind]||kind)+' sélectionné : touche une parcelle ou appuie sur « Placer sur une parcelle libre ».');
  $('quickPlace').textContent='📍 Placer '+(buildNames[kind]||kind)+' sur une parcelle libre';
@@ -1237,9 +1238,11 @@ function updateBuildingCards(){
  });
 }
 document.querySelector('[data-mode="explore"]').onclick=()=>{
- clearPreview();mode='explore';document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode==='explore'));
- $('currentAction').textContent='🧭 Explorer';status('Mode exploration : touche une parcelle.');
+ clearPreview();clearTileSelection();mode='inspect';
+ document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('selected'));
+ $('currentAction').textContent='👆 Consultation';
  $('quickActionBuild').textContent='🔨 Construire';
+ status('Carte en mode consultation : touche une parcelle pour ses informations. Pour explorer, utilise un bouton dédié.');
  closePanels();
 };
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});

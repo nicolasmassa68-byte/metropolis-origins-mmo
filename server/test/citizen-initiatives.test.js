@@ -90,3 +90,13 @@ test('time until crossing reserve goal and empty stock is derived from net flow'
  assert.deepEqual(stockRiskTiming(0,0,0),{toTargetHours:0,toEmptyHours:0});
  assert.deepEqual(stockRiskTiming(45,30,0),{toTargetHours:null,toEmptyHours:null});
 });
+
+test('an immediate water shortfall is handled before a future food shortfall',()=>{
+ const shortages=initiativeShortages({food:90,water:20,wood:50,stone:35},
+  {food:150,water:240,wood:160,stone:120},{
+   targets:{food:80,water:150,wood:100,stone:60},
+   netPerHour:{food:-15,water:-20,wood:-5,stone:-5},horizonHours:2
+  });
+ assert.equal(shortages[0].kind,'water');
+ assert.equal(shortages[1].kind,'food');
+});

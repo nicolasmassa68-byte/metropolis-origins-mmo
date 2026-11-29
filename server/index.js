@@ -530,8 +530,10 @@ app.get('/api/admin/tribes/:id',adminAuth,async(req,res)=>{
      p.training_until_day,p.training_job,COALESCE(x.xp,0) AS xp
      FROM origins_people p LEFT JOIN origins_profession_xp x
       ON x.person_id=p.id AND x.job=p.job WHERE p.player_id=$1 ORDER BY p.id LIMIT 100`,[id]),
-  pool.query(`SELECT id,x,y,kind,started_at,duration_ms FROM origins_construction_sites
-     WHERE player_id=$1 AND completed_at IS NULL ORDER BY id LIMIT 100`,[id]),
+  pool.query(`SELECT c.id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,
+     p.name AS worker_name FROM origins_construction_sites c
+     LEFT JOIN origins_people p ON p.id=c.worker_id
+     WHERE c.player_id=$1 AND c.completed_at IS NULL ORDER BY c.id LIMIT 100`,[id]),
   pool.query(`SELECT id,kind,person_id,x,y,started_at,outward_ms,work_ms,return_ms
      FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL ORDER BY id LIMIT 100`,[id]),
   pool.query('SELECT id,x,y,started_at,completed_at FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[id]),
@@ -1133,9 +1135,10 @@ async function syncVillage(id){
       w.x,w.y,w.kind,w.job,w.started_at,w.outward_ms,w.work_ms,w.return_ms
       FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
       WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id`,[id])).rows;
-    const constructionSites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms
-      FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL
-      ORDER BY id`,[id])).rows;
+    const constructionSites=(await client.query(`SELECT c.id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,
+      p.name AS worker_name FROM origins_construction_sites c
+      LEFT JOIN origins_people p ON p.id=c.worker_id
+      WHERE c.player_id=$1 AND c.completed_at IS NULL ORDER BY c.id`,[id])).rows;
     const allSkills=(await client.query(
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
@@ -1599,14 +1602,23 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     if(near.rows.some(b=>buildingsOverlap(newBuilding,b)))
       throw Object.assign(new Error('Emplacement trop proche d’un autre bâtiment : laisse de la place autour des constructions.'),{status:409});
     if(player.wood<cost.wood||player.stone<cost.stone||player.food<cost.food)throw Object.assign(new Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+' pierre, '+cost.food+' nourriture'),{status:409});
+    // Un citoyen adulte, en santé, hors formation et sans mission devient bâtisseur.
+    // Priorité aux sans-métier afin de préserver les spécialistes du village.
+    const builder=(await client.query(`SELECT p.id,p.name,p.job FROM origins_people p
+      WHERE p.player_id=$1 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
+      AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
+      ORDER BY CASE WHEN p.job='sans métier' THEN 0 ELSE 1 END,p.id LIMIT 1 FOR UPDATE OF p`,
+      [req.player.id])).rows[0];
+    if(!builder)throw Object.assign(Error('Tous les citoyens adultes sont occupés. Attends un retour de mission ou la fin d’un chantier avant de construire.'),{status:409});
     await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food]);
     const durationMs=constructionDurationMs(kind);
-    const construction=(await client.query(`INSERT INTO origins_construction_sites(player_id,x,y,kind,duration_ms)
-      VALUES($1,$2,$3,$4,$5) RETURNING id,x,y,kind,started_at,duration_ms`,
-      [req.player.id,x,y,kind,durationMs])).rows[0];
+    const construction=(await client.query(`INSERT INTO origins_construction_sites(player_id,x,y,kind,duration_ms,worker_id)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id,x,y,kind,started_at,duration_ms,worker_id`,
+      [req.player.id,x,y,kind,durationMs,builder.id])).rows[0];
     await client.query('COMMIT');
-    res.status(201).json({construction,cost,duration_ms:durationMs,
-      message:'Chantier démarré. Le bâtiment et ses bonus seront actifs après la fin des travaux.'});
+    res.status(201).json({construction:{...construction,worker_name:builder.name},cost,duration_ms:durationMs,
+      message:builder.name+' s’occupe de la construction. Ses autres activités reprennent à la fin du chantier.'});
   }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'Parcelle occupée'});if(e.status)return res.status(e.status).json({error:e.message});throw e}
   finally{client.release()}
 });

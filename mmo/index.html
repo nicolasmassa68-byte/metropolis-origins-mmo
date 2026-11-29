@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metropolis"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -1607,6 +1607,67 @@ body{background:#0b1c16}
 </details>
 <p id="restartLinkHint" class="micro" hidden>🔒 Pour recommencer ta partie, associe d’abord ta tribu à un compte avec un mot de passe.</p>
 </div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div><div id="eventsPanel" class="card panel"><div class="panel-head"><h2>🧭 Événements du village</h2><button class="close-panel" type="button" aria-label="Fermer les événements">✕</button></div><div class="guide">Découvertes des expéditions, étrangers, formations de familles, grossesses et naissances. Les décisions concernant les rencontres se prennent ici.</div><div id="strangerChoices"></div><div id="encounterChoices"></div><h3 style="margin:12px 0;color:#ffe0a2">📜 Chronique de la tribu</h3><div id="eventLog" class="event-log"></div></div><div id="morePanel" class="card panel"><div class="panel-head"><h2>✨ Mon village</h2><button class="close-panel" type="button" aria-label="Fermer le menu">✕</button></div><p class="panel-intro">Tout ce qui concerne ton monde et tes réglages.</p><div class="more-grid"><button type="button" id="adminQuickOpen" hidden><span>🛡️</span><strong>Administration</strong><small>Tribus, ressources et monde</small></button><button type="button" data-panel="eventsPanel"><span>🧭</span><strong>Événements</strong><small>Rencontres et naissances</small></button><button type="button" data-panel="animalsPanel"><span>🐇</span><strong>Élevage</strong><small>Animaux, soins et pièges</small></button><button type="button" id="farmsQuickOpen"><span>🌱</span><strong>Champs</strong><small>Planter, arroser, récolter</small></button><button type="button" data-panel="tradePanel"><span>📦</span><strong>Commerce & dons</strong><small>Convois, échanges et cadeaux entre tribus</small></button><button type="button" data-panel="statisticsPanel"><span>📊</span><strong>Statistiques</strong><small>Production, consommation, citoyens et animaux</small></button><button type="button" data-panel="workshopPanel"><span>🔬</span><strong>Atelier</strong><small>14 recherches, technologies et bonus</small></button><button type="button" data-panel="settingsPanel"><span>⚙️</span><strong>Options</strong><small>Graphismes et compte</small></button><button type="button" data-panel="villagers"><span>📦</span><strong>Ressources</strong><small>Stock et métiers</small></button><button type="button" data-panel="construction"><span>🏛️</span><strong>Bâtiments</strong><small>Construire et rechercher</small></button></div><div class="more-links"><a href="./citizens-viewer.html" target="_blank" rel="noopener">🧍 Galerie des citoyens 3D</a><a href="./model-viewer.html" target="_blank" rel="noopener">🏰 Galerie des bâtiments 3D</a></div></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
+
+<style>
+/* V63 — installation mobile accessible, sans gêner la carte ou les panneaux. */
+#mobileInstallButton{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:110;
+ background:#dcbc80;color:#14251c;border:1px solid #fff4d0;border-radius:999px;padding:8px 13px;
+ box-shadow:0 6px 24px #0009;font-size:12px;font-weight:800;max-width:180px}
+#mobileInstallButton[hidden],#mobileInstallHelp[hidden]{display:none!important}
+#mobileInstallHelp{position:fixed;inset:0;z-index:200;background:#071812db;display:flex;justify-content:center;align-items:center;
+ padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#mobileInstallHelp .mobile-install-sheet{background:#183629;color:#f6efd9;border:1px solid #d6bd8b;border-radius:20px;
+ padding:22px;width:min(440px,100%);box-shadow:0 20px 70px #0009;max-height:85dvh;overflow-y:auto}
+#mobileInstallHelp p{line-height:1.55}
+#mobileInstallHelp button{width:100%;margin-top:8px;min-height:44px}
+@media(min-width:850px){#mobileInstallButton{top:auto;bottom:14px;right:14px}}
+@media(max-width:720px){#mobileInstallButton{font-size:11px;padding:7px 10px;max-width:128px}}
+</style>
+<button id="mobileInstallButton" type="button" hidden aria-label="Installer Metropolis Origins sur cet appareil">📲 Installer le jeu</button>
+<div id="mobileInstallHelp" hidden role="dialog" aria-modal="true" aria-labelledby="mobileInstallTitle">
+ <div class="mobile-install-sheet">
+  <h2 id="mobileInstallTitle">📲 Installer Metropolis Origins</h2>
+  <div id="mobileInstallInstructions"></div>
+  <p>Le jeu reste multijoueur : une connexion Internet est nécessaire pour jouer et synchroniser ton village.</p>
+  <button type="button" id="mobileInstallClose">Fermer</button>
+ </div>
+</div>
+<script>
+(function(){
+ const button=document.getElementById('mobileInstallButton');
+ const help=document.getElementById('mobileInstallHelp');
+ const instructions=document.getElementById('mobileInstallInstructions');
+ const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+ const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
+   (navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<900);
+ const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||
+   (/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+ let installPrompt=null;
+ function update(){button.hidden=!mobile||standalone();}
+ window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();installPrompt=event;update();
+ });
+ window.addEventListener('appinstalled',()=>{installPrompt=null;update();help.hidden=true});
+ button.addEventListener('click',async()=>{
+  if(installPrompt){
+   const event=installPrompt;installPrompt=null;
+   try{await event.prompt();await event.userChoice}catch(e){console.warn('Installation annulée',e)}
+   update();return;
+  }
+  instructions.replaceChildren();
+  const p=document.createElement('p');
+  p.textContent=apple
+   ?'Sur iPhone ou iPad : ouvre cette page dans Safari, touche Partager puis « Sur l’écran d’accueil » et valide « Ajouter ». Active « Ouvrir comme app » si proposé.'
+   :'Sur Android : ouvre cette page dans Chrome, touche le menu ⋮ puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
+  instructions.appendChild(p);help.hidden=false;
+ });
+ document.getElementById('mobileInstallClose').addEventListener('click',()=>help.hidden=true);
+ help.addEventListener('click',e=>{if(e.target===help)help.hidden=true});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')help.hidden=true});
+ window.matchMedia('(display-mode: standalone)').addEventListener?.('change',update);
+ update();
+})();
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"}}</script>
 <script src="construction-art.js?v=2"></script>
 <script type="module">

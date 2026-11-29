@@ -3315,6 +3315,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
     AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=p.id AND sc.completed_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
+    AND NOT EXISTS (SELECT 1 FROM origins_workshop_research wr WHERE wr.scholar_id=p.id AND wr.completed_at IS NULL)
     ORDER BY CASE WHEN p.job='sans métier' THEN 0 ELSE 1 END,p.id LIMIT 1 FOR UPDATE OF p`,
     [req.player.id])).rows[0];
   if(!worker)throw Object.assign(Error('Aucun citoyen adulte disponible pour améliorer ce bâtiment'),{status:409});

@@ -2319,12 +2319,14 @@ function spawnVillagers(){
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
  const pass=citizenWalkGrid(myBuildings);
  const race=raceIds.includes(village.race)?village.race:'human';
- const people=(village.people||[]).slice(0,activeGraphics==='mobile'?8:activeGraphics==='balanced'?18:30);
+ const people=(village.people||[])
+  .filter(person=>citizenBusyActivity(person)?.type!=='away')
+  .slice(0,activeGraphics==='mobile'?8:activeGraphics==='balanced'?18:30);
  for(let i=0;i<people.length;i++){
   const person=people[i],child=Number(person.age)<16;
   const mission=citizenBusyActivity(person);
   // Les explorateurs et convoyeurs absents n'apparaissent pas simultanément au village.
-  if(mission?.type==='away')continue;
+  // Les personnes en déplacement ont déjà été retirées avant la limite mobile.
   const variant=visualCitizenVariant(person);
   ensureCitizenModel(race,variant);
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);

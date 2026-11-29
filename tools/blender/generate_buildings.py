@@ -57,7 +57,7 @@ def box(name,loc,scale,m,bevel=.045):
  o.dimensions=scale;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
  if bevel:
   mod=o.modifiers.new('Hand-crafted edges','BEVEL');mod.width=bevel;mod.segments=2
-  mod.affect='EDGES' if hasattr(mod,'affect') else None
+  if hasattr(mod,'affect'):mod.affect='EDGES'
   mod2=o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
  assign(o,m);return o
 def cyl(name,loc,r,depth,m,vertices=12):

@@ -1,3 +1,4 @@
+// Deploy sync: client-only visual polish in mmo/; no database, simulation, or save changes.
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';

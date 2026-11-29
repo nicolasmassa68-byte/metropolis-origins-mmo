@@ -3345,7 +3345,7 @@ const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dra
 const raceDescriptions={human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
 const cultureJobDescriptions={human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
 const raceIds=['human','dwarf','elf','dragon','orc','fairy'];
-const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor'];
+const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor','sawmill','quarry','reservoir'];
 const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
 const glbNames={hut:'roundhouse',chief:'chief_hall',store:'granary',work:'workshop',guard:'watchtower',pen:'pen',port:'port',rabbit_trap:'rabbit_trap',fire:'fire',palisade:'palisade',farm:'farm',gather:'gather'};
 const glbLoader=new GLTFLoader();
@@ -3842,9 +3842,18 @@ function quarryStructure(g,race){
 }
 function structure(kind,x,y,z,own,race='human'){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
- if(kind==='sawmill'){sawmillStructure(g,race);return g;}
- if(kind==='quarry'){quarryStructure(g,race);return g;}
- if(kind==='reservoir'){waterReservoirStructure(g,race);return g;}
+ if(kind==='sawmill'){
+  if(blender3DPreview){if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true;}
+  sawmillStructure(g,race);return g;
+ }
+ if(kind==='quarry'){
+  if(blender3DPreview){if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true;}
+  quarryStructure(g,race);return g;
+ }
+ if(kind==='reservoir'){
+  if(blender3DPreview){if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true;}
+  waterReservoirStructure(g,race);return g;
+ }
  if(kind==='farm'){farmSoilStructure(g);return g;}
  if(glbNames[kind]){ if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true; }
  const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);

@@ -2386,7 +2386,7 @@ function applyGraphics(){
  if(!renderer)return;
  activeGraphics=chosenQuality();
  const dpr=window.devicePixelRatio||1;
- renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?1.8:activeGraphics==='balanced'?1.85:2));
+ renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?2.35:activeGraphics==='balanced'?2:2.5));
  // On touch devices, disable problematic dynamic shadow maps even when an older quality preset is saved.
  const safeShadows=activeGraphics!=='mobile'&&!matchMedia('(pointer:coarse)').matches;
  renderer.shadowMap.enabled=safeShadows;
@@ -3400,14 +3400,14 @@ function sawmillStructure(g,race){
 // V58.10 : parcelles cultivées en 3D. Chaque culture a sa propre géométrie,
 // et sa taille dépend uniquement de la progression sauvegardée côté serveur.
 function farmSoilStructure(group){
- const dark=material(0x513824),earth=material(0x75502e),ridged=material(0x8c633a),border=material(0x84603a);
- addMesh(group,cube,dark,0,.095,0,1.90,.17,1.84);
+ const dark=material(0x423221),earth=material(0x67452b),ridged=material(0x806039),border=material(0x795b3b);
+ addMesh(group,cube,dark,0,.06,0,1.90,.09,1.84);
  for(const z of [-.57,-.19,.19,.57]){
-  addMesh(group,cube,earth,0,.19,z,1.72,.085,.29);
-  addMesh(group,cube,ridged,0,.235,z,1.62,.02,.13);
+  addMesh(group,cube,earth,0,.14,z,1.72,.13,.29);
+  addMesh(group,cube,ridged,0,.21,z,1.62,.015,.11);
  }
- for(const zz of [-.92,.92])addMesh(group,cube,border,0,.18,zz,2.0,.16,.075);
- for(const xx of [-.99,.99])addMesh(group,cube,border,xx,.18,0,.075,.16,1.85);
+ for(const zz of [-.92,.92])addMesh(group,cube,border,0,.13,zz,2.0,.12,.075);
+ for(const xx of [-.99,.99])addMesh(group,cube,border,xx,.13,0,.075,.12,1.85);
  return group;
 }
 function renderSeasonalCrop3D(field,plot,crop){
@@ -3416,8 +3416,8 @@ function renderSeasonalCrop3D(field,plot,crop){
  const maxDays=Math.max(1,Number(crop.days)||1);
  const growth=Math.max(.20,Math.min(1,.24+.76*progress/maxDays));
  const ready=progress>=maxDays;
- const count=activeGraphics==='mobile'?3:4;
- const spacing=count===3?.49:.38;
+ const count=activeGraphics==='mobile'?7:8;
+ const spacing=1.48/(count-1);
  const foliage=material(0x5c9144),foliageDark=material(0x37743c);
  const foliageLight=material(0x87b65b),grain=material(ready?0xd9ae50:0x91aa58);
  const root=material(0xd97828),soilPotato=material(0xa98250),flower=material(0xc9acd9);
@@ -3429,7 +3429,7 @@ function renderSeasonalCrop3D(field,plot,crop){
  const rootCone=new THREE.ConeGeometry(.12,.33,7);
  for(let i=0;i<count;i++)for(let j=0;j<count;j++){
   const plant=new THREE.Group();
-  plant.position.set((i-(count-1)/2)*spacing,.26,(j-(count-1)/2)*spacing);
+  plant.position.set((i-(count-1)/2)*spacing,.20,(j-(count-1)/2)*spacing);
   plant.scale.setScalar(growth);
   field.add(plant);
   if(plot.crop==='wheat'){
@@ -3834,10 +3834,10 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  if(occupiedNaturalCells.has(x+','+y)||(node&&Number(node.remaining)<=0))continue;
  const forest=['forest','pine','rainforest','scrub'].includes(type);
  if(forest&&n>.29){
-  const count=n>.84?3:n>.60?2:1;
+  const count=n>.84?4:n>.60?3:2;
   for(let k=0;k<count;k++){
    const dx=(rng(x*9+k*17,y*13)-.5)*.84,dz=(rng(x*11,y*7+k*17)-.5)*.84;
-   const scale=(.39+rng(y+k*5,x)*.26),px=lx-15.5+dx,pz=ly-15.5+dz;
+   const scale=(.49+rng(y+k*5,x)*.37),px=lx-15.5+dx,pz=ly-15.5+dz;
    const kind=type==='pine'?'conifer':(k===2?'sapling':'broadleaf');
    placeNature(kind,px,h-.025,pz,scale,rng(x+k,y+k)*6.28);
   }
@@ -3878,7 +3878,7 @@ if(plants.length){
 // Premium mobile vegetation: one draw call per instanced mesh, biome-tinted blades.
 // Decorative only: discovered/undiscovered rules and resource gathering are unchanged.
 const mobileVegetation=activeGraphics==='mobile';
-const grassBudget=mobileVegetation?1050:1850,flowerBudget=mobileVegetation?90:180;
+const grassBudget=mobileVegetation?2800:3800,flowerBudget=mobileVegetation?260:360;
 const bladeGeo=new THREE.ConeGeometry(.095,.40,5),bladeMat=material(0xffffff),flowerMat=material(0xffffff);
 const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,grassBudget);
 const flowers=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.075,0),flowerMat,flowerBudget);
@@ -3893,7 +3893,7 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;if(!discovered.has(wx+','+wy))continue;
  const biome=chunk.types[ly][lx];if(biome==='water'||biome==='snowrock')continue;
  const hh=.24+(Number(height[ly][lx])||1)*.27;
- const density=['forest','pine','rainforest','grass','scrub','drygrass','marsh'].includes(biome)?5:2;
+ const density=['forest','pine','rainforest','grass','scrub','drygrass','marsh'].includes(biome)?9:4;
  for(let k=0;k<density&&gc<grassBudget;k++){
   const r=rng(wx*11+k*17,wy*13+k*31),q=rng(wx*23+k*41,wy*29+k*7);
   const sx=.65+r*.72,sy=.55+q*1.15;

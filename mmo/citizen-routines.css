@@ -37,3 +37,22 @@
  line-height:1.55;
  overflow-wrap:anywhere;
 }
+
+/* V60.7 — mémoires de soins issues exclusivement du serveur. */
+#game #people .person .citizen-care{
+ grid-column:1/-1;
+ display:block;
+ min-width:0;
+ margin:-1px 0 3px;
+ padding:7px 10px;
+ background:#122e23;
+ border:1px solid #99b48a52;
+ border-radius:9px;
+ color:#d5e5ce;
+ font-size:11px;
+ line-height:1.55;
+ overflow-wrap:anywhere;
+}
+@media(max-width:550px){
+ #game #people .person .citizen-care{padding:7px 8px;font-size:10px}
+}

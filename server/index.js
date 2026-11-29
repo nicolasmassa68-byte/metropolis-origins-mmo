@@ -805,10 +805,22 @@ const ARRIVAL_NAMES={
  F:['Lina','Mira','Elyna','Soraya','Maëlys','Nora','Aïna','Elora','Alyss','Sélène','Naïa','Ysé']
 };
 const ARRIVAL_JOBS=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant'];
-function strangerForTrip(trip){
+// Peuplement de début de partie : chaque expédition terrestre peut rencontrer
+// un citoyen, avec une probabilité qui baisse à mesure que la tribu grandit.
+// On compte aussi les inconnus en attente pour éviter les files de recrutement.
+function strangerChance(population){
+ if(population>=30)return 0;
+ if(population<=2)return 1;    // Première rencontre garantie avec les 2 fondateurs.
+ if(population<=4)return .85;
+ if(population<=6)return .70;
+ if(population<=9)return .55;
+ if(population<=14)return .35;
+ return .22;                   // Chance historique pour les grandes tribus.
+}
+function strangerForTrip(trip,population){
  if(terrain(Number(trip.x),Number(trip.y))==='water')return null;
  const v=crypto.createHash('sha256').update('stranger:'+trip.id+':'+trip.x+':'+trip.y).digest();
- if(v[0]>=56)return null; // Environ 22 % des expéditions terrestres.
+ if(v[0]/256>=strangerChance(population))return null;
  const sex=v[1]%2===0?'F':'M';
  const names=ARRIVAL_NAMES[sex];
  return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length],biome:biome(Number(trip.x),Number(trip.y))};
@@ -1210,7 +1222,10 @@ async function syncVillage(id){
       const wild=encounterForTrip(currentExp);
       if(wild){await client.query(`INSERT INTO origins_animal_encounters(player_id,expedition_id,species,sex,biome)
         VALUES($1,$2,$3,$4,$5) ON CONFLICT (expedition_id) DO NOTHING`,[id,currentExp.id,wild.species,wild.sex,wild.biome]);}
-      const stranger=strangerForTrip(currentExp);
+      const pendingStrangers=Number((await client.query(
+        'SELECT COUNT(*)::int AS n FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL',[id]
+      )).rows[0].n);
+      const stranger=strangerForTrip(currentExp,currentPeople.length+pendingStrangers);
       if(stranger){
        const found=await client.query(`INSERT INTO origins_stranger_encounters
          (player_id,expedition_id,name,age,sex,job,biome)

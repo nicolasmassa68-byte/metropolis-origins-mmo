@@ -3375,6 +3375,16 @@ const glbNames={hut:'roundhouse',chief:'chief_hall',store:'granary',work:'worksh
 const glbLoader=new GLTFLoader();
 // Opt-in Blender collection: ?blender3d=1, with automatic legacy fallback.
 const blender3DPreview=new URLSearchParams(window.location.search).get('blender3d')==='1';
+let worldVisualRedrawQueued=false;
+function queueWorldVisualRedraw(){
+ if(worldVisualRedrawQueued||!chunk||!worldGroup)return;
+ worldVisualRedrawQueued=true;
+ requestAnimationFrame(()=>{
+  worldVisualRedrawQueued=false;
+  if(chunk&&worldGroup)drawChunk();
+ });
+}
+
 const blender3DToggle=document.getElementById('blender3DToggle');
 if(blender3DToggle){
  const url=new URL(location.href);
@@ -3424,7 +3434,7 @@ function ensureAnimalWorldModel(kind){
   animalWorldLoading.delete(kind);
   gltf.scene.traverse(mesh=>{if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=false;}});
   animalWorldModels.set(kind,gltf.scene);
-  if(chunk&&worldGroup)drawChunk();
+  queueWorldVisualRedraw();
  },()=>{animalWorldLoading.delete(kind);animalWorldFailed.add(kind)});
 }
 function startCitizenLoading(){ /* chargement lors de la découverte de la tribu */ }
@@ -3462,7 +3472,7 @@ function loadEnvironmentModels(){
    }});
    environmentModels.set(name,gltf.scene);
    // Rebuild visible chunk once an asset is available, without changing simulation state.
-   if(chunk&&worldGroup)drawChunk();
+   queueWorldVisualRedraw();
   },e=>console.warn('Décor 3D de secours pour '+name,e));
  }
 }

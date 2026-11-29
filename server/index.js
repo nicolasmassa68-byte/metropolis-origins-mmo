@@ -1689,6 +1689,109 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
+// V58.9 : renommer un enclos de sa propre tribu (aucun autre joueur affecté).
+app.post('/api/enclosures/rename',auth,throttle('pen-rename',24,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id),name=String(req.body?.name||'').trim();
+ if(!Number.isSafeInteger(id)||id<1||name.length<2||name.length>32||
+    !/^[\\p{L}\\p{N} '\\-]+$/u.test(name))
+  return res.status(400).json({error:'Nom d’enclos invalide (2 à 32 lettres, chiffres et espaces)'});
+ const found=await pool.query(`UPDATE origins_buildings SET custom_name=$1
+   WHERE id=$2 AND player_id=$3 AND kind='pen'
+   RETURNING id,custom_name`,[name,id,req.player.id]);
+ if(!found.rowCount)return res.status(404).json({error:'Enclos introuvable'});
+ res.json({ok:true,enclosure:found.rows[0]});
+});
+async function lockedFarm(client,playerId,buildingId){
+ const farm=(await client.query(`SELECT f.* FROM origins_farm_plots f
+   JOIN origins_buildings b ON b.id=f.building_id
+   WHERE f.building_id=$1 AND f.player_id=$2 AND b.player_id=$2 AND b.kind='farm'
+   FOR UPDATE OF f`,[buildingId,playerId])).rows[0];
+ if(!farm)throw Object.assign(Error('Champ introuvable ou non terminé'),{status:404});
+ return farm;
+}
+app.post('/api/farms/plant',auth,throttle('farm-plant',30,60*1000),async(req,res)=>{
+ const buildingId=Number(req.body?.buildingId),crop=String(req.body?.crop||'');
+ if(!Number.isSafeInteger(buildingId)||buildingId<1||!Object.hasOwn(CROPS,crop))
+  return res.status(400).json({error:'Choisis un champ et une culture valide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const plot=await lockedFarm(client,player.id,buildingId);
+  if(plot.crop)throw Object.assign(Error('Ce champ possède déjà une culture. Récolte ou arrache-la avant de replanter.'),{status:409});
+  const seedCost=CROPS[crop].seedCost;
+  if(Number(player.food)<seedCost)throw Object.assign(Error('Réserves de nourriture insuffisantes pour les semences'),{status:409});
+  await client.query('UPDATE origins_players SET food=food-$2 WHERE id=$1',[player.id,seedCost]);
+  await client.query(`UPDATE origins_farm_plots
+    SET crop=$2,planted_day=$3,progress=0,last_tick_day=$3,watered_day=NULL
+    WHERE building_id=$1`,[buildingId,crop,worldDay()]);
+  await client.query('COMMIT');
+  res.json({ok:true,crop,seedCost,day:worldDay(),message:'Culture semée, arrose si le temps est sec.'});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de planter'})}
+ finally{client.release()}
+});
+app.post('/api/farms/water',auth,throttle('farm-water',30,60*1000),async(req,res)=>{
+ const buildingId=Number(req.body?.buildingId);
+ if(!Number.isSafeInteger(buildingId)||buildingId<1)return res.status(400).json({error:'Champ invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  const plot=await lockedFarm(client,req.player.id,buildingId);
+  if(!plot.crop||!CROPS[plot.crop])throw Object.assign(Error('Plante une culture avant de l’arroser'),{status:409});
+  if(Number(plot.progress)>=CROPS[plot.crop].days)throw Object.assign(Error('Culture mûre : récolte-la'),{status:409});
+  if(Number(plot.watered_day)===worldDay())throw Object.assign(Error('Champ déjà arrosé aujourd’hui'),{status:409});
+  if(['Pluie','Orage'].includes(weather().kind))
+   throw Object.assign(Error('La pluie arrose déjà ce champ aujourd’hui'),{status:409});
+  await client.query('UPDATE origins_farm_plots SET watered_day=$2 WHERE building_id=$1',[buildingId,worldDay()]);
+  await client.query('COMMIT');res.json({ok:true,wateredDay:worldDay()});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Arrosage impossible'})}
+ finally{client.release()}
+});
+app.post('/api/farms/harvest',auth,throttle('farm-harvest',30,60*1000),async(req,res)=>{
+ const buildingId=Number(req.body?.buildingId);
+ if(!Number.isSafeInteger(buildingId)||buildingId<1)return res.status(400).json({error:'Champ invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const plot=await lockedFarm(client,player.id,buildingId);
+  const crop=CROPS[plot.crop];
+  if(!crop||Number(plot.progress)<crop.days)throw Object.assign(Error('La culture n’est pas encore mûre'),{status:409});
+  const stores=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_buildings
+    WHERE player_id=$1 AND kind='store'`,[player.id])).rows[0].n);
+  const cap=resourceCaps(stores).food;
+  if(Number(player.food)+crop.yield>cap)
+   throw Object.assign(Error('Stockage de nourriture insuffisant : libère '+(Number(player.food)+crop.yield-cap)+' places'),{status:409});
+  await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[player.id,crop.yield]);
+  await client.query(`UPDATE origins_farm_plots
+    SET crop=NULL,planted_day=NULL,progress=0,last_tick_day=$2,watered_day=NULL
+    WHERE building_id=$1`,[buildingId,worldDay()]);
+  await client.query('COMMIT');
+  res.json({ok:true,crop:plot.crop,food:crop.yield});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Récolte impossible'})}
+ finally{client.release()}
+});
+app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res)=>{
+ const buildingId=Number(req.body?.buildingId);
+ if(!Number.isSafeInteger(buildingId)||buildingId<1)return res.status(400).json({error:'Champ invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  const plot=await lockedFarm(client,req.player.id,buildingId);
+  if(!plot.crop)throw Object.assign(Error('Champ déjà vide'),{status:409});
+  await client.query(`UPDATE origins_farm_plots
+    SET crop=NULL,planted_day=NULL,progress=0,last_tick_day=$2,watered_day=NULL
+    WHERE building_id=$1`,[buildingId,worldDay()]);
+  await client.query('COMMIT');res.json({ok:true});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
+ finally{client.release()}
+});
 app.get('/api/config',(req,res)=>res.json({version:58.9,release:'58.9',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{

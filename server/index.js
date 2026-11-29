@@ -1024,7 +1024,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.12,release:'58.12',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.13,release:'58.13',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1067,6 +1067,104 @@ function foodRate(peopleCount,animals){
  const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen;
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
+}
+// V58.13 : bilan prévisionnel à partir des mêmes règles de production que syncVillage.
+// Deux jours de jeu par heure réelle. Les expéditions, récoltes manuelles et les
+// plafonds de stockage ne sont PAS comptés comme un revenu permanent.
+function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,
+                          workOrders,constructionSites,expedition,scouting,farmPlots,
+                          enclosures,couples,discoveryCount}){
+ const keys=['wood','stone','food','knowledge'];
+ const daily=Object.fromEntries(keys.map(k=>[k,Number(bonuses.passive?.[k]||0)]));
+ const byJob={};
+ const busy=new Set([
+  ...workOrders.map(w=>String(w.person_id)),
+  ...constructionSites.filter(c=>c.worker_id).map(c=>String(c.worker_id)),
+  ...(expedition?.person_id?[String(expedition.person_id)]:[]),
+  ...(scouting?.person_id?[String(scouting.person_id)]:[])
+ ]);
+ const culture=CULTURES[player.race]||CULTURES.human;
+ const workers=[];
+ const jobCounts={};
+ for(const p of people){
+  const job=p.job;
+  jobCounts[job]=(jobCounts[job]||0)+1;
+  if(Number(p.age)<16||Number(p.health)<=20||p.training_until_day||busy.has(String(p.id)))continue;
+  let key=production[job],amount=job==='chasseur'?2:job==='pêcheur'?3:1;
+  if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput}
+  if(!key||(job==='pêcheur'&&!buildingCounts.port))continue;
+  if(job===culture.passiveJob&&key===culture.passiveResource)amount++;
+  if(job===culture.specialty&&resources.heritage_researched)amount++;
+  if(job==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+  if(job==='savant')amount+=bonuses.workerBonus.scholar;
+  if(job==='pêcheur')amount+=bonuses.workerBonus.fisher;
+  amount+=Number(p.skill?.bonus||0);
+  daily[key]+=amount;
+  byJob[job]??={job,resource:key,workers:0,perDay:0,perHour:0};
+  byJob[job].workers++;
+  byJob[job].perDay+=amount;
+  workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
+ }
+ for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
+ const consumption=foodRate(people.length,animals);
+ const row=keys.map(key=>{
+  const productionHour=daily[key]*2;
+  const consumptionHour=key==='food'?consumption.total:0;
+  const netHour=productionHour-consumptionHour;
+  const stock=Number(resources[key]||0),cap=Number(bonuses.storageCaps[key]||0);
+  return {key,stock,capacity:cap,productionHour,consumptionHour,netHour,
+   // Pas de décompte trompeur si le stock est plein ou si le solde est positif.
+   autonomyHours:key==='food'&&netHour<0?Math.round(stock/(-netHour)*10)/10:null};
+ });
+ const species={};
+ for(const a of animals){
+  const kind=a.species||'autre';
+  species[kind]??={species:kind,count:0,males:0,females:0,consumptionHour:0};
+  species[kind].count++;
+  if(a.sex==='M')species[kind].males++;
+  else if(a.sex==='F')species[kind].females++;
+  species[kind].consumptionHour+=HOURLY_FOOD[kind]||0;
+ }
+ const average=rows=>rows.length?
+  Math.round(rows.reduce((sum,p)=>sum+Number(p||0),0)/rows.length):null;
+ const adults=people.filter(p=>Number(p.age)>=16);
+ const constructions=constructionSites.map(s=>({id:s.id,kind:s.kind,worker_name:s.worker_name,
+  started_at:s.started_at,duration_ms:s.duration_ms}));
+ const crops=farmPlots.map(p=>({buildingId:p.building_id,name:p.custom_name||'Champ '+p.x+', '+p.y,
+  crop:p.crop||null,progress:Number(p.progress)||0,
+  days:CROPS[p.crop]?.days||0,ready:Boolean(p.ready),
+  seasonal:CROPS[p.crop]?.seasons.includes(season())||false,
+  watered:Number(p.watered_day)===worldDay()||['Pluie','Orage'].includes(weather().kind),
+  potentialYield:CROPS[p.crop]?.yield||0}));
+ const buildings=Object.entries(buildingCounts).map(([kind,count])=>({
+  kind,count,description:BUILDING_EFFECTS[kind]||'',underConstruction:constructionSites.filter(s=>s.kind===kind).length
+ })).sort((a,b)=>a.kind.localeCompare(b.kind));
+ return {
+  basis:'Prévision instantanée : production automatique par jour de jeu × 2, pour une heure réelle. Hors récoltes manuelles, missions, dépenses de construction et limitations du stockage.',
+  dayLengthMinutes:DAY_MS/60000,day:worldDay(),season:season(),
+  resources:row,productionByJob:Object.values(byJob),productiveCitizens:workers,
+  passivePerDay:bonuses.passive,
+  citizens:{total:people.length,adults:adults.length,children:people.length-adults.length,
+   available:adults.filter(p=>Number(p.health)>20&&!p.training_until_day&&!busy.has(String(p.id))).length,
+   busy:adults.filter(p=>busy.has(String(p.id))).length,
+   training:people.filter(p=>Boolean(p.training_until_day)).length,
+   averageHealth:average(people.map(p=>p.health)),averageEnergy:average(people.map(p=>p.energy)),
+   averageHunger:average(people.map(p=>p.hunger)),jobCounts,couples:couples.length},
+  animals:{total:animals.length,capacity:Number(bonuses.animalCapacity)||0,
+   consumptionHour:consumption.animals,species:Object.values(species),
+   averageHealth:average(animals.map(a=>a.health)),averageHunger:average(animals.map(a=>a.hunger)),
+   averageThirst:average(animals.map(a=>a.thirst)),
+   enclosures:enclosures.map(p=>({id:p.id,name:p.custom_name||'Enclos '+p.x+', '+p.y,
+    occupied:Number(p.occupied),capacity:Number(p.capacity)}))},
+  buildings:{total:Object.values(buildingCounts).reduce((a,b)=>a+Number(b),0),
+   byType:buildings,inProgress:constructions,
+   caps:bonuses.storageCaps,workerBonus:bonuses.workerBonus,
+   energyBonus:bonuses.dailyEnergy,healthBonus:bonuses.dailyHealth},
+  farms:{total:farmPlots.length,planted:crops.filter(c=>c.crop).length,
+   ready:crops.filter(c=>c.ready).length,crops},
+  exploration:{discoveredTiles:Number(discoveryCount||0),
+   expeditionActive:Boolean(expedition),scoutActive:Boolean(scouting)}
+ };
 }
 // Appelé sous verrou origins_players FOR UPDATE : une seule affectation à la fois.
 async function availablePen(client,playerId,preferred){
@@ -1641,7 +1739,10 @@ async function syncVillage(id){
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),scouting,knownTribes,traps,activeBreeder,world:worldClock()};
+    const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
+    const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
+      bonuses,workOrders,constructionSites,expedition,scouting,farmPlots,enclosures,couples,discoveryCount});
+    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),scouting,knownTribes,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -1915,7 +2016,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.12,release:'58.12',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.13,release:'58.13',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

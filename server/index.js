@@ -935,6 +935,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     if(!person||person.age<16)throw Object.assign(Error('Habitant introuvable ou trop jeune'),{status:400});
     if(person.training_until_day&&person.training_until_day>worldDay())throw Object.assign(Error('Cet habitant est déjà en formation'),{status:409});
     if(person.job===job)throw Object.assign(Error('Cet habitant exerce déjà ce métier'),{status:409});
+    if((await client.query('SELECT 1 FROM origins_work_orders WHERE person_id=$1 AND player_id=$2 AND completed_at IS NULL',[id,req.player.id])).rowCount)
+      throw Object.assign(Error('Cet habitant est en mission de travail : attends son retour avant de changer de métier'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const until=job==='sans métier'?null:worldDay()+TRAINING_DAYS;
@@ -1240,49 +1242,69 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
   res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le piège'});
  }finally{client.release()}
 });
-// V55 : récolte manuelle d'une parcelle explorée, validée et créditée côté serveur.
-app.post('/api/harvest',auth,throttle('harvest',45,60*1000),async(req,res)=>{
- const x=req.body?.x,y=req.body?.y;
- if(!validateCoord(x,y))return res.status(400).json({error:'Coordonnées invalides'});
+// V56 : mission de récolte chronométrée. Aucun stock n'est crédité au départ.
+// Le gain arrive seulement après l'aller, le travail et le retour, via syncVillage().
+app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
+ const x=req.body?.x,y=req.body?.y,personId=Number(req.body?.workerId);
+ if(!validateCoord(x,y)||!Number.isSafeInteger(personId)||personId<1)
+  return res.status(400).json({error:'Sélectionne une parcelle et un habitant'});
  const kind=naturalKind(x,y);
- if(!kind)return res.status(400).json({error:'Aucun arbre, rocher ou plant récoltable sur cette parcelle'});
+ if(!kind)return res.status(400).json({error:'Aucune ressource exploitable sur cette parcelle'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id,wood,stone,food FROM origins_players WHERE id=$1 FOR UPDATE',
+  const player=(await client.query('SELECT id,x,y FROM origins_players WHERE id=$1 FOR UPDATE',
     [req.player.id])).rows[0];
+  const worker=(await client.query(`SELECT id,name,age,job,health,training_until_day
+    FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,req.player.id])).rows[0];
+  if(!worker||worker.age<16||worker.health<=20)
+   throw Object.assign(Error('Cet habitant ne peut pas effectuer la mission'),{status:409});
+  const required=WORK_REQUIRED_JOB[kind];
+  if(worker.job!==required||worker.training_until_day)
+   throw Object.assign(Error('Il faut un '+required+' ayant terminé sa formation'),{status:409});
   const known=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
     [req.player.id,x,y]);
-  if(!known.rowCount)throw Object.assign(Error('Explore cette parcelle avant de récolter ses ressources'),{status:403});
-  const busy=await client.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2',[x,y]);
-  if(busy.rowCount)throw Object.assign(Error('Une construction occupe cette parcelle : récolte ailleurs'),{status:409});
-  const state=(await client.query('SELECT kind,remaining,updated_day FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3 FOR UPDATE',
+  if(!known.rowCount)throw Object.assign(Error('Cette parcelle doit être explorée'),{status:403});
+  const occupied=await client.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2',[x,y]);
+  if(occupied.rowCount)throw Object.assign(Error('Une construction occupe cette parcelle'),{status:409});
+  const state=(await client.query(`SELECT kind,remaining,updated_day
+    FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3`,
     [req.player.id,x,y])).rows[0];
-  const today=worldDay(),rule=NATURAL_KIND_RULES[kind];
-  const current=naturalAmount(kind,state?.kind===kind?state:null,today);
-  if(current.remaining===0)throw Object.assign(Error('Cette parcelle est épuisée. Reprise au jour '+current.next_day),{status:409});
-  const stores=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",
-    [req.player.id])).rows[0].n);
-  const maxStorage=1000+200*Math.min(5,stores);
-  const free=Math.max(0,maxStorage-Number(player[kind]||0));
-  if(!free)throw Object.assign(Error('Ton stockage de '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+' est plein'),{status:409});
-  const amount=Math.min(current.remaining,rule.yield,free);
-  await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
-    VALUES($1,$2,$3,$4,$5,$6)
-    ON CONFLICT(player_id,x,y) DO UPDATE
-    SET kind=EXCLUDED.kind,remaining=EXCLUDED.remaining,updated_day=EXCLUDED.updated_day`,
-    [req.player.id,x,y,kind,current.remaining-amount,today]);
-  await client.query(`UPDATE origins_players SET ${kind}=${kind}+$2 WHERE id=$1`,
-    [req.player.id,amount]);
+  const available=naturalAmount(kind,state?.kind===kind?state:null,worldDay());
+  if(!available.remaining)throw Object.assign(Error('Le gisement est épuisé. Attends sa repousse.'),{status:409});
+  const orders=(await client.query(`SELECT person_id,x,y FROM origins_work_orders
+   WHERE player_id=$1 AND completed_at IS NULL`,[req.player.id])).rows;
+  if(orders.some(w=>String(w.person_id)===String(personId)))
+   throw Object.assign(Error('Cet habitant est déjà en mission'),{status:409});
+  if(orders.some(w=>Number(w.x)===x&&Number(w.y)===y))
+   throw Object.assign(Error('Un autre habitant travaille déjà sur cette parcelle'),{status:409});
+  if(orders.length>=3)throw Object.assign(Error('Maximum trois missions de travail simultanées'),{status:409});
+  const cap=1000+200*Math.min(5,Number((await client.query(`SELECT COUNT(*)::int AS n
+   FROM origins_buildings WHERE player_id=$1 AND kind='store'`,[req.player.id])).rows[0].n));
+  const stock=Number((await client.query(`SELECT ${kind} AS stock FROM origins_players WHERE id=$1`,
+    [req.player.id])).rows[0].stock);
+  if(stock>=cap)throw Object.assign(Error('Stockage de ressources plein'),{status:409});
+  const xp=(await client.query(`SELECT xp FROM origins_profession_xp
+    WHERE person_id=$1 AND player_id=$2 AND job=$3`,[personId,req.player.id,required])).rows[0]?.xp||0;
+  const level=professionLevel(xp);
+  const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
+  const duration=workDuration(kind,level,distance);
+  const work=(await client.query(`INSERT INTO origins_work_orders
+    (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+    RETURNING id,player_id,person_id,x,y,kind,started_at,outward_ms,work_ms,return_ms`,
+    [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms])).rows[0];
   await client.query('COMMIT');
-  const remaining=current.remaining-amount;
-  res.json({ok:true,x,y,kind,gained:amount,remaining,max:rule.max,
-   next_day:remaining===rule.max?null:today+rule.regenDays});
+  res.status(202).json({ok:true,workOrder:{...work,person_name:worker.name},
+    total_ms:duration.outward_ms+duration.work_ms+duration.return_ms,
+    message:worker.name+' part travailler. Les ressources et l’expérience seront gagnées au retour.'});
  }catch(e){
   await client.query('ROLLBACK');
+  if(e.code==='23505')return res.status(409).json({error:'Habitant ou parcelle déjà occupé par une mission'});
   if(e.status)return res.status(e.status).json({error:e.message});
-  console.error('Récolte V55',e);return res.status(500).json({error:'Impossible de récolter cette parcelle'});
+  console.error('Mission de récolte V56',e);
+  return res.status(500).json({error:'Impossible de lancer la mission de récolte'});
  }finally{client.release()}
 });
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{

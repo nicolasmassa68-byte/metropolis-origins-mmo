@@ -321,3 +321,58 @@ button:not(:disabled):active{transform:scale(.985)}
   top:max(12px,calc(env(safe-area-inset-top,0px) + 8px))!important;
  }
 }
+
+/* Mobile layout V4: stable, symmetrical HUD clear of iOS status bar. */
+@media(max-width:899px){
+ #game:not([hidden]) .hud{
+  position:fixed!important;
+  top:max(62px,calc(env(safe-area-inset-top,0px) + 10px))!important;
+  left:0!important;right:0!important;
+  width:100%!important;max-width:100%!important;
+  box-sizing:border-box!important;
+  display:flex!important;align-items:flex-start!important;justify-content:space-between!important;
+  padding:0 12px!important;gap:8px!important;transform:none!important;
+  z-index:6!important;pointer-events:none!important;
+ }
+ #game:not([hidden]) .hud #villageCard{
+  position:relative!important;left:auto!important;right:auto!important;
+  margin:0!important;transform:none!important;
+  width:min(300px,calc(100vw - 130px))!important;
+  max-width:min(300px,calc(100vw - 130px))!important;
+  flex:0 1 auto!important;min-width:0!important;
+  box-sizing:border-box!important;pointer-events:auto!important;
+ }
+ #game:not([hidden]) .hud .actions{
+  position:static!important;top:auto!important;left:auto!important;right:auto!important;
+  display:grid!important;grid-template-columns:repeat(2,42px)!important;
+  gap:7px!important;margin:0!important;align-self:flex-start!important;
+  flex:0 0 auto!important;max-width:none!important;
+  pointer-events:auto!important;
+ }
+ #game:not([hidden]) .hud .actions button{
+  width:42px!important;min-width:42px!important;max-width:42px!important;
+  height:42px!important;min-height:42px!important;
+  padding:2px!important;border-radius:12px!important;
+ }
+ #game:not([hidden]) #overviewLauncher{
+  position:fixed!important;
+  bottom:calc(94px + env(safe-area-inset-bottom,0px))!important;
+  left:auto!important;right:12px!important;
+  max-width:calc(50vw - 18px)!important;
+  min-height:42px!important;margin:0!important;
+  transform:none!important;z-index:67!important;
+  white-space:nowrap!important;padding:8px 11px!important;
+ }
+ #game:not([hidden]) .dock{
+  position:fixed!important;
+  bottom:max(12px,env(safe-area-inset-bottom,0px))!important;
+  left:12px!important;right:12px!important;
+  width:calc(100% - 24px)!important;max-width:calc(100% - 24px)!important;
+  transform:none!important;box-sizing:border-box!important;
+  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  z-index:70!important;
+ }
+}
+@media(max-height:500px) and (orientation:landscape){
+ #game:not([hidden]) .hud{top:max(12px,calc(env(safe-area-inset-top,0px) + 6px))!important}
+}

@@ -1,0 +1,805 @@
+{
+  "version": 1,
+  "generator": "Blender procedural asset factory",
+  "count": 133,
+  "assets": {
+    "models/human_citizen_male.glb": {
+      "bytes": 207284,
+      "meshes": 23,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/human_citizen_female.glb": {
+      "bytes": 224932,
+      "meshes": 25,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/human_citizen_child_male.glb": {
+      "bytes": 209612,
+      "meshes": 23,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/human_citizen_child_female.glb": {
+      "bytes": 222768,
+      "meshes": 25,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dwarf_citizen_male.glb": {
+      "bytes": 259176,
+      "meshes": 28,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dwarf_citizen_female.glb": {
+      "bytes": 279084,
+      "meshes": 30,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dwarf_citizen_child_male.glb": {
+      "bytes": 261504,
+      "meshes": 28,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dwarf_citizen_child_female.glb": {
+      "bytes": 281408,
+      "meshes": 30,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/elf_citizen_male.glb": {
+      "bytes": 219040,
+      "meshes": 25,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/elf_citizen_female.glb": {
+      "bytes": 229952,
+      "meshes": 27,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/elf_citizen_child_male.glb": {
+      "bytes": 205644,
+      "meshes": 25,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/elf_citizen_child_female.glb": {
+      "bytes": 236768,
+      "meshes": 27,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dragon_citizen_male.glb": {
+      "bytes": 213624,
+      "meshes": 30,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dragon_citizen_female.glb": {
+      "bytes": 235784,
+      "meshes": 32,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dragon_citizen_child_male.glb": {
+      "bytes": 224944,
+      "meshes": 30,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/dragon_citizen_child_female.glb": {
+      "bytes": 240356,
+      "meshes": 32,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/orc_citizen_male.glb": {
+      "bytes": 212584,
+      "meshes": 25,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/orc_citizen_female.glb": {
+      "bytes": 225740,
+      "meshes": 27,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/orc_citizen_child_male.glb": {
+      "bytes": 214912,
+      "meshes": 25,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/orc_citizen_child_female.glb": {
+      "bytes": 230308,
+      "meshes": 27,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/fairy_citizen_male.glb": {
+      "bytes": 227656,
+      "meshes": 25,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/fairy_citizen_female.glb": {
+      "bytes": 238560,
+      "meshes": 27,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/fairy_citizen_child_male.glb": {
+      "bytes": 223240,
+      "meshes": 25,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/fairy_citizen_child_female.glb": {
+      "bytes": 238636,
+      "meshes": 27,
+      "materials": 9,
+      "animations": 0
+    },
+    "models/human_chief.glb": {
+      "bytes": 62268,
+      "meshes": 9,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/human_hut.glb": {
+      "bytes": 60464,
+      "meshes": 9,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/human_store.glb": {
+      "bytes": 80456,
+      "meshes": 11,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/human_work.glb": {
+      "bytes": 68744,
+      "meshes": 10,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/human_pen.glb": {
+      "bytes": 57180,
+      "meshes": 8,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/human_port.glb": {
+      "bytes": 48340,
+      "meshes": 7,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/human_palisade.glb": {
+      "bytes": 17096,
+      "meshes": 9,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/human_guard.glb": {
+      "bytes": 41880,
+      "meshes": 6,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/human_fire.glb": {
+      "bytes": 122396,
+      "meshes": 15,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/human_farm.glb": {
+      "bytes": 56364,
+      "meshes": 21,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/human_gather.glb": {
+      "bytes": 17444,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/human_decor.glb": {
+      "bytes": 9992,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/human_sawmill.glb": {
+      "bytes": 67052,
+      "meshes": 9,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/human_quarry.glb": {
+      "bytes": 75664,
+      "meshes": 14,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/human_reservoir.glb": {
+      "bytes": 108056,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "models/dwarf_chief.glb": {
+      "bytes": 90528,
+      "meshes": 13,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/dwarf_hut.glb": {
+      "bytes": 88724,
+      "meshes": 13,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/dwarf_store.glb": {
+      "bytes": 106472,
+      "meshes": 15,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/dwarf_work.glb": {
+      "bytes": 97004,
+      "meshes": 14,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/dwarf_pen.glb": {
+      "bytes": 57180,
+      "meshes": 8,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/dwarf_port.glb": {
+      "bytes": 48340,
+      "meshes": 7,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/dwarf_palisade.glb": {
+      "bytes": 17096,
+      "meshes": 9,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/dwarf_guard.glb": {
+      "bytes": 41892,
+      "meshes": 6,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/dwarf_fire.glb": {
+      "bytes": 129136,
+      "meshes": 15,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/dwarf_farm.glb": {
+      "bytes": 56364,
+      "meshes": 21,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dwarf_gather.glb": {
+      "bytes": 17444,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dwarf_decor.glb": {
+      "bytes": 9988,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dwarf_sawmill.glb": {
+      "bytes": 67052,
+      "meshes": 9,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dwarf_quarry.glb": {
+      "bytes": 74812,
+      "meshes": 14,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/dwarf_reservoir.glb": {
+      "bytes": 108052,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "models/elf_chief.glb": {
+      "bytes": 91052,
+      "meshes": 11,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/elf_hut.glb": {
+      "bytes": 89248,
+      "meshes": 11,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/elf_store.glb": {
+      "bytes": 109240,
+      "meshes": 13,
+      "materials": 8,
+      "animations": 0
+    },
+    "models/elf_work.glb": {
+      "bytes": 97528,
+      "meshes": 12,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/elf_pen.glb": {
+      "bytes": 57180,
+      "meshes": 8,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/elf_port.glb": {
+      "bytes": 48336,
+      "meshes": 7,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/elf_palisade.glb": {
+      "bytes": 17096,
+      "meshes": 9,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/elf_guard.glb": {
+      "bytes": 41888,
+      "meshes": 6,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/elf_fire.glb": {
+      "bytes": 129132,
+      "meshes": 15,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/elf_farm.glb": {
+      "bytes": 56360,
+      "meshes": 21,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/elf_gather.glb": {
+      "bytes": 17440,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/elf_decor.glb": {
+      "bytes": 9984,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/elf_sawmill.glb": {
+      "bytes": 67052,
+      "meshes": 9,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/elf_quarry.glb": {
+      "bytes": 73956,
+      "meshes": 14,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/elf_reservoir.glb": {
+      "bytes": 108044,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "models/dragon_chief.glb": {
+      "bytes": 65620,
+      "meshes": 11,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/dragon_hut.glb": {
+      "bytes": 63812,
+      "meshes": 11,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/dragon_store.glb": {
+      "bytes": 83808,
+      "meshes": 13,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/dragon_work.glb": {
+      "bytes": 72092,
+      "meshes": 12,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/dragon_pen.glb": {
+      "bytes": 57180,
+      "meshes": 8,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/dragon_port.glb": {
+      "bytes": 48340,
+      "meshes": 7,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/dragon_palisade.glb": {
+      "bytes": 17100,
+      "meshes": 9,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/dragon_guard.glb": {
+      "bytes": 41896,
+      "meshes": 6,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/dragon_fire.glb": {
+      "bytes": 126888,
+      "meshes": 15,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/dragon_farm.glb": {
+      "bytes": 56368,
+      "meshes": 21,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dragon_gather.glb": {
+      "bytes": 17448,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dragon_decor.glb": {
+      "bytes": 9992,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dragon_sawmill.glb": {
+      "bytes": 67056,
+      "meshes": 9,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/dragon_quarry.glb": {
+      "bytes": 75668,
+      "meshes": 14,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/dragon_reservoir.glb": {
+      "bytes": 108056,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "models/orc_chief.glb": {
+      "bytes": 67184,
+      "meshes": 11,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/orc_hut.glb": {
+      "bytes": 65372,
+      "meshes": 11,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/orc_store.glb": {
+      "bytes": 85168,
+      "meshes": 13,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/orc_work.glb": {
+      "bytes": 73656,
+      "meshes": 12,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/orc_pen.glb": {
+      "bytes": 57180,
+      "meshes": 8,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/orc_port.glb": {
+      "bytes": 48336,
+      "meshes": 7,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/orc_palisade.glb": {
+      "bytes": 17096,
+      "meshes": 9,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/orc_guard.glb": {
+      "bytes": 41892,
+      "meshes": 6,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/orc_fire.glb": {
+      "bytes": 126888,
+      "meshes": 15,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/orc_farm.glb": {
+      "bytes": 56360,
+      "meshes": 21,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/orc_gather.glb": {
+      "bytes": 17440,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/orc_decor.glb": {
+      "bytes": 9984,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/orc_sawmill.glb": {
+      "bytes": 67052,
+      "meshes": 9,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/orc_quarry.glb": {
+      "bytes": 75660,
+      "meshes": 14,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/orc_reservoir.glb": {
+      "bytes": 108048,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "models/fairy_chief.glb": {
+      "bytes": 72236,
+      "meshes": 10,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/fairy_hut.glb": {
+      "bytes": 70428,
+      "meshes": 10,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/fairy_store.glb": {
+      "bytes": 90420,
+      "meshes": 12,
+      "materials": 7,
+      "animations": 0
+    },
+    "models/fairy_work.glb": {
+      "bytes": 78708,
+      "meshes": 11,
+      "materials": 6,
+      "animations": 0
+    },
+    "models/fairy_pen.glb": {
+      "bytes": 57180,
+      "meshes": 8,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_port.glb": {
+      "bytes": 48340,
+      "meshes": 7,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_palisade.glb": {
+      "bytes": 17096,
+      "meshes": 9,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_guard.glb": {
+      "bytes": 41892,
+      "meshes": 6,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/fairy_fire.glb": {
+      "bytes": 124644,
+      "meshes": 15,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/fairy_farm.glb": {
+      "bytes": 56364,
+      "meshes": 21,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_gather.glb": {
+      "bytes": 17444,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_decor.glb": {
+      "bytes": 9988,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_sawmill.glb": {
+      "bytes": 67052,
+      "meshes": 9,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_quarry.glb": {
+      "bytes": 74812,
+      "meshes": 14,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/fairy_reservoir.glb": {
+      "bytes": 108052,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "environment/broadleaf.glb": {
+      "bytes": 70152,
+      "meshes": 8,
+      "materials": 2,
+      "animations": 0
+    },
+    "environment/conifer.glb": {
+      "bytes": 16604,
+      "meshes": 5,
+      "materials": 2,
+      "animations": 0
+    },
+    "environment/sapling.glb": {
+      "bytes": 74772,
+      "meshes": 8,
+      "materials": 2,
+      "animations": 0
+    },
+    "environment/boulder.glb": {
+      "bytes": 4916,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "environment/bush.glb": {
+      "bytes": 60336,
+      "meshes": 6,
+      "materials": 1,
+      "animations": 0
+    },
+    "environment/flowers.glb": {
+      "bytes": 147912,
+      "meshes": 18,
+      "materials": 2,
+      "animations": 0
+    },
+    "environment/reeds.glb": {
+      "bytes": 20856,
+      "meshes": 12,
+      "materials": 1,
+      "animations": 0
+    },
+    "environment/grass_clump.glb": {
+      "bytes": 22892,
+      "meshes": 14,
+      "materials": 1,
+      "animations": 0
+    },
+    "animals/rabbit.glb": {
+      "bytes": 161816,
+      "meshes": 17,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/deer.glb": {
+      "bytes": 170376,
+      "meshes": 17,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/boar.glb": {
+      "bytes": 135068,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/wolf.glb": {
+      "bytes": 141820,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/cow.glb": {
+      "bytes": 137324,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/bull.glb": {
+      "bytes": 172632,
+      "meshes": 17,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/horse.glb": {
+      "bytes": 155840,
+      "meshes": 16,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/sheep.glb": {
+      "bytes": 243532,
+      "meshes": 27,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/goat.glb": {
+      "bytes": 170384,
+      "meshes": 17,
+      "materials": 4,
+      "animations": 0
+    },
+    "animals/chicken.glb": {
+      "bytes": 137336,
+      "meshes": 15,
+      "materials": 4,
+      "animations": 0
+    },
+    "environment/water_tile.glb": {
+      "bytes": 23008,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    }
+  }
+}

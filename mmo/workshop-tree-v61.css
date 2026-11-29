@@ -1,0 +1,35 @@
+/* V61 — navigation des technologies et paliers, responsive */
+#game #workshopPanel .workshop-tools{display:grid;gap:8px;margin:12px 0 15px;padding:12px;border:1px solid #bca87c70;border-radius:13px;background:linear-gradient(130deg,#203f31,#122d24)}
+#game #workshopPanel .workshop-tools label{color:#ffe0ad;font-size:12px;font-weight:750}
+#game #workshopPanel #workshopSearch{box-sizing:border-box;width:100%;height:44px;min-width:0;background:#10291e;color:#fff4d8;border:1px solid #aeb9958e;border-radius:11px;padding:10px 12px;font-size:16px}
+#game #workshopPanel .workshop-status-filters{display:flex;align-items:center;gap:6px;max-width:100%;overflow-x:auto;padding:3px 1px 5px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+#game #workshopPanel .workshop-state{flex:0 0 auto;min-height:36px;border-radius:22px!important;padding:7px 10px!important;font-size:11px!important;background:#244737!important;color:#e5e9d8!important;border:1px solid #87997780!important}
+#game #workshopPanel .workshop-state.selected{background:#dbbd81!important;color:#1c3025!important;border-color:#ffe7b0!important;font-weight:750}
+#game #workshopPanel .workshop-roadmap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:11px 0 16px}
+#game #workshopPanel .workshop-milestone{min-width:0;display:grid;gap:5px;border:1px solid #78987d86;border-radius:11px;background:#1a3b2e;padding:9px 7px}
+#game #workshopPanel .workshop-milestone.complete{border-color:#c8dc98;background:#26513c}
+#game #workshopPanel .workshop-milestone strong{color:#f4dfb2;font-size:11px}
+#game #workshopPanel .workshop-milestone small{display:block;color:#ccdbcf;font-size:10px;line-height:1.35}
+#game #workshopPanel .workshop-milestone-bar{display:block;height:5px;border-radius:5px;overflow:hidden;background:#0d281d}
+#game #workshopPanel .workshop-milestone-bar i{display:block;height:100%;border-radius:5px;background:#c7cf83}
+#game #workshopPanel .workshop-tree{display:flex!important;flex-direction:column;gap:17px!important;min-width:0}
+#game #workshopPanel .workshop-tier{min-width:0;display:grid;gap:9px}
+#game #workshopPanel .workshop-tier[hidden],#game #workshopPanel .workshop-tech[hidden]{display:none!important}
+#game #workshopPanel .workshop-tier-heading{display:flex;align-items:baseline;justify-content:space-between;gap:9px;padding:9px 10px;border-bottom:1px solid #d5bd8775;background:linear-gradient(90deg,#2c4935,#19372955);border-radius:9px 9px 0 0}
+#game #workshopPanel .workshop-tier-heading strong{color:#ffdc98;font-size:13px}
+#game #workshopPanel .workshop-tier-heading small{color:#bdd2bc;font-size:10px}
+#game #workshopPanel .workshop-tier-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#game #workshopPanel .workshop-tech{min-width:0}
+#game #workshopPanel .workshop-dependencies{display:flex;flex-wrap:wrap;gap:6px}
+#game #workshopPanel .workshop-parent{min-height:32px!important;padding:5px 9px!important;border-radius:8px!important;background:#493c2e!important;border:1px solid #d4ae7f75!important;color:#ffdfb4!important;font-size:11px!important;font-weight:600;text-align:left;white-space:normal!important}
+#game #workshopPanel .workshop-parent.complete{background:#244936!important;border-color:#82ba9180!important;color:#d5f3d9!important}
+#game #workshopPanel .workshop-focused{outline:3px solid #f0d39a;outline-offset:3px;box-shadow:0 0 24px #d4ae4f77}
+#game #workshopPanel .workshop-empty{padding:15px;border:1px dashed #b9b89570;border-radius:11px;color:#e5dfc2;text-align:center}
+@media(max-width:750px){
+#game #workshopPanel .workshop-roadmap{grid-template-columns:repeat(3,minmax(0,1fr))}
+#game #workshopPanel .workshop-tier-grid{grid-template-columns:minmax(0,1fr)}
+#game #workshopPanel .workshop-milestone{padding:8px}
+#game #workshopPanel .workshop-tier-heading{flex-wrap:wrap;gap:5px}
+#game #workshopPanel .workshop-tabs{display:flex;overflow-x:auto;flex-wrap:nowrap!important;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+#game #workshopPanel .workshop-tab{flex:0 0 auto;white-space:nowrap!important}}
+@media(max-width:390px){#game #workshopPanel .workshop-roadmap{grid-template-columns:repeat(2,minmax(0,1fr))}}

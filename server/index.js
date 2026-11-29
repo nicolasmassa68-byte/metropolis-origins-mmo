@@ -1995,7 +1995,7 @@ async function syncVillage(id){
       const until=Number(cow.lactation_until_day)||0;
       const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
       const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
-      const potential=activeBreeder&&healthy?days*(2+(techs.has('animal_care')?1:0)):0;
+      const potential=activeBreeder&&healthy?days*(2+Number(bonuses.milkYieldBonus||0)):0;
       const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
       stockMilk+=gained;
       if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
@@ -2640,11 +2640,14 @@ app.post('/api/farms/harvest',auth,throttle('farm-harvest',30,60*1000),async(req
   const plot=await lockedFarm(client,player.id,buildingId);
   const crop=CROPS[plot.crop];
   if(!crop||Number(plot.progress)<crop.days)throw Object.assign(Error('La culture n’est pas encore mûre'),{status:409});
-  const stores=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_buildings
-    WHERE player_id=$1 AND kind='store'`,[player.id])).rows[0].n);
+  const storage=(await client.query(`SELECT COUNT(*)::int AS n,
+    COALESCE(SUM(GREATEST(0,level-1)),0)::int AS upgrades
+    FROM origins_buildings WHERE player_id=$1 AND kind='store'`,
+    [player.id])).rows[0];
   const completed=await activeWorkshopTechs(client,player.id);
-  const harvestAmount=crop.yield+(completed.has('irrigation')?3:0)+(completed.has('rotation')?4:0);
-  const cap=resourceCaps(stores).food;
+  const farmBonuses=bonusForBuildings({store:Number(storage.n)},completed,{store:Number(storage.upgrades)});
+  const harvestAmount=crop.yield+farmBonuses.cropYieldBonus;
+  const cap=farmBonuses.storageCaps.food;
   if(Number(player.food)+harvestAmount>cap)
    throw Object.assign(Error('Stockage de nourriture insuffisant : libère '+(Number(player.food)+harvestAmount-cap)+' places'),{status:409});
   await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[player.id,harvestAmount]);

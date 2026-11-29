@@ -1226,6 +1226,9 @@ body{background:#0b1c16}
 <div class="guide" id="workOrdersSummary" aria-live="polite">⏳ Missions de travail : aucune en cours.</div><div id="expeditionBanner" class="guide" style="display:none" aria-live="polite"></div>
 <div class="field-choice"><label for="expeditionGuide">👣 Explorateur à envoyer</label>
 <select id="expeditionGuide" aria-label="Choisir le citoyen pour la prochaine expédition"></select>
+<label for="expeditionHorse">🐎 Monture (trajets terrestres)</label>
+<select id="expeditionHorse" aria-label="Choisir un cheval adulte pour explorer"><option value="">🚶 À pied</option></select>
+<small class="note">Un cheval adulte et en bonne santé réduit de 35 % la durée des déplacements terrestres. Les voyages en mer restent en bateau.</small>
 <small id="expeditionCapacity" class="note">Départ possible avec un citoyen libre. Plusieurs explorateurs formés permettent plusieurs missions.</small></div><div class="guide">🌳 Touche un arbre, 🪨 un rocher ou 🌿 des plantes : choisis un habitant formé pour l’envoyer travailler. Comme les explorations, il effectue un aller, un temps de travail et un retour. Les ressources et l’expérience sont gagnées à son retour. Les niveaux de métier accélèrent les tâches et améliorent la production.</div><div class="bar"><button data-mode="explore">👆 Consulter la carte</button><button id="north">↑ Nord</button><button id="west">← Ouest</button><button id="east">Est →</button><button id="south">↓ Sud</button></div><button id="quickExplore" class="primary" type="button" style="width:100%;margin-top:9px;min-height:44px">🧭 Explorer une parcelle proche</button>
 <section id="scoutPanel" class="scout-panel" aria-label="Éclaireurs et autres tribus">
  <h3>🔭 Repérer une autre tribu</h3>
@@ -1298,6 +1301,9 @@ body{background:#0b1c16}
  <select id="tradeTarget" aria-label="Choisir une tribu découverte"></select>
  <label for="tradeCitizen">🚶 Citoyen transporteur</label>
  <select id="tradeCitizen" aria-label="Choisir un citoyen transporteur"></select>
+<label for="tradeHorse">🐎 Cheval de transport (facultatif)</label>
+<select id="tradeHorse" aria-label="Choisir un cheval pour le convoi"><option value="">🚶 Transport à pied</option></select>
+<small class="note">−35 % sur les trajets aller et retour avec un cheval disponible. Quantité inchangée (maximum 50) : les futures calèches augmenteront le chargement.</small>
  <label for="tradeKind">🎁 Don ou échange</label>
  <select id="tradeKind"><option value="gift">🎁 Envoyer un don</option><option value="trade">🤝 Proposer un échange</option></select>
  <div class="trade-fields">
@@ -1656,6 +1662,7 @@ function renderCommercePanel(){
   option.value=String(target.id);option.textContent='🏘️ '+target.name;targetSelect.append(option);
  }
  if(known.some(t=>String(t.id)===oldTarget))targetSelect.value=oldTarget;
+ refreshHorseSelect('tradeHorse','🚶 Transport à pied');
  const courierSelect=$('tradeCitizen'),oldCourier=courierSelect.value;
  courierSelect.replaceChildren();
  for(const p of village.people||[]){
@@ -1747,11 +1754,11 @@ for(const field of ['tradeOfferedKind','tradeOfferedAmount','tradeWantedKind','t
 $('tradeSend').onclick=async()=>{
  if(!village||tradeBusy||$('tradeSend').disabled)return;
  const data={targetId:Number($('tradeTarget').value),courierId:Number($('tradeCitizen').value),
-  kind:$('tradeKind').value,offeredKind:$('tradeOfferedKind').value,
+  kind:$('tradeKind').value,horseId:$('tradeHorse').value||null,offeredKind:$('tradeOfferedKind').value,
   offeredAmount:Number($('tradeOfferedAmount').value),
   requestedKind:$('tradeWantedKind').value,requestedAmount:Number($('tradeWantedAmount').value)};
  const target=(village.knownTribes||[]).find(t=>String(t.id)===String(data.targetId));
- const confirmText='Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
+ const confirmText=($('tradeHorse').value?'🐎 Transport à cheval (−35 % de temps de trajet).\n':'')+'Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
    ' vers '+(target?.name||'la tribu')+
    (data.kind==='trade'?' en demandant '+data.requestedAmount+' '+(tradeResourceLabels[data.requestedKind]||data.requestedKind):' en don')+
    ' ? Le chargement sera déduit immédiatement de ta réserve.';
@@ -1764,6 +1771,35 @@ $('tradeSend').onclick=async()=>{
  }catch(e){status('⚠️ '+e.message)}
  finally{tradeBusy=false;renderCommercePanel()}
 };
+
+// V58.24 : disponibilité réelle des montures, commune aux expéditions et aux convois.
+function busyHorseIds(){
+ return new Set([
+  ...(village?.expeditions||[]).filter(e=>e.horse_id).map(e=>String(e.horse_id)),
+  ...(village?.caravansOutgoing||[]).filter(c=>c.horse_id&&c.status!=='completed').map(c=>String(c.horse_id))
+ ]);
+}
+function availableHorses(){
+ const busy=busyHorseIds(),day=Number(village?.world?.day)||1;
+ return (village?.animals||[]).filter(a=>
+  a.species==='cheval'&&day-Number(a.created_day)>=15&&
+  Number(a.health)>=60&&Number(a.hunger)>=50&&Number(a.thirst)>=50&&!busy.has(String(a.id))
+ );
+}
+function refreshHorseSelect(id,walkingLabel){
+ const select=$(id);if(!select)return;
+ const old=select.value;
+ select.replaceChildren();
+ const walking=document.createElement('option');walking.value='';walking.textContent=walkingLabel;select.append(walking);
+ for(const horse of availableHorses()){
+  const opt=document.createElement('option');opt.value=String(horse.id);
+  opt.textContent='🐎 '+(horse.name||'Cheval n°'+horse.id)+' · santé '+horse.health+' %';
+  select.append(opt);
+ }
+ if([...select.options].some(o=>o.value===old))select.value=old;
+ select.disabled=select.options.length===1;
+ select.title=select.disabled?'Aucun cheval adulte libre et en bonne santé.':'+35 % de vitesse sur la distance parcourue';
+}
 
 function activeExpeditions(){return village?.expeditions||[]}
 function caravanActiveCouriers(){
@@ -1797,6 +1833,7 @@ function renderExpeditionGuide(){
  }
  if(available.some(p=>String(p.id)===old))s.value=old;
  s.disabled=!available.length||active.length>=maximum;
+ refreshHorseSelect('expeditionHorse','🚶 À pied');
  $('quickExplore').disabled=s.disabled;
  $('expeditionCapacity').textContent='🧭 '+active.length+'/'+maximum+
   ' expédition(s) en cours · '+explorers+' explorateur(s) formé(s) · '+
@@ -1818,7 +1855,7 @@ function tripView(trips){
   const phase=Date.now()<start+out?'🚶 Aller':Date.now()<start+out+stay?'🔎 Exploration':
    Date.now()<finish?'🏠 Retour':'✅ Terminé';
   const p=document.createElement('p');p.className='note';
-  p.textContent=phase+' · 👣 '+(e.person_name||'Habitant')+
+  p.textContent=phase+' · '+(e.horse_id?'🐎 À cheval':'👣 À pied')+' · '+(e.person_name||'Habitant')+
     ' · parcelle '+e.x+', '+e.y+' · '+timeLabel(remaining)+' restantes';
   b.append(p);
  }
@@ -3783,10 +3820,11 @@ async function launchExpedition(x,y){
   status('Préparation de l’expédition…');
   const personId=Number($('expeditionGuide').value);
   if(!personId)throw Error('Choisis un citoyen disponible pour explorer.');
-  const response=await call('/api/explore','POST',{x,y,personId});
+  const horseId=$('expeditionHorse').value||null;
+  const response=await call('/api/explore','POST',{x,y,personId,horseId});
   tripView([...activeExpeditions(),response.expedition]);
   clearTileSelection();
-  status('🧭 '+(response.expedition?.person_name||'Un habitant')+' part explorer'+(response.speedBonus?' · bonus : -'+Math.round(response.speedBonus*100)+' % sur les trajets':'')+' ; aller, exploration puis retour.');
+  status((response.horsebackBonus?'🐎 ':'🧭 ')+(response.expedition?.person_name||'Un habitant')+' part explorer'+(response.speedBonus?' · bonus explorateur : −'+Math.round(response.speedBonus*100)+' %':'')+(response.horsebackBonus?' · cheval : −35 % sur le trajet terrestre':'')+' ; aller, exploration puis retour.');
   await chunkAt(focus.cx,focus.cy);
   await loadVillage();
  }catch(e){status('⚠️ '+e.message)}
@@ -4206,7 +4244,7 @@ function renderTribeStatistics(){
   ['Faim moyenne',a.averageHunger===null?'—':statFormat(a.averageHunger)+' %'],
   ['Soif moyenne',a.averageThirst===null?'—':statFormat(a.averageThirst)+' %']
  ]);
- const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches',taureau:'🐂 Taureaux'};
+ const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches',taureau:'🐂 Taureaux',cheval:'🐎 Chevaux'};
  for(const t of a.species||[])
   statsRow(herd,animalNames[t.species]||t.species,
    statFormat(t.count)+' · ♂'+statFormat(t.males)+' ♀'+statFormat(t.females)+
@@ -4351,13 +4389,14 @@ async function loadVillage(){
   lapin:creatures.filter(a=>a.species==='lapin').length,
   cochon:creatures.filter(a=>a.species==='cochon').length,
   vache:creatures.filter(a=>a.species==='vache').length,
-  taureau:creatures.filter(a=>a.species==='taureau').length
+  taureau:creatures.filter(a=>a.species==='taureau').length,
+  cheval:creatures.filter(a=>a.species==='cheval').length
  };
  const herdSummary=$('animalSummary');
  herdSummary.replaceChildren();
  const filterBar=document.createElement('div');filterBar.className='livestock-filter-bar';
  for(const [key,icon,title] of [
-  ['all','🐾','Tous'],['lapin','🐇','Lapins'],['cochon','🐖','Cochons'],['vache','🐄','Vaches'],['taureau','🐂','Taureaux']
+  ['all','🐾','Tous'],['lapin','🐇','Lapins'],['cochon','🐖','Cochons'],['vache','🐄','Vaches'],['taureau','🐂','Taureaux'],['cheval','🐎','Chevaux']
  ]){
   const btn=document.createElement('button');btn.type='button';
   btn.className='livestock-filter'+(herdSelectedSpecies===key?' active':'');
@@ -4388,7 +4427,7 @@ async function loadVillage(){
   +'<span>🪵 Enclos <b>'+pens.length+'</b></span>'
   +'<span>🪤 Pièges <b>'+(Number(village.traps)||0)+'</b></span>'
   +'<span class="'+(village.activeBreeder?'breeder-active':'breeder-inactive')+'">'
-  +(village.activeBreeder?'✓ Éleveur actif':'⚠ Sans éleveur')+'</span>';
+  +(village.activeBreeder?'✓ Éleveur actif':'⚠ Sans éleveur')+'</span><span>🐎 Apprivoisement <b>niv. '+(village.horseTaming?.requiredLevel||3)+'</b> · éleveur niv. '+(village.breederLevel||1)+'</span>';
  herdSummary.append(overview);
  const foodSummary=$('animalFoodSummary');
  foodSummary.innerHTML='<strong>🍎 Consommation du troupeau</strong>'

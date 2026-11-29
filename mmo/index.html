@@ -5196,8 +5196,11 @@ function renderCitizenStockGoals(){
   }else if(!target||cap<=0){
    assignment.textContent='— Aucune mission nécessaire pour cet objectif';
   }else if(forecast?.candidateName){
-   assignment.textContent='🙋 '+forecast.candidateName+' disponible · '+
-    (forecast.dispatchTodayAvailable?'Mission possible si une parcelle convient':'Quota quotidien déjà utilisé');
+   const reason=forecast.autoMissionAlreadyRunning?'Une autre initiative est déjà en cours':
+     forecast.workSlotsFull?'Trois missions de travail déjà actives':
+     !forecast.dispatchTodayAvailable?'Limite quotidienne atteinte':
+     'Peut être envoyé si une parcelle exploitable convient';
+   assignment.textContent='🙋 '+forecast.candidateName+' disponible · '+reason;
   }else if(risk||below){
    assignment.textContent='⚠️ Aucun travailleur qualifié libre actuellement';
   }else{

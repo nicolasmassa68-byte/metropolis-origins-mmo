@@ -109,7 +109,7 @@ const BUILDING_EFFECTS=Object.freeze({
  chief:'Centre de la tribu : bâtiment fondateur.',
  hut:'3 places de logement ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
  fire:'+2 énergie par habitant et par jour/foyer (2 foyers pris en compte).',
- farm:'+3 nourritures par jour et par champ (jusqu’à 5 champs).',
+ farm:'Champ interactif : choisis une culture, arrose si nécessaire, attends la saison favorable et récolte manuellement.',
  gather:'+1 nourriture par jour et par zone de collecte (jusqu’à 5 zones).',
  sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
  store:'+80 bois, +60 pierre, +50 nourriture et +40 savoir stockables par réserve (5 réserves prises en compte).',
@@ -132,7 +132,7 @@ function resourceCaps(stores){
 function bonusForBuildings(counts){
  const n=k=>Math.max(0,Number(counts[k]||0));
  return {
-  passive:{wood:2*Math.min(n('sawmill'),5),food:3*Math.min(n('farm'),5)+Math.min(n('gather'),5),stone:0,knowledge:0},
+  passive:{wood:2*Math.min(n('sawmill'),5),food:Math.min(n('gather'),5),stone:0,knowledge:0},
   storageCaps:resourceCaps(n('store')),
   storageCap:resourceCaps(n('store')).wood, // compatibilité anciens clients
 
@@ -143,6 +143,39 @@ function bonusForBuildings(counts){
  };
 }
 
+// V58.9 : une journée de jeu dure 30 minutes réelles ; la saison change tous les 30 jours.
+const CROPS=Object.freeze({
+ wheat:{name:'Blé',icon:'🌾',seasons:['Printemps','Été'],days:3,seedCost:2,yield:17},
+ carrot:{name:'Carottes',icon:'🥕',seasons:['Printemps','Automne'],days:2,seedCost:2,yield:11},
+ potato:{name:'Pommes de terre',icon:'🥔',seasons:['Printemps','Été','Automne'],days:4,seedCost:3,yield:23},
+ cabbage:{name:'Choux',icon:'🥬',seasons:['Automne','Hiver'],days:3,seedCost:2,yield:15}
+});
+const seasonOfDay=day=>seasons[Math.floor((Math.max(1,day)-1)/30)%4];
+const irrigatedOn=(day,wateredDay)=>Number(wateredDay)===day||['Pluie','Orage'].includes(weather(day).kind);
+async function advanceFarmPlots(client,playerId){
+ const today=worldDay();
+ await client.query(`INSERT INTO origins_farm_plots(building_id,player_id,last_tick_day)
+   SELECT id,player_id,$2 FROM origins_buildings
+   WHERE player_id=$1 AND kind='farm' ON CONFLICT(building_id) DO NOTHING`,[playerId,today]);
+ const rows=(await client.query('SELECT * FROM origins_farm_plots WHERE player_id=$1 ORDER BY building_id FOR UPDATE',[playerId])).rows;
+ for(const p of rows){
+  if(!p.crop||!CROPS[p.crop])continue;
+  const crop=CROPS[p.crop];
+  let progress=Number(p.progress),last=Number(p.last_tick_day);
+  if(progress<crop.days){
+   const start=Math.max(last+1,Number(p.planted_day||today)+1,today-13);
+   for(let d=start;d<=today;d++){
+    const growingDay=d-1;
+    if(crop.seasons.includes(seasonOfDay(growingDay))&&irrigatedOn(growingDay,p.watered_day))
+      progress=Math.min(crop.days,progress+1);
+   }
+  }
+  if(progress!==Number(p.progress)||last!==today)
+   await client.query('UPDATE origins_farm_plots SET progress=$2,last_tick_day=$3 WHERE building_id=$1',[p.building_id,progress,today]);
+  p.progress=progress;p.last_tick_day=today;
+ }
+ return rows.map(p=>({...p,ready:Number(p.progress)>=CROPS[p.crop]?.days&&Boolean(p.crop)}));
+}
 const EXPEDITION_MS_PER_TILE=45*1000; // 45 secondes par parcelle à l'aller ET au retour.
 const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food'};
 
@@ -215,6 +248,19 @@ async function init(){
     x INTEGER NOT NULL, y INTEGER NOT NULL, kind VARCHAR(32) NOT NULL,
     created_at TIMESTAMPTZ DEFAULT now(), UNIQUE(x,y)
   )`);
+  // V58.9 : nom personnalisé conservé pour chaque enclos.
+  await pool.query(`ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS custom_name VARCHAR(32)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_farm_plots (
+    building_id BIGINT PRIMARY KEY REFERENCES origins_buildings(id) ON DELETE CASCADE,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    crop VARCHAR(24),
+    planted_day INTEGER,
+    progress INTEGER NOT NULL DEFAULT 0,
+    last_tick_day INTEGER NOT NULL DEFAULT 1,
+    watered_day INTEGER,
+    CHECK(progress>=0)
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_farm_plots_owner ON origins_farm_plots(player_id)`);
   // V57 : migration additive. Les bâtiments existants restent terminés.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_construction_sites(
     id BIGSERIAL PRIMARY KEY,

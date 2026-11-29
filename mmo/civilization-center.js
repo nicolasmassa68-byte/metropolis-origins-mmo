@@ -15,7 +15,8 @@ const sections=[
  {id:'tradePanel',cat:'territoire',icon:'📦',name:'Commerce et dons',desc:'Échanges entre joueurs'},
  {id:'statisticsPanel',cat:'gestion',icon:'📊',name:'Statistiques',desc:'Production, consommation et tendances'},
  {id:'eventsPanel',cat:'gestion',icon:'📜',name:'Chronique',desc:'Événements et rencontres'},
- {id:'settingsPanel',cat:'gestion',icon:'⚙️',name:'Options',desc:'Graphismes et compte'}
+ {id:'settingsPanel',cat:'gestion',icon:'⚙️',name:'Options',desc:'Graphismes et compte'},
+ {id:'startTutorial',cat:'gestion',icon:'❔',name:'Guide de départ',desc:'Revoir les six étapes du tutoriel'}
 ];
 const tabs=[
  {id:'all',label:'Tout'},
@@ -54,6 +55,7 @@ function root(){return byId('moHub')}
 function button(label,cls=''){const b=el('button',cls,label);b.type='button';return b}
 function openPanel(id){
  closeHub();
+ if(id==='startTutorial'){window.dispatchEvent(new Event('mo:tutorial-open'));return;}
  if(id==='buildingDetailsPanel'&&!document.querySelector('#buildingDetailsPanel.active')){
   const btn=document.querySelector('[data-panel="construction"]');if(btn)btn.click();
   return;

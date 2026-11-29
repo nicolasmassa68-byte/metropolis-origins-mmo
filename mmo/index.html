@@ -1112,6 +1112,10 @@ body{background:#0b1c16}
  #game #animalsPanel .livestock-filter-emoji{font-size:21px}
  #game #animalsPanel .livestock-filter small{font-size:9px}
 }
+/* Déblocages et époques V62 */
+#game .workshop-era{font-weight:700;color:#f5dc9a!important}
+#game .workshop-next-era{color:#d9e3ca!important}
+#game .workshop-tech-unlocks{padding:9px 10px;border-radius:9px;border:1px solid #bba47185;background:#203d30;color:#f2dfa9;font-size:12px;line-height:1.55}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -4331,6 +4335,14 @@ function renderWorkshopPanel(){
   '📚 '+currentKnowledge+' savoir en réserve · 👨‍🔬 '+free.length+' savant(s) disponible(s) · Une seule recherche à la fois. Les bonus sont permanents.':
   'Construis puis termine un Atelier pour débloquer les technologies. Il faut aussi au moins un savant adulte formé et libre.';
  summary.append(summaryTitle,description);
+ const progress=workshop.progression;
+ if(progress){
+  const era=document.createElement('p');era.className='workshop-era';
+  const missing=(progress.next?.missing||[]).map(id=>list.find(t=>t.id===id)?.name||id);
+  era.textContent='🏛️ Époque actuelle : '+progress.current.icon+' '+progress.current.name+(progress.next?' · Prochaine : '+progress.next.name+' ('+(progress.next.requires.length-missing.length)+'/'+progress.next.requires.length+' recherches)':' · Dernière époque disponible atteinte');
+  summary.append(era);
+  if(missing.length){const next=document.createElement('p');next.className='workshop-next-era';next.textContent='🔒 Pour progresser : '+missing.join(' · ');summary.append(next)}
+ }
  if(active){
   const tech=list.find(t=>t.id===active.tech_id);
   const title=document.createElement('strong');title.textContent='🔬 Recherche en cours : '+(tech?.name||active.tech_id);
@@ -4429,6 +4441,18 @@ function renderWorkshopPanel(){
   const detail=document.createElement('p');detail.textContent=tech.description;card.append(detail);
   const effect=document.createElement('p');effect.className='workshop-tech-effect';
   effect.textContent='✨ '+tech.effect;card.append(effect);
+  const unlocks=tech.unlocks||{};
+  const buildingLabels=(unlocks.buildings||[]).map(id=>buildNames[id]||id);
+  const jobLabels=unlocks.jobs||[];
+  const eraLabels=unlocks.eras||[];
+  if(buildingLabels.length||jobLabels.length||eraLabels.length){
+   const unlock=document.createElement('p');unlock.className='workshop-tech-unlocks';
+   unlock.textContent=(learned?'🔓 Débloqué : ':'🔒 Débloquera : ')+[
+    buildingLabels.length?'🏗️ '+buildingLabels.join(', '):'',
+    jobLabels.length?'👥 '+jobLabels.join(', '):'',
+    eraLabels.length?'🏛️ Progression vers '+eraLabels.join(', '):''
+   ].filter(Boolean).join(' · ');card.append(unlock);
+  }
   const price=document.createElement('div');price.className='workshop-tech-price';
   price.textContent=workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min avant bonus des savants';card.append(price);
   const prerequisites=document.createElement('div');prerequisites.className='workshop-tech-requirements';

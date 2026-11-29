@@ -417,7 +417,7 @@ async function init(){
   // V58.17 : les vaches sont femelles et les taureaux mâles (migration préservant les animaux).
   await pool.query('ALTER TABLE origins_animals DROP CONSTRAINT IF EXISTS origins_animals_species_check');
   await pool.query("UPDATE origins_animals SET species='taureau' WHERE species='vache' AND sex='M'");
-  await pool.query("ALTER TABLE origins_animals ADD CONSTRAINT origins_animals_species_check CHECK(species IN ('lapin','cochon','vache','taureau') AND (species<>'vache' OR sex='F') AND (species<>'taureau' OR sex='M'))");
+  await pool.query("ALTER TABLE origins_animals ADD CONSTRAINT origins_animals_species_check CHECK(species IN ('lapin','cochon','vache','taureau','cheval') AND (species<>'vache' OR sex='F') AND (species<>'taureau' OR sex='M'))");
   // Les rencontres déjà en attente sont aussi converties, sans les annuler.
   await pool.query("UPDATE origins_animal_encounters SET species='taureau' WHERE species='vache' AND sex='M'").catch(e=>{
     if(e.code!=='42P01')throw e; // Table créée plus bas sur les installations neuves.
@@ -569,6 +569,8 @@ async function init(){
   )`);
   // V58.4 : attribution d'un citoyen par expédition (migration additive).
   await pool.query(`ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL`);
+  await pool.query('ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS horse_id BIGINT REFERENCES origins_animals(id) ON DELETE SET NULL');
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_expedition_per_horse ON origins_expeditions(horse_id) WHERE completed_at IS NULL AND horse_id IS NOT NULL');
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_encounter_expedition_unique ON origins_animal_encounters(expedition_id)`);
   // V58.15 : plusieurs expéditions, jamais deux avec le même citoyen.
   await pool.query('DROP INDEX IF EXISTS origins_one_active_expedition');
@@ -620,6 +622,8 @@ async function init(){
     ON origins_caravans(sender_id,status)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_caravans_target
     ON origins_caravans(target_id,status)`);
+  await pool.query('ALTER TABLE origins_caravans ADD COLUMN IF NOT EXISTS horse_id BIGINT REFERENCES origins_animals(id) ON DELETE SET NULL');
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_horse ON origins_caravans(horse_id) WHERE status<>'completed' AND horse_id IS NOT NULL");
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_courier
     ON origins_caravans(courier_id) WHERE status<>'completed' AND courier_id IS NOT NULL`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_known_tribes (
@@ -1261,11 +1265,13 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
 });
 // Le serveur calcule les récoltes depuis la dernière visite : le navigateur ne peut pas fabriquer des ressources.
 // Le rattrapage est plafonné à 14 jours pour limiter l'accumulation pendant l'absence.
-const MEAT=Object.freeze({lapin:8,cochon:28,vache:40,taureau:45});
+const MEAT=Object.freeze({lapin:8,cochon:28,vache:40,taureau:45,cheval:35});
+const HORSE_TAME_LEVEL=3,HORSE_TAME_FOOD=6,HORSE_TAME_WATER=4;
+const HORSE_ADULT_DAYS=15,HORSE_EXPEDITION_SPEED=.35,HORSE_CARAVAN_SPEED=.35;
 function capacity(pens){return pens*8}
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
-const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2});
-const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3});
+const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2,cheval:1.5});
+const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3,cheval:1.6});
 function waterRate(peopleCount,animals){
  const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_WATER.citizen;
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_WATER[a.species]||0),0);
@@ -1437,10 +1443,10 @@ async function availablePen(client,playerId,preferred){
 // Chaque biome possède une faune plausible ; résultat déterministe pour éviter
 // qu'un rafraîchissement de requête change une rencontre déjà attribuée.
 const WILDLIFE_BY_BIOME=Object.freeze({
-  grass:['lapin','lapin','cochon','vache'],drygrass:['lapin','cochon','vache'],
+  grass:['lapin','lapin','cochon','vache','cheval'],drygrass:['lapin','cochon','vache','cheval','cheval'],
   forest:['lapin','cochon','cochon'],pine:['lapin','cochon'],rainforest:['cochon'],
-  marsh:['cochon','lapin'],scrub:['lapin','cochon'],
-  tundra:['lapin'],highland:['lapin','cochon'],rock:['lapin'],snowrock:['lapin'],
+  marsh:['cochon','lapin'],scrub:['lapin','cochon','cheval'],
+  tundra:['lapin'],highland:['lapin','cochon','cheval'],rock:['lapin'],snowrock:['lapin'],
   desert:['lapin']
 });
 
@@ -1876,8 +1882,8 @@ async function syncVillage(id){
     }
     // V58.17 : gestation, naissance, généalogie et lactation après mise bas.
     const today=worldDay();
-    const gestation={lapin:3,cochon:5,bovin:8};
-    const maturity={lapin:5,cochon:9,bovin:14};
+    const gestation={lapin:3,cochon:5,bovin:8,cheval:12};
+    const maturity={lapin:5,cochon:9,bovin:14,cheval:HORSE_ADULT_DAYS};
     const waiting=(await client.query(
       'SELECT mother_id,father_id,family,due_day FROM origins_animal_pregnancies WHERE player_id=$1 AND due_day<=$2 ORDER BY due_day,mother_id FOR UPDATE',
       [id,today])).rows;
@@ -1931,7 +1937,7 @@ async function syncVillage(id){
         !(m.father_id&&d.father_id&&String(m.father_id)===String(d.father_id))&&
         !(m.mother_id&&d.father_id&&String(m.mother_id)===String(d.father_id))&&
         !(m.father_id&&d.mother_id&&String(m.father_id)===String(d.mother_id));
-      for(const family of ['lapin','cochon','bovin']){
+      for(const family of ['lapin','cochon','bovin','cheval']){
         let match=null;
         for(const pen of penList){
           const inPen=all.filter(a=>String(a.pen_building_id)===String(pen.id));
@@ -2312,6 +2318,25 @@ app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
   if(!r.rowCount)return res.status(404).json({error:'Habitant introuvable'});
   res.json({person:r.rows[0]});
 });
+// V58.24 : montures réservées aux chevaux adultes en bonne santé, jamais à deux missions simultanées.
+async function reserveHorse(client,playerId,horseId){
+ if(horseId===null||horseId===undefined||horseId==='')return null;
+ const n=Number(horseId);
+ if(!Number.isSafeInteger(n)||n<=0)throw Object.assign(Error('Cheval invalide'),{status:400});
+ const animal=(await client.query(
+  "SELECT id,species,created_day,hunger,thirst,health,pen_building_id FROM origins_animals WHERE player_id=$1 AND id=$2 FOR UPDATE",
+  [playerId,n])).rows[0];
+ if(!animal||animal.species!=='cheval')throw Object.assign(Error('Ce cheval n’appartient pas à ta tribu'),{status:404});
+ if(worldDay()-Number(animal.created_day)<HORSE_ADULT_DAYS)
+  throw Object.assign(Error('Ce cheval est trop jeune pour le transport (maturité : '+HORSE_ADULT_DAYS+' jours de jeu)'),{status:409});
+ if(Number(animal.health)<60||Number(animal.hunger)<50||Number(animal.thirst)<50)
+  throw Object.assign(Error('Ce cheval doit être nourri, abreuvé et en bonne santé (faim/soif ≥ 50 %, santé ≥ 60 %)'),{status:409});
+ if((await client.query('SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND horse_id=$2 AND completed_at IS NULL LIMIT 1',[playerId,n])).rowCount||
+    (await client.query("SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND horse_id=$2 AND status<>'completed' LIMIT 1",[playerId,n])).rowCount)
+   throw Object.assign(Error('Ce cheval est déjà parti en expédition ou en convoi'),{status:409});
+ return animal;
+}
+
 // Resolve an expedition encounter once. All rewards and enclosure checks are transactional.
 app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req,res)=>{
   const eid=Number(req.body?.id),decision=req.body?.decision;

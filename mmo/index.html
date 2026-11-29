@@ -939,11 +939,54 @@ $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigati
 $('craftBoat').onclick=async()=>{try{await call('/api/boat','POST',{});status('🛶 Nouvelle pirogue construite ! Tu peux explorer la mer.');await loadVillage();await chunkAt(focus.cx,focus.cy)}catch(e){status('⚠️ '+e.message)}};
 $('birth').onclick=async()=>{try{const mother=Number($('mother').value),father=Number($('father').value);if(!mother||!father||mother===father)throw Error('Choisis deux parents adultes distincts');const result=await call('/api/birth','POST',{mother,father,name:$('babyName').value.trim()||undefined});$('babyName').value='';status(`${result.person?.sex==='F'?'👧 Une fille':'👦 Un garçon'} est né${result.person?.sex==='F'?'e':''} : ${result.person?.name||'nouveau-né'} !`);await loadVillage()}catch(e){status('⚠️ '+e.message)}};
 $('exportKey').onclick=()=>{const blob=new Blob([JSON.stringify({api,token},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='metropolis-cle-tribu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Clé sauvegardée. Ne la communique à personne.')} ;$('forget').onclick=()=>{if(confirm('Effacer la session de cet appareil ? Conserve ta clé privée pour récupérer ta tribu.')){localStorage.removeItem('mo_mmo_token');location.reload()}};
+// Raccourcis accessibles sans raycasting (important sur Safari mobile).
+function nearestFrontier(){
+ if(!chunk||!player)return null;
+ const known=new Set((chunk.discovered||[]).map(q=>q.x+','+q.y));
+ let best=null,score=Infinity;
+ for(const p of chunk.discovered||[])for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  const x=Number(p.x)+dx,y=Number(p.y)+dy;
+  const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
+  if(lx<0||lx>=32||ly<0||ly>=32||known.has(x+','+y)||chunk.types?.[ly]?.[lx]==='water')continue;
+  const d=(x-player.x)**2+(y-player.y)**2;
+  if(d<score){score=d;best={x,y};}
+ }
+ return best;
+}
+function nearestBuildable(){
+ if(!chunk||!player)return null;
+ const occupied=new Set((chunk.buildings||[]).map(b=>b.x+','+b.y));
+ let best=null,score=Infinity;
+ for(const p of chunk.discovered||[]){
+  const x=Number(p.x),y=Number(p.y),lx=x-chunk.cx*32,ly=y-chunk.cy*32;
+  if(lx<0||lx>=32||ly<0||ly>=32||chunk.types?.[ly]?.[lx]==='water'||occupied.has(x+','+y))continue;
+  const d=(x-player.x)**2+(y-player.y)**2;
+  if(d<score){score=d;best={x,y};}
+ }
+ return best;
+}
+$('quickExplore').onclick=()=>{
+ if(!chunk){status('La carte du village n’est pas encore chargée.');return;}
+ const tile=nearestFrontier();
+ if(!tile){status('Aucune nouvelle parcelle terrestre dans ce secteur. Déplace la carte avec les flèches.');return;}
+ clearPreview();mode='explore';
+ document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode==='explore'));
+ $('currentAction').textContent='🧭 Explorer';
+ document.querySelectorAll('.panel,[data-panel]').forEach(x=>x.classList.remove('active'));
+ action(tile.x,tile.y);
+};
+$('quickPlace').onclick=()=>{
+ if(mode==='explore'){status('Choisis d’abord un bâtiment dans la liste ci-dessus, puis appuie sur Placer.');return;}
+ const tile=nearestBuildable();
+ if(!tile){status('Aucune parcelle connue et libre dans ce secteur. Explore ou change de secteur.');return;}
+ showBuildPreview(tile.x,tile.y,mode);
+};
 function chooseBuilding(kind){
  clearPreview();mode=kind;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===kind));
  $('currentAction').textContent='🔨 '+(buildNames[kind]||kind);
- status('🔨 '+(buildNames[kind]||kind)+' sélectionné : touche une parcelle pour voir l’aperçu avant confirmation.');
- document.querySelectorAll('.panel,[data-panel]').forEach(x=>x.classList.remove('active'));
+ status('🔨 '+(buildNames[kind]||kind)+' sélectionné : touche une parcelle ou appuie sur « Placer sur une parcelle libre ».');
+ $('quickPlace').textContent='📍 Placer '+(buildNames[kind]||kind)+' sur une parcelle libre';
+ showPanel('construction');
 }
 document.querySelectorAll('#modeTools [data-mode]').forEach(b=>{
  b.setAttribute('title','Voir la fiche de '+(buildNames[b.dataset.mode]||b.dataset.mode));

@@ -1872,7 +1872,25 @@ for(const site of chunk.constructionSites||[]){
  flag.position.set(0,1.35,0);group.add(flag);
  worldGroup.add(group);
 }
-for(const p of chunk.settlements){const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;const marker=addMesh(worldGroup,cone,material(String(p.id)===String(player.id)?0xffca69:0x73c2f2),lx-15.5,3.35,ly-15.5,.40,.78,.40);marker.rotation.z=Math.PI}
+for(const p of chunk.settlements){
+ const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;
+ const own=String(p.id)===String(player.id);
+ const marker=addMesh(worldGroup,cone,material(own?0xffca69:0x73c2f2),lx-15.5,3.35,ly-15.5,.40,.78,.40);
+ marker.rotation.z=Math.PI;
+ if(!own){
+  // Étiquette 3D réservée aux villages réellement découverts dans ce secteur.
+  const textCanvas=document.createElement('canvas');textCanvas.width=512;textCanvas.height=96;
+  const ctx=textCanvas.getContext('2d');
+  ctx.fillStyle='rgba(6,37,35,.93)';ctx.fillRect(0,7,512,81);
+  ctx.strokeStyle='#7edce9';ctx.lineWidth=5;ctx.strokeRect(4,11,504,73);
+  ctx.fillStyle='#e7fcff';ctx.font='bold 34px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('🏘 '+String(p.name||'Autre tribu').slice(0,25),256,50,478);
+  const texture=new THREE.CanvasTexture(textCanvas);
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));
+  sprite.position.set(lx-15.5,4.25,ly-15.5);sprite.scale.set(6,1.15,1);sprite.renderOrder=50;
+  worldGroup.add(sprite);
+ }
+}
 spawnVillagers();spawnAnimals();$('coords').textContent=`Secteur ${chunk.cx},${chunk.cy} · ${knownCount} parcelles découvertes`;// La caméra reste sur la zone choisie lors des redessins de la carte.
  updateCam()}
 let chunkRequestId=0;
@@ -3280,7 +3298,26 @@ if(token&&api)(async()=>{
   }
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
-})();setInterval(()=>{if(player&&!document.hidden){renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
+})();setInterval(()=>{if(player&&!document.hidden){
+ renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();
+ if(village?.expedition)tripView(village.expedition);
+ if(village?.scouting){
+  updateScoutTimer();
+  const t=scoutTime(village.scouting);
+  if(t?.remaining===0&&!scoutRefreshBusy&&!refreshing){
+   scoutRefreshBusy=true;
+   const targetName=village.scouting.target_name;
+   loadVillage().then(async()=>{
+    if(!village.scouting){
+     status('🔭 Éclaireur revenu ! '+targetName+' est maintenant visible dans Tribus découvertes.');
+     if(chunk)await chunkAt(focus.cx,focus.cy);
+    }
+   }).catch(e=>status('⚠️ Retour de l’éclaireur : '+e.message))
+    .finally(()=>{scoutRefreshBusy=false});
+  }
+ }
+ if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}
+}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

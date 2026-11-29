@@ -4,7 +4,7 @@ import cors from 'cors';
 import pg from 'pg';
 import crypto from 'node:crypto';
 import {promisify} from 'node:util';
-import {citizenFitForWork,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
+import {citizenFitForWork,citizenWorkEfficiency,citizenDailyOutput,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {planHousingAssignments} from './housing-allocation.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
@@ -1347,6 +1347,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(job==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
   if(job==='pêcheur')amount+=bonuses.workerBonus.fisher;
   amount+=Number(p.skill?.bonus||0);
+  amount=citizenDailyOutput(amount,p);
   daily[key]+=amount;
   byJob[job]??={job,resource:key,workers:0,perDay:0,perHour:0};
   byJob[job].workers++;
@@ -2125,6 +2126,7 @@ async function syncVillage(id){
           if(effectiveJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
           amount+=professionSkill(professionXp).bonus;
+          amount=citizenDailyOutput(amount,person);
           gain[key]+=activeDays*amount;
           if(activeDays>0)await grantProfessionXp(client,id,person.id,effectiveJob,activeDays*12,person.name);
         }
@@ -2193,11 +2195,26 @@ async function syncVillage(id){
     const waterCoverage=rationCoverage(dueWater,waterShortage,waterStock.water);
     const hydrationElapsed=Math.min(elapsed,Math.max(0,syncDay-Number(player.water_started_day)));
     if(elapsed>0){
+      const currentCouples=(await client.query(
+        'SELECT mother_id,father_id FROM origins_couples WHERE player_id=$1',[id])).rows;
+      const relatives=new Map(people.map(person=>[String(person.id),new Set()]));
+      const link=(a,b)=>{
+        if(!a||!b||!relatives.has(String(a))||!relatives.has(String(b)))return;
+        relatives.get(String(a)).add(String(b));
+        relatives.get(String(b)).add(String(a));
+      };
+      for(const couple of currentCouples)link(couple.mother_id,couple.father_id);
+      for(const person of people){
+        link(person.id,person.mother_id);link(person.id,person.father_id);
+      }
+      const living=new Map(people.map(person=>[String(person.id),person.home_building_id?String(person.home_building_id):null]));
       const adverseWeather=['Neige','Orage'].includes(weather(syncDay).kind);
       for(const person of people){
         const care=advanceCitizenNeeds({
           person,elapsed,hydrationElapsed,foodCoverage,waterCoverage,
           dailyEnergy:bonuses.dailyEnergy,dailyHealth:bonuses.dailyHealth,
+          familyAtHome:Boolean(person.home_building_id&&[...(relatives.get(String(person.id))||[])].some(
+            relative=>living.get(relative)===String(person.home_building_id))),
           adverseWeather,day:syncDay
         });
         await client.query(`UPDATE origins_people SET

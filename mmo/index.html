@@ -1187,6 +1187,13 @@ body{background:#0b1c16}
 #game #animalsPanel .trap-registry-card span{font-size:12px;color:#e3eadc}
 #game #animalsPanel .trap-registry-map{width:100%;min-height:42px;border-radius:9px;background:#d3b77f;color:#172c22;font-weight:800;border:1px solid #f4d8a1;cursor:pointer}
 #game #animalsPanel .trap-registry-map:disabled{opacity:.55}
+/* Chantier d'amélioration — mêmes indicateurs que les constructions neuves. */
+#game .building-upgrade-worksite{display:grid;gap:7px;margin:12px 0;padding:13px;border:1px solid #d6ba7c99;border-radius:12px;background:#1f4333}
+#game .building-upgrade-worksite strong{color:#ffe0a6;font-size:13px}
+#game .building-upgrade-worksite p{color:#dfead7;font-size:12px;line-height:1.55;margin:0}
+#game .building-upgrade-worksite span{color:#f6dfa9;font-size:12px;font-weight:700}
+#game .building-upgrade-worksite progress{display:block;width:100%;height:12px;accent-color:#e4c384}
+#game .building-upgrade-time{display:block;color:#d9e3cb;font-size:12px;margin:9px 0}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -3669,7 +3676,7 @@ function renderConstructionSites(){
  for(const site of sites){
   const item=document.createElement('div');item.className='construction-site-item';
   const name=document.createElement('strong');
-  name.textContent='🏗️ '+(buildNames[site.kind]||site.kind)+' · Parcelle '+site.x+', '+site.y;item.append(name);
+  name.textContent=(site.upgrade_to_level?'⬆️ Amélioration de ':'🏗️ ')+(buildNames[site.kind]||site.kind)+(site.upgrade_to_level?' vers le niveau '+site.upgrade_to_level:'')+' · Parcelle '+site.x+', '+site.y;item.append(name);
   if(site.worker_name){
    const worker=document.createElement('span');worker.textContent='👷 '+site.worker_name+' travaille sur ce chantier';
    item.append(worker);
@@ -4118,7 +4125,7 @@ function openOwnedBuilding(building){
   return;
  }
  $('buildingDetailTitle').textContent=title;
- $('buildingDetailSummary').textContent=title+' terminé · Parcelle '+building.x+', '+building.y
+ $('buildingDetailSummary').textContent=title+((village?.constructionSites||[]).some(s=>s.upgrade_to_level!=null&&String(s.building_id)===String(building.id))?' · amélioration en cours':' terminé')+' · Parcelle '+building.x+', '+building.y
   +'\nBâtiments de ce type dans la tribu : '+(Number(village?.buildings?.[kind])||1);
  $('buildingDetailEffects').textContent='✨ '+(config?.buildingEffects?.[kind]||'Bâtiment construit de ta tribu.');
  const bonus=village?.buildingBonuses||{},effects=[];
@@ -4852,6 +4859,10 @@ async function loadVillage(){
  village=await call('/api/village');
  worldClockSyncedAt=Date.now();renderWorldClock();
  renderWorkshopPanel();renderTrapRegistry();updateBuildingBonuses();updateBuildingCards();tripView(activeExpeditions());renderExpeditionGuide();
+ if(activeUpgradeBuildingId&&$('buildingDetailsPanel')?.classList.contains('active')){
+  const shown=(village.buildingLevels||[]).find(b=>String(b.id)===String(activeUpgradeBuildingId));
+  if(shown)renderSelectedBuildingUpgrade(shown);
+ }
  const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';renderWorldClock();$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
  const c=village.culture||{};const rs=village.resources||{};
  $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
@@ -5878,6 +5889,7 @@ function updateConstructionOverview(){
 }
 /* V60.2 — niveau persistant et améliorations sécurisées via l'API du MMO. */
 const upgradeKinds=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
+let activeUpgradeBuildingId=null;
 const upgradeDescriptions={
  hut:'🏠 +1 place de logement par niveau : 3 lits au niveau 1, jusqu’à 7 au niveau 5.',
  sawmill:'🪵 +1 bois par jour de jeu et par niveau supplémentaire',
@@ -5896,6 +5908,7 @@ function upgradePrice(kind,level){
  return {wood:Math.ceil(base.wood*multiplier),stone:Math.ceil(base.stone*multiplier),food:Math.ceil(base.food*multiplier),knowledge:level>=3?level*6:0};
 }
 function renderSelectedBuildingUpgrade(building){
+ activeUpgradeBuildingId=building?.id||null;
  const target=$('buildingDetailUpgrade');
  if(!target)return;
  target.replaceChildren();
@@ -5917,14 +5930,29 @@ function renderSelectedBuildingUpgrade(building){
  if(!Array.isArray(village?.buildingLevels)){
   const note=document.createElement('p');note.className='building-upgrades-empty';note.textContent='Le serveur ne fournit pas encore les niveaux des bâtiments.';target.append(note);return;
  }
+ const site=(village?.constructionSites||[]).find(q=>q.upgrade_to_level!=null&&String(q.building_id)===String(building.id));
+ if(site){
+  const note=document.createElement('div');note.className='building-upgrade-worksite';
+  const heading=document.createElement('strong');heading.textContent='🏗️ Amélioration vers le niveau '+site.upgrade_to_level+' en cours';
+  const worker=document.createElement('p');worker.textContent='👷 '+(site.worker_name||'Un habitant')+' travaille sur ce bâtiment. Le niveau actuel et ses bonus restent actifs jusqu’à la fin.';
+  const timer=document.createElement('span');timer.dataset.constructionTimer=String(site.id);
+  const progress=document.createElement('progress');progress.max=100;progress.value=0;
+  progress.dataset.constructionProgress=String(site.id);
+  progress.setAttribute('aria-label','Progression de l’amélioration');
+  note.append(heading,worker,timer,progress);target.append(note);
+  updateConstructionTimers(false);return;
+ }
  if(level>=5){const max=document.createElement('p');max.className='building-upgrade-max';max.textContent='✓ Niveau maximal atteint';target.append(max);return}
  const cost=upgradePrice(building.kind,level),resources=village?.resources||{};
  const price=document.createElement('div');price.className='building-upgrade-cost';
  price.textContent=cost?'Coût du niveau '+(level+1)+' : 🪵 '+cost.wood+' · 🪨 '+cost.stone+' · 🍎 '+cost.food+(cost.knowledge?' · 📚 '+cost.knowledge:''):'Coût indisponible';
  target.append(price);
+ const timeInfo=document.createElement('small');timeInfo.className='building-upgrade-time';
+ timeInfo.textContent='⏳ Travaux chronométrés · 1 citoyen bâtisseur mobilisé · le niveau suivant s’active à la fin.';
+ target.append(timeInfo);
  const affordable=Boolean(cost&&['wood','stone','food','knowledge'].every(k=>Number(resources[k]||0)>=cost[k]));
  const button=document.createElement('button');button.type='button';button.className='building-detail-upgrade-button';
- button.disabled=!affordable;button.textContent=affordable?'⬆️ Passer ce bâtiment au niveau '+(level+1):'Ressources insuffisantes';
+ button.disabled=!affordable;button.textContent=affordable?'🏗️ Démarrer le chantier niveau '+(level+1):'Ressources insuffisantes';
  target.append(button);
  if(!affordable)return;
  button.addEventListener('click',async()=>{
@@ -5933,7 +5961,7 @@ function renderSelectedBuildingUpgrade(building){
   button.disabled=true;button.textContent='Amélioration en cours…';
   try{
    const result=await call('/api/buildings/upgrade','POST',{id:Number(building.id)});
-   status('✅ '+(result.message||'Bâtiment amélioré'));
+   status(result.message||'🏗️ Chantier d’amélioration démarré');
    await refresh(false,true);
    const updated=(chunk?.buildings||[]).find(b=>String(b.id)===String(building.id));
    if(updated)openOwnedBuilding(updated);
@@ -5943,7 +5971,7 @@ function renderSelectedBuildingUpgrade(building){
    }
   }catch(error){
    status('⚠️ '+error.message);
-   button.disabled=false;button.textContent='⬆️ Réessayer';
+   button.disabled=false;button.textContent='🏗️ Réessayer';
   }
  });
 }

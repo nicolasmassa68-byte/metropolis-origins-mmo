@@ -34,6 +34,7 @@ async function issueSession(accountId){const raw=crypto.randomBytes(32).toString
 const COSTS=Object.freeze({
   hut:{wood:12,stone:2,food:4},fire:{wood:5,stone:3,food:0},
   store:{wood:18,stone:8,food:0},work:{wood:22,stone:10,food:0},
+  sawmill:{wood:28,stone:12,food:0},
   gather:{wood:10,stone:2,food:0},farm:{wood:12,stone:5,food:8},
   guard:{wood:18,stone:12,food:0},palisade:{wood:9,stone:2,food:0},
   port:{wood:30,stone:12,food:0},
@@ -43,6 +44,7 @@ const COSTS=Object.freeze({
 // Un espace libre de 0,40 parcelle est conservé entre les constructions.
 // La même table est envoyée au client via /api/config pour prévisualiser le blocage.
 const BUILDING_GAP=0.40;
+const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60]};
 const FOOTPRINTS=Object.freeze({
  human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
  dwarf:{chief:[3.10,3.42],hut:[2.54,3.14],store:[2.39,2.22],work:[2.39,2.19],guard:[2.21,2.21],pen:[2.31,2.31],fire:[1.87,1.66],port:[2.09,2.72],palisade:[2.55,.63],farm:[2.04,1.94],gather:[2.02,1.52]},
@@ -52,7 +54,7 @@ const FOOTPRINTS=Object.freeze({
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:[2.20,2.26],fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
 function footprint(kind,race){
- return kind==='rabbit_trap'?[.96,.93]:(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
+ return kind==='rabbit_trap'?[.96,.93]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
 }
 function buildingsOverlap(a,b){
  const [aw,ad]=footprint(a.kind,a.race),[bw,bd]=footprint(b.kind,b.race);
@@ -82,7 +84,7 @@ function weather(day=worldDay()){
  return {kind,temperature:current==='Hiver'?-3:current==='Été'?24:current==='Automne'?11:15};
 }
 
-const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur'];
+const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur'];
 const CULTURES=Object.freeze({
  human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
  dwarf:{label:'Nains',specialty:'mineur des profondeurs',resource:'stone',specialtyOutput:3,passiveJob:'tailleur de pierre',passiveResource:'stone'},
@@ -93,6 +95,34 @@ const CULTURES=Object.freeze({
 });
 const CULTURE_RESEARCH_COST=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
+// Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
+const BUILDING_EFFECTS=Object.freeze({
+ chief:'Centre de la tribu : bâtiment fondateur.',
+ hut:'3 places de logement ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
+ fire:'+2 énergie par habitant et par jour/foyer (2 foyers pris en compte).',
+ farm:'+3 nourritures par jour et par champ (jusqu’à 5 champs).',
+ gather:'+1 nourriture par jour et par zone de collecte (jusqu’à 5 zones).',
+ sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
+ store:'+200 places de stockage pour chaque ressource par réserve (jusqu’à 5 réserves).',
+ work:'+1 savoir par jour pour chaque savant actif lorsqu’un atelier existe.',
+ guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
+ palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
+ port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
+ pen:'+8 places pour les animaux par enclos ; nécessaire pour la reproduction.',
+ rabbit_trap:'Capture de lapins au fil des jours, si un enclos dispose de place.'
+});
+function bonusForBuildings(counts){
+ const n=k=>Math.max(0,Number(counts[k]||0));
+ return {
+  passive:{wood:2*Math.min(n('sawmill'),5),food:3*Math.min(n('farm'),5)+Math.min(n('gather'),5),stone:0,knowledge:0},
+  storageCap:1000+200*Math.min(n('store'),5),
+  dailyEnergy:2*Math.min(n('fire'),2),
+  dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0),
+  workerBonus:{woodcutter:n('sawmill')>0?1:0,scholar:n('work')>0?1:0,fisher:n('port')>0?1:0},
+  animalCapacity:n('pen')*8
+ };
+}
+
 const EXPEDITION_MS_PER_TILE=45*1000; // 45 secondes par parcelle à l'aller ET au retour.
 const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food'};
 
@@ -327,7 +357,7 @@ app.get('/api/admin/players',adminAuth,async(req,res)=>{
  res.json({players:rows.rows});
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:51,release:'51.3',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:53,release:'53.0',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -619,7 +649,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:51,release:'51.3',footprints:FOOTPRINTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb']}));
+app.get('/api/config',(req,res)=>res.json({version:53,release:'53.0',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);

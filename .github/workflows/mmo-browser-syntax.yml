@@ -1,0 +1,29 @@
+name: MMO browser JavaScript syntax
+on:
+  push:
+    paths:
+      - 'mmo/index.html'
+      - '.github/workflows/mmo-browser-syntax.yml'
+  pull_request:
+    paths:
+      - 'mmo/index.html'
+      - '.github/workflows/mmo-browser-syntax.yml'
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract main ES module from HTML
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const html=fs.readFileSync('mmo/index.html','utf8');
+          const result=html.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
+          if(!result)throw new Error('Main module missing');
+          fs.writeFileSync('/tmp/metropolis-main.mjs',result[1]);
+          console.log('Extracted module bytes:',result[1].length);
+          NODE
+      - name: Check JavaScript syntax
+        run: node --check /tmp/metropolis-main.mjs

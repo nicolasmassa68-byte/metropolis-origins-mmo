@@ -868,7 +868,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
   const discovered=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5',[req.player.id,x0,x0+31,y0,y0+31])).rows;
   const visible=new Set(discovered.map(d=>d.x+','+d.y));
   const settlements=(await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 80',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
-  const buildings=(await pool.query('SELECT b.player_id,b.x,b.y,b.kind,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
+  const buildings=(await pool.query('SELECT b.id,b.player_id,b.x,b.y,b.kind,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
   const types=[],heights=[];
   for(let y=y0;y<y0+CHUNK;y++){
     const row=[],rise=[];

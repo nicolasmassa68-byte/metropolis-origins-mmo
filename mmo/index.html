@@ -1167,6 +1167,14 @@ body{background:#0b1c16}
  #game #statisticsPanel .stat-resource,
  #game #statisticsPanel .stats-section{touch-action:pan-y!important}
 }
+/* V62.4 — Tutoriel détaillé : chapitres et conseils, défilement tactile. */
+#game .mo-tutorial-card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#game .mo-tutorial-tips{margin:0 0 16px;padding:12px 12px 12px 28px;background:#102c23;border:1px solid #7f9b785e;border-radius:12px;color:#e4eadc;font-size:12px;line-height:1.55}
+#game .mo-tutorial-tips li{margin:4px 0}
+#game .mo-tutorial-navigation{display:block;color:#ecd299;font-size:12px;font-weight:700;margin-bottom:15px}
+#game .mo-tutorial-navigation select{display:block;box-sizing:border-box;width:100%;margin-top:7px;min-height:42px;padding:8px 10px;background:#193a2d;color:#fff4d8;border:1px solid #b5a574;border-radius:10px;font-size:12px}
+#game .mo-tutorial-card .mo-tutorial-progress{margin-top:4px;gap:3px}
+#game .mo-tutorial-card .mo-tutorial-progress span{min-width:0}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -6152,6 +6160,6 @@ if(token&&api)(async()=>{
  }
  if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}
 }},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
-</script><script src="start-tutorial.js?v=62.3" defer></script><script src="overview.js?v=1" defer></script><script src="civilization-center.js?v=62.3" defer></script></body></html>
+</script><script src="start-tutorial.js?v=62.4" defer></script><script src="overview.js?v=1" defer></script><script src="civilization-center.js?v=62.3" defer></script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

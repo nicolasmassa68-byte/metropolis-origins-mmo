@@ -512,7 +512,7 @@ async function simulateFamilies(client,playerId,day){
   if(!f)continue;
   const pair=(await client.query(`INSERT INTO origins_couples
    (player_id,mother_id,father_id,formed_day,next_attempt_day)
-   VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING *`,
+   VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *`,
    [playerId,m.id,f.id,day,day+2])).rows[0];
   if(!pair)continue;
   couples.push(pair);paired.add(String(m.id));paired.add(String(f.id));

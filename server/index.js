@@ -3038,15 +3038,17 @@ app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);
  const requestedHorse=req.body?.horseId;
+ const requestedCart=req.body?.cartId;
+ const usesCart=requestedCart!==null&&requestedCart!==undefined&&requestedCart!=='';
+ const limit=caravanCapacity(usesCart);
  const kind=req.body?.kind,offered=req.body?.offeredKind,requested=req.body?.requestedKind;
  const offerAmount=Number(req.body?.offeredAmount),requestAmount=Number(req.body?.requestedAmount||0);
  if(!Number.isSafeInteger(targetId)||targetId<1||targetId===Number(req.player.id)||
     !Number.isSafeInteger(courierId)||courierId<1||
     !['gift','trade'].includes(kind)||!CARAVAN_RESOURCES.has(offered)||
-    !Number.isSafeInteger(offerAmount)||offerAmount<1||offerAmount>50||
-    (kind==='trade'&&(!CARAVAN_RESOURCES.has(requested)||
-      !Number.isSafeInteger(requestAmount)||requestAmount<1||requestAmount>50)))
-  return res.status(400).json({error:'Choisis un destinataire, un transporteur et des quantités valides (1 à 50).'});
+    !validCargo(offerAmount,{cart:usesCart})||
+    (kind==='trade'&&(!CARAVAN_RESOURCES.has(requested)||!validCargo(requestAmount,{cart:usesCart}))))
+  return res.status(400).json({error:'Choisis un destinataire, un transporteur et des quantités valides (1 à '+limit+').'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
@@ -3074,20 +3076,35 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
   if(occupied)throw Object.assign(Error('Ce citoyen est déjà en mission'),{status:409});
   if(Number(owner[offered])<offerAmount)
     throw Object.assign(Error('Pas assez de '+offered+' pour charger le convoi'),{status:409});
+  // Réservation transactionnelle du chariot et de son cheval :
+  // un même chariot ne peut jamais servir à deux convois actifs.
+  let cart=null;
+  if(usesCart){
+   const cartId=Number(requestedCart);
+   if(!Number.isSafeInteger(cartId)||cartId<1)
+    throw Object.assign(Error('Chariot invalide'),{status:400});
+   cart=(await client.query('SELECT id FROM origins_carts WHERE id=$1 AND player_id=$2 FOR UPDATE',
+    [cartId,owner.id])).rows[0];
+   if(!cart)throw Object.assign(Error('Ce chariot ne t’appartient pas'),{status:404});
+   if((await client.query("SELECT 1 FROM origins_caravans WHERE cart_id=$1 AND status<>'completed'",[cart.id])).rowCount)
+    throw Object.assign(Error('Ce chariot est déjà utilisé par un autre convoi'),{status:409});
+   if(requestedHorse===null||requestedHorse===undefined||requestedHorse==='')
+    throw Object.assign(Error('Un cheval adulte et disponible est nécessaire pour atteler le chariot'),{status:409});
+  }
   const horse=await reserveHorse(client,owner.id,requestedHorse);
   const walkingTravel=caravanDuration(owner,target);
-  const travel=horse?Math.max(60000,Math.round(walkingTravel*(1-HORSE_CARAVAN_SPEED))):walkingTravel;
+  const travel=cartTravelDuration(walkingTravel,{horse:Boolean(horse),cart:Boolean(cart)});
   await client.query('UPDATE origins_players SET '+offered+'='+offered+'-$2 WHERE id=$1',
     [owner.id,offerAmount]);
   const shipment=(await client.query(
     'INSERT INTO origins_caravans(sender_id,target_id,courier_id,kind,offered_kind,offered_amount,'+
-    'requested_kind,requested_amount,outward_ms,return_ms,horse_id) '+
-    'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10) RETURNING id,kind,status,started_at,outward_ms,return_ms,horse_id',
+    'requested_kind,requested_amount,outward_ms,return_ms,horse_id,cart_id) '+
+    'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11) RETURNING id,kind,status,started_at,outward_ms,return_ms,horse_id,cart_id',
     [owner.id,target.id,courier.id,kind,offered,offerAmount,
-      kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel,horse?.id||null])).rows[0];
+      kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel,horse?.id||null,cart?.id||null])).rows[0];
   await client.query('COMMIT');
   res.status(202).json({ok:true,shipment,
-    message:(horse?'🐎 Convoi à cheval : trajet accéléré de 35 %. ':'')+(kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
+    message:(cart?'🛞 Chariot attelé : jusqu’à 150 unités et trajet accéléré de 25 %. ':(horse?'🐎 Convoi à cheval : trajet accéléré de 35 %. ':''))+(kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
       'Proposition commerciale envoyée : elle attendra une réponse après l’arrivée.')});
  }catch(e){
   await client.query('ROLLBACK');

@@ -123,7 +123,7 @@ const BUILDING_EFFECTS=Object.freeze({
  sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
  quarry:'⛏️ +2 pierre par jour et par tailleur de pierre (ou mineur des profondeurs) actif, par carrière, jusqu’à trois carrières. Aucune production si aucun mineur ne travaille.',
  store:'+80 bois, +60 pierre, +50 nourriture et +40 savoir stockables par réserve (5 réserves prises en compte).',
- work:'+1 savoir par jour pour chaque savant actif lorsqu’un atelier existe.',
+ work:'+1 savoir par jour pour chaque savant actif et accès à un arbre de 14 technologies avec prérequis, temps de recherche et bonus permanents.',
  guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
@@ -167,7 +167,7 @@ const WORKSHOP_TECHS=Object.freeze([
  {id:'rotation',category:'Agriculture',tier:3,icon:'🌾',name:'Rotation des cultures',minutes:8,cost:{knowledge:55,food:12},requires:['irrigation'],
   description:'Préserver les sols et améliorer les rendements des récoltes.',
   effect:'+4 nourriture à chaque récolte mûre, en plus de l’irrigation.'},
- {id:'bronze_tools',category:'Outils',tier:3,icon:'⚒️',name:'Outils métalliques primitifs',minutes:10,cost:{knowledge:65,wood:16,stone:18},requires:['carpentry','masonry'],
+ {id:'advanced_tools',category:'Outils',tier:3,icon:'⚒️',name:'Outillage perfectionné',minutes:10,cost:{knowledge:65,wood:16,stone:18},requires:['carpentry','masonry'],
   description:'Mettre au point des outils plus solides et efficaces.',
   effect:'+1 bois/jour par bûcheron et +2 pierre/jour par tailleur actif.'},
  {id:'archives',category:'Savoir',tier:3,icon:'📚',name:'Archives et méthodes',minutes:10,cost:{knowledge:70,wood:12},requires:['writing'],
@@ -221,8 +221,8 @@ function bonusForBuildings(counts,techs=new Set()){
   dailyEnergy:2*Math.min(n('fire'),2),
   dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0),
   workerBonus:{
-   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('bronze_tools')?1:0),
-   stonecutter:2*Math.min(3,n('quarry'))+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('bronze_tools')?2:0),
+   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0),
+   stonecutter:2*Math.min(3,n('quarry'))+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0),
    scholar:(n('work')>0?1:0)+(has('writing')?1:0)+(has('archives')?2:0),
    fisher:n('port')>0?1:0,
    watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)
@@ -1380,7 +1380,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   days:CROPS[p.crop]?.days||0,ready:Boolean(p.ready),
   seasonal:CROPS[p.crop]?.seasons.includes(season())||false,
   watered:Number(p.watered_day)===worldDay()||['Pluie','Orage'].includes(weather().kind),
-  potentialYield:CROPS[p.crop]?.yield||0}));
+  potentialYield:(CROPS[p.crop]?.yield||0)+Number(bonuses.cropYieldBonus||0)}));
  const buildings=Object.entries(buildingCounts).map(([kind,count])=>({
   kind,count,description:BUILDING_EFFECTS[kind]||'',underConstruction:constructionSites.filter(s=>s.kind===kind).length
  })).sort((a,b)=>a.kind.localeCompare(b.kind));

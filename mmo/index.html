@@ -2337,10 +2337,18 @@ function animateVillagers(){
    point=citizenRouteAt(n.workRoute,citizenEase((dayPart-.28)/.10));clip='Walk';
   }else if(dayPart<.69){
    point={...n.goal};
-   const moving=!n.training&&!n.busy;
-   // Une petite animation de tâche à côté du bâtiment, sans traverser ses murs.
-   if(moving){point.x+=Math.sin(now*.29+n.phase)*.13;point.z+=Math.cos(now*.26+n.phase)*.12;}
-   clip=n.child?'Idle':n.training?'Idle':n.person.job==='sans métier'&&!n.busy?'Idle':moving?'Work':'Idle';
+   const roaming=n.child||(n.person.job==='sans métier'&&!n.busy&&!n.training);
+   if(roaming){
+    // Enfants et habitants libres se promènent sur les passages praticables du village.
+    const play=(Math.sin(now*.16+n.phase)+1)/2;
+    point=citizenRouteAt(n.socialRoute,play);
+    clip=Math.abs(Math.cos(now*.16+n.phase))>.13?'Walk':'Idle';
+   }else{
+    const working=!n.training;
+    // Petits gestes près du lieu de travail, sans traverser les bâtiments.
+    if(working){point.x+=Math.sin(now*.29+n.phase)*.10;point.z+=Math.cos(now*.26+n.phase)*.10;}
+    clip=n.training?'Idle':working?'Work':'Idle';
+   }
   }else if(dayPart<.79){
    point=citizenRouteAt(n.workRoute,1-citizenEase((dayPart-.69)/.10));clip='Walk';
   }else if(dayPart<.835){

@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V57 — Chantiers chronométrés, scieries et bonus</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V57.1 — Interface harmonisée, scieries et bonus</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -305,7 +305,140 @@ body{background:#0b1c16}
 #game .construction-site-item span{display:block;font-variant-numeric:tabular-nums}
 #game .construction-site-item progress{width:100%;height:8px;display:block;margin-top:6px;accent-color:#e6c387}
 #game .site-hint{font-size:11px;color:#d9d5bd;line-height:1.4;margin-top:6px}
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V57</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+
+/* V57.1 — navigation unifiée : mêmes dimensions et mêmes gestes pour TOUS les panneaux. */
+#game:not([hidden]) .bottom,
+#game:not([hidden]).construction-open .bottom {
+ position:fixed!important;
+ top:calc(58px + env(safe-area-inset-top,0px))!important;
+ bottom:calc(77px + env(safe-area-inset-bottom,0px))!important;
+ left:50%!important;right:auto!important;
+ transform:translateX(-50%)!important;
+ width:min(760px,calc(100vw - 12px))!important;
+ height:auto!important;min-height:0!important;max-height:none!important;
+ overflow:hidden!important;
+ z-index:69!important;
+ pointer-events:none!important;
+}
+#game:not([hidden]) .bottom .panel.active,
+#game:not([hidden]).construction-open .bottom #construction.active{
+ width:100%!important;
+ height:100%!important;
+ min-height:0!important;
+ max-height:none!important;
+ overflow-y:auto!important;
+ overflow-x:hidden!important;
+ overscroll-behavior:contain;
+ -webkit-overflow-scrolling:touch;
+ padding:clamp(12px,3vw,20px)!important;
+ border-radius:20px!important;
+ scrollbar-width:thin;
+}
+#game .bottom .panel.active .panel-head{
+ position:sticky!important;top:-1px!important;z-index:8!important;
+ margin:0 0 14px!important;padding:6px 0 13px!important;
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+#game .bottom .panel-head h2{flex:1;min-width:0;line-height:1.2;overflow-wrap:anywhere}
+#game .bottom .panel-head .close-panel{flex:0 0 auto;min-width:46px;min-height:46px}
+#game .bottom .jobs{max-height:none!important;overflow:visible!important}
+#game .bottom .panel.active img{max-width:100%}
+@media(min-width:900px){
+ #game:not([hidden]) .bottom,
+ #game:not([hidden]).construction-open .bottom{
+   top:70px!important;bottom:calc(94px + env(safe-area-inset-bottom,0px))!important;
+   left:50%!important;transform:translateX(-50%)!important;
+   width:min(850px,calc(100vw - 32px))!important;
+ }
+}
+/* Habitant : une vraie fiche empilée, au lieu de la grille qui superposait nom, sélecteur et XP. */
+#game .bottom #people{display:grid!important;grid-template-columns:1fr;gap:11px;width:100%;min-width:0;overflow:visible!important}
+#game .bottom #people .person{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ gap:11px!important;grid-template-columns:none!important;
+ width:100%;min-width:0;margin:0!important;
+ padding:14px!important;border-radius:15px;
+ overflow:hidden;
+}
+#game .bottom #people .person > *{min-width:0;max-width:100%}
+#game .bottom #people .person .person-personal-row{
+ display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ column-gap:10px;row-gap:7px;min-width:0
+}
+#game .bottom #people .person .person-personal-row .person-name{
+ min-width:0;flex:1 1 155px;overflow-wrap:anywhere;line-height:1.5;
+}
+#game .bottom #people .person .person-profession-row{
+ display:flex!important;align-items:center;gap:8px;min-width:0;width:100%;
+}
+#game .bottom #people .person .person-profession-row select{
+ flex:1 1 0;min-width:0;width:100%;max-width:100%;
+ font-size:16px;min-height:46px;
+}
+#game .bottom #people .person .person-profession-row .codex-link{
+ margin:0!important;flex:0 0 46px;min-width:46px;min-height:46px;
+}
+#game .bottom #people .person .profession-skill{
+ width:100%!important;max-width:100%!important;min-width:0;
+ margin:0!important;padding:11px!important;
+ overflow:hidden;overflow-wrap:anywhere;
+}
+#game .bottom #people .person .profession-skill progress{
+ display:block;width:100%;max-width:100%;margin:7px 0;
+}
+#game .bottom #people .person .need-badges{
+ display:flex!important;flex-wrap:wrap!important;gap:6px!important;
+ grid-column:auto!important;min-width:0;font-size:12px;
+}
+#game .bottom #people .person .need-badges span{
+ display:inline-flex;align-items:center;min-height:30px;padding:5px 8px;
+ border-radius:9px;background:#315440;color:#e8e9d8;
+}
+#game .bottom #people .person .need-badges span.bad{
+ color:#ffe4c7;background:#743e31;
+}
+#game .bottom #people .person .house-row,
+#game .bottom #people .person .house-row select{
+ display:block;width:100%;max-width:100%;min-width:0;
+}
+#game .bottom #people .person .person-personal-row button{min-height:42px}
+#game .bottom #people .person .person-profession-row button{height:46px}
+/* Capacité de stockage et compteur compact toujours lisibles à quatre colonnes. */
+#game #villageCard{
+ width:min(300px,calc(100vw - 113px))!important;
+ max-width:calc(100vw - 113px)!important;
+}
+#game #villageCard #hudCompactActions{
+ display:block;width:100%;min-height:29px;
+ margin:9px 0 0!important;padding:5px 9px!important;
+ text-align:left;font-size:11px!important;font-weight:750;
+ line-height:1.35;color:#f6dfa9!important;
+ border:1px solid #d5bd8775;border-radius:9px;
+ background:#315242!important;
+ white-space:normal;
+}
+#game #villageCard #resourceHud{margin-top:7px!important;padding-top:7px!important}
+#game #villageCard #resourceHud strong{
+ font-size:clamp(8px,2.4vw,11.5px)!important;
+ line-height:1.2!important;letter-spacing:-.03em;
+ white-space:nowrap!important;overflow-wrap:normal!important;
+ font-variant-numeric:tabular-nums;
+}
+#game #villageCard #resourceHud button{
+ gap:4px!important;min-height:49px!important;
+ padding:6px 0!important;
+}
+#construction .construction-resource strong{
+ font-size:clamp(10px,2.7vw,15px)!important;
+ font-variant-numeric:tabular-nums;
+ white-space:nowrap!important;overflow-wrap:normal!important;
+}
+@media(max-width:380px){
+ #game #villageCard{width:calc(100vw - 108px)!important;max-width:calc(100vw - 108px)!important}
+ #game #villageCard #resourceHud strong{font-size:clamp(7.5px,2.35vw,10px)!important}
+ #game .bottom #people .person{padding:10px!important}
+}
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V57.1</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -313,7 +446,7 @@ body{background:#0b1c16}
 <div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><label for="regRace">Peuple de départ (choix définitif)</label><select id="regRace" class="race-picker"><option value="human">🧑 Humains — villages de chaume et torchis</option><option value="dwarf">⛏️ Nains — pierres sculptées et forge</option><option value="elf">🌿 Elfes — bois vivant et toitures végétales</option><option value="dragon">🐉 Draconiens — salles d’écailles et pierre volcanique</option><option value="orc">🪓 Orcs — bastions de rondins et peaux</option><option value="fairy">🧚 Fées — maisons fleuries et champignons géants</option></select><p class="race-notice" id="raceDescription">Les Humains construisent des villages en chaume et torchis. Le choix est définitif pour cette tribu.</p><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
 <details class="drawer"><summary>🔑 J'ai une ancienne clé de tribu</summary><label for="restoreKey">Clé privée de récupération (64 caractères)</label><input id="restoreKey" type="password" autocomplete="off" placeholder="Clé de tribu"><button id="restore" type="button">Retrouver mon village</button></details><p id="loginStatus" class="warning" aria-live="polite"></p></div></div></section>
 <section id="adminView" hidden><h2>🛡️ Administration du monde</h2><p class="micro" id="adminIdentity"></p><div id="adminStats"></div><h3>Comptes et modération</h3><div id="adminAccounts"></div><h3>Dernières tribus</h3><div id="adminPlayers"></div><div class="bar"><button id="adminRefresh">Actualiser</button><button id="adminCreateTribe">Créer ma tribu personnelle</button><button id="adminLogout">Déconnexion</button></div></section>
-<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle"><div class="build-sheet"><div class="preview-eyebrow">🔨 PRÉVISUALISATION · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Confirmer la construction</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">Saison et jour</div><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Voir les ressources et les habitants">🪵 <strong id="resWood">—</strong></button><button type="button" data-resource="stone" aria-label="Voir les ressources et les habitants">🪨 <strong id="resStone">—</strong></button><button type="button" data-resource="food" aria-label="Voir les ressources et les habitants">🍎 <strong id="resFood">—</strong></button><button type="button" data-resource="knowledge" aria-label="Voir les ressources et les recherches">📚 <strong id="resKnowledge">—</strong></button></div><div class="hud-extra"><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line">👆 Consultation</div>
+<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle"><div class="build-sheet"><div class="preview-eyebrow">🔨 PRÉVISUALISATION · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Confirmer la construction</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">Saison et jour</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Voir les ressources et les habitants">🪵 <strong id="resWood">—</strong></button><button type="button" data-resource="stone" aria-label="Voir les ressources et les habitants">🪨 <strong id="resStone">—</strong></button><button type="button" data-resource="food" aria-label="Voir les ressources et les habitants">🍎 <strong id="resFood">—</strong></button><button type="button" data-resource="knowledge" aria-label="Voir les ressources et les recherches">📚 <strong id="resKnowledge">—</strong></button></div><div class="hud-extra"><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line">👆 Consultation</div>
 <section id="hudActivities" class="hud-activities" aria-label="Actions en cours dans la tribu">
  <div class="hud-activities-head"><strong>⏳ Actions en cours</strong><span id="hudActivityCount">0</span></div>
  <div id="hudActivityList" class="hud-activities-list" aria-live="off"><p class="hud-activity-empty">Aucune action en cours.</p></div>

@@ -1225,28 +1225,106 @@ async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
 }
 // Le toucher sur la carte ne lance AUCUNE exploration : il n'inspecte que le terrain.
 // Seuls les boutons dédiés peuvent appeler launchExpedition().
-let selectedTile=null,expeditionBusy=false;
+let selectedTile=null,expeditionBusy=false,movingTrapId=null,trapMoveBusy=false;
 function clearTileSelection(){
- selectedTile=null;$('tileSelection').hidden=true;
+ selectedTile=null;movingTrapId=null;
+ $('tileSelection').hidden=true;$('trapActions').hidden=true;$('trapCancelMove').hidden=true;
 }
 $('closeTileSelection').onclick=clearTileSelection;
+$('trapCancelMove').onclick=()=>{
+ movingTrapId=null;$('trapCancelMove').hidden=true;
+ if(selectedTile?.trapId)inspectTile(selectedTile.x,selectedTile.y);else clearTileSelection();
+ status('Déplacement annulé.');
+};
 $('exploreSelected').onclick=()=>{
  if(!selectedTile||selectedTile.known)return;
  launchExpedition(selectedTile.x,selectedTile.y);
 };
+function showTrapState(data){
+ if(!selectedTile||String(selectedTile.trapId)!==String(data.building_id))return;
+ const ready=Boolean(data.rabbit_ready);
+ selectedTile.rabbitReady=ready;
+ const detail=ready
+  ?'🐇 OUI : un lapin '+(data.rabbit_sex==='F'?'femelle':'mâle')+' est dans ce piège depuis le jour '+data.caught_day+'.'
+  :'⭕ NON : le piège est vide. Prochaine vérification de capture au jour '+(data.next_check_day||Number(data.checked_day||0)+3)+'.';
+ $('trapStatus').textContent=detail;$('tileSelectionInfo').textContent=detail;
+ $('trapMove').disabled=ready;
+ $('trapMove').title=ready?'Récupère le lapin avant de déplacer le piège':'Déplacer le piège gratuitement';
+ $('trapCollectLive').hidden=!ready;$('trapCollectFood').hidden=!ready;
+}
+async function refreshTrapState(id){
+ try{
+  const result=await call('/api/trap/'+encodeURIComponent(String(id)));
+  if(selectedTile?.trapId!==id)return;
+  showTrapState(result.trap);
+  if(village){
+   const list=Array.isArray(village.rabbitTraps)?village.rabbitTraps:(village.rabbitTraps=[]);
+   const index=list.findIndex(t=>String(t.building_id)===String(id));
+   if(index>=0)list[index]=result.trap;else list.push(result.trap);
+  }
+ }catch(e){
+  if(selectedTile?.trapId===id){
+   $('trapStatus').textContent='⚠️ Vérification indisponible : '+e.message;
+   $('trapMove').disabled=true;$('trapCollectLive').hidden=true;$('trapCollectFood').hidden=true;
+  }
+ }
+}
+$('trapMove').onclick=()=>{
+ if(!selectedTile?.trapId||selectedTile.rabbitReady!==false)return;
+ movingTrapId=selectedTile.trapId;
+ $('trapCancelMove').hidden=false;$('trapActions').hidden=true;
+ $('tileSelectionInfo').textContent='📍 Choisis une autre parcelle libre, en forêt ou en plaine. Déplacement gratuit.';
+ status('📍 Déplacer le piège : touche une parcelle libre en forêt ou en plaine.');
+};
+for(const [id,decision] of [['trapCollectLive','enclos'],['trapCollectFood','nourriture']]){
+ $(id).onclick=async()=>{
+  if(!selectedTile?.trapId||!selectedTile.rabbitReady)return;
+  const trapId=selectedTile.trapId;
+  $('trapCollectLive').disabled=true;$('trapCollectFood').disabled=true;
+  try{
+   const result=await call('/api/trap/collect','POST',{id:trapId,decision});
+   status(decision==='enclos'?'🐇 Lapin transféré dans ton enclos.':'🍎 +'+result.food+' nourriture récupérée.');
+   await loadVillage();await refreshTrapState(trapId);
+  }catch(e){status('⚠️ '+e.message)}
+  finally{$('trapCollectLive').disabled=false;$('trapCollectFood').disabled=false}
+ };
+}
+async function moveTrapTo(x,y){
+ if(!movingTrapId||trapMoveBusy)return;
+ if(selectedTile?.x===x&&selectedTile?.y===y){status('Choisis une autre parcelle.');return}
+ if(!confirm('Déplacer ce piège à lapins vers la parcelle '+x+', '+y+' gratuitement ?'))return;
+ const id=movingTrapId;trapMoveBusy=true;
+ try{
+  await call('/api/trap/move','POST',{id,x,y});
+  movingTrapId=null;status('✅ Piège déplacé, il recherche de nouveaux lapins.');
+  await loadVillage();await chunkAt(focus.cx,focus.cy);
+  if(x>=focus.cx*32&&x<focus.cx*32+32&&y>=focus.cy*32&&y<focus.cy*32+32)inspectTile(x,y);
+ }catch(e){status('⚠️ Déplacement impossible : '+e.message)}
+ finally{trapMoveBusy=false}
+}
 function inspectTile(x,y){
  if(!chunk)return;
  const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
  if(lx<0||lx>=32||ly<0||ly>=32)return;
  const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
  const b=known?(chunk.buildings||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
- selectedTile={x,y,known};
- $('tileSelectionTitle').textContent='📍 Parcelle '+x+', '+y;
- $('tileSelectionInfo').textContent=known
-  ?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.':'Terrain déjà découvert · Aucun départ nécessaire.')
+ const ownedTrap=b?.kind==='rabbit_trap'&&String(b.player_id)===String(player?.id);
+ const trapId=ownedTrap?Number(b.id):null;
+ selectedTile={x,y,known,trapId,rabbitReady:null};
+ $('tileSelectionTitle').textContent=ownedTrap?'🐇 Piège à lapins · '+x+', '+y:'📍 Parcelle '+x+', '+y;
+ $('tileSelectionInfo').textContent=ownedTrap?'🐇 Lecture de l’état du piège…'
+  :known?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.':'Terrain déjà découvert · Aucun départ nécessaire.')
   :'Terrain non exploré · Tu peux décider d’envoyer une expédition.';
- $('exploreSelected').hidden=known;
+ $('exploreSelected').hidden=known;$('trapActions').hidden=!ownedTrap;
+ $('trapCancelMove').hidden=true;$('trapMove').disabled=true;
+ $('trapCollectLive').hidden=true;$('trapCollectFood').hidden=true;
+ $('trapStatus').textContent='🐇 Vérification du piège…';
  $('tileSelection').hidden=false;
+ if(ownedTrap){
+  const cached=(village?.rabbitTraps||[]).find(t=>String(t.building_id)===String(trapId));
+  if(cached)showTrapState(cached);
+  refreshTrapState(trapId);
+ }
 }
 function pick(e){
  if(!chunk||!renderer||!camera)return;
@@ -1268,6 +1346,7 @@ function pick(e){
   }
  }
  if(!tile){status('Aucune parcelle ici. Touche le terrain du village.');return}
+ if(movingTrapId){moveTrapTo(tile.x,tile.y);return}
  if(mode!=='inspect'){
   // Le placement d'un bâtiment conserve sa prévisualisation et sa confirmation.
   // Une expédition ne peut JAMAIS partir de ce gestionnaire de toucher.

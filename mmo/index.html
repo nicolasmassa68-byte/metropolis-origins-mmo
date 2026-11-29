@@ -1542,6 +1542,7 @@ body{background:#0b1c16}
  <div id="buildingDetailSummary" class="building-detail-banner">Sélectionne un bâtiment sur la carte.</div>
  <div id="buildingDetailEffects" class="guide"></div>
  <div id="buildingDetailProduction" class="building-detail-info"></div>
+ <div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div>
  <section id="buildingDetailUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
  </div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
@@ -7126,6 +7127,37 @@ function upgradePrice(kind,level){
  const multiplier=1+level*.65;
  return {wood:Math.ceil(base.wood*multiplier),stone:Math.ceil(base.stone*multiplier),food:Math.ceil(base.food*multiplier),knowledge:level>=3?level*6:0};
 }
+// Démolition volontaire avec confirmation ; même action pour les champs et enclos.
+async function demolishOwnedBuilding(building){
+ if(!building||!player||String(building.player_id)!==String(player.id))return;
+ if(building.kind==='chief'){status('⚠️ Le centre de ville doit être conservé.');return}
+ const name=buildNames[building.kind]||building.kind;
+ if(!window.confirm('Démolir définitivement « '+name+' » sur la parcelle '+building.x+', '+building.y+' ?\\nLa construction et ses améliorations seront perdues, sans remboursement. Les habitants et animaux seront conservés.'))return;
+ const button=$('buildingDemolish');
+ if(button)button.disabled=true;
+ try{
+  const result=await call('/api/buildings/demolish','POST',{id:Number(building.id)});
+  status(result.message||'🧱 Bâtiment démoli');
+  activeUpgradeBuildingId=null;
+  closePanels();
+  await refresh(false,true);
+ }catch(e){status('⚠️ '+e.message)}
+ finally{if(button)button.disabled=false}
+}
+function attachSpecialDemolition(panelId,buttonId,selectedId){
+ const panel=$(panelId);if(!panel)return;
+ let btn=$(buttonId);
+ if(!btn){btn=document.createElement('button');btn.id=buttonId;btn.type='button';btn.textContent='🧱 Démolir ce bâtiment';
+  btn.style.cssText='display:block;margin:10px 0;padding:12px;border:1px solid #aa5858;border-radius:10px;background:#5b2525;color:white;min-height:44px';
+  panel.append(btn);}
+ btn.onclick=()=>{const id=selectedId();const building=(chunk?.buildings||[]).find(b=>String(b.id)===String(id));
+  if(!building){status('⚠️ Sélectionne d’abord un bâtiment sur la carte.');return}
+  demolishOwnedBuilding(building)};
+}
+$('buildingDemolish').onclick=()=>{const building=(chunk?.buildings||[]).find(b=>String(b.id)===String(activeUpgradeBuildingId));if(building)demolishOwnedBuilding(building)};
+attachSpecialDemolition('farmPanel','farmDemolish',()=>selectedFarmId);
+attachSpecialDemolition('animalsPanel','penDemolish',()=>selectedPenId);
+
 function renderSelectedBuildingUpgrade(building){
  activeUpgradeBuildingId=building?.id||null;
  const target=$('buildingDetailUpgrade');

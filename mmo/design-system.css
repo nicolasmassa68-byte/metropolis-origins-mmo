@@ -1,0 +1,128 @@
+/* METROPOLIS ORIGINS — Design System 2026 / interface complète
+   Purely presentational: no gameplay or persistent data changes. */
+:root{--mo-bg:#0d1b16;--mo-panel:#142820;--mo-raised:#213b2e;--mo-hover:#2b4939;--mo-border:rgba(216,236,206,.16);--mo-border-hi:rgba(233,202,145,.4);--mo-gold:#e8c88e;--mo-cream:#faf5e8;--mo-muted:#b8c9bc;--mo-radius:17px;--mo-soft-shadow:0 12px 35px rgba(0,0,0,.24);--mo-shadow:0 22px 65px rgba(0,0,0,.48)}
+html{scroll-behavior:smooth}
+body{background:var(--mo-bg);color:var(--mo-cream);font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-optical-sizing:auto}
+button,input,select,textarea{font-family:inherit}
+button,select,input,textarea,summary{accent-color:var(--mo-gold)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #f6d69d!important;outline-offset:3px}
+button:disabled{opacity:.5;cursor:not-allowed!important}
+button:not(:disabled){transition:background .16s ease,border-color .16s ease,color .16s ease,filter .16s ease,transform .12s ease}
+button:not(:disabled):active{transform:scale(.985)}
+[hidden]{display:none!important}
+/* AUTHENTIFICATION */
+.shell > .top{background:rgba(14,32,24,.94);border-bottom:1px solid var(--mo-border);box-shadow:0 9px 28px #0002}
+#login.login{width:min(980px,calc(100vw - 28px));max-width:980px;margin:min(5vh,50px) auto;padding:clamp(16px,2.4vw,26px);background:linear-gradient(145deg,#20392d,#10271e);border:1px solid var(--mo-border-hi);box-shadow:var(--mo-shadow);border-radius:24px}
+#login .login-hero h2{color:#f9e8c9;letter-spacing:-.04em}
+#login .login-form{background:rgba(8,21,15,.44);border:1px solid var(--mo-border);border-radius:18px}
+#login input,#login select{min-height:44px;background:#10251c;border:1px solid #617968;color:#fff;border-radius:11px}
+#login button.primary{background:var(--mo-gold)!important;color:#291f13!important;border-color:#f5dbae!important}
+/* CARTE ET HUD */
+#game:not([hidden]){background:var(--mo-bg)}
+#game .viewport{background:#365347}
+#game .hud{z-index:4}
+#game #villageCard{background:rgba(13,31,24,.9)!important;border:1px solid var(--mo-border-hi)!important;box-shadow:var(--mo-soft-shadow)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#game #villageCard #identity{color:var(--mo-cream)!important;font-weight:780!important;letter-spacing:-.02em}
+#game #villageCard #hudCompactActions{border-radius:9px!important}
+#game #villageCard #resourceHud button{background:rgba(255,255,255,.035)!important;border-color:rgba(231,237,218,.12)!important}
+#game #villageCard #resourceHud button:hover{background:rgba(244,210,151,.14)!important}
+#game #villageCard #resourceHud .resource-low{background:#6e382c!important;border-color:#eaa684!important}
+#game .hud>.actions button{background:rgba(14,31,24,.9)!important;border:1px solid var(--mo-border-hi)!important;box-shadow:var(--mo-soft-shadow);border-radius:12px!important}
+#game .hud>.actions button:hover{background:#345441!important}
+#game #overviewLauncher{background:#203c2e!important;color:#ffe4ad!important;border-color:#d8b87e78!important;box-shadow:var(--mo-soft-shadow)}
+#game #overview{background:rgba(17,35,27,.97)!important;border-color:var(--mo-border-hi)!important}
+#game #overview .overview-tile{background:rgba(245,248,237,.055)!important;border-color:var(--mo-border)!important}
+#game #overview .overview-tile:hover{border-color:var(--mo-border-hi)!important;background:rgba(244,215,164,.1)!important}
+/* NAVIGATION */
+#game:not([hidden]) .dock{background:rgba(13,29,23,.95)!important;border:1px solid var(--mo-border-hi)!important;box-shadow:var(--mo-shadow)!important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-radius:18px!important;gap:3px!important;padding:5px!important}
+#game:not([hidden]) .dock button{color:#e2e8da!important;background:transparent!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:12px!important;font-weight:680;line-height:1.15}
+#game:not([hidden]) .dock button:hover{background:rgba(255,255,255,.075)!important}
+#game:not([hidden]) .dock button.active,#game:not([hidden]) .dock button.selected{background:rgba(229,190,126,.19)!important;border-color:rgba(235,204,154,.35)!important;color:#ffe1a3!important}
+/* PANNEAUX — preserve existing overlay geometry and 3D interactions */
+#game .bottom{scrollbar-color:#728b76 transparent;scrollbar-width:thin;overscroll-behavior:contain}
+#game .bottom .panel.active{background:linear-gradient(150deg,rgba(23,47,36,.98),rgba(12,31,23,.98))!important;color:var(--mo-cream)!important;border:1px solid var(--mo-border-hi)!important;box-shadow:var(--mo-shadow)!important;border-radius:21px!important;padding:clamp(14px,2.1vw,24px)!important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#536d5b transparent}
+#game .bottom .panel .panel-head{background:linear-gradient(to bottom,#192f24 80%,rgba(25,47,36,.96))!important;border-bottom:1px solid var(--mo-border)!important;padding:4px 2px 13px!important;margin:0 0 16px!important;position:sticky;top:0;z-index:10}
+#game .bottom .panel .panel-head h2{color:#f8e6c6!important;font-size:clamp(17px,2vw,22px)!important;font-weight:780!important;letter-spacing:-.025em;line-height:1.22}
+#game .bottom .panel .panel-head .close-panel{border:1px solid var(--mo-border)!important;background:#2d4638!important;color:#f8eedc!important;width:37px;min-width:37px;height:37px;min-height:37px;border-radius:11px!important;padding:0!important;display:grid;place-items:center}
+#game .bottom .panel h3{color:#ebd19e;margin:15px 0 9px;letter-spacing:-.014em;font-size:14px}
+#game .bottom .panel p,#game .bottom .panel small,#game .bottom .panel label{line-height:1.52}
+#game .bottom .panel .guide,#game .bottom .panel .note,#game .bottom .panel .panel-intro{border-radius:12px;line-height:1.55}
+#game .bottom .panel .guide{background:rgba(225,237,213,.065)!important;border:1px solid var(--mo-border)!important;color:#dce7d7!important;padding:10px 12px!important}
+#game .bottom .panel .quick-summary{border-radius:12px}
+#game .bottom .panel .card,#game .bottom .panel .drawer{background:rgba(5,22,14,.2);border:1px solid var(--mo-border);border-radius:14px}
+#game .bottom .panel button:not(.close-panel){border-radius:11px}
+#game .bottom .panel button.primary,#game .bottom .panel button.selected{background:var(--mo-gold)!important;color:#2a2216!important;border-color:#f3daa8!important;box-shadow:0 2px 8px #0002}
+#game .bottom .panel button:not(.primary):not(.selected):not(.close-panel):hover{background:#365640;border-color:#c5d6b77c}
+#game .bottom .panel input,#game .bottom .panel select,#game .bottom .panel textarea{background:#10241b!important;border:1px solid #6b826e!important;color:#fff!important;border-radius:11px!important;min-height:39px}
+#game .bottom .panel input:focus,#game .bottom .panel select:focus,#game .bottom .panel textarea:focus{border-color:#e6c58e!important;box-shadow:0 0 0 3px #e6c58e20}
+#game .bottom .panel progress{accent-color:#e5c48f}
+#game .bottom .panel details{background:rgba(8,28,18,.24);border:1px solid var(--mo-border);border-radius:13px;margin:9px 0;overflow:hidden}
+#game .bottom .panel details summary{list-style-position:inside;cursor:pointer;padding:11px 12px;color:#f1d9a8;font-weight:690}
+#game .bottom .panel details[open] summary{border-bottom:1px solid var(--mo-border)}
+#game .bottom .panel details>*:not(summary){margin-left:10px;margin-right:10px}
+#game .bottom .panel .bar{gap:7px;align-items:stretch}
+#game .bottom .panel .bar button{padding:9px 11px;min-height:38px}
+/* CONSTRUCTION */
+#game #construction .construction-resources{background:rgba(13,36,26,.55);border:1px solid var(--mo-border);border-radius:16px;padding:12px}
+#game #construction .construction-resource{background:rgba(246,239,222,.055);border:1px solid var(--mo-border);border-radius:11px}
+#game #construction .build-tile{border-radius:14px!important;border-color:var(--mo-border)!important;background:rgba(31,59,43,.76)!important;box-shadow:none!important}
+#game #construction .build-tile:hover{background:#31503b!important;border-color:var(--mo-border-hi)!important}
+#game #construction .build-tile button{min-height:38px}
+#game #constructionSitesSummary{border-radius:13px}
+/* HABITANTS & FAMILLES */
+#game #villagers #people{gap:10px!important}
+#game #villagers #people .person{background:rgba(30,57,43,.7)!important;border:1px solid var(--mo-border)!important;border-radius:15px!important;padding:13px!important;margin:0!important}
+#game #villagers #people .person:hover{border-color:var(--mo-border-hi)!important}
+#game #villagers .needs-badges span{border-radius:99px}
+#game #familyPanel .familyline{background:rgba(255,255,255,.035);border:1px solid var(--mo-border);border-radius:11px;margin:6px 0;padding:11px}
+#game #villagers .jobs{max-height:none;overflow:visible}
+/* ÉLEVAGE ET CHAMPS */
+#game #animalsPanel .livestock-hero{border-color:var(--mo-border)!important}
+#game #animalsPanel .animal-card,#game #animalsPanel .animal-summary,#game #farmPanel .farm-card{border:1px solid var(--mo-border)!important;border-radius:15px!important}
+#game #animalsPanel .livestock-filter-bar{background:rgba(255,255,255,.035)!important;border:1px solid var(--mo-border)!important;border-radius:14px!important;gap:5px!important}
+#game #animalsPanel .livestock-filter{border-radius:12px!important}
+#game #animalsPanel .livestock-filter.selected{background:rgba(236,199,136,.17)!important;color:#ffe2ae!important;border-color:var(--mo-border-hi)!important}
+/* OPTIONS / STATS / ATELIER / COMMERCE */
+#game #morePanel .more-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+#game #morePanel .more-grid button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:5px;min-width:0;min-height:102px;padding:15px!important;border-radius:15px!important;border:1px solid var(--mo-border)!important;background:rgba(229,236,216,.055)!important}
+#game #morePanel .more-grid button:hover{background:rgba(228,202,150,.13)!important;border-color:var(--mo-border-hi)!important}
+#game #morePanel .more-grid button>span{font-size:23px}
+#game #morePanel .more-grid button strong{color:#f6e5c2;font-size:14px;letter-spacing:-.01em}
+#game #morePanel .more-grid button small{color:#bdcbbf;font-size:11px;line-height:1.4}
+#game #morePanel .more-links{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+#game #morePanel .more-links a{color:#f7d8a1;background:rgba(252,236,205,.055);border:1px solid var(--mo-border);border-radius:12px;padding:10px 12px;text-decoration:none}
+#game #morePanel .more-links a:hover{background:#35503c}
+#game #statisticsPanel table,#game #workshopPanel table,#game #tradePanel table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--mo-border);border-radius:13px;overflow:hidden}
+#game #statisticsPanel th,#game #statisticsPanel td,#game #workshopPanel th,#game #workshopPanel td,#game #tradePanel th,#game #tradePanel td{padding:9px;border-bottom:1px solid var(--mo-border);text-align:left}
+#game #statisticsPanel th,#game #workshopPanel th,#game #tradePanel th{background:#294637;color:#f2d9a5}
+#game #statisticsPanel tr:last-child td,#game #workshopPanel tr:last-child td,#game #tradePanel tr:last-child td{border-bottom:0}
+#game #statisticsPanel .stat,#game #workshopPanel .stat{gap:9px}
+#game #workshopPanel .research-card,#game #tradePanel .trade-card,#game #statisticsPanel .stats-card{background:rgba(238,245,222,.045);border:1px solid var(--mo-border);border-radius:14px;padding:11px}
+/* DIALOGUES ET PLACEMENT */
+#game .codex-backdrop{background:rgba(2,12,8,.78);backdrop-filter:blur(7px)}
+#game .codex-card{background:linear-gradient(145deg,#1d3528,#10241b)!important;border:1px solid var(--mo-border-hi)!important;border-radius:20px!important;box-shadow:var(--mo-shadow)!important}
+#game .build-confirm .build-sheet{background:linear-gradient(145deg,#20392b,#12281e)!important;border:1px solid var(--mo-border-hi)!important;border-radius:18px!important;box-shadow:var(--mo-shadow)!important}
+#game #toast{background:#213b2d!important;color:#f7edda!important;border:1px solid var(--mo-border-hi)!important;border-radius:13px!important;box-shadow:var(--mo-soft-shadow)}
+/* MOBILE / LARGE PANELS: align with original full-screen workflow */
+@media(min-width:900px){
+ #game:not([hidden]) .bottom{width:min(1030px,calc(100vw - 54px))!important;max-height:calc(100dvh - 166px)!important}
+ #game .bottom .panel.active{max-height:calc(100dvh - 166px)!important}
+ #game #morePanel .more-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(min-width:1250px){#game:not([hidden]) .bottom{width:min(1120px,calc(100vw - 160px))!important}}
+@media(max-width:899px){
+ #game:not([hidden]) .bottom{left:8px!important;right:8px!important;transform:none!important;top:auto!important;width:calc(100% - 16px)!important;bottom:calc(76px + env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 113px - env(safe-area-inset-bottom))!important}
+ #game .bottom .panel.active{max-height:calc(100dvh - 113px - env(safe-area-inset-bottom))!important;padding:14px!important;border-radius:17px!important}
+ #game .bottom .panel .panel-head h2{font-size:17px!important}
+ #game .bottom .panel input,#game .bottom .panel select{font-size:16px}
+ #game #animalsPanel .livestock-filter-bar{gap:2px!important}
+ #game #morePanel .more-grid button{min-height:95px;padding:12px!important}
+ #game #overviewLauncher{right:9px!important;bottom:calc(79px + env(safe-area-inset-bottom))!important}
+}
+@media(max-width:400px){
+ #game #morePanel .more-grid{gap:7px!important}
+ #game #morePanel .more-grid button{padding:10px!important}
+ #game #morePanel .more-grid button strong{font-size:12px}
+ #game #morePanel .more-grid button small{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}

@@ -44,5 +44,14 @@ jobs:
             echo "Staging assets already current"
           else
             git commit -m "build(assets): export validated Blender GLBs to staging"
-            git push origin HEAD:main
+            # Rebase the generated-only commit, preserving any newer game changes.
+            for attempt in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then exit 0; fi
+              echo "Remote moved during upload; retrying (attempt $attempt)"
+              sleep 2
+            done
+            echo "Could not publish staged assets without a fast-forward"
+            exit 1
           fi

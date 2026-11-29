@@ -1,5 +1,5 @@
-const CACHE='origins-mmo-management-mobile-v60-4';
-const CORE=['./','./index.html','./manifest.webmanifest','./interface-modern.css?v=1','./overview.css?v=1','./overview.js?v=1','./design-system.css?v=20261129-scroll2','./construction-panel.css?v=1','./construction-panel-v3.css?v=1','./construction-cards-horizontal.css?v=2','./construction-art.js?v=2','./construction-sticky-resources.css?v=1','./civilization-center.css?v=60.4','./civilization-center.js?v=60.1','./building-upgrades.css?v=60.3'];
+const CACHE='origins-mmo-citizen-routines-v60-5';
+const CORE=['./','./index.html','./manifest.webmanifest','./interface-modern.css?v=1','./overview.css?v=1','./overview.js?v=1','./design-system.css?v=20261129-scroll2','./construction-panel.css?v=1','./construction-panel-v3.css?v=1','./construction-cards-horizontal.css?v=2','./construction-art.js?v=2','./construction-sticky-resources.css?v=1','./civilization-center.css?v=60.4','./civilization-center.js?v=60.1','./building-upgrades.css?v=60.3','./citizen-routines.css?v=60.5'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(async cache=>{
   await Promise.allSettled(CORE.map(path=>cache.add(path)));

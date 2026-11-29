@@ -1136,6 +1136,37 @@ body{background:#0b1c16}
 #game .mo-tutorial-next{background:#e0bb76;border:1px solid #e8cf99;color:#26382d}
 #game .mo-tutorial-skip{display:block;margin:14px auto 0;background:none;border:0;color:#c4cfc5;font-size:12px;text-decoration:underline;cursor:pointer}
 @media(max-width:600px){#game .mo-tutorial-launch{right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}#game .mo-tutorial-card{padding:17px}#game .mo-tutorial-card h2{font-size:19px}}
+/* V62.2 — iPhone / Safari : statistiques dans une vraie fenêtre fixe et défilable.
+   L'ancienne règle position:absolute faisait dépendre la zone tactile de la hauteur du jeu. */
+@media(max-width:899px){
+ #game:not([hidden]):has(#statisticsPanel.active) > .bottom{
+  position:fixed!important;
+  top:calc(env(safe-area-inset-top,0px) + 8px)!important;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 88px)!important;
+  left:8px!important;right:8px!important;
+  transform:none!important;
+  width:calc(100vw - 16px)!important;
+  height:auto!important;min-height:0!important;max-height:none!important;
+  overflow:hidden!important;
+  z-index:90!important;
+  pointer-events:auto!important;
+ }
+ #game:not([hidden]):has(#statisticsPanel.active) > .bottom > #statisticsPanel.active{
+  display:block!important;
+  box-sizing:border-box!important;
+  width:100%!important;height:100%!important;
+  min-height:0!important;max-height:100%!important;
+  overflow-x:hidden!important;overflow-y:scroll!important;
+  touch-action:pan-y!important;
+  overscroll-behavior-y:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+  pointer-events:auto!important;
+  padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))!important;
+ }
+ #game #statisticsPanel .stats-toolbar,
+ #game #statisticsPanel .stat-resource,
+ #game #statisticsPanel .stats-section{touch-action:pan-y!important}
+}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>

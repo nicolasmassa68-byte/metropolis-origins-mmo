@@ -4130,6 +4130,20 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  }
  if(['grass','drygrass','marsh'].includes(type)&&n>.94){placeNature('sapling',lx-15.5,h,ly-15.5,.26+n*.06,n*6.28)}
  if(['rock','highland','snowrock'].includes(type)&&n>.49){placeNature('boulder',lx-15.5+(n-.5)*.4,h-.06,ly-15.5,.38+n*.21,n*6.28)}
+ if(blender3DPreview){
+  // Deterministic plant details, budgeted for mobile and never affecting gameplay.
+  const extra=rng(x*37+7,y*41+11);
+  const px=lx-15.5+(extra-.5)*.40,pz=ly-15.5+(n-.5)*.45;
+  if(['forest','pine','rainforest','scrub'].includes(type)&&extra>.88)
+   placeNature('bush',px,h,pz,.34,extra*6.28);
+  else if(type==='marsh'&&extra>.84)
+   placeNature('reeds',px,h,pz,.38,extra*6.28);
+  else if(['grass','drygrass'].includes(type)&&extra>.90)
+   placeNature('flowers',px,h,pz,.25,extra*6.28);
+  else if(['grass','drygrass','marsh'].includes(type)&&extra>.77)
+   placeNature('grass_clump',px,h,pz,.28,extra*6.28);
+ }
+
 }
 // Building yards: subtle footpaths, respecting fog-of-war and grid picking.
 const soilMat=new THREE.MeshStandardMaterial({color:0x816a4b,roughness:1,transparent:true,opacity:.85,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});

@@ -4297,7 +4297,7 @@ async function launchExpedition(x,y){
   await chunkAt(focus.cx,focus.cy);
   await loadVillage();
  }catch(e){status('⚠️ '+e.message)}
- finally{expeditionBusy=false;$('quickExplore').disabled=false;$('exploreSelected').disabled=false}
+ finally{expeditionBusy=false;$('exploreSelected').disabled=false;renderExpeditionGuide()}
 }
 
 function showFamilyStories(){
@@ -5885,14 +5885,19 @@ $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigati
 $('craftBoat').onclick=async()=>{try{await call('/api/boat','POST',{});status('🛶 Nouvelle pirogue construite ! Tu peux explorer la mer.');await loadVillage();await chunkAt(focus.cx,focus.cy)}catch(e){status('⚠️ '+e.message)}};
 $('exportKey').onclick=()=>{const blob=new Blob([JSON.stringify({api,token},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='metropolis-cle-tribu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Clé sauvegardée. Ne la communique à personne.')} ;$('forget').onclick=()=>{if(confirm('Effacer la session de cet appareil ? Conserve ta clé privée pour récupérer ta tribu.')){localStorage.removeItem('mo_mmo_token');location.reload()}};
 // Raccourcis accessibles sans raycasting (important sur Safari mobile).
-function nearestFrontier(){
+// Recherche la case terrestre la plus proche qui reste réellement libre.
+// Une expédition déjà en route ne compte pas encore comme terrain découvert.
+function nearestFrontier(excluded=new Set()){
  if(!chunk||!player)return null;
  const known=new Set((chunk.discovered||[]).map(q=>q.x+','+q.y));
+ const reserved=new Set(activeExpeditions().map(q=>Number(q.x)+','+Number(q.y)));
+ for(const key of excluded)reserved.add(key);
  let best=null,score=Infinity;
  for(const p of chunk.discovered||[])for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
   const x=Number(p.x)+dx,y=Number(p.y)+dy;
   const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
-  if(lx<0||lx>=32||ly<0||ly>=32||known.has(x+','+y)||chunk.types?.[ly]?.[lx]==='water')continue;
+  if(lx<0||lx>=32||ly<0||ly>=32||known.has(x+','+y)||
+     reserved.has(x+','+y)||chunk.types?.[ly]?.[lx]==='water')continue;
   const d=(x-player.x)**2+(y-player.y)**2;
   if(d<score){score=d;best={x,y};}
  }
@@ -5911,17 +5916,19 @@ function nearestBuildable(kind){
  }
  return best;
 }
-$('quickExplore').onclick=()=>{
+$('quickExplore').onclick=async()=>{
  if(!chunk){status('La carte du village n’est pas encore chargée.');return;}
  const tile=nearestFrontier();
- if(!tile){status('Aucune nouvelle parcelle terrestre dans ce secteur. Déplace la carte avec les flèches.');return;}
+ if(!tile){
+  status('Toutes les parcelles terrestres proches sont découvertes ou déjà en exploration dans ce secteur. Déplace la carte avec les flèches.');
+  return;
+ }
  clearPreview();clearTileSelection();mode='inspect';
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('selected'));
  $('currentAction').textContent='👆 Consultation';
- 
  closePanels();
- // Action VOLONTAIRE par le bouton uniquement.
- launchExpedition(tile.x,tile.y);
+ // Départ volontaire, sur une parcelle libre. La carte ne déclenche jamais une exploration seule.
+ await launchExpedition(tile.x,tile.y);
 };
 
 function chooseBuilding(kind){

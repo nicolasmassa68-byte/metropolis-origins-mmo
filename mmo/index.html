@@ -1993,38 +1993,20 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
 }
 grass.count=gc;flowers.count=fc;grass.instanceMatrix.needsUpdate=true;flowers.instanceMatrix.needsUpdate=true;worldGroup.add(grass,flowers);
 let raceDecorCount=0;
-for(const b of chunk.buildings){const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;if(lx<0||ly<0||lx>=32||ly>=32)continue;const h=.25+(Number(height[ly][lx])||1)*.27;const own=String(b.player_id)===String(player.id);structure(b.kind,lx-15.5,h,ly-15.5,own,b.race|| (own?player.race:'human'));
- // Les cultures sont visibles en 3D selon leur stade de pousse enregistré par le serveur.
+for(const b of chunk.buildings){
+ const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;
+ if(lx<0||ly<0||lx>=32||ly>=32)continue;
+ const h=.25+(Number(height[ly][lx])||1)*.27,own=String(b.player_id)===String(player.id);
+ const model=structure(b.kind,lx-15.5,h,ly-15.5,own,b.race||(own?player.race:'human'));
  if(own&&b.kind==='farm'){
   const plot=(village?.farmPlots||[]).find(p=>String(p.building_id)===String(b.id));
   const spec=config?.crops?.[plot?.crop];
-  if(spec){
-   const ratio=Math.max(0,Math.min(1,Number(plot.progress)/Math.max(1,Number(spec.days))));
-   const plantHeight=.12+ratio*.67;
-   const green={wheat:0xd9bf66,carrot:0x699c42,potato:0x66904d,cabbage:0x83a85e}[plot.crop]||0x88aa61;
-   const stems=new THREE.ConeGeometry(.095+ratio*.08,plantHeight,5);
-   const cropMat=new THREE.MeshStandardMaterial({color:green,roughness:.88});
-   const group=new THREE.Group();group.position.set(lx-15.5,h+.10,ly-15.5);
-   for(let xx=-1;xx<=1;xx++)for(let zz=-1;zz<=1;zz++){
-    const sprout=new THREE.Mesh(stems,cropMat);
-    sprout.position.set(xx*.33,plantHeight/2,zz*.32);
-    group.add(sprout);
-   }
-   worldGroup.add(group);
-  }
+  if(plot?.crop&&spec)renderSeasonalCrop3D(model,plot,spec);
+  if(plot?.custom_name)addCompactBuildingLabel(model,plot.custom_name);
  }
  if(own&&b.kind==='pen'){
   const pen=(village?.enclosures||[]).find(p=>String(p.id)===String(b.id));
-  if(pen?.custom_name){
-   const sign=document.createElement('canvas');sign.width=512;sign.height=100;
-   const ctx=sign.getContext('2d');
-   ctx.fillStyle='rgba(20,44,31,.95)';ctx.fillRect(0,0,512,100);
-   ctx.strokeStyle='#e1bb78';ctx.lineWidth=5;ctx.strokeRect(4,4,504,92);
-   ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffe6b3';ctx.font='bold 34px system-ui';
-   ctx.fillText(pen.custom_name,256,50,476);
-   const mark=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(sign),transparent:true,depthTest:false}));
-   mark.position.set(lx-15.5,h+2.35,ly-15.5);mark.scale.set(3.2,.65,1);mark.renderOrder=49;worldGroup.add(mark);
-  }
+  if(pen?.custom_name)addCompactBuildingLabel(model,pen.custom_name);
  }
  // Cible de toucher invisible, épousant l'emprise du bâtiment 3D.
  // Séparée de la carte : elle n'intercepte jamais le placement des bâtiments.

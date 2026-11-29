@@ -44,7 +44,8 @@ const COSTS=Object.freeze({
   guard:{wood:18,stone:12,food:0},palisade:{wood:9,stone:2,food:0},
   port:{wood:30,stone:12,food:0},
   rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0},
-  reservoir:{wood:18,stone:10,food:0}
+  reservoir:{wood:18,stone:10,food:0},
+  quarry:{wood:24,stone:12,food:0}
 });
 // Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
 // V58.11 : les bordures décoratives des modèles GLB peuvent se toucher.
@@ -62,7 +63,7 @@ const FOOTPRINTS=Object.freeze({
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:[2.20,2.26],fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
 function footprint(kind,race){
- return kind==='rabbit_trap'?[.96,.93]:kind==='reservoir'?[2.05,2.05]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
+ return kind==='rabbit_trap'?[.96,.93]:kind==='reservoir'?[2.05,2.05]:kind==='quarry'?[2.80,2.60]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
 }
 function buildingsOverlap(a,b){
  const [aw,ad]=footprint(a.kind,a.race),[bw,bd]=footprint(b.kind,b.race);
@@ -120,6 +121,7 @@ const BUILDING_EFFECTS=Object.freeze({
  farm:'Champ interactif : choisis une culture, arrose si nécessaire, attends la saison favorable et récolte manuellement.',
  gather:'+1 nourriture par jour et par zone de collecte (jusqu’à 5 zones).',
  sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
+ quarry:'⛏️ +2 pierre par jour et par tailleur de pierre (ou mineur des profondeurs) actif, par carrière, jusqu’à trois carrières. Aucune production si aucun mineur ne travaille.',
  store:'+80 bois, +60 pierre, +50 nourriture et +40 savoir stockables par réserve (5 réserves prises en compte).',
  work:'+1 savoir par jour pour chaque savant actif lorsqu’un atelier existe.',
  guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
@@ -147,7 +149,7 @@ function bonusForBuildings(counts){
 
   dailyEnergy:2*Math.min(n('fire'),2),
   dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0),
-  workerBonus:{woodcutter:n('sawmill')>0?1:0,scholar:n('work')>0?1:0,fisher:n('port')>0?1:0},
+  workerBonus:{woodcutter:n('sawmill')>0?1:0,stonecutter:2*Math.min(3,n('quarry')),scholar:n('work')>0?1:0,fisher:n('port')>0?1:0},
   animalCapacity:n('pen')*8
  };
 }
@@ -1107,7 +1109,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.18,release:'58.18',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.19,release:'58.19',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1186,6 +1188,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(job===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
   if(job==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+  if(job==='tailleur de pierre'||job==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
   if(job==='savant')amount+=bonuses.workerBonus.scholar;
   if(job==='pêcheur')amount+=bonuses.workerBonus.fisher;
   amount+=Number(p.skill?.bonus||0);
@@ -1536,7 +1539,7 @@ async function completeWorkOrders(client,playerId){
 
 const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
- hut:6,store:6,reservoir:5,guard:7,work:8,sawmill:8,port:10
+ hut:6,store:6,reservoir:5,guard:7,work:8,sawmill:8,quarry:8,port:10
 });
 const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*60*1000;
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
@@ -1820,6 +1823,7 @@ async function syncVillage(id){
           if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
           if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+          if(effectiveJob==='tailleur de pierre'||effectiveJob==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
           if(effectiveJob==='savant')amount+=bonuses.workerBonus.scholar;
           if(effectiveJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
@@ -2376,7 +2380,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.18,release:'58.18',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.19,release:'58.19',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);

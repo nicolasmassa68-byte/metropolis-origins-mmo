@@ -5425,7 +5425,7 @@ function renderSelectedBuildingUpgrade(building){
  if(!affordable)return;
  button.addEventListener('click',async()=>{
   if(button.disabled)return;
-  if(!window.confirm('Améliorer '+(buildNames[building.kind]||building.kind)+' au niveau '+(level+1)+' ?\\n'+price.textContent))return;
+  if(!window.confirm('Améliorer '+(buildNames[building.kind]||building.kind)+' au niveau '+(level+1)+' ?\n'+price.textContent))return;
   button.disabled=true;button.textContent='Amélioration en cours…';
   try{
    const result=await call('/api/buildings/upgrade','POST',{id:Number(building.id)});

@@ -103,7 +103,7 @@ const BUILDING_EFFECTS=Object.freeze({
  farm:'+3 nourritures par jour et par champ (jusqu’à 5 champs).',
  gather:'+1 nourriture par jour et par zone de collecte (jusqu’à 5 zones).',
  sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
- store:'+200 places de stockage pour chaque ressource par réserve (jusqu’à 5 réserves).',
+ store:'+80 bois, +60 pierre, +50 nourriture et +40 savoir stockables par réserve (5 réserves prises en compte).',
  work:'+1 savoir par jour pour chaque savant actif lorsqu’un atelier existe.',
  guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
@@ -111,11 +111,22 @@ const BUILDING_EFFECTS=Object.freeze({
  pen:'+8 places pour les animaux par enclos ; nécessaire pour la reproduction.',
  rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
 });
+// Stockage équilibré V58 : progressif, distinct par catégorie.
+const RESOURCE_CAP_BASE=Object.freeze({wood:160,stone:120,food:100,knowledge:80});
+const RESOURCE_CAP_STORE=Object.freeze({wood:80,stone:60,food:50,knowledge:40});
+function resourceCaps(stores){
+ const count=Math.max(0,Math.min(5,Math.trunc(Number(stores)||0)));
+ return Object.fromEntries(Object.keys(RESOURCE_CAP_BASE).map(key=>[
+  key,RESOURCE_CAP_BASE[key]+RESOURCE_CAP_STORE[key]*count
+ ]));
+}
 function bonusForBuildings(counts){
  const n=k=>Math.max(0,Number(counts[k]||0));
  return {
   passive:{wood:2*Math.min(n('sawmill'),5),food:3*Math.min(n('farm'),5)+Math.min(n('gather'),5),stone:0,knowledge:0},
-  storageCap:1000+200*Math.min(n('store'),5),
+  storageCaps:resourceCaps(n('store')),
+  storageCap:resourceCaps(n('store')).wood, // compatibilité anciens clients
+
   dailyEnergy:2*Math.min(n('fire'),2),
   dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0),
   workerBonus:{woodcutter:n('sawmill')>0?1:0,scholar:n('work')>0?1:0,fisher:n('port')>0?1:0},
@@ -733,7 +744,7 @@ async function completeWorkOrders(client,playerId){
   const stores=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_buildings
     WHERE player_id=$1 AND kind='store'`,[playerId])).rows[0].n);
   const owner=(await client.query('SELECT wood,stone,food FROM origins_players WHERE id=$1',[playerId])).rows[0];
-  const storageCap=1000+200*Math.min(5,stores);
+  const storageCap=resourceCaps(stores)[kind];
   const free=Math.max(0,storageCap-Number(owner[kind]||0));
   const gained=Math.min(current.remaining,rule.yield+bonus,free);
   if(gained>0){
@@ -906,9 +917,16 @@ async function syncVillage(id){
         await client.query('UPDATE origins_people SET hunger=$1,energy=$2,health=$3 WHERE id=$4 AND player_id=$5',[hunger,energy,health,person.id,id]);
       }
       const cost=people.length*elapsed;
-      await client.query(`UPDATE origins_players SET wood=LEAST($7,wood+$2), stone=LEAST($7,stone+$3),
-        food=GREATEST(0,LEAST($7,food+$4-$6)),knowledge=LEAST($7,knowledge+$5),last_day=$8 WHERE id=$1`,
-        [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,bonuses.storageCap,worldDay()]);
+      // Les excédents historiques ne sont pas effacés en V58.
+      const caps=bonuses.storageCaps;
+      await client.query(`UPDATE origins_players SET
+        wood=wood+LEAST(GREATEST(0,$7-wood),GREATEST(0,$2)),
+        stone=stone+LEAST(GREATEST(0,$8-stone),GREATEST(0,$3)),
+        food=GREATEST(0,food-$6)+LEAST(GREATEST(0,$9-GREATEST(0,food-$6)),GREATEST(0,$4)),
+        knowledge=knowledge+LEAST(GREATEST(0,$10-knowledge),GREATEST(0,$5)),
+        last_day=$11 WHERE id=$1`,
+        [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,
+         caps.wood,caps.stone,caps.food,caps.knowledge,worldDay()]);
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     await simulateFamilies(client,id,worldDay());
@@ -1347,8 +1365,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if(orders.some(w=>Number(w.x)===x&&Number(w.y)===y))
    throw Object.assign(Error('Un autre habitant travaille déjà sur cette parcelle'),{status:409});
   if(orders.length>=3)throw Object.assign(Error('Maximum trois missions de travail simultanées'),{status:409});
-  const cap=1000+200*Math.min(5,Number((await client.query(`SELECT COUNT(*)::int AS n
-   FROM origins_buildings WHERE player_id=$1 AND kind='store'`,[req.player.id])).rows[0].n));
+  const cap=resourceCaps(Number((await client.query(`SELECT COUNT(*)::int AS n
+   FROM origins_buildings WHERE player_id=$1 AND kind='store'`,[req.player.id])).rows[0].n))[kind];
   const stock=Number((await client.query(`SELECT ${kind} AS stock FROM origins_players WHERE id=$1`,
     [req.player.id])).rows[0].stock);
   if(stock>=cap)throw Object.assign(Error('Stockage de ressources plein'),{status:409});

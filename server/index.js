@@ -589,6 +589,46 @@ app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Modification des ressources impossible'})}
  finally{client.release()}
 });
+// V58.2 : les habitants ajoutés par admin sont des arrivants non apparentés.
+app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12,60*1000),async(req,res)=>{
+ if(!validAdminId(req.params.id))return res.status(400).json({error:'Tribu invalide'});
+ const id=Number(req.params.id);
+ const name=typeof req.body?.name==='string'?req.body.name.trim():'';
+ const age=req.body?.age,sex=req.body?.sex,job=req.body?.job||'sans métier';
+ if(name.length<2||name.length>24||![...name].every(ch=>ch.charCodeAt(0)>=32))
+  return res.status(400).json({error:'Prénom requis (2 à 24 caractères)'});
+ if(!Number.isSafeInteger(age)||age<0||age>99||!['M','F'].includes(sex)||!professions.includes(job))
+  return res.status(400).json({error:'Âge (0 à 99), sexe ou métier invalide'});
+ if(age<16&&job!=='sans métier')return res.status(400).json({error:'Un enfant de moins de 16 ans ne peut pas avoir de métier'});
+ await syncVillage(id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[id])).rows[0].n);
+  if(count>=30)throw Object.assign(Error('Maximum de 30 habitants : impossible d’en ajouter davantage'),{status:409});
+  const home=(await client.query(`SELECT b.id FROM origins_buildings b
+    LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
+    WHERE b.player_id=$1 AND b.kind='hut'
+    GROUP BY b.id HAVING COUNT(p.id)<3 ORDER BY b.id LIMIT 1`,[id])).rows[0];
+  const citizen=(await client.query(`INSERT INTO origins_people
+    (player_id,name,age,sex,job,born_day,aged_at_day,hunger,energy,health,
+      home_building_id,rename_allowed,mother_id,father_id)
+    VALUES($1,$2,$3,$4,$5,$6,$6,100,100,100,$7,FALSE,NULL,NULL)
+    RETURNING id,name,age,sex,job,home_building_id`,
+    [id,name,age,sex,job,worldDay(),home?.id||null])).rows[0];
+  await appendAdminAudit(client,req.account.id,id,'create_person',
+   {personId:citizen.id,name,age,sex,job,homeBuildingId:home?.id||null});
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+   [id,'arrival','👤 '+name+' rejoint la tribu par intervention administrative.',worldDay()]);
+  await client.query('COMMIT');
+  res.status(201).json({ok:true,citizen,homeless:!home});
+ }catch(e){
+  await client.query('ROLLBACK');
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible de créer cet habitant'});
+ }finally{client.release()}
+});
 app.post('/api/admin/tribes/:id/people/:personId',adminAuth,throttle('admin-people',35,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id)||!validAdminId(req.params.personId))
   return res.status(400).json({error:'Identifiants invalides'});

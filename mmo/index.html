@@ -763,8 +763,90 @@ function reedShelter(g){
  addMesh(g,cube,wood,-.63,.43,.20,.68,.19,.4);
  for(let i=0;i<3;i++)addMesh(g,new THREE.CylinderGeometry(.14,.20,.31,8),surfaceTexture('clay'),.30+i*.22,.19,-.18);
 }
+// V53 : scieries 3D originales, une architecture par peuple.
+// Modèles procéduraux (aucun fichier GLB supplémentaire à télécharger sur téléphone).
+function sawmillStructure(g,race){
+ const palettes={
+  human:{foundation:0x7c7160,wood:0x855b36,roof:0xba9d66,metal:0x7d817f,accent:0xb89952},
+  dwarf:{foundation:0x545e68,wood:0x695846,roof:0x68707a,metal:0xb2afb0,accent:0xd9ae64},
+  elf:{foundation:0x52654d,wood:0x627a49,roof:0x67965a,metal:0xc2c3ad,accent:0xb7d79a},
+  dragon:{foundation:0x34343c,wood:0x604842,roof:0x454451,metal:0xaba6a0,accent:0xf58e4a},
+  orc:{foundation:0x6a5142,wood:0x63442b,roof:0x705038,metal:0x767471,accent:0xdbb585},
+  fairy:{foundation:0x7d748c,wood:0x9786a7,roof:0xac79ae,metal:0xd8c6df,accent:0xf4d9a1}
+ };
+ const p=palettes[race]||palettes.human;
+ const rock=material(p.foundation),timber=material(p.wood),slate=material(p.roof),
+  steel=material(p.metal,.65),highlight=material(p.accent);
+ addMesh(g,cube,rock,0,.13,0,2.48,.24,2.08);
+ for(const x of [-1.04,1.04])for(const z of [-.83,.83])
+  woodenPole(g,x,.24,z,x,1.97,z,.105,race==='dwarf'||race==='dragon'?rock:timber);
+ for(const z of [-.83,.83]){
+  woodenPole(g,-1.06,1.85,z,1.06,1.85,z,.085,timber);
+  for(const x of [-.95,.95])woodenPole(g,x,.24,z,x,.60,z,.065,steel);
+ }
+ // Table de sciage, grumes et piles de planches.
+ addMesh(g,cube,timber,0,.78,.08,1.81,.20,.63);
+ for(const z of [-.27,.45])addMesh(g,cube,highlight,.05,.85,z,1.40,.035,.16);
+ const log=addMesh(g,new THREE.CylinderGeometry(.19,.21,1.65,11),surfaceTexture('bark'),.02,1.06,.08);
+ log.rotation.z=Math.PI/2;
+ for(let i=0;i<4;i++)addMesh(g,cube,timber,.66,.35,-.65-i*.10,1.05,.08,.105);
+ // Lame verticale dentée en métal, axe visible, volant et courroie.
+ const saw=addMesh(g,new THREE.CylinderGeometry(.45,.45,.06,18),steel,0,1.25,.25);
+ saw.rotation.x=Math.PI/2;
+ for(let i=0;i<18;i++){
+  const a=i*Math.PI*2/18;
+  const tooth=addMesh(g,new THREE.ConeGeometry(.055,.16,3),steel,Math.sin(a)*.47,1.25+Math.cos(a)*.47,.25);
+  tooth.rotation.z=-a;
+ }
+ const axle=addMesh(g,new THREE.CylinderGeometry(.09,.09,.23,10),highlight,0,1.25,.27);
+ axle.rotation.x=Math.PI/2;
+ const wheel=addMesh(g,new THREE.TorusGeometry(.36,.055,7,22),steel,-.76,1.00,-.37);
+ wheel.rotation.y=Math.PI/2;
+ for(let i=0;i<6;i++){
+  const a=i*Math.PI/3;
+  woodenPole(g,-.76,1,-.37,-.76,1+Math.sin(a)*.35,-.37+Math.cos(a)*.35,.028,highlight);
+ }
+ // Toit à deux pans : la fabrication et les silhouettes varient par civilisation.
+ const roofMat=race==='human'?surfaceTexture('thatch'):slate;
+ const left=addMesh(g,cube,roofMat,-.55,2.13,0,1.37,.13,2.30);left.rotation.z=.38;
+ const right=addMesh(g,cube,roofMat,.55,2.13,0,1.37,.13,2.30);right.rotation.z=-.38;
+ woodenPole(g,0,2.36,-1.17,0,2.36,1.17,.085,highlight);
+ if(race==='dwarf'){
+  for(const x of [-.98,.98]){addMesh(g,new THREE.DodecahedronGeometry(.22,0),rock,x,.3,-.96,1.2,.9,1);
+   addMesh(g,cube,highlight,x,1.32,-.88,.16,.28,.10)}
+  for(const x of [-.35,.35])addMesh(g,cube,steel,x,2.47,.2,.26,.23,.23);
+ }else if(race==='elf'){
+  for(const x of [-1.10,1.10]){
+   woodenPole(g,x,.3,-.75,x*1.04,2.5,-.35,.11,timber);
+   addMesh(g,new THREE.SphereGeometry(.35,8,7),material(0x5d995a),x*1.05,2.37,-.42,1.0,.48,1);
+  }
+  for(const z of [-.85,.85])addMesh(g,new THREE.SphereGeometry(.20,8,6),material(0xa6c971),0,2.48,z,.9,.45,1.2);
+ }else if(race==='dragon'){
+  for(const x of [-1.03,1.03]){
+   addMesh(g,new THREE.ConeGeometry(.25,.55,5),rock,x,2.56,-.80);
+   addMesh(g,new THREE.OctahedronGeometry(.17),highlight,x,1.63,.88);
+  }
+  for(const z of [-.7,.7])addMesh(g,new THREE.OctahedronGeometry(.14),highlight,0,2.50,z);
+ }else if(race==='orc'){
+  for(const x of [-1.10,1.10]){
+   addMesh(g,new THREE.ConeGeometry(.19,.55,5),material(0xddcdb3),x,2.54,.73);
+   addMesh(g,new THREE.ConeGeometry(.14,.41,5),steel,x,1.87,-.97);
+  }
+  woodenPole(g,-1.2,1.4,-.92,1.2,1.4,-.92,.09,timber);
+ }else if(race==='fairy'){
+  for(const x of [-1.05,1.05]){
+   const stem=addMesh(g,new THREE.CylinderGeometry(.075,.12,.48,8),material(0xede0c7),x,.45,.87);
+   addMesh(g,new THREE.SphereGeometry(.30,10,7),material(0xe5a0be),x,.72,.87,1.2,.46,1.2);
+  }
+  for(const x of [-.8,0,.8])addMesh(g,new THREE.SphereGeometry(.16,9,7),highlight,x,2.46,.38,.8,.65,.8);
+ }else{
+  for(const x of [-.95,.95])addMesh(g,new THREE.CylinderGeometry(.15,.21,.30,8),surfaceTexture('clay'),x,.39,.87);
+  for(const z of [-.71,.71])woodenPole(g,-.91,1.93,z,.91,1.93,z,.055,timber);
+ }
+}
 function structure(kind,x,y,z,own,race='human'){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
+ if(kind==='sawmill'){sawmillStructure(g,race);return g;}
  if(glbNames[kind]){ if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true; }
  const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);
  if(kind==='chief'||kind==='hut'||kind==='store'||kind==='work')wovenRoundhouse(g,kind);
@@ -849,7 +931,7 @@ function createPathPoint(ax,az,bx,bz,k){
 }
 function addSettlementProps(b,lx,ly,h){
  const x=lx-15.5,z=ly-15.5,seed=rng(b.x*9,b.y*7);
- if(['hut','chief','work','store'].includes(b.kind)){
+ if(['hut','chief','work','store','sawmill'].includes(b.kind)){
   // Hand-made basket, pottery, firewood and a stone grinding slab. Never touch server state.
   const basket=new THREE.Group();basket.position.set(x+.77,h,z+.66);basket.rotation.y=seed*6.28;detailGroup.add(basket);
   const body=new THREE.Mesh(new THREE.CylinderGeometry(.14,.11,.26,10,1,true),basketMat);body.position.y=.17;body.castShadow=true;basket.add(body);
@@ -857,12 +939,12 @@ function addSettlementProps(b,lx,ly,h){
   const pot=new THREE.Mesh(new THREE.SphereGeometry(.15,10,7),jarMat);pot.scale.set(1,1.15,.88);pot.position.set(x-.72,h+.17,z+.69);pot.castShadow=true;detailGroup.add(pot);
   for(let i=0;i<3;i++){const log=new THREE.Mesh(new THREE.CylinderGeometry(.065,.075,.53,7),twigMat);log.rotation.z=Math.PI/2+(seed-.5)*.24;log.position.set(x-.84,h+.07+i*.11,z-.69+i*.09);log.castShadow=true;detailGroup.add(log)}
  }
- if(['work','chief'].includes(b.kind)){
+ if(['work','chief','sawmill'].includes(b.kind)){
   const slab=new THREE.Mesh(new THREE.DodecahedronGeometry(.23,0),new THREE.MeshStandardMaterial({color:0x8c8271,roughness:1}));slab.scale.set(1.3,.28,.8);slab.position.set(x+.84,h+.06,z-.74);slab.receiveShadow=true;detailGroup.add(slab)
  }
 }
 function addVillagePaths(){
- const homes=chunk.buildings.filter(b=>String(b.player_id)===String(player.id)&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','farm','pen','fire'].includes(b.kind));
+ const homes=chunk.buildings.filter(b=>String(b.player_id)===String(player.id)&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','sawmill','farm','pen','fire'].includes(b.kind));
  if(!homes.length)return;
  // A short network of rustic footpaths, using only currently visible and discovered cells.
  const hub=homes.find(b=>b.kind==='chief')||homes[0];

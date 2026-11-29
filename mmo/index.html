@@ -3403,6 +3403,65 @@ $('researchHeritage').onclick=async()=>{if(!confirm('Dépenser 30 savoir pour am
 $('regRace').addEventListener('change',()=>{$('raceDescription').textContent=(raceDescriptions[$('regRace').value]||'')+' · '+(cultureJobDescriptions[$('regRace').value]||'')+' · Le choix est définitif.'});
 $('tabLogin').onclick=()=>{$('loginFields').hidden=false;$('registerFields').hidden=true;$('tabLogin').classList.add('primary');$('tabRegister').classList.remove('primary')};
 $('tabRegister').onclick=()=>{$('loginFields').hidden=true;$('registerFields').hidden=false;$('tabLogin').classList.remove('primary');$('tabRegister').classList.add('primary')};
+// V58.12 : récupération de mot de passe sans perte de tribu.
+$('forgotPassword').addEventListener('toggle',()=>{
+ if($('forgotPassword').open&&!$('resetEmail').value.trim())
+  $('resetEmail').value=$('accountEmail').value.trim();
+});
+let passwordResetBusy=false;
+function resetFeedback(message){
+ $('resetPasswordStatus').textContent=message;
+}
+$('requestResetCode').onclick=async()=>{
+ if(passwordResetBusy)return;
+ const email=$('resetEmail').value.trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+  resetFeedback('⚠️ Entre une adresse e-mail valide.');return;
+ }
+ passwordResetBusy=true;
+ $('requestResetCode').disabled=true;$('confirmResetPassword').disabled=true;
+ resetFeedback('📩 Demande du code de récupération…');
+ try{
+  api=endpoint();
+  const result=await call('/api/accounts/password-reset/request','POST',{email});
+  resetFeedback('✅ '+(result.message||'Vérifie ta boîte mail et tes courriers indésirables.')+
+   '\nSi tu reçois un code, recopie-le ci-dessous.');
+  $('resetCode').focus();
+ }catch(e){resetFeedback('⚠️ '+e.message)}
+ finally{
+  passwordResetBusy=false;
+  $('requestResetCode').disabled=false;
+  $('confirmResetPassword').disabled=false;
+ }
+};
+$('confirmResetPassword').onclick=async()=>{
+ if(passwordResetBusy)return;
+ const email=$('resetEmail').value.trim().toLowerCase();
+ const code=$('resetCode').value.trim();
+ const password=$('resetNewPassword').value;
+ const repeat=$('resetRepeatPassword').value;
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){resetFeedback('⚠️ Adresse e-mail invalide.');return}
+ if(!/^[0-9]{8}$/.test(code)){resetFeedback('⚠️ Saisis les huit chiffres du code envoyé.');return}
+ if(password.length<12||password.length>128){resetFeedback('⚠️ Le mot de passe doit contenir au moins 12 caractères (128 maximum).');return}
+ if(password!==repeat){resetFeedback('⚠️ Les mots de passe ne correspondent pas.');return}
+ passwordResetBusy=true;
+ $('requestResetCode').disabled=true;$('confirmResetPassword').disabled=true;
+ try{
+  api=endpoint();
+  await call('/api/accounts/password-reset/confirm','POST',{email,code,password});
+  $('accountEmail').value=email;
+  $('accountPassword').value='';
+  $('resetCode').value='';
+  $('resetNewPassword').value='';
+  $('resetRepeatPassword').value='';
+  $('forgotPassword').open=false;
+  status('✅ Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe.');
+ }catch(e){resetFeedback('⚠️ '+e.message)}
+ finally{
+  passwordResetBusy=false;
+  $('requestResetCode').disabled=false;$('confirmResetPassword').disabled=false;
+ }
+};
 $('accountLogin').onclick=async()=>{try{api=endpoint();const data=await call('/api/accounts/login','POST',{email:$('accountEmail').value.trim(),password:$('accountPassword').value});$('accountPassword').value='';await enterAccount(data)}catch(e){status('⚠️ '+e.message)}};
 $('accountRegister').onclick=async()=>{let oldToken=token;try{
  api=endpoint();if($('regPassword').value.length<12)throw Error('Mot de passe : 12 caractères minimum');

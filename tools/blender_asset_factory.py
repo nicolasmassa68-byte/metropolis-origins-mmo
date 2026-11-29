@@ -37,7 +37,8 @@ def material(name,color,metallic=0,roughness=.83,alpha=1):
  p.inputs['Roughness'].default_value=roughness
  if alpha<1:
   p.inputs['Alpha'].default_value=alpha
-  m.surface_render_method='DITHERED' if hasattr(m,'surface_render_method') else 'DITHERED'
+  if hasattr(m,'surface_render_method'): m.surface_render_method='DITHERED'
+  elif hasattr(m,'blend_method'): m.blend_method='BLEND'
  MATS[key]=m
  return m
 
@@ -173,12 +174,12 @@ def building(race,kind):
   rounded('earth_bed',(0,0,.07),(3.1,2.4,.15),wall)
   for i in range(5):
    for j in range(4):
-    cone('crop',(i-.0-2)*.34 if False else ((i-2)*.49,(j-1.5)*.49,.34),.115,.005,.48,green)
+    cone('crop',((i-2)*.49,(j-1.5)*.49,.34),.115,.005,.48,green)
  elif kind=='pen':
   for x in (-1.5,1.5):
    for y in (-1.25,1.25):cylinder('fence_post',(x,y,.57),.13,1.14,wood)
-  for x in (-1.5,1.5):
-   for y in (-1.25,1.25):rounded('rail',(0,y,.76),(3.1,.12,.14),wood)
+  for y in (-1.25,1.25):rounded('rail',(0,y,.76),(3.1,.12,.14),wood)
+  for x in (-1.5,1.5):rounded('side_rail',(x,0,.76),(.12,2.6,.14),wood)
  elif kind=='port':
   for x in (-1,0,1):
    rounded('pier_board',(x*.66,0,.65),(.64,3,.16),wood)

@@ -1891,6 +1891,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
       throw Object.assign(Error('Cet habitant est en exploration : attends son retour avant de changer de métier'),{status:409});
     if((await client.query('SELECT 1 FROM origins_scout_missions WHERE person_id=$1 AND player_id=$2 AND completed_at IS NULL',[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant est en mission d’éclaireur : attends son retour'),{status:409});
+    if((await client.query("SELECT 1 FROM origins_caravans WHERE courier_id=$1 AND sender_id=$2 AND status<>'completed'",[id,req.player.id])).rowCount)
+      throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const until=job==='sans métier'?null:worldDay()+TRAINING_DAYS;
@@ -2263,7 +2265,8 @@ app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
   const busy=(await client.query(`SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
     UNION ALL SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL
     UNION ALL SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
-    UNION ALL SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL`,
+    UNION ALL SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND courier_id=$2 AND status<>'completed'`,
     [owner.id,personId])).rowCount;
   if(busy)throw Object.assign(Error('Cet habitant effectue déjà une mission'),{status:409});
   const distance=Math.ceil(Math.hypot(Number(target.x)-Number(owner.x),Number(target.y)-Number(owner.y)));
@@ -2555,6 +2558,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
    throw Object.assign(Error('Cet habitant est actuellement en expédition'),{status:409});
   if((await client.query('SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
    throw Object.assign(Error('Cet habitant est en mission d’éclaireur'),{status:409});
+  if((await client.query("SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND courier_id=$2 AND status<>'completed'",[req.player.id,personId])).rowCount)
+   throw Object.assign(Error('Cet habitant transporte des marchandises'),{status:409});
   if(orders.some(w=>Number(w.x)===x&&Number(w.y)===y))
    throw Object.assign(Error('Un autre habitant travaille déjà sur cette parcelle'),{status:409});
   if(orders.length>=3)throw Object.assign(Error('Maximum trois missions de travail simultanées'),{status:409});
@@ -2628,6 +2633,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
       AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_scout_missions s WHERE s.person_id=p.id AND s.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_caravans v WHERE v.courier_id=p.id AND v.status<>'completed')
       ORDER BY CASE WHEN p.job='sans métier' THEN 0 ELSE 1 END,p.id LIMIT 1 FOR UPDATE OF p`,
       [req.player.id])).rows[0];
     if(!builder)throw Object.assign(Error('Tous les citoyens adultes sont occupés. Attends un retour de mission ou la fin d’un chantier avant de construire.'),{status:409});

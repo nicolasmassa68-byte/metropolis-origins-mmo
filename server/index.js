@@ -777,7 +777,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.5,release:'58.5',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.6,release:'58.6',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1417,10 +1417,9 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
     const event=(await client.query('SELECT * FROM origins_animal_encounters WHERE id=$1 AND player_id=$2 AND resolved_at IS NULL FOR UPDATE',[eid,req.player.id])).rows[0];
     if(!event)throw Object.assign(Error('Rencontre déjà traitée ou introuvable'),{status:409});
     if(decision==='garder'){
-      const pens=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='pen'",[req.player.id])).rows[0].n);
-      const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',[req.player.id])).rows[0].n);
-      if(!pens||count>=capacity(pens))throw Object.assign(Error('Construis un enclos avec de la place pour ramener cet animal vivant'),{status:409});
-      await client.query('INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,$2,$3,$4,$5)',[req.player.id,event.species,event.sex,worldDay(),'expédition']);
+      const enclosureId=await availablePen(client,req.player.id,req.body?.penId);
+      await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,'expédition',$5)",
+        [req.player.id,event.species,event.sex,worldDay(),enclosureId]);
     }else{
       await client.query(`UPDATE origins_players SET food=food+LEAST(
  GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)
@@ -1462,6 +1461,27 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de résoudre la rencontre'})}
  finally{client.release()}
 });
+// V58.6 : déplacer un animal vers un enclos précis, capacité 8 contrôlée dans une transaction.
+app.post('/api/animals/assign-pen',auth,throttle('animal-pen',40,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id),penId=Number(req.body?.penId);
+ if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(penId)||penId<1)
+  return res.status(400).json({error:'Animal ou enclos invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  const animal=(await client.query('SELECT id,pen_building_id FROM origins_animals WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
+  if(!animal)throw Object.assign(Error('Animal introuvable dans ta tribu'),{status:404});
+  if(Number(animal.pen_building_id)===penId){
+   await client.query('COMMIT');return res.json({ok:true,id,penId,unchanged:true});
+  }
+  const enclosure=await availablePen(client,req.player.id,penId);
+  await client.query('UPDATE origins_animals SET pen_building_id=$1 WHERE id=$2 AND player_id=$3',[enclosure,id,req.player.id]);
+  await client.query('COMMIT');res.json({ok:true,id,penId:enclosure});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de changer l’enclos'})}
+ finally{client.release()}
+});
 // V33: soins manuels : commande cote serveur, depense reelle et atomique.
 app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,res)=>{
   const id=Number(req.body?.id);
@@ -1492,7 +1512,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.5,release:'58.5',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels']}));
+app.get('/api/config',(req,res)=>res.json({version:58.6,release:'58.6',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);
@@ -1693,14 +1713,9 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
   if(!trap)throw Object.assign(Error('Piège introuvable'),{status:404});
   if(!trap.rabbit_ready)throw Object.assign(Error('Aucun lapin dans ce piège'),{status:409});
   if(decision==='enclos'){
-   const penCount=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='pen'",
-     [req.player.id])).rows[0].n);
-   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',
-     [req.player.id])).rows[0].n);
-   if(penCount===0||count>=capacity(penCount))
-    throw Object.assign(Error('Construis un enclos libre avant de ramener le lapin vivant'),{status:409});
-   await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,'lapin',$2,$3,'piège')",
-     [req.player.id,trap.rabbit_sex||'M',worldDay()]);
+   const enclosureId=await availablePen(client,req.player.id,req.body?.penId);
+   await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,'lapin',$2,$3,'piège',$4)",
+     [req.player.id,trap.rabbit_sex||'M',worldDay(),enclosureId]);
   }else{
    await client.query(`UPDATE origins_players SET food=food+LEAST(
  GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)

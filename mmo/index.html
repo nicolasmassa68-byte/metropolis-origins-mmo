@@ -1263,6 +1263,40 @@ body{background:#0b1c16}
 /* Prévisions de stocks : alerte douce et lisible. */
 #game #villagers .citizen-stock-goal-row.citizen-stock-goal-risk{border-color:#e3ba7899;background:#3e372a}
 #game #villagers .citizen-stock-goal-row.citizen-stock-goal-risk small{color:#ffe0a6}
+/* Réserves V62.12 : tableau de bord complet, sans cartes surchargées sur iPhone. */
+#game #villagers .citizen-stock-goals{border-radius:15px!important;padding:13px!important;background:#143427!important}
+#game #villagers .citizen-stock-goals>summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.45}
+#game #villagers .citizen-stock-summary-hint{font-weight:500;font-size:11px;color:#c7dcc9;display:block;width:100%;margin-left:17px}
+#game #villagers .citizen-stock-explainer{margin:10px 0!important}
+#game #villagers .citizen-stock-overview{display:flex;flex-direction:column;gap:4px;padding:12px;background:#224735;border:1px solid #879e70a0;border-radius:11px;margin:12px 0}
+#game #villagers .citizen-stock-overview strong{font-size:13px;color:#ffe0a6}
+#game #villagers .citizen-stock-overview small{color:#d4e5cf;font-size:11px}
+#game #villagers .citizen-stock-goal-rows{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+#game #villagers .citizen-stock-goal-row{display:flex!important;flex-direction:column!important;gap:10px!important;min-width:0!important;padding:13px!important;border-radius:13px!important;background:#204433!important}
+#game #villagers .citizen-stock-goal-row.citizen-stock-goal-risk{background:#3e3829!important;border-color:#e4b979aa!important}
+#game #villagers .citizen-stock-row-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px}
+#game #villagers .citizen-stock-row-heading strong{font-size:14px;color:#ffe0a6}
+#game #villagers .citizen-stock-state{font-size:10px;font-weight:800;border-radius:99px;background:#0b2b20;padding:5px 8px;color:#d7e8d0}
+#game #villagers .citizen-stock-goal-risk .citizen-stock-state{color:#ffe0ae;background:#503f24}
+#game #villagers .citizen-stock-levels{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#game #villagers .citizen-stock-levels strong{font-size:19px;color:#f4dfb4}
+#game #villagers .citizen-stock-levels small{font-size:12px;color:#afe3b3}
+#game #villagers .citizen-stock-levels small.negative{color:#ffb19b}
+#game #villagers .citizen-stock-meter{height:8px;overflow:hidden;border-radius:99px;background:#10271d}
+#game #villagers .citizen-stock-meter span{display:block;height:100%;background:#c9ae78;border-radius:99px}
+#game #villagers .citizen-stock-forecast{display:flex;flex-direction:column;gap:4px;border-top:1px solid #8fa48a4d;padding-top:9px;font-size:12px;line-height:1.5;color:#f4e3bf}
+#game #villagers .citizen-stock-depletion{font-size:11px;color:#f8bfaa}
+#game #villagers .citizen-stock-assignment{padding:9px;border-radius:9px;background:#133026;font-size:11px;color:#d5e7cc;line-height:1.5}
+#game #villagers .citizen-stock-editor{display:grid;grid-template-columns:minmax(0,1fr) 92px;align-items:center;gap:5px 8px;padding-top:5px;border-top:1px solid #8fa48a4d}
+#game #villagers .citizen-stock-editor span{font-size:11px;color:#e3ddbd;font-weight:700}
+#game #villagers .citizen-stock-editor input{min-height:42px;width:100%;box-sizing:border-box;font-size:16px;text-align:center;padding:7px;background:#0b281d;border:1px solid #9fac90;border-radius:9px;color:#fff4d8}
+#game #villagers .citizen-stock-editor small{grid-column:1/-1;color:#c7d9c4;font-size:10px}
+#game #villagers .citizen-stock-goal-actions{position:sticky;bottom:0;background:#143427ef;padding:12px 0 6px;z-index:5}
+@media(max-width:680px){
+ #game #villagers .citizen-stock-goal-rows{grid-template-columns:minmax(0,1fr)!important}
+ #game #villagers .citizen-stock-goal-row{padding:12px!important}
+ #game #villagers .citizen-stock-goal-actions button{flex:1 1 100%!important}
+}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -5142,7 +5176,7 @@ function renderCitizenStockGoals(){
   rail.append(fill);
   const forecastRow=document.createElement('div');forecastRow.className='citizen-stock-forecast';
   const next=document.createElement('span');
-  next.textContent='⏱️ '+(target===0?'Objectif désactivé':stock<=target?'Sous le minimum':stockTimeReadable(forecast?.toTargetHours));
+  next.textContent='⏱️ '+(target===0?'Objectif désactivé':stock<target?'Sous le minimum':stock===target?'Minimum atteint':stockTimeReadable(forecast?.toTargetHours));
   const expected=document.createElement('span');expected.textContent='Dans 2 h : '+(projected===null?'—':projected);
   forecastRow.append(next,expected);
   if(rate<0&&forecast?.toEmptyHours!==null&&forecast?.toEmptyHours!==undefined){

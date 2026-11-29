@@ -305,3 +305,19 @@ button:not(:disabled):active{transform:scale(.985)}
   font-size:clamp(8px,2.4vw,11px)!important;
  }
 }
+
+/* iPhone full-screen browser: status-bar safe space can be reported as 0.
+   Keep the village HUD and map controls below the clock / Dynamic Island. */
+@media(max-width:899px){
+ #game:not([hidden]) .hud{
+  top:max(54px,calc(env(safe-area-inset-top,0px) + 10px))!important;
+ }
+ #game:not([hidden]) .hud>.actions{
+  align-self:flex-start!important;
+ }
+}
+@media(max-height:500px) and (orientation:landscape){
+ #game:not([hidden]) .hud{
+  top:max(12px,calc(env(safe-area-inset-top,0px) + 8px))!important;
+ }
+}

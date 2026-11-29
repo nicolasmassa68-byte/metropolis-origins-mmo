@@ -975,7 +975,11 @@ async function syncVillage(id){
       FROM origins_people p LEFT JOIN origins_profession_xp xp
       ON xp.person_id=p.id AND xp.job='éleveur'
       WHERE p.player_id=$1 AND p.job='éleveur' AND p.age>=16
-      AND p.health>20 AND p.training_until_day IS NULL`,[id])).rows;
+      AND p.health>20 AND p.training_until_day IS NULL
+      AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.player_id=$1
+        AND c.worker_id=p.id AND c.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.player_id=$1
+        AND w.person_id=p.id AND w.completed_at IS NULL)`,[id])).rows;
     const activeBreeder=breeders.length>0;
     const breederLevel=breeders.reduce((max,b)=>Math.max(max,professionLevel(b.experience)),1);
     const breederCareBonus=Math.min(5,Math.floor((breederLevel-1)/2));
@@ -1022,7 +1026,10 @@ async function syncVillage(id){
     const hasPort=Boolean(buildingCounts.port);
     const activeWorkRows=(await client.query(
       'SELECT person_id FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL',[id])).rows;
-    const workingPeople=new Set(activeWorkRows.map(w=>String(w.person_id)));
+    const activeBuilders=(await client.query(
+      'SELECT worker_id FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL AND worker_id IS NOT NULL',[id])).rows;
+    const workingPeople=new Set([...activeWorkRows.map(w=>String(w.person_id)),
+      ...activeBuilders.map(w=>String(w.worker_id))]);
     const xpBefore=(await client.query(
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const experience=new Map(xpBefore.map(p=>[String(p.person_id)+'|'+p.job,Number(p.xp)]));
@@ -1110,7 +1117,8 @@ async function syncVillage(id){
       // Les explorateurs présents gagnent de l'expérience au retour de mission.
       const expeditionExplorers=(await client.query(`SELECT id,name FROM origins_people
         WHERE player_id=$1 AND job='explorateur' AND age>=16 AND health>20
-        AND training_until_day IS NULL`,[id])).rows;
+        AND training_until_day IS NULL
+        AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=origins_people.id AND c.completed_at IS NULL)`,[id])).rows;
       for(const explorer of expeditionExplorers)
         await grantProfessionXp(client,id,explorer.id,'explorateur',30,explorer.name);
       await client.query('UPDATE origins_expeditions SET completed_at=now() WHERE id=$1',[currentExp.id]);
@@ -1164,6 +1172,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     if(person.job===job)throw Object.assign(Error('Cet habitant exerce déjà ce métier'),{status:409});
     if((await client.query('SELECT 1 FROM origins_work_orders WHERE person_id=$1 AND player_id=$2 AND completed_at IS NULL',[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant est en mission de travail : attends son retour avant de changer de métier'),{status:409});
+    if((await client.query('SELECT 1 FROM origins_construction_sites WHERE worker_id=$1 AND player_id=$2 AND completed_at IS NULL',[id,req.player.id])).rowCount)
+      throw Object.assign(Error('Cet habitant construit un bâtiment : attends la fin du chantier avant de changer son métier'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const until=job==='sans métier'?null:worldDay()+TRAINING_DAYS;
@@ -1374,7 +1384,8 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       FROM origins_people p LEFT JOIN origins_profession_xp s
       ON s.person_id=p.id AND s.job='explorateur'
       WHERE p.player_id=$1 AND p.job='explorateur' AND p.age>=16
-      AND p.health>20 AND p.training_until_day IS NULL`,[p.id])).rows;
+      AND p.health>20 AND p.training_until_day IS NULL
+      AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)`,[p.id])).rows;
     const explorers=experiencedExplorers.length;
     const bestLevel=experiencedExplorers.reduce((m,e)=>Math.max(m,professionLevel(e.xp)),1);
     // Bonus d'équipe historique, augmenté avec les niveaux d'explorateur.
@@ -1521,6 +1532,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
    WHERE player_id=$1 AND completed_at IS NULL`,[req.player.id])).rows;
   if(orders.some(w=>String(w.person_id)===String(personId)))
    throw Object.assign(Error('Cet habitant est déjà en mission'),{status:409});
+  if((await client.query('SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
+   throw Object.assign(Error('Cet habitant construit actuellement un bâtiment'),{status:409});
   if(orders.some(w=>Number(w.x)===x&&Number(w.y)===y))
    throw Object.assign(Error('Un autre habitant travaille déjà sur cette parcelle'),{status:409});
   if(orders.length>=3)throw Object.assign(Error('Maximum trois missions de travail simultanées'),{status:409});

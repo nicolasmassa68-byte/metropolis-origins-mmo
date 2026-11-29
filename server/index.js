@@ -952,6 +952,9 @@ async function syncVillage(id){
       w.x,w.y,w.kind,w.job,w.started_at,w.outward_ms,w.work_ms,w.return_ms
       FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
       WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id`,[id])).rows;
+    const constructionSites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms
+      FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL
+      ORDER BY id`,[id])).rows;
     const allSkills=(await client.query(
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
@@ -964,7 +967,7 @@ async function syncVillage(id){
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -1103,6 +1106,10 @@ app.get('/api/chunk',auth,async(req,res)=>{
   const visible=new Set(discovered.map(d=>d.x+','+d.y));
   const settlements=(await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 80',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
   const buildings=(await pool.query('SELECT b.id,b.player_id,b.x,b.y,b.kind,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
+  const constructionSites=(await pool.query(`SELECT c.id,c.player_id,c.x,c.y,c.kind,c.started_at,c.duration_ms,p.race
+    FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
+    WHERE c.completed_at IS NULL AND c.x BETWEEN $1 AND $2 AND c.y BETWEEN $3 AND $4 LIMIT 500`,
+    [x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
   const types=[],heights=[];
   for(let y=y0;y<y0+CHUNK;y++){
     const row=[],rise=[];
@@ -1116,7 +1123,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
     WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
     [req.player.id,x0,x0+31,y0,y0+31])).rows;
   const stateMap=new Map(states.map(r=>[r.x+','+r.y,r]));
-  const occupied=new Set(buildings.map(b=>b.x+','+b.y));
+  const occupied=new Set([...buildings,...constructionSites].map(b=>b.x+','+b.y));
   const today=worldDay();
   const natural=[];
   for(const p of discovered){
@@ -1125,7 +1132,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
    const kind=naturalKind(Number(p.x),Number(p.y));
    if(kind)natural.push(naturalDetail(Number(p.x),Number(p.y),kind,stateMap.get(key),today));
   }
-  res.json({cx,cy,types,heights,settlements,buildings,discovered,natural});
+  res.json({cx,cy,types,heights,settlements,buildings,constructionSites,discovered,natural});
 });
 // Recherche et construction navale : toutes les dépenses sont validées en base sous verrou.
 // Recherche propre au peuple. Coût prélevé atomiquement ; aucune recherche d'une autre race n'est possible.
@@ -1378,22 +1385,34 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     const player=(await client.query('SELECT wood,stone,food,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
     const explored=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[req.player.id,x,y]);
     if(!explored.rowCount)throw Object.assign(new Error('Terrain non découvert'),{status:403});
-    if(kind==='rabbit_trap'||kind==='pen'){const n=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2',[req.player.id,kind])).rows[0].n);if(n>=10)throw Object.assign(Error('Maximum dix constructions de ce type par tribu'),{status:409});}
-    const occupied=await client.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2',[x,y]);
-    if(occupied.rowCount)throw Object.assign(new Error('Parcelle occupée'),{status:409});
+    if(kind==='rabbit_trap'||kind==='pen'){
+      const countBuildings=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2',[req.player.id,kind])).rows[0].n);
+      const countSites=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_construction_sites WHERE player_id=$1 AND kind=$2 AND completed_at IS NULL',[req.player.id,kind])).rows[0].n);
+      if(countBuildings+countSites>=10)throw Object.assign(Error('Maximum dix constructions de ce type par tribu'),{status:409});
+    }
+    const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
+      UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y]);
+    if(occupied.rowCount)throw Object.assign(new Error('Parcelle occupée par un bâtiment ou un chantier'),{status:409});
     if((await client.query('SELECT 1 FROM origins_work_orders WHERE x=$1 AND y=$2 AND completed_at IS NULL',[x,y])).rowCount)
       throw Object.assign(Error('Une mission de récolte est en cours sur cette parcelle'),{status:409});
     const near=await client.query(`SELECT b.x,b.y,b.kind,p.race
       FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
-      WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6`,[x,y]);
+      WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6
+      UNION ALL SELECT c.x,c.y,c.kind,p.race
+      FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
+      WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=6 AND ABS(c.y-$2)<=6`,[x,y]);
     const newBuilding={x,y,kind,race:player.race};
     if(near.rows.some(b=>buildingsOverlap(newBuilding,b)))
       throw Object.assign(new Error('Emplacement trop proche d’un autre bâtiment : laisse de la place autour des constructions.'),{status:409});
     if(player.wood<cost.wood||player.stone<cost.stone||player.food<cost.food)throw Object.assign(new Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+' pierre, '+cost.food+' nourriture'),{status:409});
     await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food]);
-    const building=(await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4) RETURNING id,x,y,kind',[req.player.id,x,y,kind])).rows[0];
+    const durationMs=constructionDurationMs(kind);
+    const construction=(await client.query(`INSERT INTO origins_construction_sites(player_id,x,y,kind,duration_ms)
+      VALUES($1,$2,$3,$4,$5) RETURNING id,x,y,kind,started_at,duration_ms`,
+      [req.player.id,x,y,kind,durationMs])).rows[0];
     await client.query('COMMIT');
-    res.status(201).json({building,cost});
+    res.status(201).json({construction,cost,duration_ms:durationMs,
+      message:'Chantier démarré. Le bâtiment et ses bonus seront actifs après la fin des travaux.'});
   }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'Parcelle occupée'});if(e.status)return res.status(e.status).json({error:e.message});throw e}
   finally{client.release()}
 });

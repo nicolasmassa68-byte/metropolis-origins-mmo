@@ -3316,6 +3316,17 @@ for(const site of chunk.constructionSites||[]){
  }
  const flag=new THREE.Mesh(new THREE.BoxGeometry(w*.40,.20,.045),flagMaterial);
  flag.position.set(0,1.35,0);group.add(flag);
+ if(site.upgrade_to_level!=null){
+  // L'ancien bâtiment reste visible et opérationnel sous les échafaudages.
+  slab.visible=false;
+  const pct=constructionProgress(site).percent/100;
+  const background=new THREE.Mesh(new THREE.BoxGeometry(w*.80,.13,.06),
+    new THREE.MeshBasicMaterial({color:0x233d30,depthTest:false}));
+  background.position.set(0,1.58,.04);background.renderOrder=48;group.add(background);
+  const fill=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.02,w*.78*pct),.09,.075),
+    new THREE.MeshBasicMaterial({color:0xf2c977,depthTest:false}));
+  fill.position.set(-w*.39+Math.max(.02,w*.78*pct)/2,1.58,.09);fill.renderOrder=49;group.add(fill);
+ }
  worldGroup.add(group);
 }
 for(const p of chunk.settlements){
@@ -3763,8 +3774,8 @@ function renderHudActivities(){
    'actions','work',mission.id);
  }
  for(const site of village.constructionSites||[]){
-  addActivity('🏗️ '+(buildNames[site.kind]||site.kind)+' en construction',
-   (site.worker_name?'👷 '+site.worker_name+' · ':'')+'Parcelle '+site.x+', '+site.y+' · bonus après la fin des travaux',
+  addActivity((site.upgrade_to_level?'⬆️ '+(buildNames[site.kind]||site.kind)+' vers le niveau '+site.upgrade_to_level:'🏗️ '+(buildNames[site.kind]||site.kind)+' en construction'),
+   (site.worker_name?'👷 '+site.worker_name+' · ':'')+'Parcelle '+site.x+', '+site.y+' · niveau/bonus après les travaux',
    'construction','construction',site.id);
  }
  const day=Number(village.world?.day)||1;
@@ -5948,7 +5959,8 @@ function renderSelectedBuildingUpgrade(building){
  price.textContent=cost?'Coût du niveau '+(level+1)+' : 🪵 '+cost.wood+' · 🪨 '+cost.stone+' · 🍎 '+cost.food+(cost.knowledge?' · 📚 '+cost.knowledge:''):'Coût indisponible';
  target.append(price);
  const timeInfo=document.createElement('small');timeInfo.className='building-upgrade-time';
- timeInfo.textContent='⏳ Travaux chronométrés · 1 citoyen bâtisseur mobilisé · le niveau suivant s’active à la fin.';
+ const baseMinutes=Number(config?.constructionMinutes?.[building.kind]||6);
+ timeInfo.textContent='⏳ Durée prévue : '+Math.max(3,Math.round(baseMinutes*(0.7+0.45*level)*10)/10)+' min · 1 bâtisseur mobilisé · niveau actif à la fin.';
  target.append(timeInfo);
  const affordable=Boolean(cost&&['wood','stone','food','knowledge'].every(k=>Number(resources[k]||0)>=cost[k]));
  const button=document.createElement('button');button.type='button';button.className='building-detail-upgrade-button';

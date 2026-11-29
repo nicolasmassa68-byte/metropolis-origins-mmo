@@ -2693,11 +2693,13 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       Error('Expéditions occupées ('+active.length+'/'+maximum+'). Forme d’autres explorateurs ou attends un retour.'),{status:409});
     if(active.some(e=>Number(e.x)===Number(x)&&Number(e.y)===Number(y)))
       throw Object.assign(Error('Une expédition explore déjà cette parcelle'),{status:409});
-    const sea=terrain(x,y)==='water';
+    // Une berge se découvre à pied : seule l'eau profonde nécessite un bateau.
+    const source=waterSourceInfo(x,y);
+    const sea=Boolean(source&&!source.shore);
     const owner=(await client.query('SELECT navigation_researched,boats FROM origins_players WHERE id=$1',[p.id])).rows[0];
     if(sea){
       if(!owner.navigation_researched||owner.boats<1)throw Object.assign(Error('Pour explorer la mer, recherche la navigation et construis un bateau au port'),{status:403});
-      const seaTrips=active.filter(e=>terrain(Number(e.x),Number(e.y))==='water').length;
+      const seaTrips=active.filter(e=>waterSourceInfo(Number(e.x),Number(e.y))?.shore===false).length;
       if(seaTrips>=Number(owner.boats))
         throw Object.assign(Error('Tous les bateaux sont déjà en exploration maritime'),{status:409});
       if(!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[p.id])).rowCount)throw Object.assign(Error('Un port est nécessaire aux expéditions maritimes'),{status:403});

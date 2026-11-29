@@ -306,6 +306,39 @@ async function init(){
     source VARCHAR(20) NOT NULL DEFAULT 'piège'
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_owner ON origins_animals(player_id)`);
+  // V58.17 : les vaches sont femelles et les taureaux mâles (migration préservant les animaux).
+  await pool.query('ALTER TABLE origins_animals DROP CONSTRAINT IF EXISTS origins_animals_species_check');
+  await pool.query("ALTER TABLE origins_animals ADD CONSTRAINT origins_animals_species_check CHECK(species IN ('lapin','cochon','vache','taureau'))");
+  await pool.query("UPDATE origins_animals SET species='taureau' WHERE species='vache' AND sex='M'");
+  await pool.query("ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS milk INTEGER NOT NULL DEFAULT 0");
+  // Registre permanent : parents, enfants et ancêtres restent connus après un abattage.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_animal_registry (
+    animal_id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    species VARCHAR(20) NOT NULL,sex CHAR(1) NOT NULL,
+    name VARCHAR(32),born_day INTEGER NOT NULL,
+    mother_id BIGINT,father_id BIGINT,
+    births_count INTEGER NOT NULL DEFAULT 0,
+    last_birth_day INTEGER,
+    lactation_until_day INTEGER,
+    last_milk_day INTEGER,
+    milk_total INTEGER NOT NULL DEFAULT 0,
+    death_day INTEGER,
+    death_reason VARCHAR(24)
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS origins_animal_registry_player ON origins_animal_registry(player_id,animal_id)');
+  await pool.query(`INSERT INTO origins_animal_registry(animal_id,player_id,species,sex,born_day)
+    SELECT id,player_id,species,sex,created_day FROM origins_animals ON CONFLICT(animal_id) DO NOTHING`);
+  await pool.query(`UPDATE origins_animal_registry AS reg SET species=a.species
+    FROM origins_animals a WHERE a.id=reg.animal_id AND reg.species<>a.species`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_animal_pregnancies(
+    mother_id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    father_id BIGINT NOT NULL,
+    family VARCHAR(20) NOT NULL,
+    conceived_day INTEGER NOT NULL,due_day INTEGER NOT NULL
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS origins_animal_pregnancies_player ON origins_animal_pregnancies(player_id)');
   // V58.6 : enclos individuel par animal ; reprise idempotente et non destructive des troupeaux existants.
   await pool.query(`ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS pen_building_id BIGINT REFERENCES origins_buildings(id) ON DELETE SET NULL`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_pen ON origins_animals(pen_building_id)`);
@@ -1093,10 +1126,10 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
 });
 // Le serveur calcule les récoltes depuis la dernière visite : le navigateur ne peut pas fabriquer des ressources.
 // Le rattrapage est plafonné à 14 jours pour limiter l'accumulation pendant l'absence.
-const MEAT=Object.freeze({lapin:8,cochon:28,vache:40});
+const MEAT=Object.freeze({lapin:8,cochon:28,vache:40,taureau:45});
 function capacity(pens){return pens*8}
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
-const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1});
+const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2});
 function foodRate(peopleCount,animals){
  const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen;
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
@@ -1396,7 +1429,8 @@ function encounterForTrip(trip){
   if(!options.length)return null;
   const v=crypto.createHash('sha256').update(`wild:${trip.id}:${trip.x}:${trip.y}`).digest();
   if(v[0]>=110)return null;
-  return {species:options[v[1]%options.length],sex:v[2]%2===0?'M':'F',biome:b};
+  const found=options[v[1]%options.length],sex=v[2]%2===0?'M':'F';
+  return {species:found==='vache'&&sex==='M'?'taureau':found,sex,biome:b};
 }
 
 
@@ -1569,6 +1603,10 @@ async function syncVillage(id){
     const pens=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='pen'",[id])).rows[0].n);
     const traps=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='rabbit_trap'",[id])).rows[0].n);
     let animalCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',[id])).rows[0].n);
+    // Inscription des animaux recueillis ou capturés depuis le dernier passage.
+    await client.query(`INSERT INTO origins_animal_registry(animal_id,player_id,species,sex,born_day)
+      SELECT id,player_id,species,sex,created_day FROM origins_animals
+      WHERE player_id=$1 ON CONFLICT(animal_id) DO NOTHING`,[id]);
     const trapRows=(await client.query(`SELECT t.building_id,t.checked_day,t.rabbit_ready,b.x,b.y
       FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
       WHERE t.player_id=$1 AND b.kind='rabbit_trap' ORDER BY t.building_id FOR UPDATE OF t`,[id])).rows;
@@ -1606,24 +1644,106 @@ async function syncVillage(id){
       const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
-    // Simple breeding model: a pair of adults of the same species creates one offspring
-    // per five world days; limited by enclosure capacity and total per-cycle births.
-    if(pens && activeBreeder && worldDay()-Number(player.last_breed_day)>=3){
-      const animals=(await client.query('SELECT id,pen_building_id,species,sex,created_day,hunger,thirst,health FROM origins_animals WHERE player_id=$1',[id])).rows;
-      const penList=(await client.query("SELECT id FROM origins_buildings WHERE player_id=$1 AND kind='pen' ORDER BY id",[id])).rows;
-      for(const species of ['lapin','cochon','vache']){
-        const pen=penList.find(p=>{
-          const occupants=animals.filter(a=>String(a.pen_building_id)===String(p.id));
-          const ready=occupants.filter(a=>a.species===species&&worldDay()-a.created_day>=5&&a.hunger>=35&&a.thirst>=35&&a.health>=50);
-          return occupants.length<8&&ready.some(a=>a.sex==='M')&&ready.some(a=>a.sex==='F');
-        });
-        if(!pen)continue;
-        const sex=animals.length%2===0?'F':'M';
-        const newborn=(await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,'naissance',$5) RETURNING id",
-          [id,species,sex,worldDay(),pen.id])).rows[0];
-        animals.push({id:newborn.id,pen_building_id:pen.id,species,sex,created_day:worldDay(),hunger:85,thirst:85,health:90});
+    // V58.17 : gestation, naissance, généalogie et lactation après mise bas.
+    const today=worldDay();
+    const gestation={lapin:3,cochon:5,bovin:8};
+    const maturity={lapin:5,cochon:9,bovin:14};
+    const waiting=(await client.query(
+      'SELECT mother_id,father_id,family,due_day FROM origins_animal_pregnancies WHERE player_id=$1 AND due_day<=$2 ORDER BY due_day,mother_id FOR UPDATE',
+      [id,today])).rows;
+    for(const preg of waiting){
+      const mother=(await client.query(
+        'SELECT id,species,pen_building_id FROM origins_animals WHERE player_id=$1 AND id=$2',
+        [id,preg.mother_id])).rows[0];
+      if(!mother){
+        await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[preg.mother_id,id]);
+        continue;
       }
-      await client.query('UPDATE origins_players SET last_breed_day=$2 WHERE id=$1',[id,worldDay()]);
+      if(!mother.pen_building_id)continue;
+      const occupied=Number((await client.query(
+        'SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1 AND pen_building_id=$2',
+        [id,mother.pen_building_id])).rows[0].n);
+      if(occupied>=8)continue; // La gestation reste en attente si l'enclos est plein.
+      const sex=crypto.randomInt(2)===0?'F':'M';
+      const species=preg.family==='bovin'?(sex==='F'?'vache':'taureau'):preg.family;
+      const baby=(await client.query(
+        "INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,'naissance',$5) RETURNING id",
+        [id,species,sex,today,mother.pen_building_id])).rows[0];
+      await client.query(`INSERT INTO origins_animal_registry(animal_id,player_id,species,sex,born_day,mother_id,father_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7)`,
+        [baby.id,id,species,sex,today,preg.mother_id,preg.father_id]);
+      await client.query(`UPDATE origins_animal_registry
+        SET births_count=births_count+1,last_birth_day=$2,
+            lactation_until_day=CASE WHEN species='vache' THEN $2+18 ELSE lactation_until_day END,
+            last_milk_day=CASE WHEN species='vache' THEN $2 ELSE last_milk_day END
+        WHERE animal_id=$1 AND player_id=$3`,[preg.mother_id,today,id]);
+      await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[preg.mother_id,id]);
+      await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
+        VALUES($1,'animal_birth',$2,$3)`,
+        [id,'🐾 Naissance dans ton troupeau : '+species+' ('+(sex==='F'?'femelle':'mâle')+').',today]);
+    }
+    // Accouplement : même enclos, adultes en forme, sans parenté directe ou fratrie.
+    if(pens&&activeBreeder&&today-Number(player.last_breed_day)>=3){
+      const all=(await client.query(`SELECT a.id,a.species,a.sex,a.pen_building_id,
+        a.created_day,a.hunger,a.thirst,a.health,
+        reg.mother_id,reg.father_id,reg.last_birth_day
+        FROM origins_animals a JOIN origins_animal_registry reg ON reg.animal_id=a.id
+        WHERE a.player_id=$1 ORDER BY a.id`,[id])).rows;
+      const penList=(await client.query("SELECT id FROM origins_buildings WHERE player_id=$1 AND kind='pen' ORDER BY id",[id])).rows;
+      const pending=(await client.query('SELECT mother_id FROM origins_animal_pregnancies WHERE player_id=$1',[id])).rows;
+      const expecting=new Set(pending.map(p=>String(p.mother_id)));
+      const unrelated=(m,d)=>String(m.id)!==String(d.father_id||'')&&
+        String(d.id)!==String(m.mother_id||'')&&
+        !(m.mother_id&&d.mother_id&&String(m.mother_id)===String(d.mother_id))&&
+        !(m.father_id&&d.father_id&&String(m.father_id)===String(d.father_id));
+      for(const family of ['lapin','cochon','bovin']){
+        let match=null;
+        for(const pen of penList){
+          const inPen=all.filter(a=>String(a.pen_building_id)===String(pen.id));
+          const ready=inPen.filter(a=>today-Number(a.created_day)>=maturity[family]&&
+            Number(a.hunger)>=40&&Number(a.thirst)>=40&&Number(a.health)>=60&&
+            (family==='bovin'?['vache','taureau'].includes(a.species):a.species===family));
+          const mothers=ready.filter(a=>a.sex==='F'&&!expecting.has(String(a.id))&&
+            (!a.last_birth_day||today-Number(a.last_birth_day)>=gestation[family]+4));
+          const fathers=ready.filter(a=>a.sex==='M');
+          for(const mother of mothers){
+            const father=fathers.find(d=>unrelated(mother,d));
+            if(father){match={mother,father};break}
+          }
+          if(match)break;
+        }
+        if(match){
+          await client.query(`INSERT INTO origins_animal_pregnancies(mother_id,player_id,father_id,family,conceived_day,due_day)
+            VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(mother_id) DO NOTHING`,
+            [match.mother.id,id,match.father.id,family,today,today+gestation[family]]);
+          expecting.add(String(match.mother.id));
+        }
+      }
+      await client.query('UPDATE origins_players SET last_breed_day=$2 WHERE id=$1',[id,today]);
+    }
+    // Collecte du lait seulement après une naissance. Le stock lait est distinct des nourritures.
+    const milkCap=40+20*Math.min(5,Number((await client.query(
+      "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[id])).rows[0].n));
+    let stockMilk=Number(player.milk)||0;
+    const milkCows=(await client.query(`SELECT a.id,a.hunger,a.thirst,a.health,
+       reg.last_milk_day,reg.lactation_until_day
+       FROM origins_animals a JOIN origins_animal_registry reg ON reg.animal_id=a.id
+       WHERE a.player_id=$1 AND a.species='vache' AND reg.lactation_until_day IS NOT NULL
+       ORDER BY a.id FOR UPDATE OF a`,[id])).rows;
+    for(const cow of milkCows){
+      const last=Number(cow.last_milk_day??today);
+      const until=Number(cow.lactation_until_day)||0;
+      const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
+      const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
+      const potential=activeBreeder&&healthy?days*2:0;
+      const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
+      stockMilk+=gained;
+      if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
+      if(today>last){
+        await client.query(`UPDATE origins_animal_registry
+          SET last_milk_day=$2,milk_total=milk_total+$3 WHERE animal_id=$1 AND player_id=$4`,
+          [cow.id,Math.min(today,until),gained,id]);
+      }
     }
     // Une année de vie = 30 jours de jeu. Tous les changements d'âge sont transactionnels.
     await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
@@ -1733,7 +1853,7 @@ async function syncVillage(id){
     const caravansIncoming=(await client.query(caravanDetailQuery+
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
-    const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
+    const updated=(await client.query('SELECT wood,food,stone,knowledge,milk,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
@@ -1826,7 +1946,17 @@ async function syncVillage(id){
       FROM origins_expeditions e LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
       WHERE e.player_id=$1 AND e.completed_at IS NULL ORDER BY e.id`,[id])).rows;
     const expedition=expeditions[0]||null; // compatibilité avec les anciennes interfaces
-    const animals=(await client.query('SELECT id,species,sex,created_day,source,hunger,thirst,health,pen_building_id FROM origins_animals WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const animals=(await client.query(`SELECT a.id,a.species,a.sex,a.created_day,a.source,a.hunger,a.thirst,a.health,a.pen_building_id,
+      reg.name,reg.mother_id,reg.father_id,reg.births_count,reg.last_birth_day,
+      reg.lactation_until_day,reg.last_milk_day,reg.milk_total,
+      preg.conceived_day,preg.due_day
+      FROM origins_animals a
+      LEFT JOIN origins_animal_registry reg ON reg.animal_id=a.id AND reg.player_id=a.player_id
+      LEFT JOIN origins_animal_pregnancies preg ON preg.mother_id=a.id AND preg.player_id=a.player_id
+      WHERE a.player_id=$1 ORDER BY a.id`,[id])).rows;
+    const animalRegistry=(await client.query(`SELECT animal_id,player_id,species,sex,name,born_day,
+      mother_id,father_id,births_count,last_birth_day,lactation_until_day,milk_total,death_day
+      FROM origins_animal_registry WHERE player_id=$1 ORDER BY animal_id`,[id])).rows;
     const enclosures=(await client.query(`SELECT b.id,b.x,b.y,b.custom_name,COUNT(a.id)::int AS occupied,8 AS capacity
       FROM origins_buildings b LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
       WHERE b.player_id=$1 AND b.kind='pen'
@@ -1858,7 +1988,7 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
-    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -1968,6 +2098,39 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de résoudre la rencontre'})}
  finally{client.release()}
 });
+// V58.17 : renommer un animal sans toucher aux autres troupeaux.
+app.post('/api/animals/rename',auth,throttle('animal-rename',40,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id),name=String(req.body?.name||'').trim();
+ if(!Number.isSafeInteger(id)||id<1||name.length<2||name.length>32||
+    !/^[\\p{L}\\p{N} '-]+$/u.test(name))
+    return res.status(400).json({error:'Nom invalide : 2 à 32 caractères (lettres, chiffres, espaces)'});
+ await syncVillage(req.player.id);
+ const r=await pool.query(`UPDATE origins_animal_registry SET name=$1
+ WHERE animal_id=$2 AND player_id=$3 AND death_day IS NULL AND
+ EXISTS(SELECT 1 FROM origins_animals a WHERE a.id=$2 AND a.player_id=$3)
+ RETURNING animal_id,name`,[name,id,req.player.id]);
+ if(!r.rowCount)return res.status(404).json({error:'Animal introuvable'});
+ res.json({ok:true,animal:r.rows[0]});
+});
+// Récolter le lait en tant que nourriture dans la limite de la réserve.
+app.post('/api/animals/milk/convert',auth,throttle('animal-milk',30,60*1000),async(req,res)=>{
+ const amount=Math.trunc(Number(req.body?.amount)||0);
+ if(!Number.isSafeInteger(amount)||amount<1||amount>140)
+  return res.status(400).json({error:'Quantité de lait invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT milk,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const stores=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[req.player.id])).rows[0].n);
+  const converted=Math.min(amount,Number(player.milk),Math.max(0,resourceCaps(stores).food-Number(player.food)));
+  if(converted<=0)throw Object.assign(Error('Pas de lait disponible ou réserves de nourriture pleines'),{status:409});
+  await client.query('UPDATE origins_players SET milk=milk-$2,food=food+$2 WHERE id=$1',[req.player.id,converted]);
+  await client.query('COMMIT');
+  res.json({ok:true,converted});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de récupérer le lait'})}
+ finally{client.release()}
+});
 // V58.6 : déplacer un animal vers un enclos précis, capacité 8 contrôlée dans une transaction.
 app.post('/api/animals/assign-pen',auth,throttle('animal-pen',40,60*1000),async(req,res)=>{
  const id=Number(req.body?.id),penId=Number(req.body?.penId);
@@ -2026,6 +2189,9 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     const potential=Number(MEAT[animal.species]||0);
     const gained=Math.min(potential,Math.max(0,maxFood-Number(owner.food)));
     if(gained<=0)throw Object.assign(Error('Réserves de nourriture pleines. Libère de la place avant l’abattage.'),{status:409});
+    await client.query('UPDATE origins_animal_registry SET death_day=$3,death_reason=$4 WHERE animal_id=$1 AND player_id=$2',
+      [id,req.player.id,worldDay(),'abattage']);
+    await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[id,req.player.id]);
     await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2',[id,req.player.id]);
     await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[req.player.id,gained]);
     await client.query('COMMIT');

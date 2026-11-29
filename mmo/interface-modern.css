@@ -1,0 +1,39 @@
+/* Metropolis Origins — interface épurée / responsive, sans modifier la logique métier */
+:root{--ui-bg:#101d19;--ui-surface:rgba(17,34,28,.94);--ui-raised:#203a30;--ui-stroke:rgba(207,227,196,.17);--ui-text:#f3f5ec;--ui-muted:#b8c8bc;--ui-accent:#e9c58a;--ui-shadow:0 20px 55px rgba(0,0,0,.4)}
+#game{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.008em}
+#game button,#game select,#game input{transition:background-color .17s ease,border-color .17s ease,box-shadow .17s ease,transform .17s ease}
+#game button:focus-visible,#game select:focus-visible,#game input:focus-visible,#game summary:focus-visible{outline:2px solid #f4d293;outline-offset:3px}
+#game button:not(:disabled):active{transform:scale(.975)}
+#game .viewport{min-height:0;height:calc(100dvh - 60px);background:#284638}
+#game .hud{top:12px;left:12px;right:12px;gap:12px;align-items:flex-start}
+#game #villageCard{background:rgba(14,30,24,.88);border:1px solid var(--ui-stroke);box-shadow:var(--ui-shadow);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-radius:18px;padding:12px;max-width:min(360px,calc(100vw - 24px))}
+#game .hud .pill{border-color:var(--ui-stroke);box-shadow:0 12px 35px rgba(0,0,0,.22)}
+#game .hud button{background:rgba(30,53,43,.86);border:1px solid rgba(219,232,210,.17);border-radius:11px;min-height:38px}
+#game .hud button:hover{background:#355443;border-color:rgba(237,215,164,.48)}
+#game .dock{left:50%;right:auto;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 24px);background:rgba(14,28,23,.92);border:1px solid rgba(222,235,213,.17);border-radius:19px;padding:6px;display:flex;gap:5px;box-shadow:var(--ui-shadow);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);justify-content:center;align-items:stretch}
+#game .dock button{border:1px solid transparent;background:transparent;color:#dbe5d8;border-radius:13px;min-width:76px;min-height:56px;padding:7px 12px;font-size:21px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;box-shadow:none}
+#game .dock button span{font-size:11px;font-weight:650;letter-spacing:.01em}
+#game .dock button:hover{background:rgba(227,242,218,.1)}
+#game .dock button.active,#game .dock button.selected,#game .dock button[aria-pressed=true]{color:#ffe0a6;background:rgba(233,197,138,.15)!important;border-color:rgba(233,197,138,.32)!important}
+#game .bottom{position:absolute;left:12px;bottom:90px;max-height:min(76dvh,780px);width:min(460px,calc(100vw - 24px));padding:0;background:none;border:0;box-shadow:none;overflow:auto;scrollbar-width:thin;scrollbar-color:#6b8273 transparent;pointer-events:none;z-index:6}
+#game .bottom .panel{border:1px solid var(--ui-stroke);background:var(--ui-surface);border-radius:20px;box-shadow:var(--ui-shadow);padding:17px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);color:var(--ui-text)}
+#game .panel-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;margin:-4px -4px 12px;padding:4px 4px 10px;background:linear-gradient(to bottom,rgba(17,34,28,.98),rgba(17,34,28,.91));border-bottom:1px solid var(--ui-stroke);gap:10px}
+#game .panel-head h2{font-size:18px;line-height:1.25;font-weight:750;color:#f5e2bd;letter-spacing:-.025em}
+#game .close-panel{border:1px solid var(--ui-stroke);background:#2b4338;color:#f2eee0;border-radius:10px;width:36px;height:36px;padding:0;display:grid;place-items:center;flex:none}
+#game .panel .guide,#game .panel .quick-summary{line-height:1.55;border-radius:12px}
+#game .panel .guide{background:rgba(197,218,191,.075);border:1px solid rgba(199,223,195,.10);color:#e0e8d9;padding:11px 12px}
+#game .panel .card,#game .panel .drawer{border-color:var(--ui-stroke);border-radius:13px}
+#game .panel button:not(.close-panel){min-height:38px;border-radius:10px}
+#game .panel button.primary{background:#e9c58a!important;color:#302516!important;border:1px solid #f0d7a8!important;font-weight:750}
+#game .panel input,#game .panel select,#game .panel textarea{background:#12271f;border:1px solid #617968;color:#f4f4eb;border-radius:10px;min-height:40px}
+#game .panel label{color:#dbe5d9;line-height:1.45}
+#game .panel .note,#game .panel small{line-height:1.5}
+#game .panel .bar{gap:7px}
+#game .panel .bar button{padding:9px 11px}
+#game .coord{left:50%;right:auto;transform:translateX(-50%);bottom:90px;width:max-content;max-width:calc(100% - 24px);background:rgba(11,26,20,.6);border:1px solid rgba(226,237,211,.13);padding:6px 12px;border-radius:99px;color:#e3e8de;backdrop-filter:blur(7px)}
+#game .build-confirm .build-sheet{border-radius:17px;box-shadow:var(--ui-shadow)}
+#game #toast{border-radius:14px}
+@media(min-width:1050px){#game .bottom{left:18px;bottom:92px;width:min(470px,36vw);max-height:calc(100dvh - 175px)}#game .hud{left:18px;right:18px;top:16px}#game .dock{bottom:16px}#game .coord{bottom:17px;left:auto;right:18px;transform:none}}
+@media(max-width:700px){#game .hud{left:8px;right:8px;top:8px}#game #villageCard{padding:10px;border-radius:14px;max-width:min(300px,78vw)}#game .bottom{left:8px;width:calc(100% - 16px);bottom:calc(76px + env(safe-area-inset-bottom));max-height:calc(100dvh - 156px)}#game .bottom .panel{padding:13px;border-radius:17px}#game .panel-head h2{font-size:16px}#game .dock{bottom:max(6px,env(safe-area-inset-bottom));max-width:calc(100vw - 12px);width:calc(100vw - 12px);border-radius:16px;padding:4px;gap:1px}#game .dock button{flex:1;min-width:0;min-height:56px;padding:7px 2px;font-size:20px;border-radius:12px}#game .dock button span{font-size:10px}#game .coord{bottom:calc(77px + env(safe-area-inset-bottom));font-size:10px;padding:5px 8px}#game .hud .actions{gap:3px}#game .hud .actions button{min-width:34px;padding:7px}}
+@media(max-width:380px){#game .dock button{font-size:18px}#game .dock button span{font-size:9px}#game #villageCard{max-width:74vw}#game .bottom .panel{padding:11px}}
+@media(prefers-reduced-motion:reduce){#game button,#game select,#game input{transition:none!important}}

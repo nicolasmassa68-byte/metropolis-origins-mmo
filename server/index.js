@@ -386,6 +386,12 @@ async function init(){
   )`);
   await pool.query(`ALTER TABLE origins_accounts ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_admin_audit(id BIGSERIAL PRIMARY KEY, admin_account_id BIGINT NOT NULL REFERENCES origins_accounts(id), target_account_id BIGINT REFERENCES origins_accounts(id), action VARCHAR(32) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  await pool.query(`ALTER TABLE origins_admin_audit
+    ADD COLUMN IF NOT EXISTS target_player_id BIGINT REFERENCES origins_players(id) ON DELETE SET NULL`);
+  await pool.query(`ALTER TABLE origins_admin_audit
+    ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_admin_audit_recent ON origins_admin_audit(id DESC)`);
+
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_account_sessions (
     id BIGSERIAL PRIMARY KEY,
     account_id BIGINT NOT NULL REFERENCES origins_accounts(id) ON DELETE CASCADE,

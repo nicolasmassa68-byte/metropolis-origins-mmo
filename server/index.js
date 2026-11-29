@@ -1105,6 +1105,51 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
   res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le piège'});
  }finally{client.release()}
 });
+// V55 : récolte manuelle d'une parcelle explorée, validée et créditée côté serveur.
+app.post('/api/harvest',auth,throttle('harvest',45,60*1000),async(req,res)=>{
+ const x=req.body?.x,y=req.body?.y;
+ if(!validateCoord(x,y))return res.status(400).json({error:'Coordonnées invalides'});
+ const kind=naturalKind(x,y);
+ if(!kind)return res.status(400).json({error:'Aucun arbre, rocher ou plant récoltable sur cette parcelle'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id,wood,stone,food FROM origins_players WHERE id=$1 FOR UPDATE',
+    [req.player.id])).rows[0];
+  const known=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
+    [req.player.id,x,y]);
+  if(!known.rowCount)throw Object.assign(Error('Explore cette parcelle avant de récolter ses ressources'),{status:403});
+  const busy=await client.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2',[x,y]);
+  if(busy.rowCount)throw Object.assign(Error('Une construction occupe cette parcelle : récolte ailleurs'),{status:409});
+  const state=(await client.query('SELECT kind,remaining,updated_day FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3 FOR UPDATE',
+    [req.player.id,x,y])).rows[0];
+  const today=worldDay(),rule=NATURAL_KIND_RULES[kind];
+  const current=naturalAmount(kind,state?.kind===kind?state:null,today);
+  if(current.remaining===0)throw Object.assign(Error('Cette parcelle est épuisée. Reprise au jour '+current.next_day),{status:409});
+  const stores=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",
+    [req.player.id])).rows[0].n);
+  const maxStorage=1000+200*Math.min(5,stores);
+  const free=Math.max(0,maxStorage-Number(player[kind]||0));
+  if(!free)throw Object.assign(Error('Ton stockage de '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+' est plein'),{status:409});
+  const amount=Math.min(current.remaining,rule.yield,free);
+  await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
+    VALUES($1,$2,$3,$4,$5,$6)
+    ON CONFLICT(player_id,x,y) DO UPDATE
+    SET kind=EXCLUDED.kind,remaining=EXCLUDED.remaining,updated_day=EXCLUDED.updated_day`,
+    [req.player.id,x,y,kind,current.remaining-amount,today]);
+  await client.query(`UPDATE origins_players SET ${kind}=${kind}+$2 WHERE id=$1`,
+    [req.player.id,amount]);
+  await client.query('COMMIT');
+  const remaining=current.remaining-amount;
+  res.json({ok:true,x,y,kind,gained:amount,remaining,max:rule.max,
+   next_day:remaining===rule.max?null:today+rule.regenDays});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(e.status)return res.status(e.status).json({error:e.message});
+  console.error('Récolte V55',e);return res.status(500).json({error:'Impossible de récolter cette parcelle'});
+ }finally{client.release()}
+});
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const x=req.body?.x,y=req.body?.y,kind=req.body?.kind,cost=COSTS[kind];
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});

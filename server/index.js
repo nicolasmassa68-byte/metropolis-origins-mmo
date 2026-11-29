@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {citizenFitForWork,citizenWorkEfficiency,citizenDailyOutput,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {planHousingAssignments} from './housing-allocation.js';
+import {initiativeShortages,findInitiative} from './citizen-initiatives.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
@@ -404,6 +405,9 @@ async function init(){
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_construction_owner
     ON origins_construction_sites(player_id,completed_at)`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS wood INTEGER NOT NULL DEFAULT 30`);
+  // Choix du joueur et limite quotidienne des initiatives (migrations additives).
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_initiatives_enabled BOOLEAN NOT NULL DEFAULT TRUE');
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_initiative_day INTEGER NOT NULL DEFAULT 0');
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food INTEGER NOT NULL DEFAULT 50`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS stone INTEGER NOT NULL DEFAULT 18`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS knowledge INTEGER NOT NULL DEFAULT 0`);
@@ -715,6 +719,7 @@ async function init(){
   await pool.query('ALTER TABLE origins_work_orders DROP CONSTRAINT IF EXISTS origins_work_orders_kind_check');
   await pool.query("ALTER TABLE origins_work_orders ADD CONSTRAINT origins_work_orders_kind_check CHECK(kind IN ('wood','stone','food','water','study'))");
   await pool.query(`ALTER TABLE origins_work_orders ADD COLUMN IF NOT EXISTS job VARCHAR(48)`);
+  await pool.query('ALTER TABLE origins_work_orders ADD COLUMN IF NOT EXISTS initiative_auto BOOLEAN NOT NULL DEFAULT FALSE');
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_worker
     ON origins_work_orders(person_id) WHERE completed_at IS NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_work_one_per_tile
@@ -1896,6 +1901,89 @@ const caravanDetailQuery=`SELECT c.id,c.sender_id,c.target_id,c.courier_id,c.kin
   LEFT JOIN origins_players dest ON dest.id=c.target_id
   LEFT JOIN origins_people person ON person.id=c.courier_id
   `;
+// V62.9 : les citoyens prennent une seule initiative prudente par jour de jeu.
+// Le serveur réutilise les missions de récolte, les ressources et l'XP existantes.
+// Aucun achat, aucune mission de savant ou exploration lancée sans le joueur.
+async function startCitizenInitiative(client,playerId,player,bonuses){
+ if(!player.auto_initiatives_enabled||Number(player.auto_initiative_day)>=worldDay())return null;
+ const active=(await client.query(`SELECT person_id,x,y,initiative_auto FROM origins_work_orders
+   WHERE player_id=$1 AND completed_at IS NULL`,[playerId])).rows;
+ if(active.length>=3||active.filter(w=>w.initiative_auto).length>=1)return null;
+ const stores=bonuses?.storageCaps||{};
+ const resources=(await client.query('SELECT food,water,wood,stone FROM origins_players WHERE id=$1',[playerId])).rows[0];
+ const shortages=initiativeShortages(resources,stores);
+ if(!shortages.length)return null;
+ const people=(await client.query(`SELECT id,age,job,health,energy,hunger,thirst,training_until_day,name
+   FROM origins_people WHERE player_id=$1 ORDER BY id`,[playerId])).rows;
+ const occupied=active.map(w=>String(w.person_id));
+ for(const [table,column,condition] of [
+  ['origins_construction_sites','worker_id','completed_at IS NULL'],
+  ['origins_expeditions','person_id','completed_at IS NULL'],
+  ['origins_scout_missions','person_id','completed_at IS NULL'],
+  ['origins_caravans','courier_id',"status<>'completed'"],
+  ['origins_workshop_research','scholar_id','completed_at IS NULL']
+ ]){
+  const key=table==='origins_caravans'?'sender_id':'player_id';
+  const busy=(await client.query(`SELECT ${column} AS id FROM ${table}
+    WHERE ${key}=$1 AND ${condition} AND ${column} IS NOT NULL`,[playerId])).rows;
+  occupied.push(...busy.map(q=>String(q.id)));
+ }
+ const px=Number(player.x),py=Number(player.y);
+ const discoveries=(await client.query(`SELECT x,y FROM origins_discoveries
+   WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5
+   ORDER BY (x-$6)*(x-$6)+(y-$7)*(y-$7),x,y LIMIT 300`,
+   [playerId,Math.max(0,px-9),Math.min(WORLD-1,px+9),
+    Math.max(0,py-9),Math.min(WORLD-1,py+9),px,py])).rows;
+ const blocked=(await client.query(`SELECT x,y FROM origins_buildings
+   WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4
+   UNION SELECT x,y FROM origins_construction_sites
+   WHERE completed_at IS NULL AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4`,
+   [Math.max(0,px-9),Math.min(WORLD-1,px+9),Math.max(0,py-9),Math.min(WORLD-1,py+9)])).rows;
+ const keys=new Set([...blocked,...active].map(t=>Number(t.x)+','+Number(t.y)));
+ const states=(await client.query(`SELECT x,y,kind,remaining,updated_day
+   FROM origins_natural_harvests WHERE player_id=$1
+     AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
+   [playerId,Math.max(0,px-9),Math.min(WORLD-1,px+9),
+    Math.max(0,py-9),Math.min(WORLD-1,py+9)])).rows;
+ const byPoint=new Map(states.map(t=>[Number(t.x)+','+Number(t.y),t]));
+ const tiles=[];
+ for(const point of discoveries){
+  const x=Number(point.x),y=Number(point.y),key=x+','+y;
+  if(keys.has(key))continue;
+  const source=waterSourceInfo(x,y);
+  if(source){
+   if(source.shore&&!source.saltwater&&stores.water>0)tiles.push({x,y,kind:'water',available:source.yield});
+   continue;
+  }
+  const kind=naturalKind(x,y);
+  if(!kind)continue;
+  const saved=byPoint.get(key);
+  const remaining=naturalAmount(kind,saved?.kind===kind?saved:null,worldDay())?.remaining||0;
+  if(remaining>0)tiles.push({x,y,kind,available:remaining});
+ }
+ const plan=findInitiative({shortages,people,busyIds:occupied,tiles,
+  matchesJob:(kind,job)=>qualifiedHarvestJob(kind,job,player.race)});
+ if(!plan)return null;
+ const person=people.find(p=>String(p.id)===String(plan.personId));
+ if(!person)return null;
+ const currentXp=(await client.query(`SELECT xp FROM origins_profession_xp
+   WHERE player_id=$1 AND person_id=$2 AND job=$3`,
+   [playerId,person.id,person.job])).rows[0]?.xp||0;
+ const distance=Math.max(1,Math.ceil(Math.hypot(plan.x-px,plan.y-py)));
+ const duration=workDuration(plan.kind,professionLevel(currentXp),distance);
+ const site=(await client.query(`INSERT INTO origins_work_orders
+   (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job,initiative_auto)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE) RETURNING id`,
+   [playerId,person.id,plan.x,plan.y,plan.kind,duration.outward_ms,
+    duration.work_ms,duration.return_ms,person.job])).rows[0];
+ await client.query('UPDATE origins_players SET auto_initiative_day=$2 WHERE id=$1',[playerId,worldDay()]);
+ const labels={food:'nourriture',water:'eau',wood:'bois',stone:'pierre'};
+ await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
+   VALUES($1,'work',$2,$3)`,[playerId,'🤝 Initiative : '+person.name+
+   ' part chercher de la '+labels[plan.kind]+' pour aider la tribu (parcelle '+
+   plan.x+', '+plan.y+').',worldDay()]);
+ return {id:site.id,person_name:person.name,kind:plan.kind};
+}
 async function syncVillage(id){
   const client=await pool.connect();
   try{
@@ -2234,13 +2322,14 @@ async function syncVillage(id){
     await simulateFamilies(client,id,worldDay());
     await autoHouseCitizens(client,id);
     await completeWorkOrders(client,id);
+    await startCitizenInitiative(client,id,player,bonuses);
     await advanceCaravans(client,id,buildingCounts);
     const caravansOutgoing=(await client.query(caravanDetailQuery+
       "WHERE c.sender_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const caravansIncoming=(await client.query(caravanDetailQuery+
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
-    const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
+    const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
@@ -2353,7 +2442,7 @@ async function syncVillage(id){
       FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
       WHERE t.player_id=$1 AND b.kind='rabbit_trap' ORDER BY b.id`,[id])).rows;
     const workOrders=(await client.query(`SELECT w.id,w.person_id,p.name AS person_name,
-      w.x,w.y,w.kind,w.job,w.started_at,w.outward_ms,w.work_ms,w.return_ms
+      w.x,w.y,w.kind,w.job,w.initiative_auto,w.started_at,w.outward_ms,w.work_ms,w.return_ms
       FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
       WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id`,[id])).rows;
     const constructionSites=(await client.query(`SELECT c.id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,c.building_id,c.upgrade_to_level,
@@ -2375,7 +2464,7 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
-    return {workshop:{
+    return {initiatives:{enabled:Boolean(updated.auto_initiatives_enabled),lastDay:Number(updated.auto_initiative_day||0),active:workOrders.filter(w=>w.initiative_auto).length},workshop:{
       hasAtelier:Boolean(buildingCounts.work),
       catalog:WORKSHOP_CATALOG,
        eras:ERAS,

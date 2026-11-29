@@ -308,8 +308,8 @@ async function init(){
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_owner ON origins_animals(player_id)`);
   // V58.17 : les vaches sont femelles et les taureaux mâles (migration préservant les animaux).
   await pool.query('ALTER TABLE origins_animals DROP CONSTRAINT IF EXISTS origins_animals_species_check');
-  await pool.query("ALTER TABLE origins_animals ADD CONSTRAINT origins_animals_species_check CHECK(species IN ('lapin','cochon','vache','taureau'))");
   await pool.query("UPDATE origins_animals SET species='taureau' WHERE species='vache' AND sex='M'");
+  await pool.query("ALTER TABLE origins_animals ADD CONSTRAINT origins_animals_species_check CHECK(species IN ('lapin','cochon','vache','taureau') AND (species<>'vache' OR sex='F') AND (species<>'taureau' OR sex='M'))");
   // Les rencontres déjà en attente sont aussi converties, sans les annuler.
   await pool.query("UPDATE origins_animal_encounters SET species='taureau' WHERE species='vache' AND sex='M'").catch(e=>{
     if(e.code!=='42P01')throw e; // Table créée plus bas sur les installations neuves.

@@ -2158,6 +2158,20 @@ function citizenRoutineName(person,phase=citizenDayFraction()){
  if(phase<.79)return '🚶 Retourne chez soi';
  return '🍲 Temps libre dans la tribu';
 }
+function citizenCareStatus(person){
+ const day=Number(village?.world?.day)||0;
+ const display=(key,icon,label)=>{
+  const then=Number(person?.[key]);
+  if(!Number.isFinite(then)||then<=0)return null;
+  const ago=Math.max(0,day-then);
+  return icon+' '+label+(ago===0?' aujourd’hui':' il y a '+ago+' j');
+ };
+ return [
+  display('last_meal_day','🍎','Repas'),
+  display('last_drink_day','💧','Eau'),
+  display('last_rest_day','💤','Repos')
+ ].filter(Boolean).join(' · ');
+}
 function updateCitizenRoutineBadges(){
  if(!village?.people)return;
  const people=new Map(village.people.map(p=>[String(p.id),p]));
@@ -2178,6 +2192,12 @@ function updateCitizenRoutineBadges(){
  document.querySelectorAll('#people .person[data-citizen-id]').forEach(row=>{
   const person=people.get(row.dataset.citizenId),badge=row.querySelector('.citizen-routine');
   if(person&&badge)badge.textContent=citizenRoutineName(person);
+  const care=row.querySelector('.citizen-care');
+  if(person&&care){
+   const value=citizenCareStatus(person);
+   care.textContent=value||'Soins individuels : prochain cycle de besoins';
+   care.hidden=false;
+  }
  });
 }
 function citizenWalkGrid(buildings){
@@ -5094,6 +5114,7 @@ async function loadVillage(){
   houses.onchange=async()=>{try{await call('/api/housing','POST',{id:Number(p.id),home:houses.value?Number(houses.value):null});status('Logement enregistré pour '+p.name);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const houseRow=document.createElement('div');houseRow.className='house-row';houseRow.append(houses);row.append(houseRow);
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
+  const care=document.createElement('small');care.className='citizen-care';care.textContent=citizenCareStatus(p)||'Soins individuels : prochain cycle de besoins';row.append(care);
    $('people').append(row);
   const line=document.createElement('div');line.className='familyline';
   line.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans · ${p.job}${p.twin_group_id?' · 👶 Jumeau/jumelle':''}`;

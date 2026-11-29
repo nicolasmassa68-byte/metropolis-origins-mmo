@@ -1523,6 +1523,31 @@ async function completeWorkOrders(client,playerId){
   const doneAt=new Date(work.started_at).getTime()+
    Number(work.outward_ms)+Number(work.work_ms)+Number(work.return_ms);
   if(Date.now()<doneAt)continue;
+  // Récolte de l'eau au retour. Aucune source d'eau ne s'épuise.
+  if(work.kind==='water'){
+   const source=waterSourceInfo(Number(work.x),Number(work.y));
+   const waterStock=(await client.query('SELECT water FROM origins_players WHERE id=$1 FOR UPDATE',[playerId])).rows[0];
+   const tanks=Number((await client.query(
+    "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='reservoir'",[playerId])).rows[0].n);
+   const capacity=Math.min(10,tanks)*120;
+   const xp=(await client.query(`SELECT xp FROM origins_profession_xp
+     WHERE person_id=$1 AND player_id=$2 AND job='porteur d’eau'`,[work.person_id,playerId])).rows[0]?.xp||0;
+   const skillBonus=Math.floor((professionLevel(xp)-1)/3);
+   const potential=Math.max(0,Number(source?.yield||0))+skillBonus;
+   const gained=Math.min(potential,Math.max(0,capacity-Number(waterStock.water||0)));
+   if(gained>0){
+    await client.query('UPDATE origins_players SET water=water+$2 WHERE id=$1',[playerId,gained]);
+    await grantProfessionXp(client,playerId,work.person_id,'porteur d’eau',25+gained*3,work.name);
+   }
+   await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
+   const message=gained>0
+    ?'💧 '+work.name+' revient de '+(source?.label||'l’eau')+' avec +'+gained+' eau potable'+
+     (source?.saltwater?' après distillation':' après traitement')+'.'
+    :'💧 '+work.name+' revient sans eau stockée (réservoir plein ou absent).';
+   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+    [playerId,'work',message,worldDay()]);
+   continue;
+  }
   const kind=work.kind,rule=NATURAL_KIND_RULES[kind];
   const state=(await client.query(`SELECT kind,remaining,updated_day
    FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3 FOR UPDATE`,
@@ -2811,13 +2836,14 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
  const x=req.body?.x,y=req.body?.y,personId=Number(req.body?.workerId);
  if(!validateCoord(x,y)||!Number.isSafeInteger(personId)||personId<1)
   return res.status(400).json({error:'Sélectionne une parcelle et un habitant'});
- const kind=naturalKind(x,y);
+ const source=waterSourceInfo(x,y);
+ const kind=source?'water':naturalKind(x,y);
  if(!kind)return res.status(400).json({error:'Aucune ressource exploitable sur cette parcelle'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id,x,y,race FROM origins_players WHERE id=$1 FOR UPDATE',
+  const player=(await client.query('SELECT id,x,y,race,boats,wood FROM origins_players WHERE id=$1 FOR UPDATE',
     [req.player.id])).rows[0];
   const worker=(await client.query(`SELECT id,name,age,job,health,training_until_day
     FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,req.player.id])).rows[0];
@@ -2832,10 +2858,16 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
     UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y]);
   if(occupied.rowCount)throw Object.assign(Error('Un bâtiment ou chantier occupe cette parcelle'),{status:409});
+  if(kind==='water'){
+   if(!source.shore&&Number(player.boats||0)<1)
+    throw Object.assign(Error('Eau profonde : construis une pirogue, ou choisis une rive accessible'),{status:409});
+   if(source.saltwater&&Number(player.wood)<source.woodCost)
+    throw Object.assign(Error('Il faut '+source.woodCost+' bois pour distiller l’eau de mer'),{status:409});
+  }
   const state=(await client.query(`SELECT kind,remaining,updated_day
     FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3`,
     [req.player.id,x,y])).rows[0];
-  const available=naturalAmount(kind,state?.kind===kind?state:null,worldDay());
+  const available=kind==='water'?{remaining:999}:naturalAmount(kind,state?.kind===kind?state:null,worldDay());
   if(!available.remaining)throw Object.assign(Error('Le gisement est épuisé. Attends sa repousse.'),{status:409});
   const orders=(await client.query(`SELECT person_id,x,y FROM origins_work_orders
    WHERE player_id=$1 AND completed_at IS NULL`,[req.player.id])).rows;
@@ -2852,8 +2884,11 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if(orders.some(w=>Number(w.x)===x&&Number(w.y)===y))
    throw Object.assign(Error('Un autre habitant travaille déjà sur cette parcelle'),{status:409});
   if(orders.length>=3)throw Object.assign(Error('Maximum trois missions de travail simultanées'),{status:409});
-  const cap=resourceCaps(Number((await client.query(`SELECT COUNT(*)::int AS n
-   FROM origins_buildings WHERE player_id=$1 AND kind='store'`,[req.player.id])).rows[0].n))[kind];
+  const storeCount=Number((await client.query(`SELECT COUNT(*)::int AS n
+   FROM origins_buildings WHERE player_id=$1 AND kind='store'`,[req.player.id])).rows[0].n);
+  const tankCount=kind==='water'?Number((await client.query(`SELECT COUNT(*)::int AS n
+    FROM origins_buildings WHERE player_id=$1 AND kind='reservoir'`,[req.player.id])).rows[0].n):0;
+  const cap=kind==='water'?Math.min(10,tankCount)*120:resourceCaps(storeCount)[kind];
   const stock=Number((await client.query(`SELECT ${kind} AS stock FROM origins_players WHERE id=$1`,
     [req.player.id])).rows[0].stock);
   if(stock>=cap)throw Object.assign(Error('Stockage de ressources plein'),{status:409});
@@ -2867,10 +2902,16 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
     RETURNING id,player_id,person_id,x,y,kind,job,started_at,outward_ms,work_ms,return_ms`,
     [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms,worker.job])).rows[0];
+  if(kind==='water'&&source.saltwater)
+   await client.query('UPDATE origins_players SET wood=wood-$2 WHERE id=$1',[req.player.id,source.woodCost]);
   await client.query('COMMIT');
   res.status(202).json({ok:true,workOrder:{...work,person_name:worker.name},
     total_ms:duration.outward_ms+duration.work_ms+duration.return_ms,
-    message:worker.name+' part travailler. Les ressources et l’expérience seront gagnées au retour.'});
+    waterSource:kind==='water'?source:null,
+    message:kind==='water'?
+      worker.name+' part collecter l’eau de '+source.label+'. '+(source.saltwater?
+       source.woodCost+' bois consommés pour la distillation.':'Eau douce traitée avant stockage.'):
+      worker.name+' part travailler. Les ressources et l’expérience seront gagnées au retour.'});
  }catch(e){
   await client.query('ROLLBACK');
   if(e.code==='23505')return res.status(409).json({error:'Habitant ou parcelle déjà occupé par une mission'});

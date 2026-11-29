@@ -751,7 +751,7 @@ body{background:#0b1c16}
  <summary>🗑️ Effacer ma partie et recommencer</summary>
  <p class="danger-warning"><strong>Attention : action irréversible.</strong> Tous tes citoyens, bâtiments, ressources, animaux, métiers, missions, découvertes et progrès seront supprimés définitivement. Ton compte et son adresse e-mail seront conservés. Une nouvelle tribu repartira de zéro dans le même monde, avec deux fondateurs.</p>
  <label for="restartName">Nom de ta nouvelle tribu</label>
- <input id="restartName" type="text" minlength="2" maxlength="25" autocomplete="off" placeholder="Nom de la nouvelle tribu"/>
+ <input id="restartName" type="text" minlength="2" maxlength="24" autocomplete="off" placeholder="Nom de la nouvelle tribu"/>
  <label for="restartRace">Peuple pour ta nouvelle partie</label>
  <select id="restartRace" class="race-picker" aria-label="Choisir le peuple de la nouvelle tribu">
   <option value="human">🧑 Humains</option><option value="dwarf">⛏️ Nains</option>
@@ -3049,7 +3049,7 @@ $('linkAccount').onclick=async()=>{try{
 let restartInProgress=false;
 function refreshRestartConfirmation(){
  const name=$('restartName').value.trim(),pwd=$('restartPassword').value,phrase=$('restartConfirmation').value.trim();
- const valid=Boolean(accountInfo?.player_id)&&name.length>=2&&name.length<=25&&pwd.length>=12
+ const valid=Boolean(accountInfo?.player_id)&&name.length>=2&&name.length<=24&&pwd.length>=12
   &&phrase==='EFFACER'&&$('restartAcknowledge').checked&&!restartInProgress;
  $('restartSubmit').disabled=!valid;
 }

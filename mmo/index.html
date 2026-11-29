@@ -590,7 +590,7 @@ const codexBuildings={
  hut:'Logement de 3 habitants. Améliore leur récupération d’énergie et les protège des intempéries.',
  fire:'Foyer : +2 énergie par habitant et par jour, jusqu’à deux foyers.',
  farm:'Champ cultivé : +3 nourritures par jour et par champ, jusqu’à cinq champs.',
- store:'Réserve : +200 places de stockage par ressource et par bâtiment, jusqu’à cinq.',
+ store:'Réserve : augmente les limites de +80 bois, +60 pierre, +50 nourriture et +40 savoir. Cinq réserves prises en compte.',
  work:'Atelier : +1 savoir par jour pour chaque savant actif.',
  sawmill:'Scierie : +2 bois par jour (jusqu’à cinq) et +1 bois/jour par bûcheron actif.',
  gather:'Zone de collecte : +1 nourriture par jour et par zone, jusqu’à cinq.',
@@ -2509,7 +2509,7 @@ function chooseBuilding(kind){
 }
 const buildOptions={
  hut:['🏠','3 places de logement'],fire:['🔥','+2 énergie / jour'],farm:['🌾','+3 nourriture / jour'],
- store:['📦','+200 stockage / ressource'],work:['⚒️','+1 savoir / savant'],sawmill:['🪚','+2 bois / jour'],gather:['🌿','+1 nourriture / jour'],
+ store:['📦','+80 bois · +60 pierre · +50 nourriture · +40 savoir'],work:['⚒️','+1 savoir / savant'],sawmill:['🪚','+2 bois / jour'],gather:['🌿','+1 nourriture / jour'],
  palisade:['🪵','+1 santé / habitant'],guard:['🏹','+1 santé / habitant'],port:['⚓','Pêche : +1 nourriture / pêcheur'],
  rabbit_trap:['🐇','Capture tous les 3 jours, à vérifier sur la carte'],pen:['🐖','Accueillir les animaux']
 };

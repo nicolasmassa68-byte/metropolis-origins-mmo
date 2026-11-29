@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.20 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.21 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -812,7 +812,7 @@ body{background:#0b1c16}
 #game #tradePanel .trade-card .trade-buttons{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 #game #tradePanel .trade-card button{min-height:42px}
 
-/* V58.20 — Élevage immersif, cartes tactiles et vraies récompenses d'abattage */
+/* V58.21 — Élevage immersif, cartes tactiles et vraies récompenses d'abattage */
 #game #animalsPanel{--animal-gold:#eac48b;--animal-ink:#10291e;color:#f5efdf}
 #game #animalsPanel .livestock-hero{
  position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
@@ -914,7 +914,7 @@ body{background:#0b1c16}
  #game #animalHerd .animal-actions strong{font-size:11px}
 }
 
-/* V58.20 — filtres interactifs, fiches individuelles et lignées */
+/* V58.21 — filtres interactifs, fiches individuelles et lignées */
 #game #animalsPanel .livestock-filter-bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:8px 4px!important}
 #game #animalsPanel .livestock-filter{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:9px 1px!important;min-width:0!important;min-height:77px;border:1px solid transparent!important;border-radius:12px!important;background:transparent!important;color:#f9e1b5!important}
 #game #animalsPanel .livestock-filter.active{border-color:#e4bf79!important;background:linear-gradient(180deg,#477048,#254b32)!important;box-shadow:inset 0 0 8px #f4d39622}
@@ -956,7 +956,7 @@ body{background:#0b1c16}
 #game #animalHerd .animal-tree-empty{grid-column:1/-1;color:#cbd9c3;padding:10px;font-size:11px}
 #game #animalHerd .animal-description{margin:0;padding:4px 12px 9px;color:#d4e0cc;font-size:11px;line-height:1.55}
 
-/* V58.20 — cinq ressources : l'eau et la population tiennent sur la même deuxième rangée. */
+/* V58.21 — cinq ressources : l'eau et la population tiennent sur la même deuxième rangée. */
 #game #villageCard #resourceHud{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 #game #villageCard #resourceHud [data-resource="water"]{grid-column:1!important;grid-row:2!important}
 #game #villageCard #resourceHud .population-tile{grid-column:2 / span 3!important;grid-row:2!important;align-self:stretch!important;min-height:50px!important}
@@ -965,7 +965,7 @@ body{background:#0b1c16}
 #game #villageCard:not(.expanded) #resourceHud [data-resource="water"]{border:1px solid #6d9bb4!important;background:#234b4d!important}
 #game #waterConsumptionSummary,#game #animalWaterSummary{background:#193b3e!important;border:1px solid #6f9aa4a0!important;border-radius:12px!important;color:#d8f1ed!important;font-size:12px;line-height:1.55;padding:11px 12px!important}
 #game #waterConsumptionSummary.water-warning{border-color:#e0ad7a!important;background:#493829!important;color:#ffe1b8!important}
-/* V58.20 : panneau d'eau tactile, accessible même sur petit écran. */
+/* V58.21 : panneau d'eau tactile, accessible même sur petit écran. */
 #game #tileSelection{max-height:min(68dvh,540px);overflow-y:auto;overscroll-behavior:contain}
 #game #naturalActions[data-resource-kind="water"]{
  background:linear-gradient(145deg,#173b42,#16392d)!important;
@@ -978,7 +978,8 @@ body{background:#0b1c16}
  background:linear-gradient(115deg,#418b9c,#266a7d)!important;
  color:#f2fffc!important;border-color:#9cdddd!important;
 }
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.20</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+#adminView .admin-water-job-note{display:block;color:#a9d8db;font-size:10px;font-weight:450;line-height:1.4;margin-top:5px}
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.21</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -1034,7 +1035,7 @@ body{background:#0b1c16}
     <label>Prénom<input id="adminNewName" type="text" minlength="2" maxlength="24" placeholder="Prénom du citoyen" autocomplete="off"/></label>
     <label>Âge<input id="adminNewAge" type="number" min="0" max="99" step="1" value="20" inputmode="numeric"/></label>
     <label>Sexe<select id="adminNewSex"><option value="F">Femme</option><option value="M">Homme</option></select></label>
-    <label>Métier<select id="adminNewJob"></select></label>
+    <label>Métier<select id="adminNewJob"></select><small class="admin-water-job-note">💧 Chercheur d’eau : collecte de l’eau dans la nature et remplit les réservoirs.</small></label>
    </div>
    <p class="micro">Le citoyen arrive sans lien de parenté connu. Il est logé automatiquement si une hutte possède une place libre. Maximum 30 habitants par tribu.</p>
    <button id="adminAddCitizen" type="button" class="primary">➕ Créer le citoyen</button>
@@ -1051,7 +1052,7 @@ body{background:#0b1c16}
     <label>Prénom<input id="adminEditName" type="text" minlength="2" maxlength="24" placeholder="Nom" autocomplete="off"/></label>
     <label>Âge<input id="adminEditAge" type="number" min="0" max="99" step="1" inputmode="numeric"/></label>
     <label>Sexe<select id="adminEditSex"><option value="F">Femme</option><option value="M">Homme</option></select></label>
-    <label>Métier<select id="adminEditJob"></select></label>
+    <label>Métier<select id="adminEditJob"></select><small class="admin-water-job-note">💧 Métier pour alimenter les réservoirs et effectuer les missions de collecte.</small></label>
     <label>Santé (0–100)<input id="adminEditHealth" type="number" min="0" max="100" step="1" inputmode="numeric"/></label>
     <label>Faim (0–100)<input id="adminEditHunger" type="number" min="0" max="100" step="1" inputmode="numeric"/></label>
     <label>Énergie (0–100)<input id="adminEditEnergy" type="number" min="0" max="100" step="1" inputmode="numeric"/></label>
@@ -1196,7 +1197,7 @@ body{background:#0b1c16}
  <section class="stats-section"><h3>🏛️ Bâtiments et chantiers</h3><div id="statsBuildings"></div></section>
  <section class="stats-section"><h3>🌱 Cultures et récoltes</h3><div id="statsCrops"></div></section>
  <section class="stats-section"><h3>🧭 Exploration du monde</h3><div id="statsExploration"></div></section>
-</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.20</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
+</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.21</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
  <p class="danger-warning"><strong>Attention : action irréversible.</strong> Tous tes citoyens, bâtiments, ressources, animaux, métiers, missions, découvertes et progrès seront supprimés définitivement. Ton compte et son adresse e-mail seront conservés. Une nouvelle tribu repartira de zéro dans le même monde, avec deux fondateurs.</p>
@@ -2393,7 +2394,7 @@ function addCompactBuildingLabel(group,name){
  sign.scale.set(activeGraphics==='mobile'?1.35:1.55,activeGraphics==='mobile'?.27:.31,1);
  sign.renderOrder=48;group.add(sign);
 }
-// V58.20 — réservoir en 3D, architecture en bois/pierre selon le peuple.
+// V58.21 — réservoir en 3D, architecture en bois/pierre selon le peuple.
 function waterReservoirStructure(g,race){
  const rock={human:0x9a8b71,dwarf:0x777e85,elf:0x78966d,dragon:0x564f62,orc:0x866b4d,fairy:0x9b86a6}[race]||0x9a8b71;
  const timber={human:0x725335,dwarf:0x5c5148,elf:0x627b51,dragon:0x544043,orc:0x5e3d2c,fairy:0x85729b}[race]||0x725335;
@@ -2420,7 +2421,7 @@ function waterReservoirStructure(g,race){
  const bucket=addMesh(g,new THREE.CylinderGeometry(.22,.17,.35,9),material(0xa47748),1.08,.22,.52);
  bucket.rotation.z=.10;
 }
-// V58.20 — carrière de pierre procédurale : strates rocheuses, taille et treuil.
+// V58.21 — carrière de pierre procédurale : strates rocheuses, taille et treuil.
 function quarryStructure(g,race){
  const palettes={
   human:[0x868476,0x645744,0xae9b77],
@@ -3921,9 +3922,9 @@ async function loadVillage(){
  waterSummary.textContent+=' '+waterNotice;
  waterSummary.classList.toggle('water-warning',reservoirCount===0||waterPorters===0||Number(r.water)<=0);
 
- // V58.20 : tableau de bord compact, lisible et fidèle aux données serveur.
+ // V58.21 : tableau de bord compact, lisible et fidèle aux données serveur.
 
- // V58.20 : cliquer une espèce pour afficher uniquement ses animaux, sans perdre les autres.
+ // V58.21 : cliquer une espèce pour afficher uniquement ses animaux, sans perdre les autres.
  const animalCounts={
   lapin:creatures.filter(a=>a.species==='lapin').length,
   cochon:creatures.filter(a=>a.species==='cochon').length,
@@ -4345,11 +4346,12 @@ async function enterAccount(result){accountInfo=result.account;rememberSession(r
 }
 let adminSelectedTribeId=null,adminTribeData=null;
 const adminResourceNames={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',all:'Toutes les ressources'};
-const adminJobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur'];
+const adminJobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau'];
+const adminJobLabel=job=>job==='porteur d’eau'?'💧 Chercheur d’eau (Porteur d’eau)':job;
 for(const id of ['adminNewJob','adminEditJob']){
  const select=$(id);
  for(const job of adminJobs){
-  const option=document.createElement('option');option.value=job;option.textContent=job;select.append(option);
+  const option=document.createElement('option');option.value=job;option.textContent=adminJobLabel(job);select.append(option);
  }
 }
 function adminIntInput(id,min,max){

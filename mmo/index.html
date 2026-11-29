@@ -1830,13 +1830,22 @@ function constructionProgress(site){
  const elapsed=Math.max(0,Date.now()-new Date(site.started_at).getTime());
  return {total,remaining:Math.max(0,total-elapsed),percent:Math.min(100,Math.max(0,Math.round(elapsed/total*100)))};
 }
+
+function freeBuilders(){
+ const busy=new Set([
+  ...(village?.workOrders||[]).map(w=>String(w.person_id)),
+  ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id))
+ ]);
+ return (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20
+  &&!p.training_until_day&&!busy.has(String(p.id))).length;
+}
 function renderConstructionSites(){
  const wrapper=$('constructionSitesSummary');
  if(!wrapper)return;
  wrapper.replaceChildren();
  const sites=village?.constructionSites||[];
  const heading=document.createElement('strong');
- heading.textContent='🏗️ Chantiers en cours · '+sites.length;wrapper.append(heading);
+ heading.textContent='🏗️ Chantiers en cours · '+sites.length+' · 👷 '+freeBuilders()+' disponible(s)';wrapper.append(heading);
  if(!sites.length){
   const empty=document.createElement('div');empty.className='site-hint';
   empty.textContent='Aucun chantier en cours. Les bâtiments existants sont déjà terminés.';
@@ -2665,6 +2674,10 @@ function chooseBuilding(kind){
  const cost=config?.costs?.[kind],stock=village?.resources;
  if(cost&&stock&&['wood','stone','food'].some(key=>Number(stock[key]||0)<Number(cost[key]||0))){
   status('⚠️ Ressources insuffisantes pour '+(buildNames[kind]||kind)+'. Consulte le manque indiqué sur la fiche.');return;
+ }
+ if(!freeBuilders()){
+  status('⚠️ Aucun bâtisseur disponible : attends la fin d’un chantier ou d’une récolte pour commencer une nouvelle construction.');
+  return;
  }
  clearPreview();clearTileSelection();mode=kind;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===kind));
  $('currentAction').textContent='🔨 '+(buildNames[kind]||kind);

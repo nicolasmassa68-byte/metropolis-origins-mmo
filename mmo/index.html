@@ -1445,7 +1445,33 @@ body{background:#0b1c16}
 <section id="cityManagement" class="guide" style="margin-top:10px;background:#18382d;border:1px solid #6f9b7c;border-radius:13px;padding:12px">
  <strong style="display:block;margin-bottom:8px;color:#ffe0a4">🏘️ Mes villes</strong>
  <div id="cityList" style="display:grid;gap:7px"></div>
- <div id="cityFounding" style="margin-top:9px">
+ <section id="cityEconomyPanel" hidden style="margin-top:12px;border-top:1px solid #6f9b7c;padding-top:12px">
+ <strong style="display:block;margin-bottom:8px;color:#ffe0a4">📦 Économie des deux villes</strong>
+ <div id="cityStockSummary" class="guide">Chargement des réserves…</div>
+ <div style="display:grid;gap:7px;margin-top:8px">
+  <label for="cityResident">👥 Affecter un habitant</label>
+  <select id="cityResident" style="width:100%"></select>
+  <select id="cityResidentDestination" style="width:100%"><option value="capital">🏰 Capitale</option><option value="colony">🏘️ Seconde ville</option></select>
+  <button type="button" id="cityAssignResident">✓ Affecter à cette ville</button>
+ </div>
+ <div style="display:grid;gap:7px;margin-top:12px">
+  <strong>🛞 Envoyer un convoi de ravitaillement</strong>
+  <select id="cityTransferDirection" style="width:100%"><option value="out">Capitale → Seconde ville</option><option value="back">Seconde ville → Capitale</option></select>
+  <select id="cityTransferResource" style="width:100%">
+   <option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="water">💧 Eau</option><option value="knowledge">📚 Savoir</option>
+  </select>
+  <label for="cityTransferAmount">Quantité (30 à pied, 150 avec chariot)</label>
+  <input id="cityTransferAmount" type="number" min="1" max="150" value="10" inputmode="numeric"/>
+  <label for="cityTransferCourier">👷 Transporteur</label>
+  <select id="cityTransferCourier" style="width:100%"></select>
+  <label for="cityTransferCart">🛞 Moyen de transport</label>
+  <select id="cityTransferCart" style="width:100%"><option value="">🚶 À pied (30 unités)</option></select>
+  <button type="button" id="citySendTransfer" class="primary">🚚 Envoyer le convoi</button>
+ </div>
+ <div id="cityTransferHistory" style="margin-top:10px;font-size:12px"></div>
+ <small style="display:block;margin-top:8px">Les stocks sont distincts et les habitants affectés à la colonie y produisent. Les technologies restent communes à la tribu.</small>
+</section>
+<div id="cityFounding" style="margin-top:9px">
   <label for="newCityName" style="display:block;margin-bottom:6px">Nom de la seconde ville</label>
   <input id="newCityName" type="text" maxlength="32" placeholder="Ma nouvelle colonie" style="width:100%;margin-bottom:7px" />
   <button id="foundCity" type="button" class="primary" style="width:100%;min-height:44px">🏗️ Fonder sur la parcelle sélectionnée</button>
@@ -6429,6 +6455,81 @@ async function loadVillage(){
 }
 
  // V61.1 : navigation entre capitale et colonie, compatible avec les contrôles tactiles.
+
+ async function refreshCityEconomy(){
+  const panel=$('cityEconomyPanel');
+  if(!panel||!citiesCache.some(c=>!c.capital)){if(panel)panel.hidden=true;return}
+  panel.hidden=false;
+  try{
+   const data=await call('/api/cities/economy');
+   if(!data.colony){panel.hidden=true;return}
+   const resources={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:'💧 Eau',knowledge:'📚 Savoir'};
+   const stock=$('cityStockSummary');stock.replaceChildren();
+   for(const [name,value] of [['🏰 Capitale',data.capital],['🏘️ '+data.colony.name,data.colony.stock]]){
+    const line=document.createElement('div');line.style.cssText='padding:8px 0;border-bottom:1px solid #4b7158';
+    const title=document.createElement('strong');title.textContent=name;line.append(title);
+    const p=document.createElement('div');
+    p.textContent=Object.entries(resources).map(([k,label])=>label+' '+Number(value[k]||0)).join('  ·  ');
+    line.append(p);stock.append(line);
+   }
+   const resident=$('cityResident'),old=resident.value;
+   resident.replaceChildren();
+   for(const p of data.citizens||[]){
+    const opt=document.createElement('option');opt.value=String(p.id);
+    opt.textContent=p.name+' · '+p.job+' · '+(p.secondary_city_id?'🏘️ Colonie':'🏰 Capitale');
+    resident.append(opt);
+   }
+   if([...resident.options].some(o=>o.value===old))resident.value=old;
+   const courier=$('cityTransferCourier'),courierOld=courier.value;
+   courier.replaceChildren();
+   for(const p of (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20)){
+    const opt=document.createElement('option');opt.value=String(p.id);opt.textContent=p.name+' · '+p.job;courier.append(opt);
+   }
+   if([...courier.options].some(o=>o.value===courierOld))courier.value=courierOld;
+   const cart=$('cityTransferCart'),cartOld=cart.value;
+   cart.replaceChildren(new Option('🚶 À pied (30 unités)',''));
+   for(const c of village?.carts||[]){
+    if(c.occupied)continue;
+    cart.add(new Option('🛞 Charrette #'+c.id+' (150 unités)',String(c.id)));
+   }
+   if([...cart.options].some(o=>o.value===cartOld))cart.value=cartOld;
+   const history=$('cityTransferHistory');history.replaceChildren();
+   const title=document.createElement('strong');title.textContent='📜 Convois entre villes';history.append(title);
+   for(const trip of data.transfers||[]){
+    const p=document.createElement('div');p.style.cssText='margin-top:5px;border-bottom:1px solid #496553;padding:5px 0';
+    const remaining=Math.max(0,new Date(trip.started_at).getTime()+Number(trip.duration_ms)-Date.now());
+    p.textContent=(trip.completed_at?'✅':'⏳')+' '+(trip.from_colony?'Colonie → Capitale':'Capitale → Colonie')
+      +' · '+trip.amount+' '+(resources[trip.resource]||trip.resource)
+      +(trip.completed_at?' · livré':' · '+Math.ceil(remaining/60000)+' min restantes');
+    history.append(p);
+   }
+  }catch(e){$('cityStockSummary').textContent='⚠️ '+e.message}
+ }
+ $('cityAssignResident').onclick=async()=>{
+  try{
+   const id=Number($('cityResident').value);
+   if(!id)throw Error('Choisis un habitant');
+   await call('/api/cities/assign','POST',{personId:id,toColony:$('cityResidentDestination').value==='colony'});
+   status('✅ Habitant affecté à la ville choisie');
+   await loadVillage();await refreshCityEconomy();
+  }catch(e){status('⚠️ '+e.message)}
+ };
+ $('citySendTransfer').onclick=async()=>{
+  const btn=$('citySendTransfer');if(btn.disabled)return;btn.disabled=true;
+  try{
+   const amount=Number($('cityTransferAmount').value),cartId=$('cityTransferCart').value,courierId=Number($('cityTransferCourier').value);
+   const max=cartId?150:30;
+   if(!Number.isSafeInteger(amount)||amount<1||amount>max)throw Error('Choisis de 1 à '+max+' unités');
+   if(!courierId)throw Error('Choisis un transporteur');
+   await call('/api/cities/transfer','POST',{
+    fromColony:$('cityTransferDirection').value==='back',
+    resource:$('cityTransferResource').value,amount,courierId,cartId:cartId||null
+   });
+   status('🚚 Convoi parti : les ressources seront créditées à son arrivée');
+   await loadVillage();await refreshCityEconomy();
+  }catch(e){status('⚠️ '+e.message)}finally{btn.disabled=false}
+ };
+
  let citiesCache=[],cityFoundBusy=false;
  async function loadCities(){
   if(!player)return;
@@ -6454,6 +6555,7 @@ async function loadVillage(){
     list.append(button);
    }
    $('cityFounding').hidden=citiesCache.length>=2;
+   await refreshCityEconomy();
   }catch(e){status('⚠️ Impossible de charger les villes : '+e.message)}
  }
  $('foundCity').onclick=async()=>{

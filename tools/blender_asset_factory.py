@@ -256,32 +256,128 @@ def building(race,kind):
   cone('watch_roof',(0,0,3.45),1.6,.02,1.34,roof,6)
  else:
   is_hall=kind=='chief'
-  wide=2.2 if is_hall else 1.45
-  tall=2.0 if is_hall else 1.55
-  if kind=='store':wide=1.7
-  if kind=='work':wide=1.9
-  cylinder('foundation',(0,0,.17),wide*1.07,.35,stone,12)
-  cylinder('organic_walls',(0,0,tall*.50+.20),wide,tall,wall,12)
-  cone('sculpted_roof',(0,0,tall+.80),wide*1.17,.03,1.52,roof,12)
-  rounded('arched_door',(0,-wide*.98,.76),(.65,.20,1.30),wood)
-  ellipsoid('door_arch',(0,-wide*.98,1.39),(.35,.11,.34),wood)
-  for a in (math.pi*.3,math.pi*.7,math.pi*1.3,math.pi*1.7):
-   x=math.cos(a)*wide;y=math.sin(a)*wide
-   cylinder('support_pillar',(x,y,tall*.52),.12,tall,trim)
-  if race=='dwarf':
-   for i in range(4):cylinder('stone_buttress',(math.sin(i*math.pi/2)*wide,math.cos(i*math.pi/2)*wide,.58),.25,1.15,stone,8)
+  wide=1.94 if is_hall else 1.25
+  tall=1.88 if is_hall else 1.40
+  if kind=='store':wide=1.49;tall=1.32
+  if kind=='work':wide=1.72;tall=1.59
+  roof_h=1.18 if is_hall else .91
+  rockdark=material('stone_masonry_'+race,(.29,.31,.29,1))
+  mortar=material('stone_light_'+race,(.51,.49,.43,1))
+  warm=material('warm_ochre_'+race,(.63,.40,.19,1))
+  shadow=material('entry_dark_'+race,(.10,.09,.08,1))
+  leaves=material('canopy_'+race,(.17,.37,.22,1))
+  lightleaves=material('sunlit_leaves_'+race,(.26,.46,.27,1))
+  ruby=material('ruby_crystal_'+race,(.65,.18,.16,1),metallic=.2,roughness=.26)
+  light=material('light_plaster_'+race,(.65,.53,.37,1))
+  cylinder('solid_rock_footing',(0,0,.18),wide*1.075,.36,rockdark,12)
+  cylinder('race_specific_wall',(0,0,tall*.50+.18),wide,tall,wall,10 if race=='dwarf' else 12)
+  # Entrance: dark recess, rounded timber arch and step.
+  rounded('inset_doorway',(0,-wide*.98,.71),(.68,.14,1.08),shadow)
+  ellipsoid('door_arch_wood',(0,-wide*.98,1.24),(.40,.15,.28),wood)
+  rounded('solid_wood_door',(0,-wide*1.02,.58),(.46,.13,.89),wood)
+  ellipsoid('door_handle',(.16,-wide*1.115,.57),(.045,.05,.045),trim)
+  rounded('threshold',(0,-wide*1.04,.075),(1.0,.38,.15),stone)
+  for angle in (.35,math.pi-.35,math.pi+.35,math.tau-.35):
+   x=math.cos(angle)*wide;y=math.sin(angle)*wide
+   cylinder('architectural_pier',(x,y,tall*.53),.14,tall,trim,10)
+  if race=='human':
+   # Hand-cut timber framing and layered thatch; inhabited medieval village.
+   cone('straw_thatched_roof',(0,0,tall+.65),wide*1.25,.04,1.17,roof,18)
+   for i in range(3):
+    con=cone('overlapping_thatch_layer',(0,0,tall+.29+i*.28),
+       wide*(1.24-i*.26),wide*(.92-i*.21),.34,roof,18)
+   for angle in (0,math.pi/2,math.pi,3*math.pi/2):
+    x=math.cos(angle)*wide;y=math.sin(angle)*wide
+    tube('exposed_timber_frame',[(x,y,.32),(x*.95,y*.95,tall*.87)],.085,wood)
+   for side in (-1,1):
+    rounded('window_shutter',(side*wide*.65,-wide*.77,1.00),(.23,.12,.44),wood)
+  elif race=='dwarf':
+   # Squat polygonal masonry, heavy buttresses, roof of slate stone and copper trims.
+   cone('slate_tier_lower',(0,0,tall+.29),wide*1.26,wide*.85,.45,rockdark,10)
+   cone('slate_tier_top',(0,0,tall+.72),wide*.92,.17,.64,roof,10)
+   for i in range(10):
+    angle=i*math.tau/10
+    x=math.cos(angle)*wide*1.01;y=math.sin(angle)*wide*1.01
+    ellipsoid('rough_hewn_buttress',(x,y,.65),(.30,.29,.60),rockdark,10,8)
+    ellipsoid('copper_rivet',(x*1.08,y*1.08,tall*.75),(.085,.085,.075),trim)
+   cylinder('forge_chimney',(wide*.41,wide*.33,tall+.80),.24,1.3,stone,10)
+   cylinder('chimney_brass_ring',(wide*.41,wide*.33,tall+1.41),.29,.11,trim,10)
+   for side in (-1,1):
+    tube('dwarven_door_arch',[(side*.34,-wide*1.10,.22),
+      (side*.43,-wide*1.12,1.03),(0,-wide*1.12,1.54)],.08,trim)
+    ellipsoid('rune_plate',(side*.51,-wide*.95,.94),(.13,.04,.20),trim)
   elif race=='elf':
-   for s in (-1,1):
-    tube('living_vine',[(s*wide*.8,0,.1),(s*wide,0,1.1),(s*.9*wide,0,2.4)],.09,green)
+   # Living tree home: wooden roots, twisting growth and a layered leaf roof.
+   for i in range(7):
+    angle=i*math.tau/7
+    x=math.cos(angle)*wide;y=math.sin(angle)*wide
+    tube('twisted_living_root',[(x*1.25,y*1.25,.06),(x*1.06,y*1.06,.59),
+      (x*.94,y*.94,tall+1.02)],.13,wood)
+   ellipsoid('leaf_roof_lower',(0,0,tall+.43),(wide*1.18,wide*1.09,.46),leaves)
+   ellipsoid('leaf_roof_crown',(0,0,tall+.85),(wide*.88,wide*.87,.51),lightleaves)
+   for i in range(11):
+    a=i*2.39
+    ellipsoid('leafy_canopy_detail',(math.cos(a)*wide*.81,math.sin(a)*wide*.82,
+        tall+.35+(i%3)*.25),(.39,.40,.28),leaves if i%2 else lightleaves,12,8)
+   for side in (-1,1):
+    tube('vine_arch',[(side*.55,-wide*1.04,.17),(side*.64,-wide*1.10,.93),
+      (side*.15,-wide*1.10,1.53)],.065,leaves)
   elif race=='dragon':
-   for s in (-1,1):cone('obsidian_spike',(s*wide*.83,0,1.8),.22,.0,1.2,roof)
-  elif race=='fairy':
-   ellipsoid('mushroom_cap',(0,0,tall+.63),(wide*1.22,wide*1.22,.56),roof)
+   # Obsidian and magma-inspired bastion with spiked roof and runic gems.
+   cone('volcanic_roof_lower',(0,0,tall+.32),wide*1.18,wide*.91,.42,roof,8)
+   cone('volcanic_spire',(0,0,tall+.93),wide*.81,.08,1.1,rockdark,8)
+   for i in range(8):
+    a=i*math.tau/8
+    x=math.cos(a)*wide;y=math.sin(a)*wide
+    cone('basalt_fin',(x,y,tall+.26),.18,.005,.77,rockdark,6)
+    ellipsoid('crystal_glyph',(x*1.045,y*1.045,.92),(.12,.10,.27),ruby,9,7)
+   for side in (-1,1):
+    cone('dragon_gate_horn',(side*.67,-wide*1.02,1.35),.20,.005,.78,trim,9)
+   cone('spire_tip',(0,0,tall+1.65),.15,.007,.55,ruby,8)
   elif race=='orc':
-   for s in (-1,1):cone('tusk_arch',(s*.69,-wide*.95,1.58),.14,.005,.53,trim)
+   # Rough hide-and-timber longhouse, defensive stakes and bone trophies.
+   cone('hide_roof_lower',(0,0,tall+.33),wide*1.21,wide*.92,.51,roof,7)
+   cone('hide_roof_top',(0,0,tall+.79),wide*.92,.07,.87,wood,7)
+   for i in range(8):
+    a=i*math.tau/8
+    x=math.cos(a)*wide*1.03;y=math.sin(a)*wide*1.03
+    tube('lashed_log_pole',[(x,y,.16),(x,y,tall+.28)],.125,wood)
+    cone('defense_spike',(x,y,tall+.52),.14,.005,.50,wood,7)
+   for side in (-1,1):
+    horn=cone('tusk_gates',(side*.49,-wide*1.10,1.33),.16,.005,.65,mortar,10)
+    horn.rotation_euler[1]=side*.32
+  elif race=='fairy':
+   # Colorful mushroom roof, curved stalks, pollen lanterns and spotted cap.
+   cylinder('mushroom_stalk',(0,0,tall*.60),wide*.86,tall*.95,light,14)
+   ellipsoid('rounded_mushroom_cap',(0,0,tall+.47),
+      (wide*1.32,wide*1.30,.64),roof,20,12)
+   ellipsoid('mushroom_crown',(0,0,tall+.84),
+      (wide*.72,wide*.71,.39),roof)
+   for i in range(16):
+    a=i*2.4;r=wide*(.48+(i%4)*.17)
+    ellipsoid('mushroom_cap_spot',(math.cos(a)*r,math.sin(a)*r,
+      tall+.86-(i%3)*.12),(.15,.16,.038),mortar,10,7)
+   for side in (-1,1):
+    tube('flowering_stem',[(side*wide*.84,0,.15),
+      (side*wide*1.12,0,.88),(side*wide*.97,0,1.47)],.06,leaves)
+    ellipsoid('glow_flower',(side*wide*.97,0,1.48),(.20,.20,.18),warm)
   if kind=='store':
-   for s in (-1,1):ellipsoid('storage_basket',(s*.7,-wide*.7,.35),(.35,.35,.35),trim)
-  if kind=='work':cylinder('smoke_chimney',(.65,.35,tall+1.01),.28,1.1,stone)
+   for i in range(4):
+    x=(i-1.5)*.49
+    ellipsoid('storage_pottery',(x,-wide*.86,.31),(.20,.24,.31),warm,12,9)
+    ellipsoid('storage_lid',(x,-wide*.86,.58),(.15,.16,.065),wood)
+  if kind=='work':
+   cylinder('craft_chimney',(wide*.45,wide*.48,tall+.93),.24,1.23,rockdark,10)
+   rounded('smith_worktable',(-wide*.69,-wide*.71,.38),(.66,.48,.42),wood)
+   for i in range(4):
+    ellipsoid('hanging_tool',(i*.14-.19,-wide*.78,1.21),
+      (.045,.045,.18),trim)
+  if is_hall:
+   for side in (-1,1):
+    cylinder('tribal_standard',(side*wide*.75,-wide*.70,1.56),.067,2.4,wood)
+    ellipsoid('ceremonial_banner',(side*wide*.75,-wide*.70,2.67),
+      (.17,.075,.29),trim)
+
  root=group('Building_'+race+'_'+kind);parent_all(root)
  return root
 

@@ -195,6 +195,20 @@ async function init(){
     x INTEGER NOT NULL, y INTEGER NOT NULL, kind VARCHAR(32) NOT NULL,
     created_at TIMESTAMPTZ DEFAULT now(), UNIQUE(x,y)
   )`);
+  // V57 : migration additive. Les bâtiments existants restent terminés.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_construction_sites(
+    id BIGSERIAL PRIMARY KEY,
+    player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL,kind VARCHAR(32) NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    duration_ms BIGINT NOT NULL CHECK(duration_ms>0),
+    completed_at TIMESTAMPTZ,
+    building_id BIGINT REFERENCES origins_buildings(id) ON DELETE SET NULL
+  )`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_active_construction_per_tile
+    ON origins_construction_sites(x,y) WHERE completed_at IS NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_construction_owner
+    ON origins_construction_sites(player_id,completed_at)`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS wood INTEGER NOT NULL DEFAULT 30`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food INTEGER NOT NULL DEFAULT 50`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS stone INTEGER NOT NULL DEFAULT 18`);
@@ -739,11 +753,36 @@ async function completeWorkOrders(client,playerId){
  }
 }
 
+
+const BUILD_TIME_MINUTES=Object.freeze({
+ rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
+ hut:6,store:6,guard:7,work:8,sawmill:8,port:10
+});
+const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*60*1000;
+// Appelé pendant syncVillage sous verrou transactionnel du joueur.
+async function finishConstructions(client,playerId){
+ const sites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms FROM origins_construction_sites
+   WHERE player_id=$1 AND completed_at IS NULL ORDER BY id FOR UPDATE`,[playerId])).rows;
+ for(const site of sites){
+  const readyAt=new Date(site.started_at).getTime()+Number(site.duration_ms);
+  if(!Number.isFinite(readyAt)||Date.now()<readyAt)continue;
+  const built=(await client.query(`INSERT INTO origins_buildings(player_id,x,y,kind)
+    VALUES($1,$2,$3,$4) RETURNING id`,[playerId,site.x,site.y,site.kind])).rows[0];
+  await client.query(`UPDATE origins_construction_sites
+    SET completed_at=now(),building_id=$2 WHERE id=$1 AND player_id=$3`,
+    [site.id,built.id,playerId]);
+  await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
+    VALUES($1,'construction',$2,$3)`,
+    [playerId,'🏗️ Chantier terminé : '+site.kind+' sur la parcelle '+site.x+', '+site.y+'.',worldDay()]);
+ }
+}
+
 async function syncVillage(id){
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
     const player=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+    await finishConstructions(client,id);
     // Chaque piège se remplit indépendamment : rien n'est transféré automatiquement.
     // Les pièges déjà construits sont adoptés sans modifier les lapins déjà en enclos.
     await client.query(`INSERT INTO origins_rabbit_trap_states(building_id,player_id,checked_day)

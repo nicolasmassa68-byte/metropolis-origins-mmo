@@ -1442,6 +1442,16 @@ body{background:#0b1c16}
 <select id="expeditionHorse" aria-label="Choisir un cheval adulte pour explorer"><option value="">🚶 À pied</option></select>
 <small class="note">Un cheval adulte et en bonne santé réduit de 35 % la durée des déplacements terrestres. Les voyages en mer restent en bateau.</small>
 <small id="expeditionCapacity" class="note">Départ possible avec un citoyen libre. Plusieurs explorateurs formés permettent plusieurs missions.</small></div><div class="guide">🌳 Touche un arbre, 🪨 un rocher ou 🌿 des plantes : choisis un habitant formé pour l’envoyer travailler. Comme les explorations, il effectue un aller, un temps de travail et un retour. Les ressources et l’expérience sont gagnées à son retour. Les niveaux de métier accélèrent les tâches et améliorent la production.</div><div class="bar"><button data-mode="explore">👆 Consulter la carte</button><button id="north">↑ Nord</button><button id="west">← Ouest</button><button id="east">Est →</button><button id="south">↓ Sud</button></div><button id="quickExplore" class="primary" type="button" style="width:100%;margin-top:9px;min-height:44px">🧭 Explorer une parcelle proche</button>
+<section id="cityManagement" class="guide" style="margin-top:10px;background:#18382d;border:1px solid #6f9b7c;border-radius:13px;padding:12px">
+ <strong style="display:block;margin-bottom:8px;color:#ffe0a4">🏘️ Mes villes</strong>
+ <div id="cityList" style="display:grid;gap:7px"></div>
+ <div id="cityFounding" style="margin-top:9px">
+  <label for="newCityName" style="display:block;margin-bottom:6px">Nom de la seconde ville</label>
+  <input id="newCityName" type="text" maxlength="32" placeholder="Ma nouvelle colonie" style="width:100%;margin-bottom:7px" />
+  <button id="foundCity" type="button" class="primary" style="width:100%;min-height:44px">🏗️ Fonder sur la parcelle sélectionnée</button>
+  <small style="display:block;margin-top:6px">Explore une parcelle libre, touche-la sur la carte, puis fonde ta ville (40 bois, 20 pierre, 20 nourriture). Minimum 8 cases de la capitale. Les ressources et habitants restent communs à ta tribu.</small>
+ </div>
+</section>
 <section id="scoutPanel" class="scout-panel" aria-label="Éclaireurs et autres tribus">
  <h3>🔭 Repérer une autre tribu</h3>
  <p class="note">Choisis une tribu par son nom. Sa position reste secrète jusqu’au retour de l’éclaireur.</p>
@@ -6417,11 +6427,57 @@ async function loadVillage(){
  applyCitizenListFilter();
  renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();renderCommercePanel();renderTribeStatistics();spawnVillagers();syncCaravanVisuals();
 }
-async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;updateConstructionPreviewRace();
+
+ // V61.1 : navigation entre capitale et colonie, compatible avec les contrôles tactiles.
+ let citiesCache=[],cityFoundBusy=false;
+ async function loadCities(){
+  if(!player)return;
+  try{
+   const data=await call('/api/cities');
+   citiesCache=data.cities||[];
+   const list=$('cityList');if(!list)return;
+   list.replaceChildren();
+   for(const city of citiesCache){
+    const button=document.createElement('button');
+    button.type='button';
+    button.style.cssText='width:100%;min-height:43px;text-align:left;background:#294b39;border:1px solid #7fa081';
+    button.textContent=(city.capital?'🏰 ':'🏘️ ')+city.name+' · '+city.x+', '+city.y+'  ↗';
+    button.onclick=async()=>{
+     try{
+      closePanels();
+      await chunkAt(Math.floor(Number(city.x)/32),Math.floor(Number(city.y)/32),{recenter:true});
+      anchor.set(Number(city.x)-focus.cx*32-15.5,.85,Number(city.y)-focus.cy*32-15.5);
+      updateCam();
+      status('📍 '+city.name+' — ville affichée sur la carte.');
+     }catch(e){status('⚠️ '+e.message)}
+    };
+    list.append(button);
+   }
+   $('cityFounding').hidden=citiesCache.length>=2;
+  }catch(e){status('⚠️ Impossible de charger les villes : '+e.message)}
+ }
+ $('foundCity').onclick=async()=>{
+  if(cityFoundBusy)return;
+  const tile=selectedTile,name=$('newCityName').value.trim();
+  if(!tile||!tile.known||tile.occupied){status('⚠️ Sélectionne d’abord une parcelle libre et déjà explorée sur la carte.');return}
+  if(name.length<2||name.length>32){status('⚠️ Donne un nom de 2 à 32 caractères à ta seconde ville.');return}
+  if(!confirm('Fonder « '+name+' » en '+tile.x+', '+tile.y+' pour 40 bois, 20 pierre et 20 nourriture ?'))return;
+  cityFoundBusy=true;$('foundCity').disabled=true;
+  try{
+   await call('/api/cities','POST',{name,x:tile.x,y:tile.y});
+   await loadVillage();await loadCities();
+   await chunkAt(Math.floor(tile.x/32),Math.floor(tile.y/32),{recenter:true});
+   anchor.set(tile.x-focus.cx*32-15.5,.85,tile.y-focus.cy*32-15.5);updateCam();
+   status('🏘️ '+name+' a été fondée ! Ta première ville et tes sauvegardes sont conservées.');
+  }catch(e){status('⚠️ '+e.message)}
+  finally{cityFoundBusy=false;$('foundCity').disabled=false}
+ };
+
+ async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;updateConstructionPreviewRace();
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
- accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+ accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();await loadCities();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';

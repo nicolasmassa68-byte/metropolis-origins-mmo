@@ -368,6 +368,11 @@ async function init(){
   )`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS race VARCHAR(16) NOT NULL DEFAULT 'human'`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS heritage_researched BOOLEAN NOT NULL DEFAULT FALSE`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_secondary_cities (
+    id BIGSERIAL PRIMARY KEY, player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    name VARCHAR(32) NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(player_id), UNIQUE(x,y)
+  )`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_discoveries (
     player_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,
     x INTEGER NOT NULL, y INTEGER NOT NULL,
@@ -3361,6 +3366,50 @@ app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
   console.error('Erreur éclaireur',e);
   res.status(e.status||500).json({error:e.status?e.message:'Impossible d’envoyer l’éclaireur'});
  }finally{client.release()}
+});
+
+app.get('/api/cities',auth,async(req,res)=>{
+ const rows=(await pool.query('SELECT id,name,x,y,created_at FROM origins_secondary_cities WHERE player_id=$1',[req.player.id])).rows;
+ res.json({cities:[{id:'capital',name:req.player.name,x:req.player.x,y:req.player.y,capital:true},...rows.map(r=>({...r,capital:false}))],maxCities:2,sharedResources:true});
+});
+app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>{
+ const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim();
+ if(!validateCoord(x,y)||name.length<2||name.length>32)return res.status(400).json({error:'Nom de 2 à 32 caractères et coordonnées valides requis.'});
+ if(terrain(x,y)==='water')return res.status(400).json({error:'Choisis une parcelle terrestre.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(511303)');
+  const p=(await client.query('SELECT id,x,y,race,wood,stone,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  if((await client.query('SELECT 1 FROM origins_secondary_cities WHERE player_id=$1',[p.id])).rowCount)
+   throw Object.assign(Error('Tu possèdes déjà deux villes.'),{status:409});
+  if(Math.hypot(x-p.x,y-p.y)<8)throw Object.assign(Error('La deuxième ville doit être à au moins 8 parcelles de la capitale.'),{status:409});
+  if(!(await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y])).rowCount)
+   throw Object.assign(Error('Explore cette parcelle avant de fonder une ville.'),{status:403});
+  if((await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
+      UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y])).rowCount)
+   throw Object.assign(Error('Parcelle occupée.'),{status:409});
+  const nearby=(await client.query(`SELECT b.x,b.y,b.kind,pl.race FROM origins_buildings b JOIN origins_players pl ON pl.id=b.player_id
+   WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6
+   UNION ALL SELECT c.x,c.y,c.kind,pl.race FROM origins_construction_sites c JOIN origins_players pl ON pl.id=c.player_id
+   WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=6 AND ABS(c.y-$2)<=6`,[x,y])).rows;
+  if(nearby.some(b=>buildingsOverlap({x,y,kind:'chief',race:p.race},b)))
+   throw Object.assign(Error('Emplacement trop proche d’une construction.'),{status:409});
+  if((await client.query('SELECT 1 FROM origins_players WHERE id<>$3 AND ABS(x-$1)<8 AND ABS(y-$2)<8 LIMIT 1',[x,y,p.id])).rowCount)
+   throw Object.assign(Error('Trop près de la capitale d’une autre tribu.'),{status:409});
+  const costs={wood:40,stone:20,food:20};
+  if(p.wood<costs.wood||p.stone<costs.stone||p.food<costs.food)
+   throw Object.assign(Error('Fondation : 40 bois, 20 pierre et 20 nourriture nécessaires.'),{status:409});
+  const city=(await client.query('INSERT INTO origins_secondary_cities(player_id,name,x,y) VALUES($1,$2,$3,$4) RETURNING id,name,x,y',[p.id,name,x,y])).rows[0];
+  await client.query("INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,'chief')",[p.id,x,y]);
+  for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++){
+   const a=x+dx,b=y+dy;if(dx*dx+dy*dy<=25&&validateCoord(a,b))
+    await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[p.id,a,b]);
+  }
+  await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[p.id,costs.wood,costs.stone,costs.food]);
+  await client.query('COMMIT');res.status(201).json({city,costs,sharedResources:true});
+ }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'La seconde ville ou son emplacement est déjà occupé.'});res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'});}
+ finally{client.release()}
 });
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind,level FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{

@@ -2628,6 +2628,27 @@ function applyCitizenOutfit(root,profession){
   if(o.name?.startsWith('Tool_')&&citizenRoles.includes(o.name.slice(5)))o.visible=o.name==='Tool_'+profession;
  });
 }
+// Fairy wings are a persistent visual trait, independent from citizen professions.
+const fairyWingGeometry=new THREE.SphereGeometry(1,14,10);
+const fairyWingMaterial=new THREE.MeshStandardMaterial({
+ color:0xb8e6e9,emissive:0x41385e,emissiveIntensity:.23,
+ transparent:true,opacity:.74,roughness:.36,metalness:0,
+ depthWrite:false,side:THREE.DoubleSide
+});
+function addFairyWings(group,child){
+ const wings=new THREE.Group();wings.name='FairyWings';
+ const factor=child?.78:1;wings.scale.setScalar(factor);
+ for(const side of [-1,1]){
+  for(const [x,y,size,tilt] of [[.28,.96,.46,.38],[.23,.57,.33,-.28]]){
+   const wing=new THREE.Mesh(fairyWingGeometry,fairyWingMaterial);
+   wing.position.set(side*x,y,-.29);
+   wing.scale.set(size*.51,size,.045);
+   wing.rotation.z=-side*tilt;
+   wings.add(wing);
+  }
+ }
+ group.add(wings);return wings;
+}
 function citizenFallback(model,race,child){
  const cloth=new THREE.Mesh(bodyGeo,material({human:0x9c897a,dwarf:0x626878,elf:0x6a9375,dragon:0x76575b,orc:0x805646,fairy:0x9e80b1}[race]));cloth.position.y=.42;model.add(cloth);
  const head=new THREE.Mesh(headGeo,material({human:0xd4ac83,dwarf:0xb8a293,elf:0xd4c19b,dragon:0xa26b58,orc:0x799269,fairy:0xd2a9bf}[race]));head.position.y=.9;model.add(head);
@@ -2969,8 +2990,15 @@ function spawnVillagers(){
   // Pour la lisibilité à distance, la silhouette de secours se trouve devant
   // les arbres (depthTest désactivé), sans affecter le raycasting de la carte.
   bodyBackup.scale.setScalar(child?.82:1.08);
-  bodyBackup.userData.citizenFallbackVisible=true;
+  bodyBackup.userData.citizenFallbackVisible=!asset;
+  bodyBackup.visible=!asset; // Never paint a blocky backup over a successfully loaded 3D citizen.
   model.add(bodyBackup);
+  if(race==='fairy'){
+   // Retain original GLB wings when present, add wings when the asset lacks them.
+   let glbHasWings=false;
+   if(asset)asset.template.traverse(o=>{if(/(^|[_ .-])(wing|wings|aile|ailes)([_ .-]|$)/i.test(o.name||''))glbHasWings=true;});
+   if(!glbHasWings)addFairyWings(asset?model:bodyBackup,child);
+  }
   // Signal lumineux discret visible même derrière une forêt dense.
   const beacon=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),
    new THREE.MeshBasicMaterial({color:child?0xb7e6ff:0xffe6a3,depthTest:false,depthWrite:false}));

@@ -58,6 +58,15 @@ export function planHousingAssignments({people=[],huts=[],couples=[]}={}){
   const hut=chooseHome(first,2);
   if(hut){place(first,hut);place(second,hut)}
  }
+ // Familles monoparentales sans foyer : réserver ensemble deux lits quand c'est possible.
+ for(const child of candidates.filter(p=>Number(p.age)<16)){
+  if(!remaining.has(String(child.id)))continue;
+  const parent=[child.mother_id,child.father_id].filter(Boolean)
+   .map(id=>byId.get(String(id))).find(p=>p&&remaining.has(String(p.id)));
+  if(!parent)continue;
+  const hut=chooseHome(child,2);
+  if(hut){place(parent,hut);place(child,hut)}
+ }
  // Les mineurs rejoignent de préférence un parent déjà installé.
  const pending=candidates.filter(p=>remaining.has(String(p.id))).sort((a,b)=>{
   const childA=Number(a.age)<16?0:1,childB=Number(b.age)<16?0:1;

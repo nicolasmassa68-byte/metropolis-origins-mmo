@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.13 — Statistiques de production et consommation</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.14 — Habitants et capacité des logements</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -756,7 +756,33 @@ body{background:#0b1c16}
 #game #statisticsPanel .stat-meter{width:100%;height:7px;border-radius:8px;overflow:hidden;background:#16271f;margin:6px 0}
 #game #statisticsPanel .stat-meter span{display:block;height:100%;background:#c9a974;border-radius:8px}
 @media(min-width:650px){#game:has(#statisticsPanel.active) .bottom{left:50%!important;right:auto!important;transform:translateX(-50%)!important;width:min(760px,calc(100% - 40px))!important}}
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.13</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+
+/* V58.14 : case Population dans les ressources sans réduire la lisibilité des 4 stocks */
+#game #villageCard #resourceHud .population-tile{
+ grid-column:1/-1;
+ width:100%;height:auto!important;min-height:29px!important;
+ flex-direction:row!important;justify-content:center!important;align-items:center!important;
+ gap:8px!important;padding:4px 7px!important;
+ font-size:12px!important;text-align:center;border-radius:8px!important;
+}
+#game #villageCard #resourceHud .population-tile strong{
+ font-size:12px!important;white-space:nowrap!important;color:#ffe1a3!important;
+ font-variant-numeric:tabular-nums;
+}
+#game #villageCard #resourceHud .population-tile small{
+ font-size:9px!important;line-height:1.2;color:#d4dfca;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#game #villageCard #resourceHud .population-tile.resource-low{
+ border-color:#dd9a74!important;background:#663e31!important;
+}
+#game #villageCard:not(.expanded) #resourceHud .population-tile{
+ min-height:28px!important;padding:3px 4px!important;gap:6px!important;
+}
+@media(min-width:650px){
+ #game #villageCard #resourceHud .population-tile small{font-size:10px!important}
+}
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.14</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -851,7 +877,11 @@ body{background:#0b1c16}
  <div class="admin-heading-actions"><button type="button" id="adminCreateTribe">Créer ma tribu personnelle</button><button type="button" id="adminLogout">Se déconnecter</button></div>
  <p class="micro" style="margin-top:15px">Les opérations sensibles sont confirmées et enregistrées. Aucun outil de remise à zéro du monde n'est exposé.</p>
 </section>
-<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="region" aria-label="Placement du bâtiment"><div class="build-sheet"><div class="preview-headline"><div class="preview-eyebrow">🔨 APERÇU · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2></div><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><div class="preview-move"><span class="preview-move-hint">📍 Touche la carte ou déplace d'une case</span><div class="preview-nudge" aria-label="Ajuster l'emplacement"><button type="button" data-build-dx="0" data-build-dy="-1" aria-label="Déplacer vers le nord">↑</button><button type="button" data-build-dx="-1" data-build-dy="0" aria-label="Déplacer vers l'ouest">←</button><button type="button" data-build-dx="0" data-build-dy="1" aria-label="Déplacer vers le sud">↓</button><button type="button" data-build-dx="1" data-build-dy="0" aria-label="Déplacer vers l'est">→</button></div></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Construire ici</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">📅 Jour et saison</div><div id="clockTime" role="status" aria-label="Heure du monde">🕒 Synchronisation…</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Statistiques du bois">🪵 <strong id="resWood">—</strong><small class="resource-rate rate-gain" data-resource-gain="wood">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="wood">−—/h</small></button><button type="button" data-resource="stone" aria-label="Statistiques de la pierre">🪨 <strong id="resStone">—</strong><small class="resource-rate rate-gain" data-resource-gain="stone">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="stone">−—/h</small></button><button type="button" data-resource="food" aria-label="Statistiques de la nourriture">🍎 <strong id="resFood">—</strong><small class="resource-rate rate-gain" data-resource-gain="food">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="food">−—/h</small></button><button type="button" data-resource="knowledge" aria-label="Statistiques du savoir">📚 <strong id="resKnowledge">—</strong><small class="resource-rate rate-gain" data-resource-gain="knowledge">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="knowledge">−—/h</small></button></div><div class="hud-extra"><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line">👆 Consultation</div>
+<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="region" aria-label="Placement du bâtiment"><div class="build-sheet"><div class="preview-headline"><div class="preview-eyebrow">🔨 APERÇU · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2></div><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><div class="preview-move"><span class="preview-move-hint">📍 Touche la carte ou déplace d'une case</span><div class="preview-nudge" aria-label="Ajuster l'emplacement"><button type="button" data-build-dx="0" data-build-dy="-1" aria-label="Déplacer vers le nord">↑</button><button type="button" data-build-dx="-1" data-build-dy="0" aria-label="Déplacer vers l'ouest">←</button><button type="button" data-build-dx="0" data-build-dy="1" aria-label="Déplacer vers le sud">↓</button><button type="button" data-build-dx="1" data-build-dy="0" aria-label="Déplacer vers l'est">→</button></div></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Construire ici</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">📅 Jour et saison</div><div id="clockTime" role="status" aria-label="Heure du monde">🕒 Synchronisation…</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Statistiques du bois">🪵 <strong id="resWood">—</strong><small class="resource-rate rate-gain" data-resource-gain="wood">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="wood">−—/h</small></button><button type="button" data-resource="stone" aria-label="Statistiques de la pierre">🪨 <strong id="resStone">—</strong><small class="resource-rate rate-gain" data-resource-gain="stone">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="stone">−—/h</small></button><button type="button" data-resource="food" aria-label="Statistiques de la nourriture">🍎 <strong id="resFood">—</strong><small class="resource-rate rate-gain" data-resource-gain="food">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="food">−—/h</small></button><button type="button" data-resource="knowledge" aria-label="Statistiques du savoir">📚 <strong id="resKnowledge">—</strong><small class="resource-rate rate-gain" data-resource-gain="knowledge">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="knowledge">−—/h</small></button>
+<button type="button" class="population-tile" id="populationTile" aria-label="Voir les statistiques des habitants et des logements">
+ <span aria-hidden="true">👥</span><strong id="resPopulation">—/—</strong>
+ <small id="populationFree">Places disponibles : —</small>
+</button></div><div class="hud-extra"><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line">👆 Consultation</div>
 <section id="hudActivities" class="hud-activities" aria-label="Actions en cours dans la tribu">
  <div class="hud-activities-head"><strong>⏳ Actions en cours</strong><span id="hudActivityCount">0</span></div>
  <div id="hudActivityList" class="hud-activities-list" aria-live="off"><p class="hud-activity-empty">Aucune action en cours.</p></div>
@@ -928,7 +958,7 @@ body{background:#0b1c16}
  <section class="stats-section"><h3>🏛️ Bâtiments et chantiers</h3><div id="statsBuildings"></div></section>
  <section class="stats-section"><h3>🌱 Cultures et récoltes</h3><div id="statsCrops"></div></section>
  <section class="stats-section"><h3>🧭 Exploration du monde</h3><div id="statsExploration"></div></section>
-</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.13</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
+</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.14</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
  <p class="danger-warning"><strong>Attention : action irréversible.</strong> Tous tes citoyens, bâtiments, ressources, animaux, métiers, missions, découvertes et progrès seront supprimés définitivement. Ton compte et son adresse e-mail seront conservés. Une nouvelle tribu repartira de zéro dans le même monde, avec deux fondateurs.</p>
@@ -1266,6 +1296,7 @@ $('hudExpand').onclick=()=>{
 };
 $('hudCompactActions').onclick=()=>{$('hudExpand').click();};
 document.querySelectorAll('#resourceHud [data-resource]').forEach(b=>b.onclick=()=>showPanel('statisticsPanel',true));
+$('populationTile').onclick=()=>showPanel('statisticsPanel',true);
 
 
 async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
@@ -3166,13 +3197,20 @@ function renderTribeStatistics(){
   statsParagraph(prod,'Aucun métier ne produit actuellement de ressource automatiquement.');
  const people=$('statsCitizens'),c=s.citizens||{};
  statsGrid(people,[
-  ['Citoyens',statFormat(c.total)],['Adultes / Enfants',statFormat(c.adults)+' / '+statFormat(c.children)],
+  ['👥 Habitants / capacité',statFormat(c.total)+' / '+statFormat(c.housingCapacity)],
+  ['🏠 Places de logement',statFormat(c.totalHousingSlots)],
+  ['🛏️ Places libres',statFormat(c.availableHousingSlots)],
+  ['⛺ Sans logement',statFormat(c.homeless)],
+  ['Adultes / Enfants',statFormat(c.adults)+' / '+statFormat(c.children)],
   ['Disponibles / Occupés',statFormat(c.available)+' / '+statFormat(c.busy)],
   ['En formation',statFormat(c.training)],['Couples',statFormat(c.couples)],
   ['Santé moyenne',c.averageHealth===null?'—':statFormat(c.averageHealth)+' %'],
   ['Faim moyenne',c.averageHunger===null?'—':statFormat(c.averageHunger)+' %'],
   ['Énergie moyenne',c.averageEnergy===null?'—':statFormat(c.averageEnergy)+' %']
  ]);
+ statsParagraph(people,'🏠 Chaque hutte construite offre 3 lits. La population est limitée à '+
+  statFormat(c.maxPopulation||30)+' habitants. Certains arrivants peuvent vivre sans logement, '+
+  'et une nouvelle construction augmente la capacité dès la fin du chantier.');
  for(const [job,count] of Object.entries(c.jobCounts||{}).sort((a,b)=>a[0].localeCompare(b[0])))
   statsRow(people,job,statFormat(count)+' habitant(s)');
  if((s.productiveCitizens||[]).length){
@@ -3259,6 +3297,24 @@ async function loadVillage(){
  $('researchHeritage').disabled=Boolean(rs.heritage_researched)||Number(rs.knowledge)<30;
  $('researchHeritage').textContent=rs.heritage_researched?'✅ Tradition maîtrisée':'📜 Étudier notre tradition (30 savoir)';
  const r=village.resources;
+ const population=village.statistics?.citizens;
+ const populationNode=$('resPopulation'),populationButton=$('populationTile');
+ if(population){
+  const count=Number(population.total)||0;
+  const cap=Number(population.housingCapacity)||0;
+  const free=Number(population.availableHousingSlots)||0;
+  const homeless=Number(population.homeless)||0;
+  populationNode.textContent=count+'/'+cap;
+  $('populationFree').textContent=free+' lit'+(free!==1?'s':'')+' libre'+(free!==1?'s':'')+
+    (homeless?' · '+homeless+' sans toit':'');
+  populationButton.classList.toggle('resource-low',count>cap||homeless>0);
+  populationButton.setAttribute('aria-label',
+    count+' habitants pour '+cap+' places de logement. '+
+    free+' places de logement libres. '+homeless+' habitants sans logement. Voir les statistiques.');
+ }else{
+  populationNode.textContent=(village.people||[]).length+'/—';
+  $('populationFree').textContent='Capacité indisponible';
+ }
  // Chaque ressource a sa propre limite ; les réserves donnent des bonus différents.
  const storageCaps=village.buildingBonuses?.storageCaps||{wood:160,stone:120,food:100,knowledge:80};
  const resourceLabels={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir'};

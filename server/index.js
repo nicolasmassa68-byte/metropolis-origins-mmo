@@ -2829,7 +2829,7 @@ app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
   res.status(e.status||500).json({error:e.status?e.message:'Impossible d’envoyer l’éclaireur'});
  }finally{client.release()}
 });
-app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
+app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind,level FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);
   if(!Number.isInteger(cx)||!Number.isInteger(cy)||cx<0||cy<0||cx>=WORLD/CHUNK||cy>=WORLD/CHUNK)return res.status(400).json({error:'Zone invalide'});
@@ -2838,7 +2838,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
   const discovered=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5',[req.player.id,x0,x0+31,y0,y0+31])).rows;
   const visible=new Set(discovered.map(d=>d.x+','+d.y));
   const settlements=(await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 80',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
-  const buildings=(await pool.query('SELECT b.id,b.player_id,b.x,b.y,b.kind,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
+  const buildings=(await pool.query('SELECT b.id,b.player_id,b.x,b.y,b.kind,b.level,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
   const constructionSites=(await pool.query(`SELECT c.id,c.player_id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,
       p.race,worker.name AS worker_name
     FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id

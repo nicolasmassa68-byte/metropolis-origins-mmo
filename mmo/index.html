@@ -3143,8 +3143,13 @@ function spawnVillagers(){
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
-   model.scale.setScalar(blender3DPreview?(race==='dwarf'?.49:race==='fairy'?.55:.63):(citizenScaleNew[race]||.87));
-   if(blender3DPreview&&!asset.clips.length)model.userData.blenderUnrigged=clone;
+   if(asset.blenderStaged){
+    // Fit Blender meters to playable tile dimensions, including child variants.
+    const extents=new THREE.Vector3();new THREE.Box3().setFromObject(clone).getSize(extents);
+    const maxHeight=child?(race==='fairy'?.46:.64):(race==='dwarf'?.91:race==='fairy'?.72:1.13);
+    model.scale.setScalar(extents.y>.01?Math.min(1.4,maxHeight/extents.y):.6);
+    if(!asset.clips.length)model.userData.blenderUnrigged=clone;
+   }else model.scale.setScalar(citizenScaleNew[race]||.87);
    applyCitizenOutfit(clone,child?'idle':citizenProfession(person.job));
    mixer=new THREE.AnimationMixer(clone);actions={};
    for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
@@ -3354,7 +3359,7 @@ const blender3DPreview=new URLSearchParams(window.location.search).get('blender3
 function loadWorldAsset(folder,name,legacyPath,onSuccess,onFailure){
  const fail=onFailure||(()=>{});
  if(blender3DPreview){
-  glbLoader.load('./blender-staging/'+folder+'/'+name+'.glb',onSuccess,undefined,()=>{
+  glbLoader.load('./blender-staging/'+folder+'/'+name+'.glb',gltf=>{gltf.__blenderStaged=true;onSuccess(gltf)},undefined,()=>{
    if(legacyPath)glbLoader.load(legacyPath,onSuccess,undefined,fail);
    else fail();
   });
@@ -3374,7 +3379,7 @@ function ensureCitizenModel(race,variant){
   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;
    for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat?.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
   }});
-  citizenModels.set(id,{template:gltf.scene,clips:gltf.animations});
+  citizenModels.set(id,{template:gltf.scene,clips:gltf.animations,blenderStaged:Boolean(gltf.__blenderStaged)});
   if(npcGroup?.parent===worldGroup)spawnVillagers();
  },undefined,e=>{citizenLoading.delete(id);citizenFailed.add(id);console.warn('Citoyen V51 non disponible : '+id,e)});
 }
@@ -3448,6 +3453,19 @@ function ensureBuildingModel(id){
  requestedBuildings.add(id);
  loadWorldAsset('models',id,'./models/'+id+'.glb',gltf=>{
    const model=gltf.scene;
+   if(gltf.__blenderStaged){
+    // Existing building footprints and hit areas never change with a cosmetic asset.
+    const kind=id.split('_').at(-1);
+    const footprintWidth={chief:2.5,hut:1.95,store:1.75,work:2.05,
+     pen:1.65,port:1.85,palisade:1.45,guard:1.55,fire:1.13,
+     farm:1.88,gather:1.50,decor:1.2,sawmill:1.86,quarry:1.88,reservoir:1.64}[kind]||1.7;
+    const extent=new THREE.Vector3();new THREE.Box3().setFromObject(model).getSize(extent);
+    const extentXZ=Math.max(extent.x,extent.z);
+    const limitHeight=kind==='chief'?2.9:kind==='guard'?2.8:kind==='palisade'?1.65:2.25;
+    const fit=Math.min(extentXZ>.01?footprintWidth/extentXZ:1,
+      extent.y>.01?limitHeight/extent.y:1);
+    model.scale.multiplyScalar(Math.max(.12,Math.min(1.5,fit)));
+   }
    model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
        if(!mat)continue;mat.side=THREE.DoubleSide;

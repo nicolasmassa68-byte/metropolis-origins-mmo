@@ -3299,7 +3299,13 @@ function spawnAnimals(){
   if(lx<0||lx>=32||lz<0||lz>=32)continue;
   const group=new THREE.Group(),t=a.species==='lapin'?.42:a.species==='cochon'?.74:a.species==='taureau'?1.17:a.species==='cheval'?1.12:1.05;
   const col=a.species==='lapin'?0xc2a788:a.species==='cochon'?0x9c725a:a.species==='taureau'?0x755a41:a.species==='cheval'?0x855634:0xb9ad8d;
-  addMesh(group,new THREE.SphereGeometry(.46,7,5),material(col),0,.42,0,.95,.65,.65);
+  const assetKind=animalAssetKinds[a.species]||null;
+  if(assetKind)ensureAnimalWorldModel(assetKind);
+  const animalAsset=assetKind&&blender3DPreview?animalWorldModels.get(assetKind):null;
+  if(animalAsset){
+   const figure=animalAsset.clone(true);figure.scale.setScalar(t*.58);group.add(figure);
+  }else{
+   addMesh(group,new THREE.SphereGeometry(.46,7,5),material(col),0,.42,0,.95,.65,.65);
   addMesh(group,new THREE.SphereGeometry(.32,7,5),material(col),0,.58,.35,.9,.9,1);
   if(a.species==='lapin')for(const x of [-.16,.16])addMesh(group,cube,material(col),x,.99,.38,.15,.5,.13);
   else for(const x of [-.27,.27])for(const z of [-.25,.25])addMesh(group,cylinder,material(0x655643),x,.18,z,.09,.32,.09);
@@ -3318,7 +3324,8 @@ function spawnAnimals(){
    const tail=addMesh(group,cylinder,material(0x32271f),0,.57,-.59,.07,.52,.06);
    tail.rotation.x=-.55;
   }
-  group.scale.setScalar(t);worldGroup.add(group);
+  }
+  group.scale.setScalar(animalAsset?1:t);worldGroup.add(group);
   herdModels.push({group,x:lx-15.5,z:lz-15.5,y:.36+(Number(chunk.heights?.[lz]?.[lx])||1)*.27,phase:i*2.17,health:a.health});
  }
 }
@@ -3371,14 +3378,47 @@ function ensureCitizenModel(race,variant){
   if(npcGroup?.parent===worldGroup)spawnVillagers();
  },undefined,e=>{citizenLoading.delete(id);citizenFailed.add(id);console.warn('Citoyen V51 non disponible : '+id,e)});
 }
+// Blender fauna: optional assets by species, old fauna stays as fallback.
+const animalAssetKinds={'lapin':'rabbit','cerf':'deer','sanglier':'boar','loup':'wolf',
+ 'cochon':'boar','vache':'cow','taureau':'bull','cheval':'horse','mouton':'sheep',
+ 'chèvre':'goat','chevre':'goat','poule':'chicken'};
+const animalWorldModels=new Map(),animalWorldLoading=new Set(),animalWorldFailed=new Set();
+function ensureAnimalWorldModel(kind){
+ if(!blender3DPreview||!kind||animalWorldModels.has(kind)||animalWorldLoading.has(kind)||animalWorldFailed.has(kind))return;
+ animalWorldLoading.add(kind);
+ loadWorldAsset('animals',kind,null,gltf=>{
+  animalWorldLoading.delete(kind);
+  gltf.scene.traverse(mesh=>{if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=false;}});
+  animalWorldModels.set(kind,gltf.scene);
+  if(chunk&&worldGroup)drawChunk();
+ },()=>{animalWorldLoading.delete(kind);animalWorldFailed.add(kind)});
+}
 function startCitizenLoading(){ /* chargement lors de la découverte de la tribu */ }
 
 // V41: texturized environmental assets loaded as separate GLB models.
 const environmentModels=new Map();
-const environmentNames=['broadleaf','conifer','sapling','boulder'];
+const environmentNames=blender3DPreview?
+ ['broadleaf','conifer','sapling','boulder','bush','flowers','reeds','grass_clump']:
+ ['broadleaf','conifer','sapling','boulder'];
+let blenderWaterGeometry=null,blenderWaterLoading=false;
+function loadBlenderWaterAsset(){
+ if(!blender3DPreview||blenderWaterLoading)return;
+ blenderWaterLoading=true;
+ loadWorldAsset('environment','water_tile',null,gltf=>{
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse(mesh=>{
+   if(mesh.isMesh&&!blenderWaterGeometry){
+    blenderWaterGeometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    blenderWaterGeometry.scale(.125,.125,.125);blenderWaterGeometry.computeVertexNormals();
+   }
+  });
+  if(blenderWaterGeometry&&chunk&&worldGroup)drawChunk();
+ },()=>{});
+}
 let environmentRequestStarted=false;
 function loadEnvironmentModels(){
  if(environmentRequestStarted)return;environmentRequestStarted=true;
+ loadBlenderWaterAsset();
  for(const name of environmentNames){
   loadWorldAsset('environment',name,'./environment/'+name+'.glb',gltf=>{
    gltf.scene.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=false;
@@ -3942,13 +3982,16 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  if(discovered.has(wx+','+wy)&&chunk.types?.[ly]?.[lx]==='water')waterCells.push({lx,ly,wx,wy});
 }
 if(waterCells.length){
- const waterMaterial=new THREE.MeshBasicMaterial({color:0x6daaa3,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
- const waterSurface=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.015,1.015),waterMaterial,waterCells.length);
+ const waterMaterial=blenderWaterGeometry?
+  new THREE.MeshStandardMaterial({color:0x5ca7ba,roughness:.27,metalness:.06,
+    transparent:true,opacity:.56,depthWrite:false,side:THREE.DoubleSide}):
+  new THREE.MeshBasicMaterial({color:0x6daaa3,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
+ const waterSurface=new THREE.InstancedMesh(blenderWaterGeometry||new THREE.PlaneGeometry(1.015,1.015),waterMaterial,waterCells.length);
  const waterTransform=new THREE.Object3D();
  const waterTint=new THREE.Color();
  waterCells.forEach(({lx,ly,wx,wy},i)=>{
   waterTransform.position.set(lx-15.5,cornerHeight(lx+.5,ly+.5)-.065,ly-15.5);
-  waterTransform.rotation.set(-Math.PI/2,0,0);
+  waterTransform.rotation.set(blenderWaterGeometry?0:-Math.PI/2,0,0);
   waterTransform.scale.set(1,1,1);waterTransform.updateMatrix();
   waterSurface.setMatrixAt(i,waterTransform.matrix);
   waterTint.setHex(rng(wx,wy)>.5?0x84b9b1:0x72a9ac);

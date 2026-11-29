@@ -84,6 +84,15 @@ function weather(day=worldDay()){
  return {kind,temperature:current==='Hiver'?-3:current==='Été'?24:current==='Automne'?11:15};
 }
 
+// V58.3 : heure de jeu serveur. Une journée du monde dure DAY_MS
+// (30 minutes réelles) et l'horloge varie de 00:00 à 23:59.
+function worldClock(){
+ const now=Date.now(),elapsed=Math.max(0,now-EPOCH);
+ const day=Math.max(1,Math.floor(elapsed/DAY_MS)+1);
+ return {day,season:seasons[Math.floor((day-1)/30)%4],weather:weather(day),
+  minuteOfDay:Math.min(1439,Math.floor(((elapsed%DAY_MS)/DAY_MS)*1440)),
+  dayLengthMs:DAY_MS,serverTimeMs:now};
+}
 const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur'];
 const CULTURES=Object.freeze({
  human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
@@ -543,7 +552,7 @@ app.get('/api/admin/tribes/:id',adminAuth,async(req,res)=>{
  res.json({tribe,caps:resourceCaps(stores.rows[0].n),stores:stores.rows[0].n,
   people:people.rows.map(person=>({...person,level:professionLevel(person.xp)})),
   sites:sites.rows,workOrders:works.rows,expedition:exp.rows[0]||null,animalCount:animals.rows[0].n,
-  world:{day:worldDay(),season:season(),weather:weather()}});
+  world:worldClock()});
 });
 app.get('/api/admin/audit',adminAuth,async(req,res)=>{
  const rows=await pool.query(`SELECT x.id,x.action,x.details,x.created_at,x.target_player_id,
@@ -744,7 +753,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.2,release:'58.2',day:worldDay(),season:season(),weather:weather()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.3,release:'58.3',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1245,7 +1254,7 @@ async function syncVillage(id){
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
     const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -1379,7 +1388,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.2,release:'58.2',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen']}));
+app.get('/api/config',(req,res)=>res.json({version:58.3,release:'58.3',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels']}));
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);

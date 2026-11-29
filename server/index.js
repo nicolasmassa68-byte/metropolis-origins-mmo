@@ -1693,7 +1693,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
 app.post('/api/enclosures/rename',auth,throttle('pen-rename',24,60*1000),async(req,res)=>{
  const id=Number(req.body?.id),name=String(req.body?.name||'').trim();
  if(!Number.isSafeInteger(id)||id<1||name.length<2||name.length>32||
-    !/^[\\p{L}\\p{N} '\\-]+$/u.test(name))
+    !/^[\p{L}\p{N} '-]+$/u.test(name))
   return res.status(400).json({error:'Nom d’enclos invalide (2 à 32 lettres, chiffres et espaces)'});
  const found=await pool.query(`UPDATE origins_buildings SET custom_name=$1
    WHERE id=$2 AND player_id=$3 AND kind='pen'

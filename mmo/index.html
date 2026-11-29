@@ -1322,7 +1322,9 @@ function tradeTimeLeft(c){
  return null;
 }
 function caravanStatus(c){
- if(c.status==='travel')return '🚶 Aller · '+timeLabel(tradeTimeLeft(c))+' restantes';
+ if(c.status==='travel')
+  return tradeTimeLeft(c)<=0?'📬 Arrivé · attend la décision du destinataire':
+    '🚶 Aller · '+timeLabel(tradeTimeLeft(c))+' restantes';
  if(c.status==='awaiting')return '📬 Arrivé · attend la décision du destinataire';
  if(c.status.startsWith('returning_')){
   const left=tradeTimeLeft(c);
@@ -1371,7 +1373,7 @@ function renderCommercePanel(){
     (c.kind==='trade'?' · demandé : '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
   card.append(offer);
   const state=document.createElement('small');state.className='trade-state';state.textContent=caravanStatus(c);card.append(state);
-  if(c.status==='awaiting'){
+  if(c.status==='awaiting'||(c.status==='travel'&&tradeTimeLeft(c)<=0)){
    const buttons=document.createElement('div');buttons.className='trade-buttons';
    for(const [decision,label] of [['accept','✓ Accepter'],['decline','✕ Refuser']]){
     const button=document.createElement('button');button.textContent=label;

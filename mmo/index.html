@@ -185,6 +185,12 @@ body{background:#0b1c16}
 #exploreSelected[hidden]{display:none!important}
 #game.sheet-open #tileSelection{display:none!important}
 @media(max-width:550px){#tileSelection{bottom:calc(143px + env(safe-area-inset-bottom))}}
+/* V53 : bilan économique des constructions accessible sans changer de page. */
+#buildingBenefitsSummary{border-color:#b9c59788!important;background:#294637e5!important;margin:10px 0 12px}
+#buildingBenefitsSummary>strong{display:block;color:#ffdfaa;font-size:14px;margin:6px 0}
+#buildingBenefitsSummary .bonus-line{padding:5px 0;font-size:12px;line-height:1.55;border-bottom:1px solid #c1cba41c}
+#buildingBenefitsSummary .owned-building-list{display:grid;gap:6px;margin-top:8px;max-height:210px;overflow:auto}
+#buildingBenefitsSummary .owned-building{display:block;text-align:left;background:#19382bed;border:1px solid #9cad8c50;padding:9px 10px;border-radius:10px;color:#e3e9d8;font-size:11px;line-height:1.4;min-height:44px}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V53</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -238,7 +244,7 @@ function codexOpen(category,key){
  if(category==='job'){
   const [name,desc]=codexJobs[key]||[key,'Métier inconnu'];title.textContent='📚 '+name;p(desc);
   fact('Formation',key==='sans métier'?'Aucune':'3 jours de jeu (90 minutes réelles), sans production ni autre affectation');
-  fact('Condition','Au moins 16 ans ; éleveur : enclos ; pêcheur : port pour produire');
+  fact('Condition','Au moins 16 ans ; éleveur : enclos ; pêcheur : port pour produire ; explorateur : formation terminée pour accélérer les expéditions.');
  }else if(category==='building'){
   title.textContent='🔨 '+(buildNames[key]||key);p(config?.buildingEffects?.[key]||codexBuildings[key]||'Bâtiment du village');
   const cost=config?.costs?.[key];if(cost)fact('Coût',`${cost.wood} bois · ${cost.stone} pierre · ${cost.food} nourriture`);
@@ -1027,14 +1033,14 @@ async function launchExpedition(x,y){
   const response=await call('/api/explore','POST',{x,y});
   tripView(response.expedition);
   clearTileSelection();
-  status('🧭 Expédition lancée : aller, exploration, puis retour avant découverte.');
+  status('🧭 Expédition lancée'+(response.speedBonus?' · explorateurs : -'+Math.round(response.speedBonus*100)+' % sur les trajets':'')+' ; aller, exploration puis retour.');
   await chunkAt(focus.cx,focus.cy);
   await loadVillage();
  }catch(e){status('⚠️ '+e.message)}
  finally{expeditionBusy=false;$('quickExplore').disabled=false;$('exploreSelected').disabled=false}
 }
 async function loadVillage(){
- village=await call('/api/village');tripView(village.expedition);$('climate').textContent=`Jour ${village.world.day} · ${village.world.season}`;
+ village=await call('/api/village');updateBuildingBonuses();updateBuildingCards();tripView(village.expedition);$('climate').textContent=`Jour ${village.world.day} · ${village.world.season}`;
  const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';const t=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);$('dayNight').textContent=t<.20||t>.77?'🌙 Nuit — habitants au repos':'☀️ Journée — habitants au travail';$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
  const c=village.culture||{};const rs=village.resources||{};
  $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
@@ -1106,7 +1112,7 @@ async function loadVillage(){
  }
  spawnVillagers();
 }
-async function refresh(recenter=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32));else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;status('Monde synchronisé. Touche le terrain pour consulter une parcelle ; explorer nécessite un bouton.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32));else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';
@@ -1231,12 +1237,42 @@ document.querySelectorAll('#modeTools [data-mode]').forEach(b=>{
  const price=document.createElement('span');price.className='build-price';price.dataset.buildPrice=kind;
  b.replaceWith(tile);tile.append(b,info,desc,price);
 });
+function updateBuildingBonuses(){
+ const box=$('buildingBenefitsSummary');if(!box)return;
+ box.replaceChildren();
+ const counts=village?.buildings||{},bonus=village?.buildingBonuses;
+ const title=document.createElement('strong');title.textContent='✨ Bonus actifs de ton village';box.append(title);
+ if(!bonus){const m=document.createElement('p');m.textContent='Chargement des bonus de tes bâtiments…';box.append(m);return}
+ const daily=bonus.passive||{};
+ const lines=[
+  '🪵 +'+(daily.wood||0)+' bois / jour (scieries)',
+  '🍎 +'+(daily.food||0)+' nourriture / jour (champs et collecte)',
+  '📦 Stockage : '+(bonus.storageCap||1000)+' unités par ressource',
+  '💤 +'+(bonus.dailyEnergy||0)+' énergie / habitant / jour (foyers)',
+  '❤️ +'+(bonus.dailyHealth||0)+' santé / habitant / jour (tours et palissades)'
+ ];
+ for(const line of lines){const p=document.createElement('div');p.className='bonus-line';p.textContent=line;box.append(p)}
+ const workers=document.createElement('p');workers.className='micro';workers.textContent=
+  'Métiers : scierie +1 bois/bûcheron · atelier +1 savoir/savant · port +1 nourriture/pêcheur, quand ces bâtiments existent.';
+ box.append(workers);
+ const owned=Object.entries(counts).filter(([k,n])=>Number(n)>0);
+ const caption=document.createElement('strong');caption.textContent='🏘️ Bâtiments construits';box.append(caption);
+ const list=document.createElement('div');list.className='owned-building-list';
+ for(const [kind,n] of owned){
+  const row=document.createElement('button');row.type='button';row.className='owned-building';
+  row.textContent=(buildNames[kind]||kind)+' ×'+n+' · '+(config?.buildingEffects?.[kind]||'Bâtiment du village');
+  row.onclick=()=>codexOpen('building',kind);list.append(row);
+ }
+ if(!owned.length){const t=document.createElement('p');t.textContent='Aucun bâtiment construit';list.append(t)}
+ box.append(list);
+}
 function updateBuildingCards(){
  if(!config?.costs)return;
  document.querySelectorAll('[data-build-price]').forEach(el=>{
   const c=config.costs[el.dataset.buildPrice];
   if(!c){el.textContent='';return}
-  el.textContent='🪵 '+c.wood+'  🪨 '+c.stone+'  🍎 '+c.food;
+  const count=Number(village?.buildings?.[el.dataset.buildPrice]||0);
+  el.textContent='🪵 '+c.wood+'  🪨 '+c.stone+'  🍎 '+c.food+(count?'  ·  ✅ '+count+' construit'+(count>1?'s':''):'');
  });
 }
 document.querySelector('[data-mode="explore"]').onclick=()=>{
@@ -1274,7 +1310,7 @@ if(token&&api)(async()=>{
   }
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
-})();setInterval(()=>{if(player&&!document.hidden){if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh().catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh().catch(()=>{})},30000);
+})();setInterval(()=>{if(player&&!document.hidden){if(village?.expedition)tripView(village.expedition);if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

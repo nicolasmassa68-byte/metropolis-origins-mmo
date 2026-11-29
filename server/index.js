@@ -2136,6 +2136,64 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  finally{client.release()}
 });
 app.get('/api/config',(req,res)=>res.json({version:58.15,release:'58.15',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+
+app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
+ const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);
+ const kind=req.body?.kind,offered=req.body?.offeredKind,requested=req.body?.requestedKind;
+ const offerAmount=Number(req.body?.offeredAmount),requestAmount=Number(req.body?.requestedAmount||0);
+ if(!Number.isSafeInteger(targetId)||targetId<1||targetId===Number(req.player.id)||
+    !Number.isSafeInteger(courierId)||courierId<1||
+    !['gift','trade'].includes(kind)||!CARAVAN_RESOURCES.has(offered)||
+    !Number.isSafeInteger(offerAmount)||offerAmount<1||offerAmount>50||
+    (kind==='trade'&&(!CARAVAN_RESOURCES.has(requested)||
+      !Number.isSafeInteger(requestAmount)||requestAmount<1||requestAmount>50)))
+  return res.status(400).json({error:'Choisis un destinataire, un transporteur et des quantités valides (1 à 50).'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owner=(await client.query('SELECT id,x,y,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',
+    [req.player.id])).rows[0];
+  const known=(await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',
+    [owner.id,targetId])).rowCount;
+  if(!known)throw Object.assign(Error('Découvre cette tribu avec un éclaireur avant de commercer'),{status:403});
+  const target=(await client.query('SELECT id,name,x,y FROM origins_players WHERE id=$1',[targetId])).rows[0];
+  if(!target)throw Object.assign(Error('Cette tribu n’existe plus'),{status:404});
+  const active=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_caravans WHERE sender_id=$1 AND status<>'completed'",[owner.id])).rows[0].n);
+  if(active>=3)throw Object.assign(Error('Maximum de trois convois en cours'),{status:409});
+  const courier=(await client.query('SELECT id,name,age,health,training_until_day FROM origins_people WHERE player_id=$1 AND id=$2 FOR UPDATE',
+    [owner.id,courierId])).rows[0];
+  if(!courier||Number(courier.age)<16||Number(courier.health)<=20||courier.training_until_day)
+    throw Object.assign(Error('Le transporteur doit être adulte, en bonne santé et hors formation'),{status:409});
+  const occupied=(await client.query(
+    "SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL "+
+    "UNION ALL SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL "+
+    "UNION ALL SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL "+
+    "UNION ALL SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL "+
+    "UNION ALL SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND courier_id=$2 AND status<>'completed'",
+    [owner.id,courierId])).rowCount;
+  if(occupied)throw Object.assign(Error('Ce citoyen est déjà en mission'),{status:409});
+  if(Number(owner[offered])<offerAmount)
+    throw Object.assign(Error('Pas assez de '+offered+' pour charger le convoi'),{status:409});
+  const travel=caravanDuration(owner,target);
+  await client.query('UPDATE origins_players SET '+offered+'='+offered+'-$2 WHERE id=$1',
+    [owner.id,offerAmount]);
+  const shipment=(await client.query(
+    'INSERT INTO origins_caravans(sender_id,target_id,courier_id,kind,offered_kind,offered_amount,'+
+    'requested_kind,requested_amount,outward_ms,return_ms) '+
+    'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) RETURNING id,kind,status,started_at,outward_ms,return_ms',
+    [owner.id,target.id,courier.id,kind,offered,offerAmount,
+      kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel])).rows[0];
+  await client.query('COMMIT');
+  res.status(202).json({ok:true,shipment,
+    message:kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
+      'Proposition commerciale envoyée : elle attendra une réponse après l’arrivée.'});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(e.code==='23505')return res.status(409).json({error:'Ce transporteur est déjà en déplacement.'});
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer le convoi'});
+ }finally{client.release()}
+});
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

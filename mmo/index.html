@@ -1989,7 +1989,7 @@ function renderCommercePanel(){
   card.append(document.createElement('strong'));
   card.lastChild.textContent=(c.kind==='gift'?'🎁 Don':'🤝 Échange')+' de '+(c.sender_name||'Tribu disparue');
   const offer=document.createElement('small');
-  offer.textContent='Reçu : '+c.offered_amount+' '+(tradeResourceLabels[c.offered_kind]||c.offered_kind)+
+  offer.textContent=(c.cart_id?'🛞 Chariot · ':'')+'Reçu : '+c.offered_amount+' '+(tradeResourceLabels[c.offered_kind]||c.offered_kind)+
     (c.kind==='trade'?' · demandé : '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
   card.append(offer);
   const state=document.createElement('small');state.className='trade-state';state.textContent=caravanStatus(c);card.append(state);
@@ -2022,7 +2022,8 @@ function renderCommercePanel(){
   title.textContent=(c.kind==='gift'?'🎁 Don':'🤝 Échange')+' vers '+(c.target_name||'Tribu disparue');
   card.append(title);
   const detail=document.createElement('small');
-  detail.textContent='🚶 '+(c.courier_name||'Transporteur')+' · '+c.offered_amount+
+  detail.textContent=(c.cart_id?'🛞 Chariot attelé':c.horse_id?'🐎 À cheval':'🚶 À pied')+
+    ' · '+(c.courier_name||'Transporteur')+' · '+c.offered_amount+
     ' '+(tradeResourceLabels[c.offered_kind]||c.offered_kind)+
     (c.kind==='trade'?' contre '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
   card.append(detail);

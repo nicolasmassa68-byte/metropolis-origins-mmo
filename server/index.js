@@ -2263,7 +2263,7 @@ async function syncVillage(id){
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
     },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
-      caravansOutgoing,caravansIncoming,traps,activeBreeder,world:worldClock()};
+      caravansOutgoing,caravansIncoming,traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
@@ -2348,9 +2348,34 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
     const event=(await client.query('SELECT * FROM origins_animal_encounters WHERE id=$1 AND player_id=$2 AND resolved_at IS NULL FOR UPDATE',[eid,req.player.id])).rows[0];
     if(!event)throw Object.assign(Error('Rencontre déjà traitée ou introuvable'),{status:409});
     if(decision==='garder'){
+      let tamingBreeder=null;
+      if(event.species==='cheval'){
+       // Apprivoisement impossible avant le niveau 3 du métier éleveur.
+       const caretakers=(await client.query(`SELECT p.id,p.name,COALESCE(xp.xp,0) AS xp
+        FROM origins_people p LEFT JOIN origins_profession_xp xp
+          ON xp.person_id=p.id AND xp.job='éleveur'
+        WHERE p.player_id=$1 AND p.job='éleveur' AND p.age>=16 AND p.health>20
+          AND p.training_until_day IS NULL
+          AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+          AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
+          AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
+          AND NOT EXISTS(SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
+        ORDER BY COALESCE(xp.xp,0) DESC,p.id FOR UPDATE OF p`,[req.player.id])).rows;
+       tamingBreeder=caretakers.find(p=>professionLevel(p.xp)>=HORSE_TAME_LEVEL);
+       if(!tamingBreeder)throw Object.assign(Error('🐎 Apprivoisement réservé aux éleveurs actifs de niveau '+HORSE_TAME_LEVEL+' ou plus'),{status:409});
+       const food=(await client.query('SELECT food,water FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+       if(Number(food.food)<HORSE_TAME_FOOD||Number(food.water)<HORSE_TAME_WATER)
+        throw Object.assign(Error('Apprivoiser un cheval demande '+HORSE_TAME_FOOD+' nourritures et '+HORSE_TAME_WATER+' eaux'),{status:409});
+      }
       const enclosureId=await availablePen(client,req.player.id,req.body?.penId);
-      await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,'expédition',$5)",
-        [req.player.id,event.species,event.sex,worldDay(),enclosureId]);
+      if(tamingBreeder){
+       await client.query('UPDATE origins_players SET food=food-$2,water=water-$3 WHERE id=$1',
+        [req.player.id,HORSE_TAME_FOOD,HORSE_TAME_WATER]);
+      }
+      await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source,pen_building_id) VALUES($1,$2,$3,$4,$5,$6)",
+        [req.player.id,event.species,event.sex,worldDay(),tamingBreeder?'apprivoisement':'expédition',enclosureId]);
+      if(tamingBreeder)
+       await grantProfessionXp(client,req.player.id,tamingBreeder.id,'éleveur',45,tamingBreeder.name);
     }else{
       await client.query(`UPDATE origins_players SET food=food+LEAST(
  GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)
@@ -2477,6 +2502,11 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
       'SELECT id,species,sex FROM origins_animals WHERE id=$1 AND player_id=$2 FOR UPDATE',
       [id,req.player.id])).rows[0];
     if(!animal)throw Object.assign(Error('Animal introuvable'),{status:404});
+    if(animal.species==='cheval'&&((await client.query(
+      'SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND horse_id=$2 AND completed_at IS NULL LIMIT 1',[req.player.id,id])).rowCount||
+      (await client.query("SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND horse_id=$2 AND status<>'completed' LIMIT 1",
+      [req.player.id,id])).rowCount))
+      throw Object.assign(Error('Ce cheval est en mission. Attends son retour avant toute décision.'),{status:409});
     const storeCount=Number((await client.query(
       "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",
       [req.player.id])).rows[0].n);

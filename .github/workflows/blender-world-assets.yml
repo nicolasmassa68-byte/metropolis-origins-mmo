@@ -10,7 +10,7 @@ permissions:
   contents: write
 concurrency:
   group: blender-assets-main
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   export:
     runs-on: ubuntu-24.04
@@ -31,7 +31,7 @@ jobs:
       - name: Keep build output for inspection and rollback
         uses: actions/upload-artifact@v4
         with:
-          name: metropolis-blender-115-assets
+          name: metropolis-blender-133-assets
           path: mmo/blender-staging
           retention-days: 30
       - name: Commit reviewed staging area (never overwrite production files)

@@ -234,6 +234,9 @@ async function init(){
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS stone INTEGER NOT NULL DEFAULT 18`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS knowledge INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS last_day INTEGER NOT NULL DEFAULT 1`);
+  // Horloge de consommation réelle : le premier déploiement démarre maintenant, sans coût rétroactif.
+  await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food_upkeep_at TIMESTAMPTZ NOT NULL DEFAULT now()`);
+  await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food_upkeep_remainder DOUBLE PRECISION NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS navigation_researched BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS boats INTEGER NOT NULL DEFAULT 0`);
   // V31 : bâtiments de capture, animaux apprivoisés et rencontres d'expédition.
@@ -248,6 +251,25 @@ async function init(){
     source VARCHAR(20) NOT NULL DEFAULT 'piège'
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_owner ON origins_animals(player_id)`);
+  // V58.6 : enclos individuel par animal ; reprise idempotente et non destructive des troupeaux existants.
+  await pool.query(`ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS pen_building_id BIGINT REFERENCES origins_buildings(id) ON DELETE SET NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_pen ON origins_animals(pen_building_id)`);
+  await pool.query(`
+    WITH orphaned AS (
+      SELECT id,player_id,ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY id) AS rn
+      FROM origins_animals WHERE pen_building_id IS NULL
+    ),free_slots AS (
+      SELECT b.player_id,b.id,ROW_NUMBER() OVER (PARTITION BY b.player_id ORDER BY b.id,slot.n) AS rn
+      FROM origins_buildings b
+      CROSS JOIN LATERAL generate_series(1,GREATEST(0,8-(
+        SELECT COUNT(*)::int FROM origins_animals a WHERE a.pen_building_id=b.id
+      ))) AS slot(n)
+      WHERE b.kind='pen'
+    )
+    UPDATE origins_animals a SET pen_building_id=s.id
+    FROM orphaned o JOIN free_slots s ON s.player_id=o.player_id AND s.rn=o.rn
+    WHERE a.id=o.id
+  `);
   // V54.1 : un état autonome pour chaque piège, conservé même après son déplacement.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_rabbit_trap_states(
     building_id BIGINT PRIMARY KEY REFERENCES origins_buildings(id) ON DELETE CASCADE,
@@ -792,6 +814,32 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
 // Le rattrapage est plafonné à 14 jours pour limiter l'accumulation pendant l'absence.
 const MEAT=Object.freeze({lapin:8,cochon:28,vache:40});
 function capacity(pens){return pens*8}
+// Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
+const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1});
+function foodRate(peopleCount,animals){
+ const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen;
+ const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
+ return {citizens,animals:livestock,total:citizens+livestock};
+}
+// Appelé sous verrou origins_players FOR UPDATE : une seule affectation à la fois.
+async function availablePen(client,playerId,preferred){
+ const rows=(await client.query(`
+   SELECT b.id,b.x,b.y,COUNT(a.id)::int AS occupied
+   FROM origins_buildings b LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
+   WHERE b.player_id=$1 AND b.kind='pen'
+   GROUP BY b.id,b.x,b.y ORDER BY b.id`,[playerId])).rows;
+ if(preferred!==null&&preferred!==undefined&&preferred!==''){
+  const id=Number(preferred);
+  if(!Number.isSafeInteger(id)||id<1)throw Object.assign(Error('Enclos invalide'),{status:400});
+  const found=rows.find(p=>Number(p.id)===id);
+  if(!found)throw Object.assign(Error('Cet enclos ne t’appartient pas'),{status:404});
+  if(Number(found.occupied)>=8)throw Object.assign(Error('Cet enclos est plein (8 animaux maximum)'),{status:409});
+  return found.id;
+ }
+ const free=rows.find(p=>Number(p.occupied)<8);
+ if(!free)throw Object.assign(Error('Aucun enclos avec une place libre'),{status:409});
+ return free.id;
+}
 // Chaque biome possède une faune plausible ; résultat déterministe pour éviter
 // qu'un rafraîchissement de requête change une rencontre déjà attribuée.
 const WILDLIFE_BY_BIOME=Object.freeze({

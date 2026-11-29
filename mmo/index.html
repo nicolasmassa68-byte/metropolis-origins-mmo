@@ -2218,18 +2218,147 @@ async function enterAccount(result){accountInfo=result.account;rememberSession(r
  if(accountInfo.player_id){$('adminView').hidden=true;await refresh(true)}
  else if(accountInfo.role==='admin'){await showAdmin()}else status('Ce compte ne possède pas encore de tribu. Contacte un administrateur.')
 }
+let adminSelectedTribeId=null,adminTribeData=null;
+const adminResourceNames={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',all:'Toutes les ressources'};
+function adminFlash(message,isError=false){
+ const box=$('adminNotice');box.textContent=(isError?'⚠️ ':'✅ ')+message;
+ box.classList.toggle('error',Boolean(isError));
+}
+function adminMakeRow(title,description,buttonLabel,onClick){
+ const row=document.createElement('div');row.className='admin-row';
+ const info=document.createElement('div');info.className='admin-row-text';
+ const heading=document.createElement('strong');heading.textContent=title;
+ const body=document.createElement('small');body.textContent=description;
+ info.append(heading,body);row.append(info);
+ if(buttonLabel){
+  const button=document.createElement('button');button.type='button';
+  button.textContent=buttonLabel;button.onclick=onClick;row.append(button);
+ }
+ return row;
+}
+function adminSelectedId(){
+ const value=Number($('adminTribeSelect').value);
+ return Number.isSafeInteger(value)&&value>0?value:null;
+}
+async function loadAdminAudit(){
+ const entries=(await call('/api/admin/audit')).entries||[];
+ const box=$('adminAudit');box.replaceChildren();
+ if(!entries.length){
+  const empty=document.createElement('p');empty.className='micro';empty.textContent='Aucune intervention enregistrée.';box.append(empty);
+ }
+ for(const entry of entries){
+  const date=new Date(entry.created_at);
+  const label=Number.isFinite(date.getTime())?date.toLocaleString('fr-FR'):'Date inconnue';
+  const details=entry.details&&typeof entry.details==='object'?JSON.stringify(entry.details):'';
+  box.append(adminMakeRow(entry.action+' · '+(entry.tribe_name||'Compte / système'),
+   label+' · '+entry.admin_email+(details?' · '+details:'')));
+ }
+}
+function adminCitizenDetail(){
+ const person=adminTribeData?.people?.find(p=>String(p.id)===$('adminCitizenSelect').value);
+ if(!person){$('adminCitizenSummary').textContent='Sélectionne un habitant de la tribu.';return}
+ $('adminCitizenSummary').textContent=person.name+' · '+person.age+' ans · Métier : '+person.job
+  +' (niv. '+person.level+', '+person.xp+' XP)\n'
+  +'❤️ Santé : '+person.health+'/100 · 🍎 Faim : '+person.hunger+'/100 · 💤 Énergie : '+person.energy+'/100';
+}
+async function loadAdminTribe(){
+ const id=adminSelectedId();
+ adminSelectedTribeId=id;adminTribeData=null;
+ $('adminCitizenSelect').replaceChildren();$('adminSiteList').replaceChildren();
+ if(!id){$('adminTribeSummary').textContent='Choisis une tribu pour l’administrer.';adminCitizenDetail();return}
+ const data=await call('/api/admin/tribes/'+id);
+ adminTribeData=data;
+ const p=data.tribe,c=data.caps;
+ $('adminTribeSummary').textContent='🏘️ '+p.name+' · #'+p.id+' · '+p.race
+  +' · Position : '+p.x+', '+p.y+'\n'
+  +'🪵 '+p.wood+'/'+c.wood+' bois · 🪨 '+p.stone+'/'+c.stone+' pierre\n'
+  +'🍎 '+p.food+'/'+c.food+' nourriture · 📚 '+p.knowledge+'/'+c.knowledge+' savoir\n'
+  +'👥 '+data.people.length+' habitants · 🏗️ '+data.sites.length+' chantiers'
+  +' · 🐾 '+data.animalCount+' animaux · 📦 '+data.stores+' réserve(s)\n'
+  +(p.account_email?'Compte : '+p.account_email:'Tribu sans compte associé');
+ const selectedCitizen=$('adminCitizenSelect').value;
+ const select=$('adminCitizenSelect');select.replaceChildren();
+ for(const person of data.people){
+  const option=document.createElement('option');option.value=String(person.id);
+  option.textContent=person.name+' · '+person.job+' (niv. '+person.level+')';
+  select.append(option);
+ }
+ if(data.people.some(p=>String(p.id)===selectedCitizen))select.value=selectedCitizen;
+ adminCitizenDetail();
+ const sites=$('adminSiteList');
+ if(!data.sites.length){
+  const empty=document.createElement('p');empty.className='micro';
+  empty.textContent='Aucun chantier en cours.';sites.append(empty);
+ }
+ for(const site of data.sites){
+  const total=Number(site.duration_ms)||1;
+  const left=Math.max(0,total-(Date.now()-new Date(site.started_at).getTime()));
+  sites.append(adminMakeRow('🏗️ '+site.kind+' · #'+site.id,
+   'Parcelle '+site.x+', '+site.y+' · Temps restant : '+timeLabel(left),
+   '⚒️ Terminer le chantier',async()=>{
+    if(!confirm('Terminer immédiatement ce chantier ('+site.kind+') de la tribu '+p.name+' ?'))return;
+    try{
+     await call('/api/admin/tribes/'+id+'/sites/'+site.id+'/complete','POST',{});
+     adminFlash('Chantier '+site.id+' terminé pour '+p.name);
+     await loadAdminTribe();await loadAdminAudit();
+    }catch(error){adminFlash(error.message,true)}
+   }));
+ }
+ const activity=document.createElement('div');activity.className='admin-summary';
+ activity.textContent='⏳ Missions de récolte : '+data.workOrders.length
+  +' · Exploration : '+(data.expedition?'en cours':'aucune')
+  +' · Jour '+data.world.day+' · '+data.world.season;
+ sites.append(activity);
+}
 async function showAdmin(){
- const [stats,listing,accounts]=await Promise.all([call('/api/admin/overview'),call('/api/admin/players'),call('/api/admin/accounts')]);
+ const [stats,listing,accounts]=await Promise.all([
+  call('/api/admin/overview'),call('/api/admin/players'),call('/api/admin/accounts')
+ ]);
  $('login').hidden=true;$('game').hidden=true;$('adminView').hidden=false;
  $('adminIdentity').textContent=accountInfo?.email||'Administration';
- $('adminStats').replaceChildren();for(const [key,label] of [['players','Tribus'],['accounts','Comptes'],['people','Habitants'],['buildings','Bâtiments'],['animals','Animaux']]){
-  const el=document.createElement('div');const heading=document.createElement('strong');heading.textContent=String(stats[key]);const small=document.createElement('div');small.textContent=label;el.append(heading,small);$('adminStats').append(el);
+ $('adminBackGame').hidden=!accountInfo?.player_id;
+ $('adminStats').replaceChildren();
+ for(const [key,label] of [['players','Tribus'],['accounts','Comptes'],['people','Habitants'],['buildings','Bâtiments'],['animals','Animaux']]){
+  const el=document.createElement('div'),heading=document.createElement('strong'),small=document.createElement('div');
+  heading.textContent=String(stats[key]);small.textContent=label;el.append(heading,small);$('adminStats').append(el);
  }
- $('adminAccounts').replaceChildren();for(const a of accounts.accounts){
-  const row=document.createElement('div');row.className='admin-account';const label=document.createElement('span');label.textContent=a.email+` · ${a.role}`+(a.suspended_at?' · suspendu':'');row.append(label);
-  if(a.role!=='admin'){const btn=document.createElement('button');btn.textContent=a.suspended_at?'Réactiver':'Suspendre';btn.onclick=async()=>{if(!confirm(`Confirmer : ${btn.textContent.toLowerCase()} ${a.email} ?`))return;try{await call('/api/admin/accounts/'+a.id+'/suspension','POST',{suspended:!a.suspended_at});await showAdmin()}catch(e){status('⚠️ '+e.message)}};row.append(btn)}$('adminAccounts').append(row)
+ $('adminWorldStatus').textContent='🌍 Monde persistant '+stats.world+' × '+stats.world
+  +' · Tribus : '+stats.players+' · Comptes : '+stats.accounts+'.';
+ const choices=$('adminTribeSelect'),selected=adminSelectedTribeId||Number(accountInfo?.player_id)||Number(listing.players[0]?.id)||null;
+ choices.replaceChildren();
+ for(const tribe of listing.players){
+  const item=document.createElement('option');item.value=String(tribe.id);
+  item.textContent='#'+tribe.id+' · '+tribe.name+(tribe.account_email?' · '+tribe.account_email:'');
+  choices.append(item);
  }
- $('adminPlayers').replaceChildren();for(const p of listing.players){const row=document.createElement('div');row.textContent=`#${p.id} — ${p.name} (${p.x}, ${p.y}) ${p.account_email?'· compte lié':''}`;$('adminPlayers').append(row)}
+ if(listing.players.some(q=>Number(q.id)===Number(selected)))choices.value=String(selected);
+ $('adminPlayers').replaceChildren();
+ for(const tribe of listing.players){
+  $('adminPlayers').append(adminMakeRow('#'+tribe.id+' · '+tribe.name,
+   'Position '+tribe.x+', '+tribe.y+(tribe.account_email?' · '+tribe.account_email:' · Sans compte'),
+   'Administrer',async()=>{
+    choices.value=String(tribe.id);
+    try{await loadAdminTribe()}catch(e){adminFlash(e.message,true)}
+   }));
+ }
+ $('adminAccounts').replaceChildren();
+ for(const a of accounts.accounts){
+  const label=a.email+' · '+a.role+(a.suspended_at?' · Suspendu':'');
+  $('adminAccounts').append(adminMakeRow(label,
+   a.player_id?'Tribu #'+a.player_id:'Aucune tribu associée',
+   a.role!=='admin'?(a.suspended_at?'Réactiver':'Suspendre'):null,
+   async()=>{
+    const suspended=!a.suspended_at;
+    if(!confirm((suspended?'Suspendre':'Réactiver')+' le compte '+a.email+' ?'))return;
+    try{
+     await call('/api/admin/accounts/'+a.id+'/suspension','POST',{suspended});
+     adminFlash('Compte '+a.email+(suspended?' suspendu.':' réactivé.'));
+     await showAdmin();await loadAdminAudit();
+    }catch(e){adminFlash(e.message,true)}
+   }));
+ }
+ await loadAdminTribe();
+ await loadAdminAudit();
 }
 async function accountSignOut(){try{if(accountInfo)await call('/api/accounts/logout','POST',{})}catch{}localStorage.removeItem('mo_mmo_token');token='';accountInfo=null;location.reload()}
 $('researchHeritage').onclick=async()=>{if(!confirm('Dépenser 30 savoir pour améliorer définitivement la production des spécialistes de ton peuple ?'))return;try{await call('/api/research/heritage','POST',{});status('✅ Tradition ancestrale découverte !');await loadVillage()}catch(e){status('⚠️ '+e.message)}};

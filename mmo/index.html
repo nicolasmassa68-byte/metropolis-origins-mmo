@@ -3587,6 +3587,22 @@ function addVillagePaths(){
 // Fallback to lightweight primitives if GLB assets fail to download.
 const trunkMat=material(0x5b4632),leafMat=material(0x395c3f),stoneMat=material(0x858c82);
 const fallbackTrunk=new THREE.CylinderGeometry(.11,.16,1.2,7),fallbackCrown=new THREE.IcosahedronGeometry(.66,1),fallbackStone=new THREE.DodecahedronGeometry(.5,1);
+// V62.17 : clairières VISUELLES autour des habitations et du camp de départ.
+// Les arbres/ressources restent présents en base et peuvent toujours être récoltés.
+function villageVisualClearance(x,y){
+ if(!player)return 0;
+ const buildings=(chunk?.buildings||[]).filter(b=>String(b.player_id)===String(player.id));
+ const sites=(chunk?.constructionSites||[]).filter(b=>String(b.player_id)===String(player.id));
+ const home={x:Number(player.x),y:Number(player.y)};
+ const anchors=[home,...buildings,...sites];
+ for(const p of anchors){
+  const px=Number(p.x),py=Number(p.y);
+  if(!Number.isFinite(px)||!Number.isFinite(py))continue;
+  const radius=p===home?2.8:1.75;
+  if(Math.hypot(x-px,y-py)<=radius)return 1;
+ }
+ return 0;
+}
 let environmentalCount=0;
 function placeNature(kind,x,y,z,scale,rot=0){
  const base=environmentModels.get(kind);
@@ -3602,6 +3618,9 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;
  const type=chunk.types[ly][lx],h=cornerHeight(lx+.5,ly+.5),n=rng(x,y);
  const node=naturalNodes.get(x+','+y);
+ // Ne pas placer de couronnes d'arbres sur les habitants du camp.
+ // On conserve intégralement le biome, le brouillard de guerre et les gisements.
+ if(villageVisualClearance(x,y))continue;
  // Un gisement épuisé ne garde ni arbre ni rocher 3D pendant sa repousse.
  if(occupiedNaturalCells.has(x+','+y)||(node&&Number(node.remaining)<=0))continue;
  const forest=['forest','pine','rainforest','scrub'].includes(type);

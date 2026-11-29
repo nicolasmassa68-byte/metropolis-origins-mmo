@@ -1230,7 +1230,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.23,release:'58.23',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.24,release:'58.24',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1806,7 +1806,7 @@ async function advanceCaravans(client,ownerId,buildingCounts){
 }
 const caravanDetailQuery=`SELECT c.id,c.sender_id,c.target_id,c.courier_id,c.kind,c.offered_kind,
   c.offered_amount,c.requested_kind,c.requested_amount,c.status,c.started_at,
-  c.outward_ms,c.return_ms,c.return_started_at,c.completed_at,
+  c.outward_ms,c.return_ms,c.return_started_at,c.completed_at,c.horse_id,
   src.name AS sender_name,dest.name AS target_name,person.name AS courier_name
   FROM origins_caravans c
   LEFT JOIN origins_players src ON src.id=c.sender_id
@@ -2210,7 +2210,7 @@ async function syncVillage(id){
       await client.query('UPDATE origins_expeditions SET completed_at=now() WHERE id=$1',[trip.id]);
     }
     const expeditions=(await client.query(`SELECT e.id,e.x,e.y,e.started_at,e.outward_ms,e.stay_ms,
-      e.return_ms,e.person_id,p.name AS person_name
+      e.return_ms,e.person_id,e.horse_id,p.name AS person_name
       FROM origins_expeditions e LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
       WHERE e.player_id=$1 AND e.completed_at IS NULL ORDER BY e.id`,[id])).rows;
     const expedition=expeditions[0]||null; // compatibilité avec les anciennes interfaces
@@ -2644,10 +2644,11 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.23,release:'58.23',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.24,release:'58.24',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);
+ const requestedHorse=req.body?.horseId;
  const kind=req.body?.kind,offered=req.body?.offeredKind,requested=req.body?.requestedKind;
  const offerAmount=Number(req.body?.offeredAmount),requestAmount=Number(req.body?.requestedAmount||0);
  if(!Number.isSafeInteger(targetId)||targetId<1||targetId===Number(req.player.id)||
@@ -2684,19 +2685,21 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
   if(occupied)throw Object.assign(Error('Ce citoyen est déjà en mission'),{status:409});
   if(Number(owner[offered])<offerAmount)
     throw Object.assign(Error('Pas assez de '+offered+' pour charger le convoi'),{status:409});
-  const travel=caravanDuration(owner,target);
+  const horse=await reserveHorse(client,owner.id,requestedHorse);
+  const walkingTravel=caravanDuration(owner,target);
+  const travel=horse?Math.max(60000,Math.round(walkingTravel*(1-HORSE_CARAVAN_SPEED))):walkingTravel;
   await client.query('UPDATE origins_players SET '+offered+'='+offered+'-$2 WHERE id=$1',
     [owner.id,offerAmount]);
   const shipment=(await client.query(
     'INSERT INTO origins_caravans(sender_id,target_id,courier_id,kind,offered_kind,offered_amount,'+
-    'requested_kind,requested_amount,outward_ms,return_ms) '+
-    'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) RETURNING id,kind,status,started_at,outward_ms,return_ms',
+    'requested_kind,requested_amount,outward_ms,return_ms,horse_id) '+
+    'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10) RETURNING id,kind,status,started_at,outward_ms,return_ms,horse_id',
     [owner.id,target.id,courier.id,kind,offered,offerAmount,
-      kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel])).rows[0];
+      kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel,horse?.id||null])).rows[0];
   await client.query('COMMIT');
   res.status(202).json({ok:true,shipment,
-    message:kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
-      'Proposition commerciale envoyée : elle attendra une réponse après l’arrivée.'});
+    message:(horse?'🐎 Convoi à cheval : trajet accéléré de 35 %. ':'')+(kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
+      'Proposition commerciale envoyée : elle attendra une réponse après l’arrivée.')});
  }catch(e){
   await client.query('ROLLBACK');
   if(e.code==='23505')return res.status(409).json({error:'Ce transporteur est déjà en déplacement.'});
@@ -2985,6 +2988,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});
     const requestedId=Number(req.body?.personId)||null;
+    const horse=await reserveHorse(client,p.id,req.body?.horseId);
     const guides=(await client.query(`SELECT q.id,q.name,q.job,COALESCE(skill.xp,0) AS explorer_xp
       FROM origins_people q
       LEFT JOIN origins_profession_xp skill ON skill.person_id=q.id AND skill.job='explorateur'
@@ -3006,10 +3010,12 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const speedBonus=guide.job==='explorateur'?Math.min(.55,.22+.04*(level-1)):0;
     const distance=Math.max(1,Math.ceil(Math.hypot(x-p.x,y-p.y)));
     const baseLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
-    const eachLeg=Math.round(baseLeg*(1-speedBonus));
+    if(horse&&sea)throw Object.assign(Error('🐎 Impossible d’utiliser un cheval en haute mer'),{status:409});
+    const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
+    const eachLeg=Math.max(30000,Math.round(baseLeg*(1-speedBonus)*(1-horsebackBonus)));
     const stay=60*1000;
-    const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id) VALUES($1,$2,$3,$4,$5,$4,$6) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id])).rows[0];
-    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':'Expédition terrestre lancée : aller et retour'});
+    const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
+    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
 // V54.1 — inspection fiable d'un piège enregistré sur le serveur.

@@ -3374,7 +3374,13 @@ const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
 const glbNames={hut:'roundhouse',chief:'chief_hall',store:'granary',work:'workshop',guard:'watchtower',pen:'pen',port:'port',rabbit_trap:'rabbit_trap',fire:'fire',palisade:'palisade',farm:'farm',gather:'gather'};
 const glbLoader=new GLTFLoader();
 // Opt-in Blender collection: ?blender3d=1, with automatic legacy fallback.
-const blender3DPreview=new URLSearchParams(window.location.search).get('blender3d')==='1';
+const blender3DParams=new URLSearchParams(window.location.search);
+if(blender3DParams.has('blender3d')){
+ try{localStorage.setItem('metropolis_blender3d_preference',blender3DParams.get('blender3d')==='1'?'1':'0')}catch{}
+}
+const blender3DPreview=blender3DParams.has('blender3d')?
+ blender3DParams.get('blender3d')==='1':
+ (()=>{try{return localStorage.getItem('metropolis_blender3d_preference')==='1'}catch{return false}})();
 let worldVisualRedrawQueued=false;
 function queueWorldVisualRedraw(){
  if(worldVisualRedrawQueued||!chunk||!worldGroup)return;
@@ -3389,7 +3395,7 @@ const blender3DToggle=document.getElementById('blender3DToggle');
 if(blender3DToggle){
  const url=new URL(location.href);
  if(blender3DPreview){
-  url.searchParams.delete('blender3d');
+  url.searchParams.set('blender3d','0');
   blender3DToggle.textContent='↩️ Revenir aux graphismes actuels';
  }else{url.searchParams.set('blender3d','1');}
  blender3DToggle.href=url.pathname+url.search+url.hash;

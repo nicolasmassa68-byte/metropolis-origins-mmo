@@ -50,3 +50,35 @@ test('stock target validation rejects invalid numbers and out of capacity',()=>{
  assert.deepEqual(normalizeStockTargets({food:80,water:150,wood:100,stone:60},caps),
   {food:80,water:150,wood:100,stone:60});
 });
+
+test('forecast launches preventive supply before current stock falls below target',()=>{
+ const shortages=initiativeShortages({food:90,water:170,wood:100,stone:65},
+   {food:150,water:240,wood:160,stone:120},{
+    targets:{food:80,water:150,wood:100,stone:60},
+    netPerHour:{food:-12,water:-14,wood:5,stone:2},horizonHours:2
+   });
+ assert.deepEqual(shortages.map(t=>t.kind),['food','water']);
+ assert.equal(shortages[0].anticipated,true);
+ assert.equal(shortages[0].projected,66);
+ assert.equal(shortages[1].projected,142);
+});
+test('positive net production does not cause a false future shortage',()=>{
+ assert.deepEqual(initiativeShortages({food:90,water:160,wood:120,stone:65},
+  {food:150,water:240,wood:160,stone:120},{
+   targets:{food:80,water:150,wood:100,stone:60},
+   netPerHour:{food:5,water:10,wood:0,stone:0}
+  }),[]);
+});
+test('unknown projections preserve legacy threshold decisions',()=>{
+ const risks=initiativeShortages({food:30,water:190,wood:140,stone:70},
+  {food:100,water:240,wood:160,stone:120},
+  {targets:{food:80,water:150,wood:100,stone:60}});
+ assert.deepEqual(risks.map(r=>r.kind),['food']);
+ assert.equal(risks[0].anticipated,false);
+});
+test('stock projection never exceeds storage capacity or goes below zero',()=>{
+ const risks=initiativeShortages({food:5,water:10},{food:100,water:100},
+  {targets:{food:80,water:60},netPerHour:{food:-500,water:500},horizonHours:2});
+ assert.deepEqual(risks.map(r=>r.kind),['food']);
+ assert.equal(risks[0].projected,0);
+});

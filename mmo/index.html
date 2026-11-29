@@ -2502,16 +2502,25 @@ function animateCaravans(){
 
 function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.32));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();// Neutral hills outside the playable sector: no hidden biome or resource is revealed.
 const backdropGeo=new THREE.PlaneGeometry(120,120,70,70);backdropGeo.rotateX(-Math.PI/2);const bgPos=backdropGeo.attributes.position;const bgColors=[];const bgC=new THREE.Color();for(let i=0;i<bgPos.count;i++){const x=bgPos.getX(i),z=bgPos.getZ(i);const wave=Math.sin(x*.115)*Math.cos(z*.14)*.52+Math.sin(z*.29+x*.12)*.17;bgPos.setY(i,-.65+wave);bgC.setHSL(.31,.28,.18+(wave+.69)*.030);bgColors.push(bgC.r,bgC.g,bgC.b)}backdropGeo.setAttribute('color',new THREE.Float32BufferAttribute(bgColors,3));backdropGeo.computeVertexNormals();const base=new THREE.Mesh(backdropGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));base.receiveShadow=true;scene.add(base);worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
-   // Cycle jour/nuit local partagé selon une horloge de 30 minutes, sans prétendre à une simulation continue serveur.
-   const phase=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);
-   const daylight=Math.max(.52,(Math.sin(phase*2*Math.PI-Math.PI/2)+1)/2);
-   // Golden-hour arc in screen space, high-contrast daytime and readable nights.
+   // Use the same server-synchronized world clock as the tribe HUD.
+   // Keep the map readable at night while giving dawn, daylight and night distinct moods.
+   const clock=village?.world;
+   const dayLength=Math.max(60000,Number(clock?.dayLengthMs)||1800000);
+   const baseMinutes=Number(clock?.minuteOfDay);
+   const clockReady=clock?.minuteOfDay!==undefined&&Number.isFinite(baseMinutes)&&worldClockSyncedAt>0;
+   const minuteOfDay=clockReady
+    ?((baseMinutes+(Date.now()-worldClockSyncedAt)*1440/dayLength)%1440+1440)%1440
+    :((Date.now()/1800000*1440)%1440+1440)%1440;
+   const hour=minuteOfDay/60;
+   const smooth=(x)=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
+   const daylight=smooth((hour-4.8)/2.5)*(1-smooth((hour-17.8)/2.8));
+   const phase=minuteOfDay/1440;
    const hourAngle=phase*2*Math.PI-Math.PI/2;
-   sun.position.set(-20+Math.cos(hourAngle)*15,18+daylight*34,16+Math.sin(hourAngle)*12);
+   sun.position.set(anchor.x-20+Math.cos(hourAngle)*15,18+daylight*34,anchor.z+16+Math.sin(hourAngle)*12);
    sun.target.position.set(anchor.x,0,anchor.z);sun.target.updateMatrixWorld();
-   sun.intensity=.85+daylight*2.25;skyLight.intensity=1.0+daylight*.95;
-   sun.color.setHSL(.092+daylight*.04,.50,.66+daylight*.06);
-   scene.background.setRGB(.22+daylight*.12,.31+daylight*.14,.25+daylight*.13);
+   sun.intensity=.35+daylight*2.65;skyLight.intensity=.62+daylight*1.35;
+   sun.color.setHSL(.095+daylight*.035,.35+daylight*.12,.67+daylight*.04);
+   scene.background.setRGB(.09+daylight*.27,.15+daylight*.28,.19+daylight*.19);
    scene.fog.color.copy(scene.background);
    animateVillagers();animateAnimals();animateCaravans();if(graphicsTick++%2===0)animateEnvironment(performance.now()/1000);renderer.render(scene,camera)})();let gestureStart=null,gestureRotated=false,lastTapAt=0;
  // V53.2 : déplacer la carte au doigt sans pivoter autour du QG.
@@ -3168,7 +3177,7 @@ function ensureBuildingModel(id){
    model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
        if(!mat)continue;mat.side=THREE.DoubleSide;
-       if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.24);mat.roughness=Math.max(mat.roughness,.57)}
+       if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.12);mat.roughness=Math.max(mat.roughness,.72);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.8)}
        if(mat.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}
        mat.needsUpdate=true;
      }
@@ -3203,7 +3212,8 @@ const cube=new THREE.BoxGeometry(1,1,1),cone=new THREE.ConeGeometry(1,1,5),roof=
 const prehistoricMaterials={};
 function surfaceTexture(type){
  if(prehistoricMaterials[type])return prehistoricMaterials[type];
- const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');
+ const c=document.createElement('canvas');c.width=512;c.height=512;const ctx=c.getContext('2d');
+ ctx.scale(2,2);
  const palette={thatch:['#ad8853','#dfc18a','#7f603c'],clay:['#a68b6c','#d0b596','#77634f'],wattle:['#7a5735','#b18a57','#493b2c'],bark:['#86684a','#baa17b','#574836']}[type];
  ctx.fillStyle=palette[0];ctx.fillRect(0,0,256,256);
  // Fragments déterministes : pas de variations de matériaux à chaque rafraîchissement du monde.
@@ -3219,8 +3229,8 @@ function surfaceTexture(type){
  if(type==='thatch'){for(let y=0;y<256;y+=24){ctx.strokeStyle='#6d5131';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(256,y);ctx.stroke();for(let x=3;x<256;x+=8){ctx.strokeStyle=palette[rand()>.5?1:2];ctx.lineWidth=1+rand()*1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*5-2,y+12+rand()*10);ctx.stroke()}}}
  if(type==='clay'){ctx.strokeStyle='#6c5a49';ctx.lineWidth=1.5;for(let i=0;i<28;i++){const x=rand()*256,y=rand()*256;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*14-7,y+rand()*15);ctx.lineTo(x+rand()*23-11,y+rand()*26);ctx.stroke()}}
  ctx.globalAlpha=1;
- const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(4,renderer?.capabilities?.getMaxAnisotropy?.()||1);
- prehistoricMaterials[type]=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:1,side:THREE.DoubleSide});return prehistoricMaterials[type];
+ const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=true;tex.anisotropy=Math.min(8,renderer?.capabilities?.getMaxAnisotropy?.()||1);
+ prehistoricMaterials[type]=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:.94,metalness:0,side:THREE.DoubleSide});return prehistoricMaterials[type];
 }
 function woodenPole(g,x1,y1,z1,x2,y2,z2,thickness=.075,mat=material(0x705238)){
  const a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2),delta=b.clone().sub(a);

@@ -1,0 +1,74 @@
+/* V59 — Ressources de construction épinglées en haut du panneau.
+   Un seul élément sticky et un seul conteneur scrollable (la fenêtre .bottom). */
+#game:not([hidden]) .bottom:has(#construction.active){
+ overflow-x:hidden!important;
+ overflow-y:auto!important;
+ -webkit-overflow-scrolling:touch!important;
+ overscroll-behavior-y:contain!important;
+ touch-action:pan-y!important;
+}
+#game:not([hidden]) .bottom #construction.active{
+ overflow:visible!important;
+ height:auto!important;
+ min-height:100%!important;
+ max-height:none!important;
+ touch-action:pan-y!important;
+}
+#game:not([hidden]) #construction #constructionResources{
+ position:-webkit-sticky!important;
+ position:sticky!important;
+ top:0!important;
+ z-index:65!important;
+ isolation:isolate;
+ width:100%!important;
+ margin:0 0 15px!important;
+ background:#203f31!important;
+ border:1px solid #d5bc8a!important;
+ border-radius:15px!important;
+ box-shadow:0 9px 22px rgba(0,0,0,.4)!important;
+ backdrop-filter:blur(12px);
+ -webkit-backdrop-filter:blur(12px);
+}
+#game #construction #constructionResources .construction-resources-caption{
+ background:#203f31!important;
+ color:#f8dfaf!important;
+}
+#game #construction #constructionResources .construction-resources-grid{
+ background:#193b2e!important;
+}
+#game #construction #constructionResources .construction-resource strong{
+ font-variant-numeric:tabular-nums;
+}
+#game #construction #constructionLiveSummary,
+#game #construction #modeTools,
+#game #construction #constructionSitesSummary{
+ position:relative;
+ z-index:0;
+}
+@media(max-width:550px){
+ #game:not([hidden]) #construction #constructionResources{
+  border-radius:12px!important;
+  margin-bottom:11px!important;
+  box-shadow:0 7px 17px rgba(0,0,0,.45)!important;
+ }
+ #game #construction #constructionResources .construction-resources-caption{
+  padding:8px 11px 6px!important;
+  font-size:12px!important;
+ }
+ #game #construction #constructionResources .construction-resources-grid{
+  padding:5px 3px!important;
+ }
+ #game #construction #constructionResources .construction-resource{
+  min-height:58px!important;
+  padding:5px 2px!important;
+ }
+ #game #construction #constructionResources .construction-resource .resource-icon{
+  font-size:18px!important;
+ }
+ #game #construction #constructionResources .construction-resource strong{
+  font-size:13px!important;
+ }
+ #game #construction #constructionResources .construction-resource small{
+  font-size:9px!important;
+ }
+}

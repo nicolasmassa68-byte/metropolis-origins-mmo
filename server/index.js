@@ -1,4 +1,4 @@
-// Deploy sync: visual V3 removes repeated food-node blobs and nameplate clutter; saves unchanged.
+// Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';

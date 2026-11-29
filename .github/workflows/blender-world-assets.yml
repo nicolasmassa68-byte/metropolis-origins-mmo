@@ -22,10 +22,10 @@ jobs:
       - name: Install Blender from Ubuntu repository
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           blender --version | head -n 2
       - name: Generate models (6 races, buildings, nature, fauna, water)
-        run: blender -b -t 2 --python tools/blender_asset_factory.py -- --output mmo --only all
+        run: blender -b -t 2 --python-exit-code 10 --python tools/blender_asset_factory.py -- --output mmo --only all
       - name: Validate GLB glTF 2.0 files and write manifest
         run: python3 tools/validate_blender_assets.py mmo/blender-staging
       - name: Keep build output for inspection and rollback

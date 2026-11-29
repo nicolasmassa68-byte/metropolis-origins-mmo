@@ -593,6 +593,13 @@ body{background:#0b1c16}
 #game.placement-active .hud #villageCard{display:none!important}
 @media(min-width:730px){#game:not([hidden]) #buildConfirm{justify-content:flex-end!important;padding-right:24px!important}}
 @media(max-width:390px){#game:not([hidden]) #buildConfirm .preview-move-hint{font-size:9px}#game:not([hidden]) #buildConfirm .preview-nudge button{min-width:30px}}
+/* V58.6 : choix de l'enclos par animal, confortable sur écran tactile. */
+#game #animalHerd .animal-pen-choice{grid-column:1/-1;display:grid;gap:4px;color:#f0d7a4;font-size:12px;margin:6px 0}
+#game #animalHerd .animal-pen-choice select{width:100%;max-width:100%;min-height:42px}
+#game #animalHerd .animal-card{grid-template-columns:1fr auto}
+#game #trapPenLabel{display:grid;gap:5px;margin:5px 0;color:#e8d5a5}
+#game #trapPenLabel[hidden]{display:none!important}
+#game #trapTargetPen{width:100%}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.6</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -2453,22 +2460,91 @@ async function loadVillage(){
  }
  $('resFood').closest('button')?.classList.toggle('resource-low',Number(r.food)<10);
  $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]}/${storageCaps[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
- const creatures=village.animals||[],pending=village.encounters||[];
- $('animalSummary').textContent=`🐇 ${creatures.filter(a=>a.species==='lapin').length} lapin(s) · 🐖 ${creatures.filter(a=>a.species==='cochon').length} cochon(s) · 🐄 ${creatures.filter(a=>a.species==='vache').length} vache(s) · Places ${creatures.length}/${village.animalCapacity||0} · Pièges ${village.traps||0} (🐇 ${(village.rabbitTraps||[]).filter(t=>t.rabbit_ready).length} occupés) · ${village.activeBreeder?'✅ Éleveur actif':'⚠️ Aucun éleveur actif : reproduction suspendue'}`;
+ const creatures=village.animals||[],pending=village.encounters||[],pens=village.enclosures||[];
+ const hourly=village.foodUpkeep||{citizens:0,animals:0,total:0};
+ const rate=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+ $('foodConsumptionSummary').textContent='🍎 Consommation réelle : '+rate(hourly.total)+'/h'
+   +' · 👥 Habitants '+rate(hourly.citizens)+'/h'
+   +' · 🐾 Animaux '+rate(hourly.animals)+'/h. Les champs et métiers produisent par jour de jeu.';
+ $('animalFoodSummary').textContent='🍎 Animaux : '+rate(hourly.animals)+' nourriture/heure réelle'
+   +' · 🐇 Lapin 0,25/h · 🐖 Cochon 0,5/h · 🐄 Vache 1/h.'
+   +' Les éleveurs améliorent les soins et l’eau.';
+ $('animalSummary').textContent=`🐇 ${creatures.filter(a=>a.species==='lapin').length} lapin(s) · 🐖 ${creatures.filter(a=>a.species==='cochon').length} cochon(s) · 🐄 ${creatures.filter(a=>a.species==='vache').length} vache(s) · Places ${creatures.length}/${village.animalCapacity||0} · Enclos ${pens.length} · Pièges ${village.traps||0} · ${village.activeBreeder?'✅ Éleveur actif':'⚠️ Sans éleveur'}`;
  const encounters=$('encounterChoices');encounters.replaceChildren();
  for(const e of pending){
-   const box=document.createElement('div');box.className='guide';
-   const info=document.createElement('strong');info.textContent=`🐾 Découverte : ${e.species} ${e.sex==='M'?'mâle':'femelle'} · biome : ${e.biome||'inconnu'}`;box.append(info);
-   const actions=document.createElement('div');actions.className='bar';
-   for(const [choice,label] of [['garder','🏡 Ramener vivant'],['abattre','🍖 Nourriture immédiate']]){
-      const btn=document.createElement('button');btn.textContent=label;btn.onclick=async()=>{try{await call('/api/encounter/decide','POST',{id:Number(e.id),decision:choice});status(choice==='garder'?'Animal accueilli dans ton enclos.':'Nourriture récupérée.');await loadVillage()}catch(err){status('⚠️ '+err.message)}};actions.append(btn);
-   }box.append(actions);encounters.append(box);
+  const box=document.createElement('div');box.className='guide';
+  const info=document.createElement('strong');
+  info.textContent=`🐾 Découverte : ${e.species} ${e.sex==='M'?'mâle':'femelle'} · biome : ${e.biome||'inconnu'}`;
+  box.append(info);
+  const target=document.createElement('select');target.setAttribute('aria-label','Enclos pour '+e.species);
+  const canKeep=fillEnclosureOptions(target,null,true);
+  if(canKeep){const caption=document.createElement('label');caption.textContent='🏡 Enclos de destination';caption.append(target);box.append(caption)}
+  const actions=document.createElement('div');actions.className='bar';
+  for(const [choice,label] of [['garder','🏡 Ramener vivant'],['abattre','🍖 Nourriture immédiate']]){
+   const btn=document.createElement('button');btn.textContent=label;
+   if(choice==='garder'&&!canKeep)btn.disabled=true;
+   btn.onclick=async()=>{
+    try{
+     await call('/api/encounter/decide','POST',{id:Number(e.id),decision:choice,
+       ...(choice==='garder'?{penId:Number(target.value)}:{})});
+     status(choice==='garder'?'Animal accueilli dans l’enclos choisi.':'Nourriture récupérée.');
+     await loadVillage();if(chunk)await chunkAt(focus.cx,focus.cy);
+    }catch(err){status('⚠️ '+err.message)}
+   };
+   actions.append(btn);
+  }
+  box.append(actions);encounters.append(box);
  }
+ updateTrapEnclosure();
  const herd=$('animalHerd');herd.replaceChildren();
- for(const a of creatures){const row=document.createElement('div');row.className='person';const label=document.createElement('span');label.textContent=`${a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':'🐄'} ${a.species} ${a.sex==='M'?'♂':'♀'} · ${a.source}`;const btn=document.createElement('button');btn.textContent='🍖 Abattre';btn.onclick=async()=>{if(!confirm(`Abattre cet animal pour obtenir de la nourriture ?`))return;try{const r=await call('/api/animals/slaughter','POST',{id:Number(a.id)});status(`+${r.food} nourriture`);await loadVillage()}catch(err){status('⚠️ '+err.message)}};const meters=document.createElement('div');meters.className='meter';
-  for(const [em,tx,val] of [['🍎','Faim',a.hunger],['💧','Soif',a.thirst],['❤️','Santé',a.health]]){const el=document.createElement('span');el.className=Number(val)<35?'low':'';el.textContent=`${em} ${tx} ${val??'–'}%`;meters.append(el)}
-  const care=document.createElement('button');care.textContent='🩹 Nourrir / soigner (3 🍎)';care.onclick=async()=>{try{await call('/api/animals/care','POST',{id:Number(a.id)});status('Animal nourri, abreuvé et soigné.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
-  const detail=infoButton('animal',a.species);row.classList.add('animal-card');row.append(label,detail,meters,care,btn);herd.append(row)}
+ for(const a of creatures){
+  const row=document.createElement('div');row.className='person animal-card';
+  const label=document.createElement('span');
+  label.textContent=`${a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':'🐄'} ${a.species} ${a.sex==='M'?'♂':'♀'} · ${a.source}`;
+  row.append(label,infoButton('animal',a.species));
+  const penLabel=document.createElement('label');penLabel.className='animal-pen-choice';
+  penLabel.textContent='🏡 Enclos affecté';
+  const selector=document.createElement('select');
+  selector.setAttribute('aria-label','Enclos de '+a.species+' n°'+a.id);
+  fillEnclosureOptions(selector,a.pen_building_id);
+  if(!a.pen_building_id){
+   const unset=document.createElement('option');unset.value='';unset.textContent='⚠️ En attente d’un enclos';
+   selector.prepend(unset);selector.value='';
+  }
+  selector.disabled=!pens.length;
+  selector.onchange=async()=>{
+   const dest=Number(selector.value);
+   if(!dest)return;
+   selector.disabled=true;
+   try{
+    await call('/api/animals/assign-pen','POST',{id:Number(a.id),penId:dest});
+    status('🐾 Animal transféré vers l’enclos choisi.');
+    await loadVillage();
+    if(chunk)await chunkAt(focus.cx,focus.cy);
+   }catch(e){status('⚠️ '+e.message);await loadVillage()}
+   finally{selector.disabled=false}
+  };
+  penLabel.append(selector);row.append(penLabel);
+  const meters=document.createElement('div');meters.className='meter';
+  for(const [em,tx,val] of [['🍎','Faim',a.hunger],['💧','Soif',a.thirst],['❤️','Santé',a.health]]){
+   const el=document.createElement('span');el.className=Number(val)<35?'low':'';
+   el.textContent=`${em} ${tx} ${val??'–'}%`;meters.append(el);
+  }
+  row.append(meters);
+  const care=document.createElement('button');care.textContent='🩹 Nourrir / soigner (3 🍎)';
+  care.onclick=async()=>{try{await call('/api/animals/care','POST',{id:Number(a.id)});status('Animal nourri, abreuvé et soigné.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
+  const slaughter=document.createElement('button');slaughter.textContent='🍖 Abattre';
+  slaughter.onclick=async()=>{
+   if(!confirm('Abattre cet animal pour obtenir de la nourriture ?'))return;
+   try{
+    const res=await call('/api/animals/slaughter','POST',{id:Number(a.id)});
+    status('+'+res.food+' nourriture');await loadVillage();
+    if(chunk)await chunkAt(focus.cx,focus.cy);
+   }catch(e){status('⚠️ '+e.message)}
+  };
+  row.append(care,slaughter);herd.append(row);
+ }
+ renderEnclosureFocus();
 
  const alerts=village.people.filter(p=>p.hunger<35||p.energy<25||p.health<50);
  $('needsSummary').textContent=alerts.length?`⚠️ ${alerts.length} habitant(s) nécessitent de l'attention. Construis des huttes et assure les réserves de nourriture.`:'✅ Les habitants vont bien. Gère leurs métiers et leur logement.';

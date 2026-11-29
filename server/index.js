@@ -3807,6 +3807,41 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   return res.status(500).json({error:'Impossible de lancer la mission de récolte'});
  }finally{client.release()}
 });
+// Démolition d'un bâtiment appartenant à la tribu, sans effacer l'historique.
+app.post('/api/buildings/demolish',auth,throttle('building-demolish',20,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Bâtiment invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const building=(await client.query(
+   'SELECT id,kind,x,y FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',
+   [id,req.player.id])).rows[0];
+  if(!building)throw Object.assign(Error('Ce bâtiment ne t’appartient pas ou n’existe plus'),{status:404});
+  if(building.kind==='chief')throw Object.assign(Error('Le centre d’une ville ne peut pas être démoli.'),{status:409});
+  const busy=(await client.query(
+   'SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL AND (building_id=$2 OR (x=$3 AND y=$4)) LIMIT 1',
+   [req.player.id,id,building.x,building.y])).rowCount;
+  if(busy)throw Object.assign(Error('Attends la fin du chantier avant de démolir ce bâtiment.'),{status:409});
+  const missions=(await client.query(
+   'SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND x=$2 AND y=$3 AND completed_at IS NULL LIMIT 1',
+   [req.player.id,building.x,building.y])).rowCount;
+  if(missions)throw Object.assign(Error('Une mission est en cours sur cette parcelle.'),{status:409});
+  // Les habitants deviennent sans logement ; les animaux restent dans la tribu.
+  await client.query('UPDATE origins_people SET home_building_id=NULL WHERE player_id=$1 AND home_building_id=$2',[req.player.id,id]);
+  await client.query('UPDATE origins_animals SET pen_building_id=NULL WHERE player_id=$1 AND pen_building_id=$2',[req.player.id,id]);
+  await client.query('DELETE FROM origins_buildings WHERE id=$1 AND player_id=$2',[id,req.player.id]);
+  await client.query('COMMIT');
+  res.json({ok:true,id,kind:building.kind,x:building.x,y:building.y,message:'🧱 Bâtiment démoli. Parcelle libérée, habitants et animaux conservés.'});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(e.status)return res.status(e.status).json({error:e.message});
+  console.error('Démolition impossible',e);
+  res.status(500).json({error:'Démolition impossible : vérifie les dépendances du bâtiment.'});
+ }finally{client.release()}
+});
+
 // V60.2 : niveaux persistants avec paiement et contrôle d'appartenance transactionnels.
 // Une seule amélioration par bâtiment ; coût et affectation du citoyen dans la même transaction.
 app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),async(req,res)=>{

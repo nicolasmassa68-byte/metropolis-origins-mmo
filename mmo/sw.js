@@ -1,4 +1,4 @@
-const CACHE='origins-mmo-technology-tree-v61';
+const CACHE='origins-mmo-mobile-pwa-v63';
 const CORE=['./','./index.html','./manifest.webmanifest','./interface-modern.css?v=1','./overview.css?v=1','./overview.js?v=1','./design-system.css?v=20261129-scroll2','./construction-panel.css?v=1','./construction-panel-v3.css?v=1','./construction-cards-horizontal.css?v=2','./construction-art.js?v=2','./construction-sticky-resources.css?v=1','./civilization-center.css?v=60.4','./civilization-center.js?v=60.1','./building-upgrades.css?v=60.3','./citizen-routines.css?v=60.7','./workshop-tree-v61.css?v=61.0'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(async cache=>{
@@ -11,8 +11,10 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.includes('/api/'))return;
+ // Ne jamais mettre en cache une réponse authentifiée ou des données de jeu.
+ if(request.headers.has('authorization'))return;
  event.respondWith(fetch(request).then(response=>{
-  if(response.ok){const copy=response.clone();event.waitUntil(caches.open(CACHE).then(cache=>cache.put(request,copy)).catch(()=>{}))}
+  if(response.ok&&response.type==='basic'&&!response.headers.has('set-cookie')){const copy=response.clone();event.waitUntil(caches.open(CACHE).then(cache=>cache.put(request,copy)).catch(()=>{}))}
   return response;
  }).catch(()=>caches.match(request)));
 });

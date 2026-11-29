@@ -360,16 +360,6 @@ async function init(){
   )`);
   // V58.9 : nom personnalisé conservé pour chaque enclos.
   await pool.query(`ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS custom_name VARCHAR(32)`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS origins_workshop_research(
-   player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
-   tech_id VARCHAR(40) NOT NULL,
-   started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-   duration_ms BIGINT NOT NULL CHECK(duration_ms>0),
-   completed_at TIMESTAMPTZ,
-   scholar_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
-   PRIMARY KEY(player_id,tech_id)
-  )`);
-  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_workshop_research ON origins_workshop_research(player_id) WHERE completed_at IS NULL');
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_farm_plots (
     building_id BIGINT PRIMARY KEY REFERENCES origins_buildings(id) ON DELETE CASCADE,
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -524,6 +514,17 @@ async function init(){
     mother_id BIGINT REFERENCES origins_people(id), father_id BIGINT REFERENCES origins_people(id),
     born_day INTEGER NOT NULL DEFAULT 1
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_workshop_research(
+   player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+   tech_id VARCHAR(40) NOT NULL,
+   started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+   duration_ms BIGINT NOT NULL CHECK(duration_ms>0),
+   completed_at TIMESTAMPTZ,
+   scholar_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
+   PRIMARY KEY(player_id,tech_id)
+  )`);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_workshop_research ON origins_workshop_research(player_id) WHERE completed_at IS NULL');
+
   // Migration V27 non destructive : âge actualisé au serveur, sans vieillir rétroactivement les tribus V26.
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS aged_at_day INTEGER`);
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
@@ -1306,6 +1307,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(job==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
   if(job==='tailleur de pierre'||job==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
   if(job==='savant')amount+=bonuses.workerBonus.scholar;
+  if(job==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
   if(job==='pêcheur')amount+=bonuses.workerBonus.fisher;
   amount+=Number(p.skill?.bonus||0);
   daily[key]+=amount;
@@ -1815,6 +1817,11 @@ async function syncVillage(id){
       player.water_started_day=worldDay();
     }
     await finishConstructions(client,id);
+    await finishWorkshopResearch(client,id);
+    const researchRows=(await client.query(
+      'SELECT tech_id,started_at,duration_ms,completed_at,scholar_id FROM origins_workshop_research WHERE player_id=$1 ORDER BY started_at',
+      [id])).rows;
+    const techs=new Set(researchRows.filter(r=>r.completed_at).map(r=>r.tech_id));
     const farmPlots=await advanceFarmPlots(client,id);
     // Chaque piège se remplit indépendamment : rien n'est transféré automatiquement.
     // Les pièges déjà construits sont adoptés sans modifier les lapins déjà en enclos.
@@ -1963,7 +1970,7 @@ async function syncVillage(id){
       const until=Number(cow.lactation_until_day)||0;
       const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
       const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
-      const potential=activeBreeder&&healthy?days*2:0;
+      const potential=activeBreeder&&healthy?days*(2+(techs.has('animal_care')?1:0)):0;
       const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
       stockMilk+=gained;
       if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
@@ -1981,7 +1988,7 @@ async function syncVillage(id){
     const elapsed=Math.min(14,Math.max(0,worldDay()-player.last_day));
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
-    const bonuses=bonusForBuildings(buildingCounts);
+    const bonuses=bonusForBuildings(buildingCounts,techs);
     const hasPort=Boolean(buildingCounts.port);
     const activeWorkRows=(await client.query(
       'SELECT person_id FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL',[id])).rows;
@@ -2018,6 +2025,7 @@ async function syncVillage(id){
           if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
           if(effectiveJob==='tailleur de pierre'||effectiveJob==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
           if(effectiveJob==='savant')amount+=bonuses.workerBonus.scholar;
+          if(effectiveJob==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
           if(effectiveJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
           amount+=professionSkill(professionXp).bonus;
@@ -2242,7 +2250,13 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
-    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    return {workshop:{
+      hasAtelier:Boolean(buildingCounts.work),
+      catalog:WORKSHOP_TECHS,
+      researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
+      active:researchRows.find(r=>!r.completed_at)||null,
+      legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
+    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }

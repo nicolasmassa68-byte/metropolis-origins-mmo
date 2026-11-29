@@ -1863,7 +1863,11 @@ async function syncVillage(id){
       AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.player_id=$1
         AND c.worker_id=p.id AND c.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.player_id=$1
-        AND w.person_id=p.id AND w.completed_at IS NULL)`,[id])).rows;
+        AND w.person_id=p.id AND w.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.player_id=$1
+        AND e.person_id=p.id AND e.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_caravans cv WHERE cv.sender_id=$1
+        AND cv.courier_id=p.id AND cv.status<>'completed')`,[id])).rows;
     const activeBreeder=breeders.length>0;
     const breederLevel=breeders.reduce((max,b)=>Math.max(max,professionLevel(b.experience)),1);
     const breederCareBonus=Math.min(5,Math.floor((breederLevel-1)/2));
@@ -3010,7 +3014,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const speedBonus=guide.job==='explorateur'?Math.min(.55,.22+.04*(level-1)):0;
     const distance=Math.max(1,Math.ceil(Math.hypot(x-p.x,y-p.y)));
     const baseLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
-    if(horse&&sea)throw Object.assign(Error('🐎 Impossible d’utiliser un cheval en haute mer'),{status:409});
+    if(horse&&terrain(x,y)==='water')throw Object.assign(Error('🐎 Les chevaux ne peuvent pas explorer une parcelle aquatique, même près d’une rive'),{status:409});
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
     const eachLeg=Math.max(30000,Math.round(baseLeg*(1-speedBonus)*(1-horsebackBonus)));
     const stay=60*1000;

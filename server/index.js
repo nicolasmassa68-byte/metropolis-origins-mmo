@@ -2231,6 +2231,24 @@ app.post('/api/caravans/decide',auth,throttle('caravan-decide',40,60000),async(r
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de traiter le convoi'});}
  finally{client.release()}
 });
+
+app.post('/api/caravans/recall',auth,throttle('caravan-recall',20,60000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Convoi invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  const shipment=(await client.query(
+   "SELECT id,status FROM origins_caravans WHERE id=$1 AND sender_id=$2 AND status IN ('travel','awaiting') FOR UPDATE",
+   [id,req.player.id])).rows[0];
+  if(!shipment)throw Object.assign(Error('Ce convoi ne peut plus être rappelé : il est déjà accepté, refusé ou rentré.'),{status:409});
+  await client.query("UPDATE origins_caravans SET status='returning_refund',return_started_at=now() WHERE id=$1",[id]);
+  await client.query('COMMIT');res.json({ok:true,id,message:'Convoi rappelé. Les ressources reviendront avec le transporteur.'});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Rappel impossible'});}
+ finally{client.release()}
+});
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

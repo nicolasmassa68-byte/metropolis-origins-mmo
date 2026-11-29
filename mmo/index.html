@@ -1396,7 +1396,7 @@ const codexJobs={
  'tailleur de pierre':['Tailleur de pierre','Produit de la pierre et peut miner les rochers sur la carte lors de missions chronométrées. Une carrière augmente sa production de +2 pierres/jour par carrière (3 maximum), en plus des bonus de compétence.'],
  'savant':['Savant','Produit +1 savoir par jour de jeu actif. Débloque les recherches.'],
  'pêcheur':['Pêcheur','Produit +3 nourritures par jour de jeu actif, uniquement si la tribu possède un port.'],
- 'éleveur':['Éleveur','Nécessite un enclos et des animaux. Gagne de l’expérience grâce aux soins quotidiens, améliore progressivement leur faim, leur soif et leur santé.'],
+ 'éleveur':['Éleveur','Nécessite un enclos et des animaux. Gagne de l’expérience grâce aux soins quotidiens, améliore progressivement leur faim, leur soif et leur santé. Dès le niveau 3, peut apprivoiser les chevaux sauvages trouvés pendant une expédition (6 nourritures et 4 eaux).'],
  'explorateur':['Explorateur','Gagne de l’XP lorsqu’une expédition revient. Bonus de durée : 25 % avec un explorateur entraîné, puis 35 % avec deux ou 45 % avec trois ; ses niveaux ajoutent de la vitesse jusqu’au plafond de 65 %.'],
  'porteur d’eau':['Porteur d’eau','Après 3 jours de formation, ce citoyen remplit les réservoirs : 12 eaux par jour de jeu, plus son bonus de compétence. Son travail est interrompu en cas de chantier ou mission.']};
 const codexBuildings={
@@ -1433,9 +1433,16 @@ function codexOpen(category,key){
   const [name,desc]=codexResources[key]||[key,'Ressource du village'];title.textContent='📦 '+name;p(desc);
   fact('Réserve actuelle',String(village?.resources?.[key]??'–'));fact('Simulation','Calculée et sauvegardée sur le serveur');
  }else if(category==='animal'){
-  title.textContent='🐾 '+key;p('Animal du village. Les besoins en nourriture, eau et santé sont calculés au fil des jours de jeu.');
-  fact('Reproduction','Mâle + femelle de la même espèce, adultes, en bonne santé, et un éleveur actif');
-  fact('Soin manuel','Coûte 3 nourritures : +25 faim, +25 soif, +12 santé');
+  title.textContent='🐾 '+key;
+  p(key==='cheval'?'🐎 Cheval sauvage trouvé lors des expéditions terrestres. Apprivoisement possible à partir du niveau 3 du métier éleveur (6 nourritures et 4 eaux), puis vie en enclos.':
+     'Animal du village. Les besoins en nourriture, eau et santé sont calculés au fil des jours de jeu.');
+  fact('Reproduction','Mâle + femelle adultes de même espèce, en bonne santé, enclos commun et éleveur actif');
+  if(key==='cheval'){
+   fact('Maturité','Poulain adulte après 15 jours de jeu. Gestation : 12 jours.');
+   fact('Expéditions','−35 % sur les trajets terrestres avec un cheval disponible, jamais en mer.');
+   fact('Convois','−35 % sur l’aller et le retour. Limite de 50 ressources avant l’ajout futur des calèches.');
+  }
+  fact('Soin manuel','Coûte 3 nourritures + 2 eaux : +25 faim, +25 soif, +12 santé');
  }
  $('codexModal').hidden=false;
 }
@@ -2176,7 +2183,8 @@ function spawnAnimals(){
  const pens=chunk.buildings.filter(b=>b.kind==='pen'&&String(b.player_id)===String(player.id));
  if(!pens.length)return;
  const assignedPens=new Map(pens.map(p=>[String(p.id),p]));
- const animals=(village.animals||[]).slice(0,Math.min(80,pens.length*8));
+ const horseBusy=busyHorseIds();
+ const animals=(village.animals||[]).filter(a=>a.species!=='cheval'||!horseBusy.has(String(a.id))).slice(0,Math.min(80,pens.length*8));
  for(let i=0;i<animals.length;i++){
   const a=animals[i],p=assignedPens.get(String(a.pen_building_id));
   if(!p)continue;

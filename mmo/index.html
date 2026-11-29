@@ -1265,7 +1265,7 @@ $('hudExpand').onclick=()=>{
  if(expanded&&village)renderHudActivities();
 };
 $('hudCompactActions').onclick=()=>{$('hudExpand').click();};
-document.querySelectorAll('#resourceHud [data-resource]').forEach(b=>b.onclick=()=>showPanel('villagers',true));
+document.querySelectorAll('#resourceHud [data-resource]').forEach(b=>b.onclick=()=>showPanel('statisticsPanel',true));
 
 
 async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
@@ -3083,6 +3083,171 @@ function renderWorldClock(){
  const dayNight=$('dayNight');
  if(dayNight)dayNight.textContent=night?'🌙 Nuit — habitants au repos':'☀️ Journée — habitants au travail';
 }
+// V58.13 : stats des comptes du serveur ; aucune statistique sensible d'un autre joueur.
+const statFormat=n=>(Number(n)||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+const statSigned=n=>Number(n)>=0?'+'+statFormat(n):'−'+statFormat(Math.abs(n));
+function statsText(tag,textContent,className){
+ const el=document.createElement(tag);el.textContent=String(textContent);
+ if(className)el.className=className;
+ return el;
+}
+function statBox(parent,label,value){
+ const box=statsText('div','','stat-box');
+ box.append(statsText('strong',value),statsText('small',label));
+ parent.append(box);return box;
+}
+function statsGrid(target,items){
+ const grid=statsText('div','','stat-grid');
+ for(const [label,value] of items)statBox(grid,label,value);
+ target.append(grid);return grid;
+}
+function statsRow(target,label,value){
+ const row=statsText('div','','stat-row');
+ row.append(statsText('span',label,'stat-label'),statsText('span',value,'stat-value'));
+ target.append(row);return row;
+}
+function statsParagraph(target,text){
+ target.append(statsText('p',text,'stats-note'));
+}
+function renderTribeStatistics(){
+ const s=village?.statistics;
+ const slots=['statsResources','statsProduction','statsCitizens','statsAnimals',
+   'statsBuildings','statsCrops','statsExploration'];
+ for(const key of slots)$(key).replaceChildren();
+ if(!s){
+  $('statsUpdated').textContent='Statistiques indisponibles pour cette version du serveur.';
+  return;
+ }
+ $('statsUpdated').textContent='📅 Jour '+s.day+' · '+s.season+
+  ' · '+statFormat(s.dayLengthMinutes)+' minutes réelles par jour de jeu'+
+  ' · chiffres actualisés avec la tribu';
+ $('statsRateNote').textContent=s.basis;
+ const icons={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',knowledge:'📚 Savoir'};
+ for(const v of s.resources||[]){
+  const el=statsText('div','','stat-resource');
+  const head=statsText('div','','stat-resource-head');
+  head.append(statsText('strong',icons[v.key]||v.key),
+    statsText('span',statFormat(v.stock)+' / '+statFormat(v.capacity)));
+  el.append(head);
+  const meter=statsText('div','','stat-meter');
+  const fill=statsText('span','');
+  fill.style.width=(v.capacity>0?Math.min(100,Math.max(0,Number(v.stock)/Number(v.capacity)*100)):0)+'%';
+  meter.append(fill);el.append(meter);
+  const metrics=statsText('div','','stat-resource-grid');
+  for(const [label,n,format] of [
+   ['Production',v.productionHour,'+'],
+   ['Consommation',v.consumptionHour,'−'],
+   ['Solde net',v.netHour,'±']
+  ]){
+   const b=statsText('div','','stat-metric');
+   const displayed=format==='±'?statSigned(n):
+     format==='+'?'+'+statFormat(n):'−'+statFormat(n);
+   const val=statsText('strong',displayed+'/h');
+   if(format==='±')val.className=n<0?'stat-negative':'stat-positive';
+   else val.className=format==='+'?'stat-positive':'stat-negative';
+   b.append(val,statsText('small',label));metrics.append(b);
+  }
+  el.append(metrics);
+  if(v.key==='food'&&v.autonomyHours!==null)
+   statsParagraph(el,'⏳ Réserve estimée à '+statFormat(v.autonomyHours)+' h au solde actuel, hors autres gains et dépenses.');
+  $('statsResources').append(el);
+ }
+ const prod=$('statsProduction');
+ statsParagraph(prod,'Revenus passifs inclus dans le total. Les citoyens en mission, en formation ou en chantier ne produisent pas automatiquement.');
+ const passive=s.passivePerDay||{};
+ statsGrid(prod,[
+  ['🪵 Scieries : bois passif','+'+statFormat((passive.wood||0)*2)+'/h'],
+  ['🍎 Collecte passive','+'+statFormat((passive.food||0)*2)+'/h']
+ ]);
+ for(const j of s.productionByJob||[])
+  statsRow(prod,j.workers+' × '+j.job+' · '+(icons[j.resource]||j.resource),
+   '+'+statFormat(j.perHour)+'/h');
+ if(!(s.productionByJob||[]).length)
+  statsParagraph(prod,'Aucun métier ne produit actuellement de ressource automatiquement.');
+ const people=$('statsCitizens'),c=s.citizens||{};
+ statsGrid(people,[
+  ['Citoyens',statFormat(c.total)],['Adultes / Enfants',statFormat(c.adults)+' / '+statFormat(c.children)],
+  ['Disponibles / Occupés',statFormat(c.available)+' / '+statFormat(c.busy)],
+  ['En formation',statFormat(c.training)],['Couples',statFormat(c.couples)],
+  ['Santé moyenne',c.averageHealth===null?'—':statFormat(c.averageHealth)+' %'],
+  ['Faim moyenne',c.averageHunger===null?'—':statFormat(c.averageHunger)+' %'],
+  ['Énergie moyenne',c.averageEnergy===null?'—':statFormat(c.averageEnergy)+' %']
+ ]);
+ for(const [job,count] of Object.entries(c.jobCounts||{}).sort((a,b)=>a[0].localeCompare(b[0])))
+  statsRow(people,job,statFormat(count)+' habitant(s)');
+ if((s.productiveCitizens||[]).length){
+  statsParagraph(people,'Production par habitant actif :');
+  for(const p of s.productiveCitizens)
+   statsRow(people,p.name+' · '+p.job,'+'+statFormat(p.perHour)+'/h '+(icons[p.resource]||p.resource));
+ }
+ const herd=$('statsAnimals'),a=s.animals||{};
+ statsGrid(herd,[
+  ['Animaux',statFormat(a.total)+' / '+statFormat(a.capacity)],
+  ['Nourriture consommée',statFormat(a.consumptionHour)+'/h'],
+  ['Santé moyenne',a.averageHealth===null?'—':statFormat(a.averageHealth)+' %'],
+  ['Faim moyenne',a.averageHunger===null?'—':statFormat(a.averageHunger)+' %'],
+  ['Soif moyenne',a.averageThirst===null?'—':statFormat(a.averageThirst)+' %']
+ ]);
+ const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches'};
+ for(const t of a.species||[])
+  statsRow(herd,animalNames[t.species]||t.species,
+   statFormat(t.count)+' · ♂'+statFormat(t.males)+' ♀'+statFormat(t.females)+
+   ' · −'+statFormat(t.consumptionHour)+'/h');
+ for(const p of a.enclosures||[])
+  statsRow(herd,'🏡 '+p.name,statFormat(p.occupied)+'/'+statFormat(p.capacity)+' places');
+ const buildings=$('statsBuildings'),b=s.buildings||{};
+ statsGrid(buildings,[
+  ['Bâtiments construits',statFormat(b.total)],
+  ['Chantiers en cours',statFormat((b.inProgress||[]).length)],
+  ['Énergie bonus /jour',statSigned(b.energyBonus)],
+  ['Santé bonus /jour',statSigned(b.healthBonus)]
+ ]);
+ for(const t of b.byType||[]){
+  const label=buildNames[t.kind]||t.kind;
+  statsRow(buildings,label,statFormat(t.count)+' construit(s)');
+ }
+ for(const construction of b.inProgress||[])
+  statsRow(buildings,'🏗️ '+(buildNames[construction.kind]||construction.kind),
+   construction.worker_name||'Chantier sans bâtisseur');
+ const caps=b.caps||{};
+ statsParagraph(buildings,'Capacité de stockage : 🪵 '+statFormat(caps.wood)+
+  ' · 🪨 '+statFormat(caps.stone)+' · 🍎 '+statFormat(caps.food)+
+  ' · 📚 '+statFormat(caps.knowledge)+
+  '. Bonus de métier : bûcheron +'+statFormat(b.workerBonus?.woodcutter||0)+
+  ', savant +'+statFormat(b.workerBonus?.scholar||0)+
+  ', pêcheur +'+statFormat(b.workerBonus?.fisher||0)+' par jour actif.');
+ const crops=$('statsCrops'),f=s.farms||{};
+ statsGrid(crops,[
+  ['Champs construits',statFormat(f.total)],
+  ['Cultures en cours',statFormat(f.planted)],
+  ['Prêtes à récolter',statFormat(f.ready)]
+ ]);
+ statsParagraph(crops,'Les récoltes sont manuelles : leur rendement n’est pas inclus dans le +/h automatique.');
+ for(const plot of f.crops||[]){
+  const spec=config?.crops?.[plot.crop],title=plot.name;
+  const state=!plot.crop?'Libre':
+   plot.ready?'✅ Prêt · +'+statFormat(plot.potentialYield)+' 🍎':
+   (spec?.icon||'🌿')+' '+(spec?.name||plot.crop)+' · '+plot.progress+'/'+plot.days+
+   ' jours · '+(plot.seasonal?'Saison favorable':'Hors saison')+
+   ' · '+(plot.watered?'💧 Arrosé':'☀️ Sec');
+  statsRow(crops,title,state);
+ }
+ const world=$('statsExploration'),ex=s.exploration||{};
+ statsGrid(world,[
+  ['Parcelles explorées',statFormat(ex.discoveredTiles)],
+  ['Exploration en cours',ex.expeditionActive?'Oui':'Non'],
+  ['Éclaireur en mission',ex.scoutActive?'Oui':'Non']
+ ]);
+}
+$('statsRefresh').onclick=async()=>{
+ $('statsRefresh').disabled=true;
+ try{await loadVillage();status('📊 Statistiques actualisées depuis le serveur.')}
+ catch(e){status('⚠️ '+e.message)}
+ finally{$('statsRefresh').disabled=false}
+};
+$('statsPeople').onclick=()=>showPanel('villagers',true);
+$('statsFarms').onclick=()=>showPanel('farmPanel',true);
+
 async function loadVillage(){
  village=await call('/api/village');
  worldClockSyncedAt=Date.now();renderWorldClock();
@@ -3097,6 +3262,7 @@ async function loadVillage(){
  // Chaque ressource a sa propre limite ; les réserves donnent des bonus différents.
  const storageCaps=village.buildingBonuses?.storageCaps||{wood:160,stone:120,food:100,knowledge:80};
  const resourceLabels={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir'};
+ const resourceRates=new Map((village.statistics?.resources||[]).map(entry=>[entry.key,entry]));
  for(const [id,key] of [['resWood','wood'],['resStone','stone'],['resFood','food'],['resKnowledge','knowledge']]){
   const value=Math.max(0,Number(r[key])||0);
   const resourceCap=Number(storageCaps[key])||100;
@@ -3104,9 +3270,17 @@ async function loadVillage(){
   const node=$(id);node.textContent=ratio;
   const button=node.closest('button');
   if(button){
-   const detail=resourceLabels[key]+' : '+value.toLocaleString('fr-FR')+' sur '+resourceCap.toLocaleString('fr-FR')+' unités stockables';
+   const rate=resourceRates.get(key);
+   const gain=$('resourceHud').querySelector('[data-resource-gain="'+key+'"]');
+   const cost=$('resourceHud').querySelector('[data-resource-cost="'+key+'"]');
+   if(gain)gain.textContent=rate?'+'+statFormat(rate.productionHour)+'/h':'+—/h';
+   if(cost)cost.textContent=rate?'−'+statFormat(rate.consumptionHour)+'/h':'−—/h';
+   const detail=resourceLabels[key]+' : '+value.toLocaleString('fr-FR')+' sur '+
+    resourceCap.toLocaleString('fr-FR')+' unités stockables'+
+    (rate?' · Production : +'+statFormat(rate.productionHour)+'/h · Consommation : −'+
+      statFormat(rate.consumptionHour)+'/h · Net : '+statSigned(rate.netHour)+'/h':'');
    button.title=detail;
-   button.setAttribute('aria-label',detail+' · ouvrir les détails');
+   button.setAttribute('aria-label',detail+' · ouvrir les statistiques');
   }
   const counter=$('buildRes'+key.charAt(0).toUpperCase()+key.slice(1));
   if(counter)counter.textContent=ratio;
@@ -3280,7 +3454,7 @@ async function loadVillage(){
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
- renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();spawnVillagers();
+ renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();renderTribeStatistics();spawnVillagers();
 }
 async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){

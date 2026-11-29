@@ -9,7 +9,7 @@ Depuis la racine du dépôt, sur une machine disposant de Blender :
 blender -b --python tools/blender_asset_factory.py -- --output mmo --only all
 ```
 
-Le script produit **24 personnages** (six races, hommes/femmes/enfants), **72 bâtiments raciaux**, **8 types de végétation / roche**, **10 animaux** et **1 surface d'eau** : **115 exports GLB** au total.
+Le script produit **24 personnages** (six races, hommes/femmes/enfants), **90 bâtiments raciaux**, **8 types de végétation / roche**, **10 animaux** et **1 surface d'eau** : **133 exports GLB** au total.
 
 Le répertoire `mmo/blender-staging/` est intentionnellement séparé de `mmo/models/` et `mmo/environment/`. Aucun modèle de production existant n'est écrasé.
 
@@ -24,3 +24,9 @@ Il s'agit du **socle de production Blender procédural**, pas d'une gamme de per
 5. Conserver les fichiers antérieurs pour permettre un retour arrière.
 
 La simulation serveur, la base de données, les sauvegardes et les mécaniques des six races ne sont pas modifiées par ce générateur.
+
+## Aperçu des nouveaux modèles dans le jeu
+
+Lorsque le pipeline GitHub Actions termine ses exports et les publie dans `mmo/blender-staging/`, ouvrir la page du MMO avec le paramètre `?blender3d=1` pour tester les nouveaux GLB sans remplacer le jeu normal. Sans ce paramètre, les modèles existants restent actifs. En cas d'absence d'un GLB, le moteur revient à l'asset précédent pour les bâtiments et personnages, ou à sa géométrie native pour les animaux.
+
+La qualité des modèles procéduraux n'est pas assimilable à une collection commerciale sculptée à la main. Le passage en production nécessite une validation visuelle et de performance.

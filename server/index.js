@@ -1561,7 +1561,7 @@ async function simulateFamilies(client,playerId,day){
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
    [playerId,'couple','💞 '+m.name+' et '+f.name+' forment une famille. Leurs ascendances connues ont été vérifiées.',day]);
  }
- const huts=(await client.query(`SELECT b.id,3+GREATEST(0,b.level-1) AS capacity,COUNT(p.id)::int AS occupied FROM origins_buildings b
+ const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COUNT(p.id)::int AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
  if(!huts.length||rows.length>=30)return couples;
@@ -2354,7 +2354,7 @@ app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
     const h=await pool.query("SELECT id,level FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",[home,req.player.id]);
     if(!h.rowCount)return res.status(404).json({error:'Cette hutte ne t’appartient pas'});
     const occupants=await pool.query('SELECT COUNT(*)::int AS total FROM origins_people WHERE player_id=$1 AND home_building_id=$2 AND id<>$3',[req.player.id,home,id]);
-    if(occupants.rows[0].total>=Number(hut.level)+2)return res.status(409).json({error:'Hutte complète ('+(Number(hut.level)+2)+' habitants maximum)'});
+    if(occupants.rows[0].total>=Number(h.rows[0].level)+2)return res.status(409).json({error:'Hutte complète ('+(Number(h.rows[0].level)+2)+' habitants maximum)'});
   }
   const r=await pool.query('UPDATE origins_people SET home_building_id=$1 WHERE id=$2 AND player_id=$3 RETURNING id,name,home_building_id',[home,id,req.player.id]);
   if(!r.rowCount)return res.status(404).json({error:'Habitant introuvable'});

@@ -1095,7 +1095,8 @@ function structure(kind,x,y,z,own,race='human'){
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
 function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
-const occupiedNaturalCells=new Set((chunk.buildings||[]).map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
+const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
+ .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
 // V37 : terrain continu. Les 32x32 cellules partagent visuellement leurs angles,
 // tout en préservant le brouillard de guerre individuel et le choix précis des parcelles.
 const positions=[],colors3d=[],uvs=[],triTiles=[],worldColor=new THREE.Color();
@@ -1279,6 +1280,32 @@ addMesh(yard,cylinder,material(0x6e4d31),-.85,.14,.9,.10,.3,.10);
 addVillagePaths();
 // Pirogues visibles près du port du joueur (indication visuelle ; trajet maritime simulé côté serveur).
 if(village?.resources?.boats>0){const p=chunk.buildings.find(b=>b.kind==='port'&&String(b.player_id)===String(player.id));if(p){const bx=p.x-chunk.cx*32-15.5,bz=p.y-chunk.cy*32-15.5;for(let n=0;n<Math.min(3,Number(village.resources.boats));n++){const boat=new THREE.Group();boat.position.set(bx+.45+n*.32,.39,bz+1.05+n*.19);worldGroup.add(boat);addMesh(boat,cube,material(0x654328),0,0,0,.72,.20,1.35);addMesh(boat,cube,material(0xb89564),0,.20,0,.48,.15,.95);addMesh(boat,cylinder,material(0x604b30),0,.63,0,.045,.88,.045);addMesh(boat,cone,material(0xddd4b2),0,.68,0,.43,.60,.10)}}}
+// Les chantiers affichent des fondations et échafaudages, jamais le modèle fini.
+for(const site of chunk.constructionSites||[]){
+ const lx=Number(site.x)-chunk.cx*32,ly=Number(site.y)-chunk.cy*32;
+ if(lx<0||ly<0||lx>=32||ly>=32)continue;
+ const h=.25+(Number(height[ly][lx])||1)*.27;
+ const group=new THREE.Group();
+ group.position.set(lx-15.5,h+.02,ly-15.5);
+ const woodMaterial=new THREE.MeshStandardMaterial({color:0x9b713a,roughness:.95});
+ const foundationMaterial=new THREE.MeshStandardMaterial({color:0x9a9076,roughness:1});
+ const flagMaterial=new THREE.MeshStandardMaterial({color:0xe9c786,roughness:.9,emissive:0x4c310a});
+ const [fw,fd]=buildingFootprint(site.kind,site.race||'human');
+ const w=Math.min(3.1,Math.max(.85,fw*.75)),d=Math.min(3.1,Math.max(.85,fd*.75));
+ const slab=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),foundationMaterial);
+ slab.position.y=.07;group.add(slab);
+ for(const px of [-w*.42,w*.42])for(const pz of [-d*.42,d*.42]){
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.058,.075,1.12,6),woodMaterial);
+  post.position.set(px,.60,pz);post.castShadow=true;group.add(post);
+ }
+ for(const pz of [-d*.42,d*.42]){
+  const beam=new THREE.Mesh(new THREE.BoxGeometry(w*.9,.09,.09),woodMaterial);
+  beam.position.set(0,1.12,pz);group.add(beam);
+ }
+ const flag=new THREE.Mesh(new THREE.BoxGeometry(w*.40,.20,.045),flagMaterial);
+ flag.position.set(0,1.35,0);group.add(flag);
+ worldGroup.add(group);
+}
 for(const p of chunk.settlements){const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;const marker=addMesh(worldGroup,cone,material(String(p.id)===String(player.id)?0xffca69:0x73c2f2),lx-15.5,3.35,ly-15.5,.40,.78,.40);marker.rotation.z=Math.PI}
 spawnVillagers();spawnAnimals();$('coords').textContent=`Secteur ${chunk.cx},${chunk.cy} · ${knownCount} parcelles découvertes`;// La caméra reste sur la zone choisie lors des redessins de la carte.
  updateCam()}

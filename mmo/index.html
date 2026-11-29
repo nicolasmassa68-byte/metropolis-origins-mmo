@@ -1396,8 +1396,9 @@ function updateNaturalSelection(node){
  const cap=Number(village?.buildingBonuses?.storageCap)||1000;
  const full=stock>=cap;
  const mission=workOrderOnTile(node),working=new Set((village?.workOrders||[]).map(w=>String(w.person_id)));
+ const specialJob=village?.culture?.resource===node.kind?village.culture.specialty:null;
  const eligible=(village?.people||[]).filter(p=>
-  p.age>=16&&Number(p.health)>20&&p.job===workJobForKind[node.kind]
+  p.age>=16&&Number(p.health)>20&&(p.job===workJobForKind[node.kind]||p.job===specialJob)
   &&!p.training_until_day&&!working.has(String(p.id)));
  const select=$('harvestWorker'),previous=select.value;
  select.replaceChildren();

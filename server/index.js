@@ -2214,12 +2214,21 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
   try{
     await client.query('BEGIN');
     await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[p.id]);
-    const active=await client.query('SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[p.id]);
-    if(active.rowCount)throw Object.assign(Error('Une expédition est déjà en cours. Attends son retour.'),{status:409});
+    const active=(await client.query('SELECT id,x,y,person_id FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[p.id])).rows;
+    const trained=(await client.query(`SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1
+      AND job='explorateur' AND age>=16 AND health>20 AND training_until_day IS NULL`,[p.id])).rows[0].n;
+    const maximum=Math.min(6,Math.max(1,Number(trained)));
+    if(active.length>=maximum)throw Object.assign(
+      Error('Expéditions occupées ('+active.length+'/'+maximum+'). Forme d’autres explorateurs ou attends un retour.'),{status:409});
+    if(active.some(e=>Number(e.x)===Number(x)&&Number(e.y)===Number(y)))
+      throw Object.assign(Error('Une expédition explore déjà cette parcelle'),{status:409});
     const sea=terrain(x,y)==='water';
     const owner=(await client.query('SELECT navigation_researched,boats FROM origins_players WHERE id=$1',[p.id])).rows[0];
     if(sea){
       if(!owner.navigation_researched||owner.boats<1)throw Object.assign(Error('Pour explorer la mer, recherche la navigation et construis un bateau au port'),{status:403});
+      const seaTrips=active.filter(e=>terrain(Number(e.x),Number(e.y))==='water').length;
+      if(seaTrips>=Number(owner.boats))
+        throw Object.assign(Error('Tous les bateaux sont déjà en exploration maritime'),{status:409});
       if(!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[p.id])).rowCount)throw Object.assign(Error('Un port est nécessaire aux expéditions maritimes'),{status:403});
       // Un trajet en mer peut partir d'une côte découverte ou d'une autre case maritime découverte.
       const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>Math.hypot(q.x-x,q.y-y)<=8 && (terrain(q.x,q.y)==='water'||Math.abs(q.x-x)+Math.abs(q.y-y)<=3));
@@ -2230,32 +2239,32 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     }
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});
-    // Un citoyen disponible accompagne l'expédition ; priorité aux explorateurs.
-    const guide=(await client.query(`SELECT q.id,q.name,q.job FROM origins_people q
+    const requestedId=Number(req.body?.personId)||null;
+    const guides=(await client.query(`SELECT q.id,q.name,q.job,COALESCE(skill.xp,0) AS explorer_xp
+      FROM origins_people q
+      LEFT JOIN origins_profession_xp skill ON skill.person_id=q.id AND skill.job='explorateur'
       WHERE q.player_id=$1 AND q.age>=16 AND q.health>20 AND q.training_until_day IS NULL
       AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=q.id AND w.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=q.id AND c.completed_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM origins_scout_missions s WHERE s.person_id=q.id AND s.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=q.id AND sc.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_expeditions ex WHERE ex.person_id=q.id AND ex.completed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=q.id AND cv.status<>'completed')
       ORDER BY CASE WHEN q.job='explorateur' THEN 0 WHEN q.job='sans métier' THEN 1 ELSE 2 END,q.id
-      LIMIT 1 FOR UPDATE OF q`,[p.id])).rows[0];
-    if(!guide)throw Object.assign(Error('Tous les habitants adultes sont occupés. Attends un retour de mission ou de chantier pour explorer.'),{status:409});
-    // Métier explorateur : formation terminée avant de compter le bonus, aucun blocage des joueurs sans explorateur.
-    const experiencedExplorers=(await client.query(`SELECT p.id,COALESCE(s.xp,0) AS xp
-      FROM origins_people p LEFT JOIN origins_profession_xp s
-      ON s.person_id=p.id AND s.job='explorateur'
-      WHERE p.player_id=$1 AND p.job='explorateur' AND p.age>=16
-      AND p.health>20 AND p.training_until_day IS NULL
-      AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)`,[p.id])).rows;
-    const explorers=experiencedExplorers.length;
-    const bestLevel=experiencedExplorers.reduce((m,e)=>Math.max(m,professionLevel(e.xp)),1);
-    // Bonus d'équipe historique, augmenté avec les niveaux d'explorateur.
-    const speedBonus=explorers?Math.min(.65,.25+.10*(explorers-1)+.025*(bestLevel-1)):0;
+      FOR UPDATE OF q`,[p.id])).rows;
+    const guide=requestedId?guides.find(g=>Number(g.id)===requestedId):guides[0];
+    if(!guide)throw Object.assign(Error('Choisis un citoyen adulte libre pour cette exploration'),{status:409});
+    if(active.length>0&&guide.job!=='explorateur')
+      throw Object.assign(Error('Seuls les explorateurs formés peuvent partir en expédition supplémentaire'),{status:409});
+    const explorers=Number(trained);
+    const level=professionLevel(Number(guide.explorer_xp)||0);
+    // Chaque expédition utilise la compétence de son propre guide.
+    const speedBonus=guide.job==='explorateur'?Math.min(.55,.22+.04*(level-1)):0;
     const distance=Math.max(1,Math.ceil(Math.hypot(x-p.x,y-p.y)));
     const baseLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
     const eachLeg=Math.round(baseLeg*(1-speedBonus));
     const stay=60*1000;
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id) VALUES($1,$2,$3,$4,$5,$4,$6) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id])).rows[0];
-    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,speedBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':'Expédition terrestre lancée : aller et retour'});
+    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
 // V54.1 — inspection fiable d'un piège enregistré sur le serveur.

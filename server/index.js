@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {citizenFitForWork,citizenWorkEfficiency,citizenDailyOutput,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {planHousingAssignments} from './housing-allocation.js';
-import {initiativeShortages,findInitiative} from './citizen-initiatives.js';
+import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets} from './citizen-initiatives.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
@@ -408,6 +408,8 @@ async function init(){
   // Choix du joueur et limite quotidienne des initiatives (migrations additives).
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_initiatives_enabled BOOLEAN NOT NULL DEFAULT TRUE');
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_initiative_day INTEGER NOT NULL DEFAULT 0');
+  // Objectifs de stockage optionnels : NULL conserve les seuils historiques de 32 %.
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_stock_targets JSONB');
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food INTEGER NOT NULL DEFAULT 50`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS stone INTEGER NOT NULL DEFAULT 18`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS knowledge INTEGER NOT NULL DEFAULT 0`);
@@ -1911,7 +1913,7 @@ async function startCitizenInitiative(client,playerId,player,bonuses){
  if(active.length>=3||active.filter(w=>w.initiative_auto).length>=1)return null;
  const stores=bonuses?.storageCaps||{};
  const resources=(await client.query('SELECT food,water,wood,stone FROM origins_players WHERE id=$1',[playerId])).rows[0];
- const shortages=initiativeShortages(resources,stores);
+ const shortages=initiativeShortages(resources,stores,{targets:player.auto_stock_targets});
  if(!shortages.length)return null;
  const people=(await client.query(`SELECT id,age,job,health,energy,hunger,thirst,training_until_day,name
    FROM origins_people WHERE player_id=$1 ORDER BY id`,[playerId])).rows;
@@ -2329,7 +2331,7 @@ async function syncVillage(id){
     const caravansIncoming=(await client.query(caravanDetailQuery+
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
-    const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day FROM origins_players WHERE id=$1',[id])).rows[0];
+    const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
@@ -2464,7 +2466,14 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
-    return {initiatives:{enabled:Boolean(updated.auto_initiatives_enabled),lastDay:Number(updated.auto_initiative_day||0),active:workOrders.filter(w=>w.initiative_auto).length},workshop:{
+    return {initiatives:{
+      enabled:Boolean(updated.auto_initiatives_enabled),
+      lastDay:Number(updated.auto_initiative_day||0),
+      active:workOrders.filter(w=>w.initiative_auto).length,
+      targets:effectiveStockTargets(bonuses.storageCaps,updated.auto_stock_targets),
+      configuredTargets:updated.auto_stock_targets,
+      capacities:bonuses.storageCaps
+    },workshop:{
       hasAtelier:Boolean(buildingCounts.work),
       catalog:WORKSHOP_CATALOG,
        eras:ERAS,
@@ -2517,6 +2526,29 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
 });
 // V54 : les naissances se produisent automatiquement. L'ancien endpoint est fermé.
 app.post('/api/birth',auth,(req,res)=>res.status(410).json({error:'Naissances automatiques uniquement : couples non apparentés, nourriture et logement.'}));
+// Seuils choisis par le joueur, validés contre les capacités serveur réelles.
+// Un objectif de 0 désactive seulement cette ressource ; null rétablit les valeurs historiques.
+app.post('/api/initiatives/targets',auth,throttle('initiative-targets',25,60*1000),async(req,res)=>{
+ const requested=req.body?.targets;
+ if(requested!==null&&(!requested||typeof requested!=='object'||Array.isArray(requested)))
+  return res.status(400).json({error:'Objectifs de stock invalides'});
+ try{
+  const snapshot=await syncVillage(req.player.id);
+  const caps=snapshot?.initiatives?.capacities||{};
+  const targets=requested===null?null:normalizeStockTargets(requested,caps);
+  if(requested!==null&&!targets)
+   return res.status(400).json({error:'Indique un entier positif pour chaque ressource, sans dépasser sa capacité maximale actuelle'});
+  const saved=await pool.query(`UPDATE origins_players SET auto_stock_targets=$2::jsonb
+    WHERE id=$1 RETURNING auto_stock_targets`,
+    [req.player.id,targets===null?null:JSON.stringify(targets)]);
+  if(!saved.rowCount)return res.status(404).json({error:'Tribu introuvable'});
+  return res.json({targets:effectiveStockTargets(caps,saved.rows[0].auto_stock_targets),
+    configuredTargets:saved.rows[0].auto_stock_targets,capacities:caps});
+ }catch(e){console.error('Objectifs de réserves',e);
+  return res.status(500).json({error:'Impossible d’enregistrer les objectifs'});
+ }
+});
+
 // Attribution manuelle prioritaire et option de retour au placement automatique.
 // L'activation est sous contrôle du joueur ; désactiver ne supprime pas les missions déjà parties.
 app.post('/api/initiatives/settings',auth,throttle('initiatives-settings',20,60*1000),async(req,res)=>{

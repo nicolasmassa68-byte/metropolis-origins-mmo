@@ -109,7 +109,7 @@ const BUILDING_EFFECTS=Object.freeze({
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
  pen:'+8 places pour les animaux par enclos ; nécessaire pour la reproduction.',
- rabbit_trap:'Capture de lapins au fil des jours, si un enclos dispose de place.'
+ rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
 });
 function bonusForBuildings(counts){
  const n=k=>Math.max(0,Number(counts[k]||0));

@@ -921,7 +921,23 @@ app.get('/api/chunk',auth,async(req,res)=>{
     for(let x=x0;x<x0+CHUNK;x++){row.push(biome(x,y));rise.push(elevation(x,y));}
     types.push(row);heights.push(rise);
   }
-  res.json({cx,cy,types,heights,settlements,buildings,discovered});
+  // Une ressource naturelle n'est visible que sur une parcelle déjà explorée
+  // et libre de bâtiment. L'état de récolte est propre à chaque joueur.
+  const states=(await pool.query(`SELECT x,y,kind,remaining,updated_day
+    FROM origins_natural_harvests
+    WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
+    [req.player.id,x0,x0+31,y0,y0+31])).rows;
+  const stateMap=new Map(states.map(r=>[r.x+','+r.y,r]));
+  const occupied=new Set(buildings.map(b=>b.x+','+b.y));
+  const today=worldDay();
+  const natural=[];
+  for(const p of discovered){
+   const key=p.x+','+p.y;
+   if(occupied.has(key))continue;
+   const kind=naturalKind(Number(p.x),Number(p.y));
+   if(kind)natural.push(naturalDetail(Number(p.x),Number(p.y),kind,stateMap.get(key),today));
+  }
+  res.json({cx,cy,types,heights,settlements,buildings,discovered,natural});
 });
 // Recherche et construction navale : toutes les dépenses sont validées en base sous verrou.
 // Recherche propre au peuple. Coût prélevé atomiquement ; aucune recherche d'une autre race n'est possible.

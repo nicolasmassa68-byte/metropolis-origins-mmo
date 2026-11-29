@@ -131,6 +131,75 @@ const BUILDING_EFFECTS=Object.freeze({
  reservoir:'💧 +120 unités de stockage d’eau par réservoir (10 maximum). Un porteur d’eau actif remplit les réservoirs : 12 unités par jour de jeu avant bonus de compétence. L’eau est consommée par les habitants et les animaux.',
  rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
 });
+// V58.23 : technologies réellement jouables dans l'Atelier.
+// Les coûts sont en ressources réelles ; la progression est persistée dans PostgreSQL.
+const WORKSHOP_TECHS=Object.freeze([
+ {id:'stone_tools',category:'Outils',tier:1,icon:'🪓',name:'Outils de pierre taillée',minutes:3,cost:{knowledge:12,wood:4,stone:3},requires:[],
+  description:'Façonner de meilleurs outils pour la coupe du bois et l’extraction.',
+  effect:'+1 bois/jour par bûcheron et +1 pierre/jour par tailleur de pierre actif.'},
+ {id:'basketry',category:'Survie',tier:1,icon:'🧺',name:'Vannerie et paniers',minutes:3,cost:{knowledge:16,wood:5},requires:[],
+  description:'Améliorer le ramassage et le transport des plantes.',
+  effect:'+1 nourriture/jour par zone de collecte (5 zones maximum).'},
+ {id:'pottery',category:'Survie',tier:1,icon:'🏺',name:'Poterie et récipients',minutes:4,cost:{knowledge:20,stone:4},requires:[],
+  description:'Créer des jarres pour transporter l’eau plus efficacement.',
+  effect:'+2 eau/jour par porteur d’eau actif.'},
+ {id:'herbalism',category:'Santé',tier:1,icon:'🌿',name:'Plantes médicinales',minutes:4,cost:{knowledge:24,food:4},requires:[],
+  description:'Identifier les plantes médicinales pour soigner les blessures.',
+  effect:'+1 santé par habitant et par jour de jeu.'},
+ {id:'carpentry',category:'Outils',tier:2,icon:'🪚',name:'Charpenterie',minutes:5,cost:{knowledge:30,wood:12},requires:['stone_tools'],
+  description:'Construire des outils et des assemblages en bois plus précis.',
+  effect:'+1 bois/jour par scierie (5 scieries maximum).'},
+ {id:'masonry',category:'Outils',tier:2,icon:'🧱',name:'Maçonnerie',minutes:6,cost:{knowledge:34,stone:10},requires:['stone_tools'],
+  description:'Améliorer la découpe et le façonnage de la pierre.',
+  effect:'+2 pierre/jour par tailleur de pierre ou mineur des profondeurs actif.'},
+ {id:'irrigation',category:'Agriculture',tier:2,icon:'💧',name:'Irrigation des cultures',minutes:6,cost:{knowledge:35,wood:8,stone:5},requires:['pottery'],
+  description:'Canaliser l’eau pour améliorer les récoltes des champs.',
+  effect:'+3 nourriture à chaque récolte mûre des champs.'},
+ {id:'animal_care',category:'Élevage',tier:2,icon:'🐄',name:'Soins des troupeaux',minutes:6,cost:{knowledge:38,food:8},requires:['herbalism'],
+  description:'Comprendre les besoins des vaches après la naissance de leurs veaux.',
+  effect:'+1 lait par vache en lactation et par jour de jeu, si l’éleveur est actif.'},
+ {id:'writing',category:'Savoir',tier:2,icon:'📜',name:'Écriture primitive',minutes:7,cost:{knowledge:40,wood:8},requires:['basketry'],
+  description:'Conserver les découvertes pour accélérer les études.',
+  effect:'+1 savoir/jour par savant actif.'},
+ {id:'aqueducts',category:'Hydraulique',tier:3,icon:'🚰',name:'Canalisations et aqueducs',minutes:8,cost:{knowledge:50,wood:12,stone:16},requires:['irrigation'],
+  description:'Optimiser l’acheminement de l’eau jusqu’aux réservoirs.',
+  effect:'+4 eau/jour supplémentaires par porteur d’eau actif.'},
+ {id:'rotation',category:'Agriculture',tier:3,icon:'🌾',name:'Rotation des cultures',minutes:8,cost:{knowledge:55,food:12},requires:['irrigation'],
+  description:'Préserver les sols et améliorer les rendements des récoltes.',
+  effect:'+4 nourriture à chaque récolte mûre, en plus de l’irrigation.'},
+ {id:'bronze_tools',category:'Outils',tier:3,icon:'⚒️',name:'Outils métalliques primitifs',minutes:10,cost:{knowledge:65,wood:16,stone:18},requires:['carpentry','masonry'],
+  description:'Mettre au point des outils plus solides et efficaces.',
+  effect:'+1 bois/jour par bûcheron et +2 pierre/jour par tailleur actif.'},
+ {id:'archives',category:'Savoir',tier:3,icon:'📚',name:'Archives et méthodes',minutes:10,cost:{knowledge:70,wood:12},requires:['writing'],
+  description:'Classer les observations scientifiques et préserver les connaissances.',
+  effect:'+2 savoir/jour supplémentaires par savant actif.'},
+ {id:'healing',category:'Santé',tier:3,icon:'❤️',name:'Soins organisés',minutes:8,cost:{knowledge:55,food:10},requires:['herbalism'],
+  description:'Organiser les soins des habitants dans toute la tribu.',
+  effect:'+1 santé par habitant et par jour de jeu, en plus des plantes médicinales.'}
+]);
+const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
+const activeWorkshopTechs=async(client,playerId)=>new Set(
+ (await client.query('SELECT tech_id FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL',[playerId]))
+  .rows.map(r=>r.tech_id));
+async function finishWorkshopResearch(client,playerId){
+ const finished=(await client.query(`UPDATE origins_workshop_research
+  SET completed_at=started_at+(duration_ms*interval '1 millisecond')
+  WHERE player_id=$1 AND completed_at IS NULL
+   AND started_at+(duration_ms*interval '1 millisecond')<=now()
+  RETURNING tech_id,scholar_id`,[playerId])).rows;
+ for(const r of finished){
+  const tech=WORKSHOP_BY_ID.get(r.tech_id);
+  if(!tech)continue;
+  if(r.scholar_id){
+   const scholar=(await client.query("SELECT name,job FROM origins_people WHERE id=$1 AND player_id=$2",[r.scholar_id,playerId])).rows[0];
+   if(scholar?.job==='savant')
+    await grantProfessionXp(client,playerId,r.scholar_id,'savant',30+Math.round(tech.cost.knowledge/2),scholar.name);
+  }
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+   [playerId,'research','📚 Recherche terminée : '+tech.name+'. '+tech.effect,worldDay()]);
+ }
+}
+
 // Stockage équilibré V58 : progressif, distinct par catégorie.
 const RESOURCE_CAP_BASE=Object.freeze({wood:160,stone:120,food:100,knowledge:80});
 const RESOURCE_CAP_STORE=Object.freeze({wood:80,stone:60,food:50,knowledge:40});
@@ -140,16 +209,26 @@ function resourceCaps(stores){
   key,RESOURCE_CAP_BASE[key]+RESOURCE_CAP_STORE[key]*count
  ]));
 }
-function bonusForBuildings(counts){
+function bonusForBuildings(counts,techs=new Set()){
  const n=k=>Math.max(0,Number(counts[k]||0));
+ const has=id=>techs.has(id);
  return {
-  passive:{wood:2*Math.min(n('sawmill'),5),food:Math.min(n('gather'),5),stone:0,knowledge:0},
+  passive:{wood:(2+(has('carpentry')?1:0))*Math.min(n('sawmill'),5),
+   food:(1+(has('basketry')?1:0))*Math.min(n('gather'),5),stone:0,knowledge:0},
   storageCaps:{...resourceCaps(n('store')),water:Math.min(10,n('reservoir'))*120},
   storageCap:resourceCaps(n('store')).wood, // compatibilité anciens clients
 
   dailyEnergy:2*Math.min(n('fire'),2),
-  dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0),
-  workerBonus:{woodcutter:n('sawmill')>0?1:0,stonecutter:2*Math.min(3,n('quarry')),scholar:n('work')>0?1:0,fisher:n('port')>0?1:0},
+  dailyHealth:Math.min(n('guard'),2)+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0),
+  workerBonus:{
+   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('bronze_tools')?1:0),
+   stonecutter:2*Math.min(3,n('quarry'))+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('bronze_tools')?2:0),
+   scholar:(n('work')>0?1:0)+(has('writing')?1:0)+(has('archives')?2:0),
+   fisher:n('port')>0?1:0,
+   watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)
+  },
+  cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0),
+  milkYieldBonus:has('animal_care')?1:0,
   animalCapacity:n('pen')*8
  };
 }
@@ -281,6 +360,16 @@ async function init(){
   )`);
   // V58.9 : nom personnalisé conservé pour chaque enclos.
   await pool.query(`ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS custom_name VARCHAR(32)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_workshop_research(
+   player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+   tech_id VARCHAR(40) NOT NULL,
+   started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+   duration_ms BIGINT NOT NULL CHECK(duration_ms>0),
+   completed_at TIMESTAMPTZ,
+   scholar_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
+   PRIMARY KEY(player_id,tech_id)
+  )`);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_workshop_research ON origins_workshop_research(player_id) WHERE completed_at IS NULL');
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_farm_plots (
     building_id BIGINT PRIMARY KEY REFERENCES origins_buildings(id) ON DELETE CASCADE,
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,

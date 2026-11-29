@@ -310,6 +310,10 @@ async function init(){
   await pool.query('ALTER TABLE origins_animals DROP CONSTRAINT IF EXISTS origins_animals_species_check');
   await pool.query("ALTER TABLE origins_animals ADD CONSTRAINT origins_animals_species_check CHECK(species IN ('lapin','cochon','vache','taureau'))");
   await pool.query("UPDATE origins_animals SET species='taureau' WHERE species='vache' AND sex='M'");
+  // Les rencontres déjà en attente sont aussi converties, sans les annuler.
+  await pool.query("UPDATE origins_animal_encounters SET species='taureau' WHERE species='vache' AND sex='M'").catch(e=>{
+    if(e.code!=='42P01')throw e; // Table créée plus bas sur les installations neuves.
+  });
   await pool.query("ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS milk INTEGER NOT NULL DEFAULT 0");
   // Registre permanent : parents, enfants et ancêtres restent connus après un abattage.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_animal_registry (
@@ -394,6 +398,7 @@ async function init(){
     decision VARCHAR(16) CHECK(decision IN ('garder','abattre'))
   )`);
   await pool.query(`ALTER TABLE origins_animal_encounters ADD COLUMN IF NOT EXISTS biome VARCHAR(32)`);
+  await pool.query("UPDATE origins_animal_encounters SET species='taureau' WHERE species='vache' AND sex='M'");
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_people (
     id BIGSERIAL PRIMARY KEY, player_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,
     name VARCHAR(24) NOT NULL, age INTEGER NOT NULL DEFAULT 20,
@@ -1692,10 +1697,13 @@ async function syncVillage(id){
       const penList=(await client.query("SELECT id FROM origins_buildings WHERE player_id=$1 AND kind='pen' ORDER BY id",[id])).rows;
       const pending=(await client.query('SELECT mother_id FROM origins_animal_pregnancies WHERE player_id=$1',[id])).rows;
       const expecting=new Set(pending.map(p=>String(p.mother_id)));
-      const unrelated=(m,d)=>String(m.id)!==String(d.father_id||'')&&
-        String(d.id)!==String(m.mother_id||'')&&
+      const unrelated=(m,d)=>String(m.id)!==String(d.mother_id||'')&&
+        String(d.id)!==String(m.father_id||'')&&
+        String(m.id)!==String(d.father_id||'')&&String(d.id)!==String(m.mother_id||'')&&
         !(m.mother_id&&d.mother_id&&String(m.mother_id)===String(d.mother_id))&&
-        !(m.father_id&&d.father_id&&String(m.father_id)===String(d.father_id));
+        !(m.father_id&&d.father_id&&String(m.father_id)===String(d.father_id))&&
+        !(m.mother_id&&d.father_id&&String(m.mother_id)===String(d.father_id))&&
+        !(m.father_id&&d.mother_id&&String(m.father_id)===String(d.mother_id));
       for(const family of ['lapin','cochon','bovin']){
         let match=null;
         for(const pen of penList){

@@ -629,6 +629,60 @@ app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12
   res.status(e.status||500).json({error:e.status?e.message:'Impossible de créer cet habitant'});
  }finally{client.release()}
 });
+// V58.2 : édition d'un habitant sans réécriture de sa généalogie.
+app.post('/api/admin/tribes/:id/people/:personId/edit',adminAuth,throttle('admin-edit-person',25,60*1000),async(req,res)=>{
+ if(!validAdminId(req.params.id)||!validAdminId(req.params.personId))
+  return res.status(400).json({error:'Identifiants invalides'});
+ const id=Number(req.params.id),personId=Number(req.params.personId);
+ const name=typeof req.body?.name==='string'?req.body.name.trim():'';
+ const {age,sex,job,health,hunger,energy}=req.body||{};
+ if(name.length<2||name.length>24||![...name].every(ch=>ch.charCodeAt(0)>=32))
+  return res.status(400).json({error:'Prénom requis (2 à 24 caractères)'});
+ if(!Number.isSafeInteger(age)||age<0||age>99||!['M','F'].includes(sex)||!professions.includes(job))
+  return res.status(400).json({error:'Âge (0 à 99), sexe ou métier invalide'});
+ if(age<16&&job!=='sans métier')
+  return res.status(400).json({error:'Un enfant de moins de 16 ans ne peut pas avoir de métier'});
+ if(![health,hunger,energy].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100))
+  return res.status(400).json({error:'Santé, faim et énergie doivent être entre 0 et 100'});
+ await syncVillage(id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const old=(await client.query(`SELECT id,name,age,sex,job,health,hunger,energy
+    FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,id])).rows[0];
+  if(!old)throw Object.assign(Error('Habitant introuvable'),{status:404});
+  const active=(await client.query(`SELECT
+    EXISTS(SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL)
+    OR EXISTS(SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL)
+    AS busy`,[id,personId])).rows[0].busy;
+  if(active&&(old.job!==job||age<16))
+   throw Object.assign(Error('Cet habitant est en mission ou sur un chantier : tu ne peux pas changer son métier ni le rendre mineur'),{status:409});
+  if(old.sex!==sex){
+   const related=(await client.query(`SELECT
+     EXISTS(SELECT 1 FROM origins_couples WHERE player_id=$1 AND (mother_id=$2 OR father_id=$2))
+     OR EXISTS(SELECT 1 FROM origins_people WHERE player_id=$1 AND (mother_id=$2 OR father_id=$2))
+     AS related`,[id,personId])).rows[0].related;
+   if(related)throw Object.assign(Error('Le sexe ne peut pas être modifié pour un parent ou un membre de couple afin de préserver la généalogie'),{status:409});
+  }
+  const changedJob=old.job!==job;
+  const person=(await client.query(`UPDATE origins_people
+    SET name=$3,age=$4,aged_at_day=$5,sex=$6,job=$7,
+      training_job=CASE WHEN $8 THEN NULL ELSE training_job END,
+      training_until_day=CASE WHEN $8 THEN NULL ELSE training_until_day END,
+      health=$9,hunger=$10,energy=$11
+    WHERE id=$1 AND player_id=$2
+    RETURNING id,name,age,sex,job,health,hunger,energy`,
+    [personId,id,name,age,worldDay(),sex,job,changedJob,health,hunger,energy])).rows[0];
+  await appendAdminAudit(client,req.account.id,id,'edit_person',
+   {personId,previous:old,updated:person});
+  await client.query('COMMIT');res.json({ok:true,person});
+ }catch(e){
+  await client.query('ROLLBACK');
+  res.status(e.status||500).json({error:e.status?e.message:'Modification impossible'});
+ }finally{client.release()}
+});
 app.post('/api/admin/tribes/:id/people/:personId',adminAuth,throttle('admin-people',35,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id)||!validAdminId(req.params.personId))
   return res.status(400).json({error:'Identifiants invalides'});

@@ -872,6 +872,7 @@ body{background:#0b1c16}
 #game #animalHerd .species-lapin .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#85935a,transparent 70%),linear-gradient(155deg,#5d7949,#263b2b)}
 #game #animalHerd .species-cochon .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#b087625e,transparent 70%),linear-gradient(145deg,#577a48,#293c2b)}
 #game #animalHerd .species-vache .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#929f5a66,transparent 70%),linear-gradient(145deg,#647f49,#25412c)}
+#game #animalHerd .species-taureau .animal-portrait{background:radial-gradient(ellipse at 50% 100%,#94724a7a,transparent 70%),linear-gradient(145deg,#5b573b,#292d23)}
 #game #animalHerd .animal-card-identity{flex:1;min-width:0;display:grid;gap:6px}
 #game #animalHerd .animal-card-identity strong{font-size:19px;color:#ffe1a4;line-height:1.1}
 #game #animalHerd .animal-card-identity small{font-size:11px;color:#d7decc;line-height:1.3}
@@ -952,6 +953,7 @@ body{background:#0b1c16}
 #game #animalHerd .animal-relative.archived{border-style:dashed;opacity:.72}
 #game #animalHerd .animal-genealogy>small{display:block;margin:10px 0 0;color:#d4dfcb;font-size:10px;line-height:1.4}
 @media(min-width:650px){#game #animalsPanel .livestock-filter-bar{gap:9px!important}#game #animalsPanel .livestock-filter{min-height:92px}}
+#game #animalHerd .animal-tree-empty{grid-column:1/-1;color:#cbd9c3;padding:10px;font-size:11px}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.17</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -1964,12 +1966,17 @@ function spawnAnimals(){
   if(!p)continue;
   const lx=p.x-chunk.cx*32,lz=p.y-chunk.cy*32;
   if(lx<0||lx>=32||lz<0||lz>=32)continue;
-  const group=new THREE.Group(),t=a.species==='lapin'?.42:a.species==='cochon'?.74:1.05;
-  const col=a.species==='lapin'?0xc2a788:a.species==='cochon'?0x9c725a:0xb9ad8d;
+  const group=new THREE.Group(),t=a.species==='lapin'?.42:a.species==='cochon'?.74:a.species==='taureau'?1.17:1.05;
+  const col=a.species==='lapin'?0xc2a788:a.species==='cochon'?0x9c725a:a.species==='taureau'?0x755a41:0xb9ad8d;
   addMesh(group,new THREE.SphereGeometry(.46,7,5),material(col),0,.42,0,.95,.65,.65);
   addMesh(group,new THREE.SphereGeometry(.32,7,5),material(col),0,.58,.35,.9,.9,1);
   if(a.species==='lapin')for(const x of [-.16,.16])addMesh(group,cube,material(col),x,.99,.38,.15,.5,.13);
   else for(const x of [-.27,.27])for(const z of [-.25,.25])addMesh(group,cylinder,material(0x655643),x,.18,z,.09,.32,.09);
+  if(a.species==='taureau'){
+   for(const x of [-.23,.23])addMesh(group,new THREE.ConeGeometry(.14,.37,7),material(0xe2d1af),x,.96,.39,1,1,1);
+   addMesh(group,new THREE.SphereGeometry(.12,6,6),material(0x644630),0,.38,.68,1,.75,1);
+  }
+  if(a.species==='vache')addMesh(group,new THREE.SphereGeometry(.16,6,5),material(0xd8a8a0),0,.22,-.1,1,.55,.95);
   group.scale.setScalar(t);worldGroup.add(group);
   herdModels.push({group,x:lx-15.5,z:lz-15.5,y:.36+(Number(chunk.heights?.[lz]?.[lx])||1)*.27,phase:i*2.17,health:a.health});
  }
@@ -3160,7 +3167,7 @@ function renderEnclosureFocus(){
  $('penNameControls').hidden=false;
  if(document.activeElement!==$('penNameInput'))$('penNameInput').value=pen.custom_name||'';
  const residents=(village?.animals||[]).filter(a=>String(a.pen_building_id)===String(pen.id));
- const names=residents.map(a=>(a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':'🐄')+' '+a.species).join(', ');
+ const names=residents.map(a=>(a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':a.species==='taureau'?'🐂':'🐄')+' '+(a.name||a.species)).join(', ');
  info.hidden=false;info.textContent='🐖 '+(pen.custom_name||'Enclos')+' · Parcelle '+pen.x+', '+pen.y
   +' · '+residents.length+'/8 animaux'
   +'\n'+(names||'Aucun animal dans cet enclos. Utilise les listes ci-dessous pour en ajouter.')
@@ -3652,7 +3659,7 @@ function renderTribeStatistics(){
   ['Faim moyenne',a.averageHunger===null?'—':statFormat(a.averageHunger)+' %'],
   ['Soif moyenne',a.averageThirst===null?'—':statFormat(a.averageThirst)+' %']
  ]);
- const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches'};
+ const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches',taureau:'🐂 Taureaux'};
  for(const t of a.species||[])
   statsRow(herd,animalNames[t.species]||t.species,
    statFormat(t.count)+' · ♂'+statFormat(t.males)+' ♀'+statFormat(t.females)+
@@ -4039,7 +4046,10 @@ async function loadVillage(){
   me.append(rel('🐾 Animal sélectionné',byId.get(String(a.id))||{animal_id:a.id,name:a.name,species}));
   const children=document.createElement('div');children.className='animal-family-generation children';
   if(family.length)for(const child of family.slice(0,24))children.append(rel('Descendant',child));
-  else children.append(rel('Descendance',''===a.id?null:null));
+  else {
+   const emptyChild=document.createElement('span');emptyChild.className='animal-tree-empty';
+   emptyChild.textContent='Aucun descendant pour le moment';children.append(emptyChild);
+  }
   lineage.append(grandparents,parents,me,children);tree.append(lineage);
   if(!a.mother_id&&!a.father_id){
    const unknown=document.createElement('small');unknown.textContent='Parents inconnus : animal recueilli ou issu d’une sauvegarde antérieure au suivi généalogique.';tree.append(unknown);

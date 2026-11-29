@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {citizenFitForWork,citizenWorkEfficiency,citizenDailyOutput,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {planHousingAssignments} from './housing-allocation.js';
-import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets} from './citizen-initiatives.js';
+import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets,stockRiskTiming} from './citizen-initiatives.js';
 import {installAsyncRouteSafety} from './async-route.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
@@ -2488,13 +2488,42 @@ async function syncVillage(id){
       netPerHour:Object.fromEntries(statistics.resources.map(q=>[q.key,q.netHour])),
       horizonHours:2
     });
+    const targetValues=effectiveStockTargets(bonuses.storageCaps,updated.auto_stock_targets);
+    const reservedWorkers=new Set([
+      ...workOrders.map(w=>String(w.person_id)),
+      ...constructionSites.filter(w=>w.worker_id).map(w=>String(w.worker_id)),
+      ...expeditions.filter(w=>w.person_id).map(w=>String(w.person_id)),
+      ...(scouting?.person_id?[String(scouting.person_id)]:[]),
+      ...activeCaravans.filter(w=>w.courier_id).map(w=>String(w.courier_id))
+    ]);
+    const stockPlans=statistics.resources.filter(q=>['food','water','wood','stone'].includes(q.key)).map(q=>{
+      const goal=Number(targetValues[q.key]||0);
+      const assigned=workOrders.filter(w=>w.initiative_auto&&w.kind===q.key).map(w=>({
+        personId:w.person_id,name:w.person_name,
+        startedAt:w.started_at,
+        completesAt:new Date(new Date(w.started_at).getTime()+
+          Number(w.outward_ms)+Number(w.work_ms)+Number(w.return_ms)).toISOString(),
+        x:Number(w.x),y:Number(w.y)
+      }));
+      const eligible=currentPeople.filter(p=>Number(p.age)>=16&&Number(p.health)>20&&
+        Number(p.energy)>22&&Number(p.hunger)>18&&Number(p.thirst)>18&&
+        !(p.training_until_day&&Number(p.training_until_day)>worldDay())&&
+        !reservedWorkers.has(String(p.id))&&qualifiedHarvestJob(q.key,p.job,player.race));
+      const timing=stockRiskTiming(q.stock,goal,q.netHour);
+      const atRisk=forecastSummary.some(r=>r.kind===q.key);
+      return {
+        kind:q.key,stock:q.stock,capacity:q.capacity,target:goal,netHour:q.netHour,
+        projected:Math.round(Math.max(0,Math.min(q.capacity,q.stock+q.netHour*2))*10)/10,
+        atRisk,underTarget:q.stock<goal,...timing,assigned,
+        availableWorkers:eligible.length,
+        candidateName:eligible[0]?.name||null,
+        dispatchTodayAvailable:Boolean(updated.auto_initiatives_enabled)&&
+          Number(updated.auto_initiative_day||0)<worldDay()
+      };
+    });
     return {initiatives:{
       forecastHours:2,
-      projected:statistics.resources.filter(q=>['food','water','wood','stone'].includes(q.key)).map(q=>({
-        kind:q.key,netHour:q.netHour,stock:q.stock,
-        projected:Math.max(0,Math.min(q.capacity,q.stock+q.netHour*2)),
-        atRisk:forecastSummary.some(r=>r.kind===q.key)
-      })),
+      projected:stockPlans,
       enabled:Boolean(updated.auto_initiatives_enabled),
       lastDay:Number(updated.auto_initiative_day||0),
       active:workOrders.filter(w=>w.initiative_auto).length,

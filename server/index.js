@@ -24,6 +24,11 @@ const WORLD=2048, CHUNK=32;
 const ACCOUNT_SESSION_DAYS=30;
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').trim().toLowerCase();
 const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD||'';
+// Password reset uses the same externally configured transactional email provider as other apps.
+// Never expose or log credentials or reset codes.
+const RESEND_API_KEY=(process.env.RESEND_API_KEY||'').trim();
+const PASSWORD_RESET_FROM_EMAIL=(process.env.PASSWORD_RESET_FROM_EMAIL||process.env.RESEND_FROM_EMAIL||'').trim();
+const RESET_CODE_TTL_MINUTES=15;
 const emailOk=e=>typeof e==='string'&&e.trim().length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 const passwordOk=p=>typeof p==='string'&&p.length>=12&&p.length<=128;
 async function passwordHash(p){const salt=crypto.randomBytes(16).toString('hex');const key=await scrypt(p,salt,64);return salt+':'+key.toString('hex')}
@@ -515,6 +520,14 @@ async function init(){
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_sessions_account ON origins_account_sessions(account_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_sessions_expiry ON origins_account_sessions(expires_at)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_password_resets (
+    account_id BIGINT PRIMARY KEY REFERENCES origins_accounts(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts SMALLINT NOT NULL DEFAULT 0 CHECK(attempts>=0 AND attempts<=5)
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_password_resets_expiry ON origins_password_resets(expires_at)`);
   if(ADMIN_EMAIL && emailOk(ADMIN_EMAIL) && passwordOk(ADMIN_PASSWORD)){
     const existing=await pool.query('SELECT id FROM origins_accounts WHERE email=$1',[ADMIN_EMAIL]);
     if(!existing.rowCount){const pwd=await passwordHash(ADMIN_PASSWORD);await pool.query("INSERT INTO origins_accounts(email,password_hash,role) VALUES($1,$2,'admin') ON CONFLICT (email) DO NOTHING",[ADMIN_EMAIL,pwd]);console.log('Compte administrateur initialisé');}
@@ -550,6 +563,99 @@ async function auth(req,res,next){
 }
 async function accountAuth(req,res,next){try{const a=await sessionAccount(req);if(!a)return res.status(401).json({error:'Compte non connecté'});req.account=a;next()}catch(e){next(e)}}
 async function adminAuth(req,res,next){try{const a=await sessionAccount(req);if(!a||a.role!=='admin')return res.status(403).json({error:'Accès administrateur refusé'});req.account=a;next()}catch(e){next(e)}}
+// Récupération par e-mail : code à 8 chiffres, 15 minutes, 5 essais et
+// un seul code actif par compte. Les réponses de demande ne divulguent pas
+// si une adresse est inscrite dans le MMO.
+const resetRequestMessage='Si un compte est associé à cette adresse, un code de récupération sera envoyé par e-mail.';
+async function sendPasswordResetEmail(email,code){
+ const text='METROPOLIS ORIGINS MMO\n\n'+
+  'Voici ton code de récupération de mot de passe : '+code+'\n\n'+
+  'Le code est valable '+RESET_CODE_TTL_MINUTES+' minutes et ne peut être utilisé qu’une seule fois.\n'+
+  'Si tu n’as pas demandé ce code, ignore ce message. Ne le partage jamais.';
+ const response=await fetch('https://api.resend.com/emails',{
+  method:'POST',
+  headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json'},
+  body:JSON.stringify({
+    from:PASSWORD_RESET_FROM_EMAIL,to:[email],
+    subject:'Metropolis Origins — récupération du mot de passe',
+    text
+  }),
+  signal:AbortSignal.timeout(10000)
+ });
+ if(!response.ok)throw Error('E-mail de récupération non délivré (statut '+response.status+')');
+}
+app.post('/api/accounts/password-reset/request',
+ throttle('password-reset-request',6,60*60*1000),async(req,res)=>{
+ const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
+ if(!emailOk(email))return res.status(400).json({error:'Entre une adresse e-mail valide.'});
+ // Déclarer une indisponibilité générale sans révéler l'existence des comptes.
+ if(!RESEND_API_KEY||!PASSWORD_RESET_FROM_EMAIL)
+  return res.status(503).json({error:'La récupération par e-mail n’est pas encore configurée sur le serveur.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const account=(await client.query(
+   'SELECT id FROM origins_accounts WHERE email=$1 AND suspended_at IS NULL FOR UPDATE',
+   [email])).rows[0];
+  if(account){
+   const existing=(await client.query('SELECT requested_at FROM origins_password_resets WHERE account_id=$1',[account.id])).rows[0];
+   const cooled=existing&&Date.now()-new Date(existing.requested_at).getTime()<120000;
+   if(!cooled){
+    const code=String(crypto.randomInt(0,100000000)).padStart(8,'0');
+    const codeHash=await passwordHash(code);
+    await sendPasswordResetEmail(email,code);
+    await client.query(`INSERT INTO origins_password_resets(account_id,code_hash,requested_at,expires_at,attempts)
+      VALUES($1,$2,now(),now()+interval '15 minutes',0)
+      ON CONFLICT(account_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,
+        requested_at=EXCLUDED.requested_at,expires_at=EXCLUDED.expires_at,attempts=0`,
+      [account.id,codeHash]);
+   }
+  }
+  await client.query('COMMIT');
+  res.status(202).json({message:resetRequestMessage});
+ }catch(e){
+  await client.query('ROLLBACK');
+  console.error('Échec envoi récupération du compte :',e?.message||'erreur inconnue');
+  // Ne pas distinguer publiquement les adresses existantes.
+  res.status(202).json({message:resetRequestMessage});
+ }finally{client.release()}
+});
+app.post('/api/accounts/password-reset/confirm',
+ throttle('password-reset-confirm',12,15*60*1000),async(req,res)=>{
+ const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
+ const code=req.body?.code,newPassword=req.body?.password;
+ if(!emailOk(email)||typeof code!=='string'||!/^[0-9]{8}$/.test(code)||!passwordOk(newPassword))
+  return res.status(400).json({error:'E-mail, code à 8 chiffres ou mot de passe invalide (12 caractères minimum).'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const account=(await client.query('SELECT id FROM origins_accounts WHERE email=$1 AND suspended_at IS NULL FOR UPDATE',[email])).rows[0];
+  const generic='Code invalide, expiré ou nombre de tentatives dépassé. Demande un nouveau code.';
+  if(!account){
+   await client.query('COMMIT');return res.status(400).json({error:generic});
+  }
+  const reset=(await client.query('SELECT * FROM origins_password_resets WHERE account_id=$1 FOR UPDATE',[account.id])).rows[0];
+  if(!reset||new Date(reset.expires_at).getTime()<=Date.now()||Number(reset.attempts)>=5){
+   await client.query('COMMIT');return res.status(400).json({error:generic});
+  }
+  if(!await passwordVerify(code,reset.code_hash)){
+   await client.query(`UPDATE origins_password_resets SET attempts=attempts+1 WHERE account_id=$1`,[account.id]);
+   await client.query('COMMIT');
+   return res.status(400).json({error:generic});
+  }
+  const newHash=await passwordHash(newPassword);
+  await client.query('UPDATE origins_accounts SET password_hash=$2 WHERE id=$1',[account.id,newHash]);
+  await client.query('DELETE FROM origins_password_resets WHERE account_id=$1',[account.id]);
+  // Révoquer les sessions sur les autres appareils en cas de compte compromis.
+  await client.query('DELETE FROM origins_account_sessions WHERE account_id=$1',[account.id]);
+  await client.query('COMMIT');
+  res.json({ok:true,message:'Mot de passe modifié. Reconnecte-toi avec ton nouveau mot de passe.'});
+ }catch(e){
+  await client.query('ROLLBACK');
+  console.error('Échec validation récupération du compte :',e?.message||'erreur inconnue');
+  res.status(500).json({error:'Impossible de changer le mot de passe pour le moment.'});
+ }finally{client.release()}
+});
 // V37 : inscription, connexion et rattachement explicite des anciennes tribus.
 app.post('/api/accounts/register',throttle('register',6,60*60*1000),async(req,res)=>{
  const email=String(req.body?.email||'').trim().toLowerCase(),password=req.body?.password;
@@ -918,7 +1024,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.11,release:'58.11',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.12,release:'58.12',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -1809,7 +1915,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.11,release:'58.11',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.12,release:'58.12',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

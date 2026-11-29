@@ -3105,7 +3105,7 @@ function spawnVillagers(){
   // Les explorateurs et convoyeurs absents n'apparaissent pas simultanément au village.
   // Les personnes en déplacement ont déjà été retirées avant la limite mobile.
   const variant=visualCitizenVariant(person);
-  if(race!=='dwarf')ensureCitizenModel(race,variant);
+  if(race!=='dwarf'||blender3DPreview)ensureCitizenModel(race,variant);
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
   const home=myBuildings.find(b=>String(b.id)===String(person.home_building_id))||center;
   const candidates=myBuildings.filter(b=>(trained?['work','chief']:(child?['chief','hut','farm']:targets[person.job]||['chief','gather'])).includes(b.kind));
@@ -3138,11 +3138,13 @@ function spawnVillagers(){
   const socialRoute=citizenRoutePoints(citizenFindRoute(origin,meet,pass));
   const needEnd=needDestination?citizenNearbyCell(needDestination,home,pass,i+12):origin;
   const needRoute=citizenRoutePoints(citizenFindRoute(origin,needEnd,pass));
-  const model=race==='dwarf'?makeDwarfCitizen(variant):new THREE.Group(),asset=race==='dwarf'?null:citizenModels.get(race+'_'+variant);
+  const asset=citizenModels.get(race+'_'+variant);
+  const model=race==='dwarf'&&!asset?makeDwarfCitizen(variant):new THREE.Group();
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
-   model.scale.setScalar(citizenScaleNew[race]||.87);
+   model.scale.setScalar(blender3DPreview?(race==='dwarf'?.49:race==='fairy'?.55:.63):(citizenScaleNew[race]||.87));
+   if(blender3DPreview&&!asset.clips.length)model.userData.blenderUnrigged=clone;
    applyCitizenOutfit(clone,child?'idle':citizenProfession(person.job));
    mixer=new THREE.AnimationMixer(clone);actions={};
    for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
@@ -3263,6 +3265,13 @@ function animateVillagers(){
   setCitizenClip(n,clip);
   const dt=Math.min(.06,Math.max(0,now-n.last));n.last=now;
   if(n.mixer)n.mixer.update(dt);
+  if(n.model.userData.dwarfRig)animateDwarfCitizen(n,clip,now);
+  const staticVisual=n.model.userData.blenderUnrigged;
+  if(staticVisual){
+   const t=now*6+n.phase;
+   staticVisual.position.y=clip==='Walk'?Math.abs(Math.sin(t))*.035:0;
+   staticVisual.rotation.z=clip==='Work'?Math.sin(t)*.04:clip==='Walk'?Math.sin(t)*.012:0;
+  }
   n.model.position.set(point.x,point.y+.035,point.z);
   // At overview zoom, keep people visible but suppress overlapping name panels.
   const showNames=camDist<14.5;
@@ -3333,6 +3342,18 @@ const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guar
 const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
 const glbNames={hut:'roundhouse',chief:'chief_hall',store:'granary',work:'workshop',guard:'watchtower',pen:'pen',port:'port',rabbit_trap:'rabbit_trap',fire:'fire',palisade:'palisade',farm:'farm',gather:'gather'};
 const glbLoader=new GLTFLoader();
+// Opt-in Blender collection: ?blender3d=1, with automatic legacy fallback.
+const blender3DPreview=new URLSearchParams(window.location.search).get('blender3d')==='1';
+function loadWorldAsset(folder,name,legacyPath,onSuccess,onFailure){
+ const fail=onFailure||(()=>{});
+ if(blender3DPreview){
+  glbLoader.load('./blender-staging/'+folder+'/'+name+'.glb',onSuccess,undefined,()=>{
+   if(legacyPath)glbLoader.load(legacyPath,onSuccess,undefined,fail);
+   else fail();
+  });
+ }else if(legacyPath)glbLoader.load(legacyPath,onSuccess,undefined,fail);
+}
+
 // V51 : GLB rigged with animated transform joints. 6 races × adult male/female + child male/female.
 // Models are lazy loaded by race and visual variant, preserving bandwidth on mobile.
 const citizenModels=new Map(),citizenLoading=new Set(),citizenFailed=new Set();
@@ -3341,7 +3362,7 @@ function ensureCitizenModel(race,variant){
  const id=race+'_'+variant;
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
  citizenLoading.add(id);
- glbLoader.load('./models/'+race+'_citizen_'+variant+'.glb',gltf=>{
+ loadWorldAsset('models',id,'./models/'+race+'_citizen_'+variant+'.glb',gltf=>{
   citizenLoading.delete(id);
   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;
    for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat?.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
@@ -3359,7 +3380,7 @@ let environmentRequestStarted=false;
 function loadEnvironmentModels(){
  if(environmentRequestStarted)return;environmentRequestStarted=true;
  for(const name of environmentNames){
-  glbLoader.load('./environment/'+name+'.glb',gltf=>{
+  loadWorldAsset('environment',name,'./environment/'+name+'.glb',gltf=>{
    gltf.scene.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=false;
     const mats=Array.isArray(obj.material)?obj.material:[obj.material];
     for(const mat of mats){if(!mat)continue;if(mat.isMeshStandardMaterial){mat.roughness=Math.max(mat.roughness,.68);mat.metalness=Math.min(mat.metalness,.05);}
@@ -3385,7 +3406,7 @@ const requestedBuildings=new Set();
 function ensureBuildingModel(id){
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- glbLoader.load('./models/'+id+'.glb',gltf=>{
+ loadWorldAsset('models',id,'./models/'+id+'.glb',gltf=>{
    const model=gltf.scene;
    model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){

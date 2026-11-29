@@ -2578,7 +2578,7 @@ function citizenNameTag(name){
   citizenNameTextures.set(key,texture);
  }
  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:false}));
- sprite.position.set(0,2.1,0);sprite.scale.set(1.7,.41,1);
+ sprite.position.set(0,3.35,0);sprite.scale.set(1.7,.41,1);sprite.renderOrder=60;
  return sprite;
 }
 // V60.5 — les citoyens suivent leur propre routine à l'échelle de la journée du monde.
@@ -2802,8 +2802,13 @@ function spawnVillagers(){
  }
  npcs=[];if(!worldGroup||!chunk||!village||!player)return;
  const myBuildings=(chunk.buildings||[]).filter(b=>String(b.player_id)===String(player.id));
- if(!myBuildings.length)return;
- const center=myBuildings.find(b=>b.kind==='chief')||myBuildings[0];
+ // V62.16 : une tribu sans bâtiment terminé garde ses habitants visibles sur sa
+ // parcelle d'origine. Ne jamais afficher une tribu dans un secteur étranger.
+ const inHomeSector=Number(player.x)>=chunk.cx*32&&Number(player.x)<(chunk.cx+1)*32&&
+  Number(player.y)>=chunk.cy*32&&Number(player.y)<(chunk.cy+1)*32;
+ if(!myBuildings.length&&!inHomeSector)return;
+ const originFallback={x:Number(player.x),y:Number(player.y),kind:'chief',id:'starting-camp'};
+ const center=myBuildings.find(b=>b.kind==='chief')||myBuildings[0]||originFallback;
  const targets={
   'bûcheron':['sawmill','gather'],'artisan polyvalent':['work','sawmill'],
   'gardien des bois':['gather','sawmill'],'cueilleur':['gather','farm'],
@@ -2869,6 +2874,10 @@ function spawnVillagers(){
    for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
    if(actions.Idle)actions.Idle.play();
   }else citizenFallback(model,race,child);
+  // Signal lumineux discret visible même derrière une forêt dense.
+  const beacon=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),
+   new THREE.MeshBasicMaterial({color:child?0xb7e6ff:0xffe6a3,depthTest:false,depthWrite:false}));
+  beacon.position.y=2.95;beacon.renderOrder=59;beacon.userData.citizenMarker=true;model.add(beacon);
   const marker=new THREE.Mesh(citizenMarkerGeometry,new THREE.MeshBasicMaterial({
    color:child?0xc1daa5:0xf0cd88,transparent:true,opacity:.8,depthTest:false,
    depthWrite:false,side:THREE.DoubleSide
@@ -2900,9 +2909,10 @@ function animateVillagers(){
   let point,clip='Idle';
   // 00h–05h : sommeil, le citoyen rentre dans sa maison ; pas d'avatar dehors.
   const asleep=dayPart<.19||dayPart>=.90;
-  n.model.visible=!asleep;
+  // Les habitants restent repérables en 3D pendant le repos ; aucune simulation modifiée.
+  n.model.visible=true;
   const needsAttention=n.needKind==='rest'||n.needKind==='food'||n.needKind==='water';
-  if(asleep){point=n.home;clip='Sleep'}
+  if(asleep){point=n.home;clip='Idle'}
   else if(needsAttention){
    if(n.needKind==='rest'){
     // Repos : le citoyen reste à proximité de son propre logement.

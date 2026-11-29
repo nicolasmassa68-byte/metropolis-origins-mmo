@@ -2924,6 +2924,122 @@ function citizenRouteAt(points,fraction){
  return {x:a.x+(b.x-a.x)*step,y:a.y+(b.y-a.y)*step,z:a.z+(b.z-a.z)*step};
 }
 function citizenEase(v){const x=Math.max(0,Math.min(1,v));return x*x*(3-2*x)}
+
+/* Nain V63 : personnage 3D low-poly natif Three.js.
+   Silhouette compacte, barbe tressée, accessoires et articulations légères ;
+   aucun changement aux habitants/sauvegardes côté serveur. */
+function makeDwarfCitizen(variant='male'){
+ const child=variant.includes('child'),female=variant.includes('female');
+ const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+ const mats={};
+ const mat=(name,color,metal=0)=>mats[name]||(mats[name]=new THREE.MeshStandardMaterial({color,roughness:metal?.54:.89,metalness:metal}));
+ const leather=mat('leather',0x604030),leatherLight=mat('leatherLight',0x875b3b);
+ const cloth=mat('cloth',female?0x52654c:0x56643c),tunic=mat('tunic',0xb69b77);
+ const dark=mat('dark',0x372d29),skin=mat('skin',0xe8b58c),shadow=mat('shadow',0xc99171);
+ const beard=mat('beard',female?0x7d492c:0xaf6330),beardLight=mat('beardLight',female?0xb47c4b:0xd68940);
+ const gold=mat('gold',0xc8a35d,.46),iron=mat('iron',0x737a7b,.32),cream=mat('cream',0xd7c8a9);
+ const mesh=(parent,geo,m,x,y,z,sx=1,sy=1,sz=1)=>{
+  const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);
+  o.castShadow=true;o.receiveShadow=false;parent.add(o);return o;
+ };
+ const sph=new THREE.SphereGeometry(1,10,8),cyl=new THREE.CylinderGeometry(1,1,1,9),cube=new THREE.BoxGeometry(1,1,1);
+ const cone=new THREE.ConeGeometry(1,1,8);
+ const orb=(p,m,x,y,z,sx,sy,sz)=>mesh(p,sph,m,x,y,z,sx,sy,sz);
+ const box=(p,m,x,y,z,sx,sy,sz)=>mesh(p,cube,m,x,y,z,sx,sy,sz);
+ const rod=(p,m,a,b,r1,r2)=>{
+  const v1=new THREE.Vector3(...a),v2=new THREE.Vector3(...b),dir=v2.clone().sub(v1);
+  const o=mesh(p,new THREE.CylinderGeometry(r1,r2,dir.length(),8),m,...v1.clone().add(v2).multiplyScalar(.5).toArray());
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());return o;
+ };
+ // Les pieds regardent vers +Z, comme les citoyens Three.js existants.
+ const legs=[];
+ for(const sign of [-1,1]){
+  const pivot=new THREE.Group();pivot.position.set(sign*.25,.67,0);body.add(pivot);legs.push(pivot);
+  orb(pivot,cloth,0,-.17,0,.24,.31,.23);
+  box(pivot,leather,0,-.37,.12,.43,.33,.51);
+  box(pivot,leatherLight,0,-.23,.15,.46,.095,.46);
+  box(pivot,dark,0,-.515,.14,.46,.07,.53);
+  box(pivot,gold,0,-.39,.36,.19,.055,.025);
+ }
+ // Corps court et très large, distinct des jambes.
+ orb(body,cloth,0,1.08,-.01,.59,.56,.38);
+ orb(body,tunic,0,1.31,.035,.61,.43,.40);
+ box(body,leather,0,.91,.05,1.09,.16,.71);
+ box(body,gold,0,.92,.44,.28,.22,.07);
+ box(body,dark,0,.92,.48,.16,.10,.08);
+ box(body,leatherLight,0,.63,.36,.41,.42,.09);
+ box(body,gold,0,.61,.423,.19,.065,.028);
+ // Capuche et col de laine, avec épaulettes ouvragées.
+ orb(body,cream,0,1.59,-.085,.64,.20,.43);
+ const arms=[];
+ for(const sign of [-1,1]){
+  const arm=new THREE.Group();arm.position.set(sign*.60,1.49,0);body.add(arm);arms.push(arm);
+  orb(arm,leatherLight,sign*.08,-.09,0,.34,.25,.35);
+  orb(arm,cloth,sign*.15,-.36,0,.235,.30,.23);
+  box(arm,leather,sign*.17,-.55,.02,.37,.31,.38);
+  box(arm,gold,sign*.17,-.44,.22,.27,.055,.034);
+  orb(body,cream,sign*.52,1.57,-.03,.22,.12,.31);
+  // Runes géométriques visibles sur les épaulettes.
+  box(arm,gold,sign*.08,.02,.325,.11,.07,.025);
+ }
+ // Cou, visage nain, nez large, sourcils épais.
+ orb(body,skin,0,1.78,.11,.42,.40,.37);
+ for(const sign of [-1,1]){
+  orb(body,skin,sign*.405,1.79,.105,.115,.15,.105);
+  orb(body,shadow,sign*.245,1.71,.393,.11,.085,.055);
+  orb(body,dark,sign*.175,1.88,.432,.054,.067,.04);
+  orb(body,cream,sign*.160,1.90,.468,.016,.018,.012);
+  const brow=orb(body,beard,sign*.18,2.01,.423,.24,.09,.095);
+  brow.rotation.z=sign*.12;
+ }
+ orb(body,skin,0,1.765,.476,.195,.16,.175);
+ // Casquette de mineur à bande runique.
+ orb(body,leather,0,2.115,.08,.43,.19,.40);
+ box(body,leatherLight,0,2.105,.305,.76,.12,.25);
+ box(body,gold,0,2.115,.445,.13,.115,.03);
+ // Barbe géométrique composée de volumes solides et deux nattes.
+ orb(body,beard,0,1.49,.34,.405,.36,.31);
+ orb(body,beardLight,0,1.29,.40,.29,.26,.23);
+ for(const sign of [-1,1]){
+  const mustache=orb(body,beardLight,sign*.15,1.64,.52,.245,.115,.14);mustache.rotation.z=-sign*.24;
+  if(!female){
+   for(let i=0;i<3;i++){
+    const y=1.36-i*.145;
+    const braid=orb(body,i%2?beardLight:beard,sign*(.205+i*.007),y,.57,.125-i*.01,.12,.12);
+    braid.rotation.z=sign*(i%2?.28:-.24);
+   }
+   box(body,gold,sign*.22,1.00,.585,.15,.08,.15);
+   const tip=mesh(body,new THREE.ConeGeometry(.095,.23,7),beard,sign*.22,.86,.57);
+   tip.rotation.z=Math.PI;
+  }else{
+   // Tresses latérales et barbe raccourcie pour les variantes féminines.
+   for(let i=0;i<3;i++)orb(body,i%2?beardLight:beard,sign*.39,1.64-i*.18,.29,.115,.13,.12);
+   box(body,gold,sign*.39,1.20,.31,.14,.08,.13);
+  }
+ }
+ // Sacoche et outils au dos ; géométrie peu coûteuse pour mobile.
+ box(body,leather, -.49,1.01,-.30,.26,.38,.20);
+ box(body,gold,-.49,1.10,-.41,.13,.06,.035);
+ if(!child){
+  rod(body,leatherLight,[.39,.91,-.43],[.50,1.82,-.50],.042,.042);
+  const pick=box(body,iron,.48,1.84,-.51,.64,.11,.13);pick.rotation.z=-.20;
+  const edge=mesh(body,new THREE.ConeGeometry(.13,.25,6),iron,.17,1.83,-.51);edge.rotation.z=Math.PI/2;
+ }
+ root.userData.dwarfRig={body,legs,arms,child};
+ root.scale.setScalar(child?.66:.87);
+ return root;
+}
+function animateDwarfCitizen(n,clip,now){
+ const rig=n.model.userData.dwarfRig;if(!rig)return;
+ const walk=clip==='Walk',work=clip==='Work',t=now*7+n.phase;
+ const stride=walk?.46:work?.12:.035;
+ rig.legs[0].rotation.x=Math.sin(t)*stride;
+ rig.legs[1].rotation.x=-Math.sin(t)*stride;
+ rig.arms[0].rotation.x=-Math.sin(t)*stride*.8;
+ rig.arms[1].rotation.x=Math.sin(t)*stride*.8+(work?-.18:0);
+ rig.body.position.y=walk?Math.abs(Math.sin(t))*.045:Math.sin(now*1.6+n.phase)*.012;
+}
+
 function spawnVillagers(){
  if(npcGroup?.parent)npcGroup.parent.remove(npcGroup);
  for(const n of npcs){

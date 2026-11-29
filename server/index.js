@@ -224,6 +224,7 @@ async function init(){
     WHEN MOD(p.id,2)=0 THEN 'F' ELSE 'M' END
     FROM ranked r WHERE p.id=r.id AND p.sex IS NULL`);
   await pool.query(`ALTER TABLE origins_people ALTER COLUMN sex SET NOT NULL`);
+  await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS twin_group_id BIGINT`);
   // Les deux premiers habitants de chaque tribu sont les fondateurs, y compris pour les anciennes sauvegardes.
   await pool.query(`WITH ranked AS (SELECT id, ROW_NUMBER() OVER(PARTITION BY player_id ORDER BY id) AS rn FROM origins_people) UPDATE origins_people p SET rename_allowed=TRUE FROM ranked r WHERE p.id=r.id AND r.rn<=2`);
   // Les personnes nées de deux parents connus restent renommables ; les arrivants sans filiation restent verrouillés.
@@ -236,6 +237,32 @@ async function init(){
   )`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_encounter_expedition_unique ON origins_animal_encounters(expedition_id)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_expedition ON origins_expeditions(player_id) WHERE completed_at IS NULL`);
+  // V54 : migration non destructive, couples exclusifs et événements persistants.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_couples(
+    id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    mother_id BIGINT NOT NULL REFERENCES origins_people(id),
+    father_id BIGINT NOT NULL REFERENCES origins_people(id),
+    formed_day INTEGER NOT NULL,next_attempt_day INTEGER NOT NULL,
+    last_birth_day INTEGER,due_day INTEGER,expecting_twins BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT origins_couple_distinct CHECK (mother_id<>father_id),
+    CONSTRAINT origins_couple_unique_mother UNIQUE(player_id,mother_id),
+    CONSTRAINT origins_couple_unique_father UNIQUE(player_id,father_id)
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_stranger_encounters(
+    id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    expedition_id BIGINT UNIQUE REFERENCES origins_expeditions(id),
+    name VARCHAR(24) NOT NULL,age INTEGER NOT NULL,sex CHAR(1) NOT NULL CHECK(sex IN ('M','F')),
+    job VARCHAR(32) NOT NULL DEFAULT 'sans métier',biome VARCHAR(32),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),resolved_at TIMESTAMPTZ,
+    decision VARCHAR(16) CHECK(decision IN ('accueillir','refuser'))
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_village_events(
+    id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    kind VARCHAR(24) NOT NULL,message TEXT NOT NULL,created_day INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_strangers_pending ON origins_stranger_encounters(player_id,resolved_at)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_village_events_owner ON origins_village_events(player_id,id DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_people_owner ON origins_people(player_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_players_xy ON origins_players(x,y)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_buildings_xy ON origins_buildings(x,y)`);

@@ -1,0 +1,186 @@
+/* Construction — cartes horizontales illustrées. Une carte = un bâtiment. */
+#game #construction #modeTools{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ gap:13px!important;
+ width:100%!important;
+ min-width:0!important;
+ margin:14px 0 22px!important;
+}
+#game #construction #modeTools .build-tile{
+ box-sizing:border-box!important;
+ display:grid!important;
+ grid-template-columns:clamp(100px,30%,146px) minmax(0,1fr) 36px!important;
+ grid-template-rows:auto 1fr auto!important;
+ column-gap:13px!important;
+ row-gap:7px!important;
+ align-items:start!important;
+ width:100%!important;
+ min-width:0!important;
+ min-height:158px!important;
+ height:auto!important;
+ padding:12px!important;
+ overflow:hidden!important;
+ background:linear-gradient(125deg,#294b3a,#18382b)!important;
+ border:1px solid rgba(221,196,145,.48)!important;
+ border-radius:17px!important;
+ box-shadow:inset 0 1px 0 #ffffff17,0 6px 20px #00000028!important;
+ cursor:pointer;
+}
+#game #construction #modeTools .build-tile:hover{
+ border-color:rgba(245,212,159,.8)!important;
+ background:linear-gradient(125deg,#335a44,#1e4132)!important;
+}
+#game #construction #modeTools .build-tile:has(.build-select.selected){
+ border-color:#eed09b!important;
+ background:linear-gradient(125deg,#3b6249,#234535)!important;
+ box-shadow:inset 0 0 0 1px #eac48b5c,0 6px 20px #0003!important;
+}
+#game #construction #modeTools .build-visual{
+ display:block!important;
+ position:relative!important;
+ grid-column:1!important;
+ grid-row:1 / 4!important;
+ width:100%!important;
+ height:100%!important;
+ min-height:132px!important;
+ align-self:stretch!important;
+ overflow:hidden!important;
+ border-radius:12px!important;
+ border:1px solid #e8cf9966!important;
+ background:linear-gradient(#6f9684,#274b38)!important;
+ box-shadow:inset 0 0 0 1px #0003!important;
+}
+#game #construction #modeTools .build-visual img{
+ width:100%!important;
+ height:100%!important;
+ min-height:132px!important;
+ object-fit:cover!important;
+ display:block!important;
+ border-radius:11px!important;
+}
+#game #construction #modeTools .build-select{
+ grid-column:2!important;
+ grid-row:1!important;
+ align-self:start!important;
+ justify-self:stretch!important;
+ min-height:40px!important;
+ height:auto!important;
+ margin:0!important;
+ padding:3px 0 0!important;
+ background:transparent!important;
+ color:#fbeac8!important;
+ border:0!important;
+ border-radius:0!important;
+ box-shadow:none!important;
+ font-size:clamp(17px,2.1vw,22px)!important;
+ font-weight:800!important;
+ line-height:1.26!important;
+ text-align:left!important;
+ white-space:normal!important;
+ overflow-wrap:normal!important;
+ word-break:normal!important;
+ letter-spacing:-.02em;
+}
+#game #construction #modeTools .build-select.selected{
+ background:transparent!important;
+ color:#ffe2ab!important;
+}
+#game #construction #modeTools .build-select:disabled{
+ color:#d5d3c6!important;
+ opacity:.7!important;
+}
+#game #construction #modeTools .build-help{
+ grid-column:3!important;
+ grid-row:1!important;
+ align-self:start!important;
+ justify-self:end!important;
+ width:36px!important;
+ min-width:36px!important;
+ height:38px!important;
+ min-height:38px!important;
+ border:1px solid #b0ba9573!important;
+ border-radius:10px!important;
+ padding:0!important;
+ color:#ffe4ad!important;
+ background:#31513d!important;
+ font-size:16px!important;
+}
+#game #construction #modeTools .build-caption{
+ grid-column:2 / 4!important;
+ grid-row:2!important;
+ align-self:start!important;
+ width:100%!important;
+ min-width:0!important;
+ padding:0!important;
+ margin:0!important;
+ color:#d8e6d7!important;
+ font-size:13px!important;
+ line-height:1.5!important;
+ overflow-wrap:break-word!important;
+}
+#game #construction #modeTools .build-price{
+ grid-column:2 / 4!important;
+ grid-row:3!important;
+ align-self:end!important;
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ min-height:0!important;
+ margin:0!important;
+ padding:9px 10px!important;
+ border-radius:10px!important;
+ background:rgba(11,35,25,.66)!important;
+ border:1px solid #b0c2a738!important;
+ color:#ffe3b2!important;
+ font-size:12px!important;
+ line-height:1.5!important;
+ white-space:normal!important;
+ overflow-wrap:break-word!important;
+}
+#game #construction #modeTools .build-tile.build-unavailable{
+ filter:none!important;
+ opacity:.78!important;
+}
+#game #construction #modeTools .build-tile.build-unavailable .build-visual{
+ filter:saturate(.6)!important;
+}
+#game #construction #modeTools .build-tile .build-portrait{display:none!important}
+@media(min-width:900px){
+ #game #construction #modeTools{grid-template-columns:minmax(0,1fr)!important;}
+ #game #construction #modeTools .build-tile{min-height:174px!important;}
+ #game #construction #modeTools .build-visual{min-height:150px!important;}
+ #game #construction #modeTools .build-visual img{min-height:150px!important;}
+}
+@media(max-width:520px){
+ #game #construction #modeTools{gap:10px!important;}
+ #game #construction #modeTools .build-tile{
+  grid-template-columns:106px minmax(0,1fr) 34px!important;
+  column-gap:9px!important;
+  row-gap:6px!important;
+  padding:10px!important;
+  min-height:148px!important;
+ }
+ #game #construction #modeTools .build-visual,#game #construction #modeTools .build-visual img{
+  min-height:125px!important;
+ }
+ #game #construction #modeTools .build-select{
+  font-size:16px!important;
+  line-height:1.24!important;
+ }
+ #game #construction #modeTools .build-help{
+  width:32px!important;min-width:32px!important;height:36px!important;min-height:36px!important;
+ }
+ #game #construction #modeTools .build-caption{font-size:12px!important;line-height:1.42!important}
+ #game #construction #modeTools .build-price{font-size:11px!important;padding:7px!important}
+}
+@media(max-width:375px){
+ #game #construction #modeTools .build-tile{
+  grid-template-columns:92px minmax(0,1fr) 29px!important;
+  column-gap:7px!important;
+  padding:8px!important;
+ }
+ #game #construction #modeTools .build-visual,#game #construction #modeTools .build-visual img{min-height:120px!important}
+ #game #construction #modeTools .build-select{font-size:15px!important}
+ #game #construction #modeTools .build-help{width:28px!important;min-width:28px!important;height:32px!important;min-height:32px!important}
+}

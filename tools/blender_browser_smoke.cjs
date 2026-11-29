@@ -45,7 +45,7 @@ const path=require('node:path');
  }
  // Verify the actual game enables Blender by default (not only the standalone viewer).
  await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>localStorage.getItem('metropolis_blender3d_preference')!==undefined,{timeout:10000}).catch(()=>{});
+ await page.waitForFunction(()=>localStorage.getItem('metropolis_blender3d_v64')!==undefined,{timeout:10000}).catch(()=>{});
  const hasToggle=await page.locator('#blender3DToggle').count();
  if(!hasToggle)throw Error('Blender graphics switch missing in real game');
  await page.waitForFunction(()=>document.querySelector('#blender3DToggle')?.textContent?.includes('Revenir aux graphismes actuels'),{timeout:20000});

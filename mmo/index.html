@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.16 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.17 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -812,7 +812,7 @@ body{background:#0b1c16}
 #game #tradePanel .trade-card .trade-buttons{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 #game #tradePanel .trade-card button{min-height:42px}
 
-/* V58.16 — Élevage immersif, cartes tactiles et vraies récompenses d'abattage */
+/* V58.17 — Élevage immersif, cartes tactiles et vraies récompenses d'abattage */
 #game #animalsPanel{--animal-gold:#eac48b;--animal-ink:#10291e;color:#f5efdf}
 #game #animalsPanel .livestock-hero{
  position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
@@ -912,7 +912,47 @@ body{background:#0b1c16}
  #game #animalHerd .animal-meter-line{grid-template-columns:67px minmax(0,1fr) 38px;gap:5px}
  #game #animalHerd .animal-actions strong{font-size:11px}
 }
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.16</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+
+/* V58.17 — filtres interactifs, fiches individuelles et lignées */
+#game #animalsPanel .livestock-filter-bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:8px 4px!important}
+#game #animalsPanel .livestock-filter{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:9px 1px!important;min-width:0!important;min-height:77px;border:1px solid transparent!important;border-radius:12px!important;background:transparent!important;color:#f9e1b5!important}
+#game #animalsPanel .livestock-filter.active{border-color:#e4bf79!important;background:linear-gradient(180deg,#477048,#254b32)!important;box-shadow:inset 0 0 8px #f4d39622}
+#game #animalsPanel .livestock-filter:focus-visible{outline:2px solid #ffdc97;outline-offset:2px}
+#game #animalsPanel .livestock-filter-emoji{font-size:clamp(20px,5.3vw,31px);line-height:1.2}
+#game #animalsPanel .livestock-filter strong{font-size:17px;font-variant-numeric:tabular-nums}
+#game #animalsPanel .livestock-filter small{font-size:clamp(8px,2.4vw,11px);font-weight:500;line-height:1.2;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#game #animalsPanel #animalMilkSummary{display:grid;gap:7px;background:linear-gradient(130deg,#213e38,#1d4b48)!important;border:1px solid #9aada58a!important;border-radius:14px!important;padding:12px!important;margin:0 0 13px!important}
+#game #animalsPanel #animalMilkSummary strong{color:#ebf9e4;font-size:14px}
+#game #animalsPanel #animalMilkSummary small{color:#cfdfdd;line-height:1.45}
+#game #animalsPanel #animalMilkSummary button{min-height:43px;white-space:normal!important;text-align:center;border-color:#95b9a2!important;background:#275748!important}
+#game #animalHerd .animal-card[hidden]{display:none!important}
+#game #animalHerd .animal-profile{width:100%;border:1px solid #aeb5896d;border-radius:12px;background:#102e24d9;overflow:hidden}
+#game #animalHerd .animal-profile>summary{cursor:pointer;display:block;padding:13px 10px;color:#ffe1a3;font-size:12px;font-weight:800;list-style-position:inside}
+#game #animalHerd .animal-profile[open]>summary{border-bottom:1px solid #9c9b7955}
+#game #animalHerd .animal-profile-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}
+#game #animalHerd .animal-profile-stats>div{display:grid;gap:4px;min-width:0;padding:9px 10px;background:#274535;border:1px solid #788e6e55;border-radius:10px}
+#game #animalHerd .animal-profile-stats small{font-size:10px;color:#d0dcca}
+#game #animalHerd .animal-profile-stats strong{font-size:12px;color:#fff0d0;overflow-wrap:anywhere}
+#game #animalHerd .animal-rename{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:11px 12px}
+#game #animalHerd .animal-rename label{grid-column:1/-1;color:#eacb8c;font-weight:700;font-size:12px}
+#game #animalHerd .animal-rename input{min-width:0;width:100%;min-height:43px;background:#213d30;color:#fff0d5;border:1px solid #a2b17d;border-radius:9px;padding:8px 10px}
+#game #animalHerd .animal-rename button{background:#436f4c!important;border-color:#aab87e!important}
+#game #animalHerd .animal-reproduction{padding:10px 12px 12px;border-top:1px solid #8a9e7855}
+#game #animalHerd .animal-reproduction>strong{font-size:13px;color:#ffe0a6}
+#game #animalHerd .animal-reproduction p{margin:8px 0 0;font-size:11px;line-height:1.6;color:#e2e8d5}
+#game #animalHerd .animal-genealogy{padding:13px 10px;border-top:1px solid #8a9e7855}
+#game #animalHerd .animal-genealogy>strong{display:block;color:#ffe0a6;font-size:13px;margin:0 0 11px}
+#game #animalHerd .animal-family-tree{display:grid;gap:8px}
+#game #animalHerd .animal-family-generation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#game #animalHerd .animal-family-generation.grandparents{grid-template-columns:repeat(2,minmax(0,1fr))}
+#game #animalHerd .animal-family-generation.children{grid-template-columns:repeat(2,minmax(0,1fr))}
+#game #animalHerd .animal-family-generation>.animal-relative{min-width:0;display:grid;gap:3px;padding:7px;background:#284936b0;border:1px solid #9ba77a66;border-radius:9px}
+#game #animalHerd .animal-relative small{font-size:9px;line-height:1.3;color:#c8d8c6}
+#game #animalHerd .animal-relative b{font-size:11px;color:#ffe2ae;overflow-wrap:anywhere}
+#game #animalHerd .animal-relative.archived{border-style:dashed;opacity:.72}
+#game #animalHerd .animal-genealogy>small{display:block;margin:10px 0 0;color:#d4dfcb;font-size:10px;line-height:1.4}
+@media(min-width:650px){#game #animalsPanel .livestock-filter-bar{gap:9px!important}#game #animalsPanel .livestock-filter{min-height:92px}}
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.17</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -1065,7 +1105,7 @@ body{background:#0b1c16}
  <label for="penNameInput">✏️ Nom de cet enclos</label>
  <div class="farm-bar"><input id="penNameInput" type="text" minlength="2" maxlength="32" placeholder="Ex. Prairie des lapins"/><button id="penRenameButton" type="button" class="primary">Renommer</button></div>
 </div>
-<div id="animalSummary" class="quick-summary">Aucun animal pour le moment.</div><div id="animalFoodSummary" class="guide">🍎 Consommation des animaux…</div><div id="animalHerd" class="jobs"></div></div><div id="farmPanel" class="card panel" aria-label="Gestion des cultures">
+<div id="animalSummary" class="quick-summary">Aucun animal pour le moment.</div><div id="animalFoodSummary" class="guide">🍎 Consommation des animaux…</div><div id="animalMilkSummary" class="guide">🥛 Production laitière…</div><div id="animalHerd" class="jobs"></div></div><div id="farmPanel" class="card panel" aria-label="Gestion des cultures">
  <div class="panel-head"><h2>🌱 Cultiver un champ</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div>
  <div id="farmSummary" class="building-detail-banner">Sélectionne un champ sur la carte.</div>
  <label for="farmChoose">🌾 Champ à gérer</label>
@@ -1130,7 +1170,7 @@ body{background:#0b1c16}
  <section class="stats-section"><h3>🏛️ Bâtiments et chantiers</h3><div id="statsBuildings"></div></section>
  <section class="stats-section"><h3>🌱 Cultures et récoltes</h3><div id="statsCrops"></div></section>
  <section class="stats-section"><h3>🧭 Exploration du monde</h3><div id="statsExploration"></div></section>
-</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.16</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
+</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.17</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
  <p class="danger-warning"><strong>Attention : action irréversible.</strong> Tous tes citoyens, bâtiments, ressources, animaux, métiers, missions, découvertes et progrès seront supprimés définitivement. Ton compte et son adresse e-mail seront conservés. Une nouvelle tribu repartira de zéro dans le même monde, avec deux fondateurs.</p>
@@ -3673,6 +3713,8 @@ $('statsRefresh').onclick=async()=>{
 $('statsPeople').onclick=()=>showPanel('villagers',true);
 $('statsFarms').onclick=()=>showPanel('farmPanel',true);
 
+let herdSelectedSpecies='all';
+let animalProfileOpenId=null;
 async function loadVillage(){
  village=await call('/api/village');
  worldClockSyncedAt=Date.now();renderWorldClock();
@@ -3737,27 +3779,76 @@ async function loadVillage(){
    +' · 👥 Habitants '+rate(hourly.citizens)+'/h'
    +' · 🐾 Animaux '+rate(hourly.animals)+'/h. Les champs et métiers produisent par jour de jeu.';
 
- // V58.16 : tableau de bord compact, lisible et fidèle aux données serveur.
+ // V58.17 : tableau de bord compact, lisible et fidèle aux données serveur.
+
+ // V58.17 : cliquer une espèce pour afficher uniquement ses animaux, sans perdre les autres.
  const animalCounts={
   lapin:creatures.filter(a=>a.species==='lapin').length,
   cochon:creatures.filter(a=>a.species==='cochon').length,
-  vache:creatures.filter(a=>a.species==='vache').length
+  vache:creatures.filter(a=>a.species==='vache').length,
+  taureau:creatures.filter(a=>a.species==='taureau').length
  };
  const herdSummary=$('animalSummary');
- herdSummary.innerHTML='<div class="livestock-counts">'
-  +'<div><span>🐇</span><strong>'+animalCounts.lapin+'</strong><small>Lapins</small></div>'
-  +'<div><span>🐖</span><strong>'+animalCounts.cochon+'</strong><small>Cochons</small></div>'
-  +'<div><span>🐄</span><strong>'+animalCounts.vache+'</strong><small>Vaches</small></div></div>'
-  +'<div class="livestock-overview"><span>🏡 Places <b>'+creatures.length+' / '+(Number(village.animalCapacity)||0)+'</b></span>'
+ herdSummary.replaceChildren();
+ const filterBar=document.createElement('div');filterBar.className='livestock-filter-bar';
+ for(const [key,icon,title] of [
+  ['all','🐾','Tous'],['lapin','🐇','Lapins'],['cochon','🐖','Cochons'],['vache','🐄','Vaches'],['taureau','🐂','Taureaux']
+ ]){
+  const btn=document.createElement('button');btn.type='button';
+  btn.className='livestock-filter'+(herdSelectedSpecies===key?' active':'');
+  btn.setAttribute('aria-pressed',String(herdSelectedSpecies===key));
+  btn.setAttribute('aria-label','Afficher '+title.toLowerCase());
+  const emoji=document.createElement('span');emoji.className='livestock-filter-emoji';emoji.textContent=icon;
+  const amount=document.createElement('strong');amount.textContent=key==='all'?creatures.length:animalCounts[key];
+  const label=document.createElement('small');label.textContent=title;
+  btn.append(emoji,amount,label);
+  btn.onclick=()=>{
+   herdSelectedSpecies=key;
+   herdSummary.querySelectorAll('.livestock-filter').forEach(button=>{
+    button.classList.toggle('active',button===btn);
+    button.setAttribute('aria-pressed',String(button===btn));
+   });
+   const herd=$('animalHerd');
+   herd.querySelectorAll('.animal-card').forEach(card=>{
+    card.hidden=key!=='all'&&!card.classList.contains('species-'+key);
+   });
+   const empty=$('animalFilterEmpty');
+   if(empty)empty.hidden=key==='all'||animalCounts[key]>0;
+  };
+  filterBar.append(btn);
+ }
+ herdSummary.append(filterBar);
+ const overview=document.createElement('div');overview.className='livestock-overview';
+ overview.innerHTML='<span>🏡 Places <b>'+creatures.length+' / '+(Number(village.animalCapacity)||0)+'</b></span>'
   +'<span>🪵 Enclos <b>'+pens.length+'</b></span>'
   +'<span>🪤 Pièges <b>'+(Number(village.traps)||0)+'</b></span>'
   +'<span class="'+(village.activeBreeder?'breeder-active':'breeder-inactive')+'">'
-  +(village.activeBreeder?'✓ Éleveur actif':'⚠ Sans éleveur')+'</span></div>';
+  +(village.activeBreeder?'✓ Éleveur actif':'⚠ Sans éleveur')+'</span>';
+ herdSummary.append(overview);
  const foodSummary=$('animalFoodSummary');
  foodSummary.innerHTML='<strong>🍎 Consommation du troupeau</strong>'
   +'<div class="livestock-food-rate">'+rate(hourly.animals)+' <small>nourriture / heure réelle</small></div>'
-  +'<div class="livestock-species-rates"><span>🐇 0,25/h</span><span>🐖 0,5/h</span><span>🐄 1/h</span></div>'
-  +'<small>Un éleveur améliore les soins, l’hygiène et l’accès à l’eau.</small>';
+  +'<div class="livestock-species-rates"><span>🐇 0,25/h</span><span>🐖 0,5/h</span><span>🐄 1/h</span><span>🐂 1,2/h</span></div>'
+  +'<small>Les éleveurs améliorent les soins, l’hygiène et l’accès à l’eau.</small>';
+ const milkStock=Math.max(0,Number(r.milk)||0),milkCapacity=Number(village.milkCapacity)||40;
+ const milkCows=creatures.filter(a=>a.species==='vache'&&
+   Number(a.lactation_until_day||0)>Number(village.world?.day||0));
+ const milk=document.getElementById('animalMilkSummary');milk.replaceChildren();
+ const milkTitle=document.createElement('strong');milkTitle.textContent='🥛 Lait : '+milkStock+' / '+milkCapacity+' unités';
+ const milkHelp=document.createElement('small');
+ milkHelp.textContent=milkCows.length+' vache(s) en lactation · Production après la naissance d’un veau, si la vache est en bonne santé et qu’un éleveur est actif.';
+ const convert=document.createElement('button');convert.type='button';
+ convert.textContent='🧺 Transformer le lait en nourriture (1 🥛 = 1 🍎)';
+ const availableToConvert=Math.min(milkStock,Math.max(0,Number(storageCaps.food||100)-Number(r.food||0)));
+ convert.disabled=availableToConvert<1;
+ convert.onclick=async()=>{
+  convert.disabled=true;
+  try{
+   const res=await call('/api/animals/milk/convert','POST',{amount:availableToConvert});
+   status('🥛 '+res.converted+' lait transformé en nourriture.');await loadVillage();
+  }catch(e){status('⚠️ '+e.message);await loadVillage()}
+ };
+ milk.append(milkTitle,milkHelp,convert);
  const encounters=$('encounterChoices');encounters.replaceChildren();
  for(const e of pending){
   const box=document.createElement('div');box.className='guide';
@@ -3786,15 +3877,23 @@ async function loadVillage(){
  updateTrapEnclosure();
 
  const herd=$('animalHerd');herd.replaceChildren();
- const animalIcons={lapin:'🐇',cochon:'🐖',vache:'🐄'};
- const animalNames={lapin:'Lapin',cochon:'Cochon',vache:'Vache'};
- const slaughterYields=village.slaughterYields||{lapin:8,cochon:28,vache:40};
+ const animalIcons={lapin:'🐇',cochon:'🐖',vache:'🐄',taureau:'🐂'};
+ const animalNames={lapin:'Lapin',cochon:'Cochon',vache:'Vache',taureau:'Taureau'};
+ const slaughterYields=village.slaughterYields||{lapin:8,cochon:28,vache:40,taureau:45};
+ const registry=village.animalRegistry||[];
+ const byId=new Map(registry.map(node=>[String(node.animal_id),node]));
+ const animalName=node=>node?(node.name||(animalNames[node.species]||'Animal')+' n°'+node.animal_id):'Inconnu';
+ const alive=new Set(creatures.map(node=>String(node.id)));
+ const animalAge=a=>Math.max(0,Number(village.world?.day||0)-Number(a.created_day||0));
  const roomForFood=Math.max(0,Number(storageCaps.food||100)-Number(r.food||0));
+ if(!creatures.length){const empty=document.createElement('p');empty.className='animal-storage-note';empty.textContent='Aucun animal dans tes enclos. Explore ou utilise tes pièges pour former un troupeau.';herd.append(empty)}
+ const noMatch=document.createElement('p');noMatch.id='animalFilterEmpty';noMatch.className='animal-storage-note';noMatch.textContent='Aucun animal de cette espèce dans la tribu.';noMatch.hidden=herdSelectedSpecies==='all'||animalCounts[herdSelectedSpecies]>0;herd.append(noMatch);
  for(const a of creatures){
   const species=animalNames[a.species]?a.species:'lapin';
   const fullYield=Math.max(0,Number(slaughterYields[a.species]||0));
   const gain=Math.min(roomForFood,fullYield);
   const row=document.createElement('article');row.className='person animal-card species-'+species;
+  row.hidden=herdSelectedSpecies!=='all'&&herdSelectedSpecies!==species;
   const header=document.createElement('div');header.className='animal-card-header';
   const portrait=document.createElement('div');portrait.className='animal-portrait';portrait.setAttribute('aria-hidden','true');
   portrait.textContent=animalIcons[species];
@@ -3848,6 +3947,104 @@ async function loadVillage(){
    line.append(label,track,count);meters.append(line);
   }
   row.append(meters);
+
+  // Fiche individuelle : identité, naissance, reproduction, lactation et lignée persistante.
+  const profile=document.createElement('details');profile.className='animal-profile';
+  profile.open=animalProfileOpenId===String(a.id);
+  const profileToggle=document.createElement('summary');profileToggle.textContent='📜 Fiche complète · Statistiques et généalogie';
+  profile.append(profileToggle);
+  profile.addEventListener('toggle',()=>{
+   if(profile.open)animalProfileOpenId=String(a.id);
+   else if(animalProfileOpenId===String(a.id))animalProfileOpenId=null;
+  });
+  const stats=document.createElement('div');stats.className='animal-profile-stats';
+  const family=registry.filter(x=>String(x.mother_id||'')===String(a.id)||String(x.father_id||'')===String(a.id));
+  const addStat=(label,value)=>{
+   const item=document.createElement('div');
+   const title=document.createElement('small');title.textContent=label;
+   const content=document.createElement('strong');content.textContent=String(value);
+   item.append(title,content);stats.append(item);
+  };
+  addStat('Identifiant','#'+a.id);
+  addStat('Espèce',animalNames[species]);
+  addStat('Sexe',a.sex==='F'?'Femelle ♀':'Mâle ♂');
+  addStat('Âge',animalAge(a)+' jours de jeu');
+  addStat('Origine',a.source||'inconnue');
+  addStat('Santé',a.health+' %');
+  addStat('Descendants',family.length);
+  addStat('Naissances',Number(a.births_count)||0);
+  if(species==='vache'){
+   addStat('Lait récolté (total)',Number(a.milk_total)||0);
+   addStat('Lactation',Number(a.lactation_until_day||0)>Number(village.world?.day||0)
+    ?'Active · '+(Number(a.lactation_until_day)-Number(village.world?.day||0))+' jours restants':'Inactive');
+  }
+  profile.append(stats);
+  const rename=document.createElement('form');rename.className='animal-rename';
+  const renameLabel=document.createElement('label');renameLabel.textContent='✏️ Nom de cet animal';
+  const renameInput=document.createElement('input');renameInput.type='text';renameInput.minLength=2;renameInput.maxLength=32;
+  renameInput.value=a.name||'';renameInput.placeholder=animalNames[species]+' n°'+a.id;
+  renameInput.setAttribute('aria-label','Nouveau nom de cet animal');
+  const renameButton=document.createElement('button');renameButton.type='submit';renameButton.textContent='Renommer';
+  rename.append(renameLabel,renameInput,renameButton);
+  rename.onsubmit=async event=>{
+   event.preventDefault();const name=renameInput.value.trim();if(name.length<2)return status('⚠️ Le nom doit avoir au moins 2 caractères.');
+   renameButton.disabled=true;animalProfileOpenId=String(a.id);
+   try{await call('/api/animals/rename','POST',{id:Number(a.id),name});status('✏️ '+name+' a été renommé.');await loadVillage()}
+   catch(e){status('⚠️ '+e.message);renameButton.disabled=false}
+  };
+  profile.append(rename);
+  const reproduction=document.createElement('div');reproduction.className='animal-reproduction';
+  const repTitle=document.createElement('strong');repTitle.textContent='🪺 Reproduction et croissance';
+  const repText=document.createElement('p');
+  const maturity={lapin:5,cochon:9,vache:14,taureau:14};
+  const adult=animalAge(a)>=maturity[species];
+  let repStatus=adult?'Adulte':'Jeune · maturité dans '+(maturity[species]-animalAge(a))+' jours de jeu';
+  if(a.sex==='F'&&a.due_day){
+   repStatus='Gestation en cours · naissance prévue au jour '+a.due_day;
+   if(Number(a.due_day)<=Number(village.world?.day||0))repStatus+=' (en attente d’une place dans l’enclos)';
+  }else if(a.sex==='F'&&a.last_birth_day){
+   repStatus+=' · Dernière naissance : jour '+a.last_birth_day;
+  }
+  if(a.sex==='M')repStatus+=' · Reproducteur potentiel';
+  repText.textContent=repStatus+'. Les couples doivent vivre dans le même enclos, être en bonne santé, adultes, sans parenté directe et disposer d’un éleveur.';
+  reproduction.append(repTitle,repText);
+  if(species==='vache'){
+   const lactation=document.createElement('p');
+   lactation.textContent='🥛 Après une naissance : jusqu’à 18 jours de lactation. Une vache saine et abreuvée produit 2 laits par jour de jeu si un éleveur est présent.';
+   reproduction.append(lactation);
+  }
+  profile.append(reproduction);
+  const tree=document.createElement('div');tree.className='animal-genealogy';
+  const treeTitle=document.createElement('strong');treeTitle.textContent='🌳 Arbre généalogique';tree.append(treeTitle);
+  const mother=byId.get(String(a.mother_id)),father=byId.get(String(a.father_id));
+  const lineage=document.createElement('div');lineage.className='animal-family-tree';
+  const rel=(label,node)=>{
+   const card=document.createElement('div');card.className='animal-relative'+(node&&!alive.has(String(node.animal_id))?' archived':'');
+   const caption=document.createElement('small');caption.textContent=label;
+   const value=document.createElement('b');value.textContent=animalName(node);
+   card.append(caption,value);
+   if(node&&!alive.has(String(node.animal_id))){
+    const history=document.createElement('small');history.textContent='Archives du troupeau';card.append(history);
+   }
+   return card;
+  };
+  const grandparents=document.createElement('div');grandparents.className='animal-family-generation grandparents';
+  grandparents.append(rel('Grand-mère maternelle',mother&&byId.get(String(mother.mother_id))),
+   rel('Grand-père maternel',mother&&byId.get(String(mother.father_id))),
+   rel('Grand-mère paternelle',father&&byId.get(String(father.mother_id))),
+   rel('Grand-père paternel',father&&byId.get(String(father.father_id))));
+  const parents=document.createElement('div');parents.className='animal-family-generation';
+  parents.append(rel('Mère',mother),rel('Père',father));
+  const me=document.createElement('div');me.className='animal-family-generation';
+  me.append(rel('🐾 Animal sélectionné',byId.get(String(a.id))||{animal_id:a.id,name:a.name,species}));
+  const children=document.createElement('div');children.className='animal-family-generation children';
+  if(family.length)for(const child of family.slice(0,24))children.append(rel('Descendant',child));
+  else children.append(rel('Descendance',''===a.id?null:null));
+  lineage.append(grandparents,parents,me,children);tree.append(lineage);
+  if(!a.mother_id&&!a.father_id){
+   const unknown=document.createElement('small');unknown.textContent='Parents inconnus : animal recueilli ou issu d’une sauvegarde antérieure au suivi généalogique.';tree.append(unknown);
+  }
+  profile.append(tree);row.append(profile);
   const actions=document.createElement('div');actions.className='animal-actions';
   const care=document.createElement('button');care.type='button';care.className='animal-care';
   const careName=document.createElement('strong');careName.textContent='🌿 Nourrir / soigner';

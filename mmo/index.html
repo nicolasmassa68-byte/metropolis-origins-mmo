@@ -954,6 +954,7 @@ body{background:#0b1c16}
 #game #animalHerd .animal-genealogy>small{display:block;margin:10px 0 0;color:#d4dfcb;font-size:10px;line-height:1.4}
 @media(min-width:650px){#game #animalsPanel .livestock-filter-bar{gap:9px!important}#game #animalsPanel .livestock-filter{min-height:92px}}
 #game #animalHerd .animal-tree-empty{grid-column:1/-1;color:#cbd9c3;padding:10px;font-size:11px}
+#game #animalHerd .animal-description{margin:0;padding:4px 12px 9px;color:#d4e0cc;font-size:11px;line-height:1.55}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.17</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -3979,13 +3980,21 @@ async function loadVillage(){
   addStat('Origine',a.source||'inconnue');
   addStat('Santé',a.health+' %');
   addStat('Descendants',family.length);
-  addStat('Naissances',Number(a.births_count)||0);
+  addStat(a.sex==='F'?'Mises bas':'Reproductions',Number(a.births_count)||0);
   if(species==='vache'){
    addStat('Lait récolté (total)',Number(a.milk_total)||0);
    addStat('Lactation',Number(a.lactation_until_day||0)>Number(village.world?.day||0)
     ?'Active · '+(Number(a.lactation_until_day)-Number(village.world?.day||0))+' jours restants':'Inactive');
   }
   profile.append(stats);
+  const descriptions={
+   lapin:'Animal vif et discret. Se reproduit rapidement quand une femelle et un mâle adultes partagent un enclos.',
+   cochon:'Animal robuste, nécessitant de la nourriture et de l’eau. Les portées sont suivies individuellement dans le registre.',
+   vache:'Femelle bovine. Une naissance déclenche la lactation ; le lait est produit seulement si ses besoins sont satisfaits et qu’un éleveur est présent.',
+   taureau:'Bovin mâle reproducteur. Il peut féconder une vache adulte du même enclos, si aucun lien familial proche ne les unit.'
+  };
+  const description=document.createElement('p');description.className='animal-description';
+  description.textContent=descriptions[species];profile.append(description);
   const rename=document.createElement('form');rename.className='animal-rename';
   const renameLabel=document.createElement('label');renameLabel.textContent='✏️ Nom de cet animal';
   const renameInput=document.createElement('input');renameInput.type='text';renameInput.minLength=2;renameInput.maxLength=32;

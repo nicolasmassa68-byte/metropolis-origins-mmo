@@ -1557,7 +1557,22 @@ body{background:#0b1c16}
  </div>
  <button id="tradeSend" type="button" class="primary">🚚 Envoyer le transporteur</button>
  <h3>📥 Convois reçus</h3><div id="tradeIncoming" aria-live="polite"></div>
- <h3>📤 Mes convois</h3><div id="tradeOutgoing" aria-live="polite"></div>
+ <h3>📤 Mes convois</h3>
+<section id="tradeRoutesSection" class="trade-cart-yard" aria-label="Routes commerciales automatiques">
+ <div class="trade-cart-yard-head"><strong>🛤️ Routes commerciales automatiques</strong><span id="tradeRoutesCount"></span></div>
+ <p class="note">Choisis un destinataire, un transporteur et une fréquence. Les ressources partent uniquement si le citoyen, le cheval, le chariot et le stock sont disponibles. Chaque don attend l'accord de l'autre joueur.</p>
+ <label for="routeTarget">Destination</label><select id="routeTarget"></select>
+ <label for="routeCourier">Transporteur attitré</label><select id="routeCourier"></select>
+ <label for="routeResource">Ressource</label><select id="routeResource"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🥖 Nourriture</option><option value="knowledge">📚 Savoir</option></select>
+ <label for="routeAmount">Quantité par départ</label><input id="routeAmount" type="number" min="1" max="150" value="20" inputmode="numeric">
+ <label for="routeFrequency">Fréquence</label><select id="routeFrequency"><option value="30">Toutes les 30 minutes</option><option value="60">Toutes les heures</option><option value="180">Toutes les 3 heures</option><option value="360">Toutes les 6 heures</option><option value="1440">Chaque jour</option></select>
+ <label for="routeCart">Chariot (facultatif)</label><select id="routeCart"></select>
+ <label for="routeHorse">Cheval (obligatoire avec un chariot)</label><select id="routeHorse"></select>
+ <button type="button" id="routeCreate">➕ Créer la route</button>
+ <small id="routeStatus" aria-live="polite"></small>
+ <div id="routeList" aria-live="polite"></div>
+</section>
+<div id="tradeOutgoing" aria-live="polite"></div>
  <p class="note">Les dons demandent l'accord du destinataire. Une offre refusée revient avec ses marchandises. Si les réserves sont pleines au retour, le chargement reste en attente.</p>
 </div><div id="statisticsPanel" class="card panel" aria-label="Statistiques complètes de la tribu">
  <div class="panel-head"><h2>📊 Statistiques de la tribu</h2><button class="close-panel" type="button" aria-label="Fermer les statistiques">✕</button></div>
@@ -1950,8 +1965,71 @@ $('tradeBuildCart').onclick=async()=>{
 $('tradeCart').onchange=renderCommercePanel;
 $('tradeHorse').onchange=renderCommercePanel;
 
+
+/* V62.15 — Interface des routes commerciales. Tous les contrôles agissent sur
+   l'API persistante, sans accès direct aux stocks ou aux sauvegardes. */
+let routeBusy=false;
+function renderTradeRoutes(){
+ const section=$('tradeRoutesSection');if(!section||!village)return;
+ const known=village.knownTribes||[],routes=village.tradeRoutes||[];
+ const fill=(id,items,label,format)=>{
+  const select=$(id),old=select.value;
+  select.replaceChildren();
+  if(label!==null){const option=document.createElement('option');option.value='';option.textContent=label;select.append(option)}
+  for(const item of items){const option=document.createElement('option');option.value=String(item.id);option.textContent=format(item);select.append(option)}
+  if([...select.options].some(o=>o.value===old))select.value=old;
+ };
+ fill('routeTarget',known,'Choisir une tribu',t=>'🏘️ '+t.name);
+ fill('routeCourier',(village.people||[]).filter(p=>Number(p.age)>=16),'Choisir un habitant',p=>'🚶 '+p.name);
+ fill('routeCart',village.carts||[],'Sans chariot (max. 50)',t=>'🛞 Chariot #'+t.id);
+ fill('routeHorse',(village.animals||[]).filter(a=>a.species==='cheval'),'Sans cheval',a=>'🐎 Cheval #'+a.id);
+ $('tradeRoutesCount').textContent=routes.length+'/8';
+ const max=$('routeCart').value?150:50;
+ $('routeAmount').max=String(max);
+ $('routeCreate').disabled=routeBusy||routes.length>=8||!$('routeTarget').value||!$('routeCourier').value||
+  Boolean($('routeCart').value&&!$('routeHorse').value);
+ const list=$('routeList');list.replaceChildren();
+ if(!routes.length){const p=document.createElement('p');p.className='note';p.textContent='Aucune route enregistrée.';list.append(p)}
+ for(const route of routes){
+  const card=document.createElement('div');card.className='trade-card';
+  const head=document.createElement('strong');head.textContent=(route.enabled?'🟢 ':'⏸️ ')+(route.target_name||'Tribu disparue');
+  const desc=document.createElement('p');desc.className='note';
+  const next=Date.parse(route.next_departure);
+  desc.textContent=route.amount+' '+route.resource+' · '+(route.courier_name||'Transporteur absent')+
+   ' · toutes les '+route.interval_minutes+' min'+
+   (route.enabled&&Number.isFinite(next)?' · prochain départ : '+new Date(next).toLocaleString('fr-FR'):'');
+  const actions=document.createElement('div');actions.className='bar';
+  const toggle=document.createElement('button');toggle.type='button';toggle.disabled=routeBusy;
+  toggle.textContent=route.enabled?'⏸️ Suspendre':'▶️ Reprendre';
+  toggle.onclick=async()=>{routeBusy=true;try{
+   await call('/api/trade-routes/toggle','POST',{id:Number(route.id),enabled:!route.enabled});
+   await loadVillage();
+  }catch(e){status('⚠️ '+e.message)}finally{routeBusy=false;renderTradeRoutes()}};
+  const remove=document.createElement('button');remove.type='button';remove.disabled=routeBusy;remove.textContent='🗑️ Supprimer';
+  remove.onclick=async()=>{if(!confirm('Supprimer cette route ? Les convois déjà en cours continueront.'))return;
+   routeBusy=true;try{await call('/api/trade-routes/delete','POST',{id:Number(route.id)});await loadVillage()}
+   catch(e){status('⚠️ '+e.message)}finally{routeBusy=false;renderTradeRoutes()}};
+  actions.append(toggle,remove);card.append(head,desc,actions);list.append(card);
+ }
+}
+for(const id of ['routeTarget','routeCourier','routeCart','routeHorse'])$(id).addEventListener('change',renderTradeRoutes);
+$('routeCreate').onclick=async()=>{
+ if(routeBusy)return;
+ const data={targetId:Number($('routeTarget').value),courierId:Number($('routeCourier').value),
+  resource:$('routeResource').value,amount:Number($('routeAmount').value),
+  intervalMinutes:Number($('routeFrequency').value),
+  cartId:$('routeCart').value||null,horseId:$('routeHorse').value||null};
+ routeBusy=true;$('routeCreate').disabled=true;
+ try{await call('/api/trade-routes','POST',data);status('🛤️ Route commerciale créée.');
+  $('routeStatus').textContent='Route enregistrée. Départ automatique à la prochaine synchronisation si les conditions sont réunies.';
+  await loadVillage();
+ }catch(e){$('routeStatus').textContent='⚠️ '+e.message;status('⚠️ '+e.message)}
+ finally{routeBusy=false;renderTradeRoutes()}
+};
+
 function renderCommercePanel(){
  if(!village)return;
+ renderTradeRoutes();
  const known=village.knownTribes||[],oldTarget=$('tradeTarget').value;
  const targetSelect=$('tradeTarget');targetSelect.replaceChildren();
  for(const target of known){

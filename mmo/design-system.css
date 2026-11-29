@@ -446,3 +446,27 @@ button:not(:disabled):active{transform:scale(.985)}
   height:38px!important;min-height:38px!important;
  }
 }
+
+/* Mobile village overview: collapsed HUD uses less of the 3D play area.
+   The expanded state keeps its usual readable layout, and touch controls retain their sizes. */
+@media(max-width:899px) and (orientation:portrait){
+ #game:not([hidden]) .hud #villageCard:not(.expanded){
+  width:min(250px,calc(100vw - 120px))!important;
+  max-width:min(250px,calc(100vw - 120px))!important;
+  padding:7px!important;
+ }
+ #game:not([hidden]) .hud #villageCard:not(.expanded) #resourceHud{
+  gap:3px!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ }
+ #game:not([hidden]) .hud #villageCard:not(.expanded) #resourceHud strong{
+  font-size:clamp(9px,2.6vw,12px)!important;
+  white-space:nowrap!important;
+ }
+}
+@media(max-width:390px) and (orientation:portrait){
+ #game:not([hidden]) .hud #villageCard:not(.expanded){
+  width:min(245px,calc(100vw - 108px))!important;
+  max-width:min(245px,calc(100vw - 108px))!important;
+ }
+}

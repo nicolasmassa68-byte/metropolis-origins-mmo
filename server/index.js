@@ -57,7 +57,7 @@ const COSTS=Object.freeze({
 // On contrôle la collision des volumes utiles en retirant 0,32 parcelle
 // aux boîtes englobantes artistiques ; les centres ne peuvent toujours pas
 // partager une même parcelle. La même tolérance est transmise au client.
-const UPGRADE_BUILDINGS=new Set(['sawmill','gather','quarry','work','store','reservoir','fire','guard']);
+const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
 function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||!UPGRADE_BUILDINGS.has(kind))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60]};
@@ -123,7 +123,7 @@ const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
  chief:'Centre de la tribu : bâtiment fondateur.',
- hut:'3 places de logement ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
+ hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
  fire:'+2 énergie par habitant et par jour/foyer (2 foyers pris en compte).',
  farm:'Champ interactif : choisis une culture, arrose si nécessaire, attends la saison favorable et récolte manuellement.',
  gather:'+1 nourriture par jour et par zone de collecte (jusqu’à 5 zones).',
@@ -1118,7 +1118,7 @@ app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12
   const home=(await client.query(`SELECT b.id FROM origins_buildings b
     LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
     WHERE b.player_id=$1 AND b.kind='hut'
-    GROUP BY b.id HAVING COUNT(p.id)<3 ORDER BY b.id LIMIT 1`,[id])).rows[0];
+    GROUP BY b.id HAVING COUNT(p.id)<3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[id])).rows[0];
   const citizen=(await client.query(`INSERT INTO origins_people
     (player_id,name,age,sex,job,born_day,aged_at_day,hunger,energy,health,
       home_building_id,rename_allowed,mother_id,father_id)
@@ -1308,7 +1308,7 @@ function foodRate(peopleCount,animals){
 // plafonds de stockage ne sont PAS comptés comme un revenu permanent.
 function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
-                          enclosures,couples,discoveryCount}){
+                          enclosures,couples,discoveryCount,buildingLevelExtras={}}){
  const keys=['wood','stone','food','water','knowledge'];
  const daily=Object.fromEntries(keys.map(k=>[k,Number(bonuses.passive?.[k]||0)]));
  const byJob={};
@@ -1394,7 +1394,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   Math.round(rows.reduce((sum,p)=>sum+Number(p||0),0)/rows.length):null;
  const adults=people.filter(p=>Number(p.age)>=16);
  const hutCount=Number(buildingCounts.hut||0);
- const totalHousingSlots=hutCount*3;
+ const totalHousingSlots=hutCount*3+Math.max(0,Number(buildingLevelExtras.hut||0));
  const maximumPopulation=30; // Limit used by birth and newcomer mechanics.
  const settledCount=people.filter(p=>Boolean(p.home_building_id)).length;
  const homeless=Math.max(0,people.length-settledCount);
@@ -1561,11 +1561,11 @@ async function simulateFamilies(client,playerId,day){
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
    [playerId,'couple','💞 '+m.name+' et '+f.name+' forment une famille. Leurs ascendances connues ont été vérifiées.',day]);
  }
- const huts=(await client.query(`SELECT b.id,COUNT(p.id)::int AS occupied FROM origins_buildings b
+ const huts=(await client.query(`SELECT b.id,3+GREATEST(0,b.level-1) AS capacity,COUNT(p.id)::int AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
  if(!huts.length||rows.length>=30)return couples;
- const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n<=3);
+ const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n<=Number(h.capacity));
  let population=rows.length;
  for(const pair of couples){
   if(population>=30)break;
@@ -1592,6 +1592,7 @@ async function simulateFamilies(client,playerId,day){
       [playerId,name,sex,m.id,f.id,day,home.id])).rows[0];
     names.push(name);ids.push(baby.id);
    }
+   home.occupied=Number(home.occupied)+babies;
    if(babies===2)await client.query('UPDATE origins_people SET twin_group_id=$1 WHERE id=ANY($2::bigint[]) AND player_id=$3',
     [ids[0],ids,playerId]);
    home.occupied=Number(home.occupied)+babies;population+=babies;
@@ -2292,7 +2293,7 @@ async function syncVillage(id){
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
-      bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
+      bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
     return {workshop:{
       hasAtelier:Boolean(buildingCounts.work),
       catalog:WORKSHOP_CATALOG,
@@ -2350,10 +2351,10 @@ app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),home=req.body?.home===null?null:Number(req.body?.home);
   if(!Number.isSafeInteger(id)||(home!==null&&!Number.isSafeInteger(home)))return res.status(400).json({error:'Logement invalide'});
   if(home!==null){
-    const h=await pool.query("SELECT id FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",[home,req.player.id]);
+    const h=await pool.query("SELECT id,level FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",[home,req.player.id]);
     if(!h.rowCount)return res.status(404).json({error:'Cette hutte ne t’appartient pas'});
     const occupants=await pool.query('SELECT COUNT(*)::int AS total FROM origins_people WHERE player_id=$1 AND home_building_id=$2 AND id<>$3',[req.player.id,home,id]);
-    if(occupants.rows[0].total>=3)return res.status(409).json({error:'Hutte complète (3 habitants maximum)'});
+    if(occupants.rows[0].total>=Number(hut.level)+2)return res.status(409).json({error:'Hutte complète ('+(Number(hut.level)+2)+' habitants maximum)'});
   }
   const r=await pool.query('UPDATE origins_people SET home_building_id=$1 WHERE id=$2 AND player_id=$3 RETURNING id,name,home_building_id',[home,id,req.player.id]);
   if(!r.rowCount)return res.status(404).json({error:'Habitant introuvable'});
@@ -2443,7 +2444,7 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
    if(count>=30)throw Object.assign(Error('Maximum de 30 habitants pour cette version'),{status:409});
    const hut=(await client.query(`SELECT b.id,COUNT(p.id)::int AS occupied FROM origins_buildings b
      LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
-     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COUNT(p.id)<3 ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
+     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COUNT(p.id)<3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
    await client.query(`INSERT INTO origins_people
      (player_id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
      VALUES($1,$2,$3,$4,$5,NULL,NULL,$6,$6,FALSE,$7)`,

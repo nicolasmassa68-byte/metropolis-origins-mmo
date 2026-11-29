@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets} from '../citizen-initiatives.js';
+import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets,stockRiskTiming} from '../citizen-initiatives.js';
 
 test('initiatives only target depleted storage and prioritize food / water',()=>{
  assert.deepEqual(initiativeShortages({food:5,water:10,wood:90,stone:35},
@@ -81,4 +81,12 @@ test('stock projection never exceeds storage capacity or goes below zero',()=>{
   {targets:{food:80,water:60},netPerHour:{food:-500,water:500},horizonHours:2});
  assert.deepEqual(risks.map(r=>r.kind),['food']);
  assert.equal(risks[0].projected,0);
+});
+
+test('time until crossing reserve goal and empty stock is derived from net flow',()=>{
+ assert.deepEqual(stockRiskTiming(47,32,-9.15),{toTargetHours:1.64,toEmptyHours:5.14});
+ assert.deepEqual(stockRiskTiming(28,32,-9),{toTargetHours:0,toEmptyHours:3.11});
+ assert.deepEqual(stockRiskTiming(50,32,12),{toTargetHours:null,toEmptyHours:null});
+ assert.deepEqual(stockRiskTiming(0,0,0),{toTargetHours:0,toEmptyHours:0});
+ assert.deepEqual(stockRiskTiming(45,30,0),{toTargetHours:null,toEmptyHours:null});
 });

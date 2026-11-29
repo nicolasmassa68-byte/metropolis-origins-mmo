@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.9 — Cultures saisonnières et enclos personnalisés</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V58.10 — Champs nommés et modèles 3D par culture</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
@@ -639,7 +639,13 @@ body{background:#0b1c16}
 #game #farmPanel .farm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0 13px}
 #game #farmPanel .farm-actions button{min-height:44px;font-size:12px;padding:7px 5px}
 #game #farmPanel .farm-actions #farmClear{background:#462a24;border:1px solid #9a6e5c}
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+
+/* V58.10 : personnalisation compacte du champ. */
+#game #farmNameControls{margin:8px 0;padding:8px;background:#1f392a;border:1px solid #769278;border-radius:10px}
+#game #farmNameControls[hidden]{display:none!important}
+#game #farmNameControls input{width:100%;min-width:0;min-height:43px}
+#game #farmNameControls .farm-bar button{min-height:43px;font-size:12px}
+</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.10</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -762,6 +768,10 @@ body{background:#0b1c16}
  <div id="farmSummary" class="building-detail-banner">Sélectionne un champ sur la carte.</div>
  <label for="farmChoose">🌾 Champ à gérer</label>
  <select id="farmChoose" aria-label="Choisir le champ"></select>
+ <div id="farmNameControls" class="field-name-controls">
+  <label for="farmNameInput">✏️ Nom du champ</label>
+  <div class="farm-bar"><input id="farmNameInput" type="text" minlength="2" maxlength="32" placeholder="Ex. Champ de blé du moulin"/><button id="farmRenameButton" type="button" class="primary">Renommer</button></div>
+ </div>
  <label for="farmCrop">🌱 Choisir les graines</label>
  <select id="farmCrop" aria-label="Choisir une culture"></select>
  <div id="farmCropDetails" class="guide">Les saisons et l'arrosage déterminent la pousse.</div>

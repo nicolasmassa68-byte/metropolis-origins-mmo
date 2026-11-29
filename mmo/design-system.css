@@ -126,3 +126,60 @@ button:not(:disabled):active{transform:scale(.985)}
  #game #morePanel .more-grid button small{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+
+/* Correctif iPhone / Safari: le conteneur doit avoir une hauteur mesurable.
+   Un panneau a 100% dans un parent auto etait tronque sans defilement tactile. */
+#game:not([hidden]) .bottom,
+#game:not([hidden]).construction-open .bottom,
+#game:has(#statisticsPanel.active) .bottom{
+ position:absolute!important;
+ z-index:69!important;
+ top:max(10px,env(safe-area-inset-top,0px))!important;
+ bottom:calc(80px + env(safe-area-inset-bottom,0px))!important;
+ height:auto!important;
+ min-height:0!important;
+ max-height:none!important;
+ overflow:hidden!important;
+ overscroll-behavior:contain;
+ pointer-events:none!important;
+ display:block!important;
+}
+#game:not([hidden]) .bottom .panel.active,
+#game:not([hidden]).construction-open .bottom #construction.active,
+#game:has(#statisticsPanel.active) .bottom #statisticsPanel.active{
+ display:block!important;
+ box-sizing:border-box!important;
+ position:relative!important;
+ width:100%!important;
+ height:100%!important;
+ min-height:0!important;
+ max-height:100%!important;
+ overflow-x:hidden!important;
+ overflow-y:auto!important;
+ overscroll-behavior:contain!important;
+ -webkit-overflow-scrolling:touch!important;
+ touch-action:pan-y!important;
+ pointer-events:auto!important;
+ scrollbar-width:thin;
+}
+#game:not([hidden]) .bottom .panel.active .panel-head{
+ position:sticky!important;
+ top:0!important;
+ z-index:12!important;
+}
+@media(min-width:900px){
+ #game:not([hidden]) .bottom,#game:not([hidden]).construction-open .bottom{
+  top:70px!important;
+  bottom:calc(94px + env(safe-area-inset-bottom,0px))!important;
+ }
+}
+@media(max-width:899px){
+ #game:not([hidden]) .bottom,#game:not([hidden]).construction-open .bottom,
+ #game:has(#statisticsPanel.active) .bottom{
+  left:8px!important;right:8px!important;transform:none!important;
+  width:calc(100% - 16px)!important;
+  top:max(10px,env(safe-area-inset-top,0px))!important;
+  bottom:calc(79px + env(safe-area-inset-bottom,0px))!important;
+ }
+ #game:not([hidden]) .bottom .panel.active{padding-bottom:30px!important}
+}

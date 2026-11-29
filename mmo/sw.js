@@ -1,5 +1,5 @@
-const CACHE='origins-mmo-scrollfix-20261129';
-const CORE=['./','./index.html','./manifest.webmanifest','./interface-modern.css?v=1','./overview.css?v=1','./overview.js?v=1','./design-system.css?v=20261129-scroll1'];
+const CACHE='origins-mmo-scrollfix-v2-20261129';
+const CORE=['./','./index.html','./manifest.webmanifest','./interface-modern.css?v=1','./overview.css?v=1','./overview.js?v=1','./design-system.css?v=20261129-scroll2'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(async cache=>{
   await Promise.allSettled(CORE.map(path=>cache.add(path)));

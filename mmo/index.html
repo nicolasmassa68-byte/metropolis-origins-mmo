@@ -3459,7 +3459,7 @@ function loadEnvironmentModels(){
    environmentModels.set(name,gltf.scene);
    // Rebuild visible chunk once an asset is available, without changing simulation state.
    if(chunk&&worldGroup)drawChunk();
-  },undefined,e=>console.warn('Décor 3D de secours pour '+name,e));
+  },e=>console.warn('Décor 3D de secours pour '+name,e));
  }
 }
 const groundDetail=new THREE.TextureLoader().load('./environment/ground-detail.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});
@@ -3504,7 +3504,7 @@ function ensureBuildingModel(id){
      if(container.userData.glbFallback&&container.parent){const accents=container.children.filter(child=>child.name==='CivilizationArchitecturalDetails');container.clear();container.add(model.clone(true),...accents);container.userData.glbFallback=false}
    }
    modelWaiters.delete(id);
- },undefined,error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
+ },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human'){
  const id=raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];

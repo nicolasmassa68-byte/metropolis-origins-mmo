@@ -412,7 +412,12 @@ async function init(){
   // V58.4 : attribution d'un citoyen par expédition (migration additive).
   await pool.query(`ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_encounter_expedition_unique ON origins_animal_encounters(expedition_id)`);
-  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_expedition ON origins_expeditions(player_id) WHERE completed_at IS NULL`);
+  // V58.15 : plusieurs expéditions, jamais deux avec le même citoyen.
+  await pool.query('DROP INDEX IF EXISTS origins_one_active_expedition');
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_expedition_per_citizen
+    ON origins_expeditions(person_id) WHERE completed_at IS NULL AND person_id IS NOT NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_active_expeditions_by_player
+    ON origins_expeditions(player_id,completed_at)`);
   // V58.7 : exploration diplomatique multijoueur ; la localisation est révélée seulement au retour.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_scout_missions (
     id BIGSERIAL PRIMARY KEY,
@@ -430,6 +435,35 @@ async function init(){
     ON origins_scout_missions(player_id) WHERE completed_at IS NULL`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_scout_territory
     ON origins_scout_missions(target_player_id)`);
+  // Ressources mises sous séquestre au départ ; destinataire valide/rejette après l'arrivée.
+  // Le transporteur rentre ensuite, avec les ressources de l'échange ou celles refusées.
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_caravans(
+    id BIGSERIAL PRIMARY KEY,
+    sender_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    target_id BIGINT REFERENCES origins_players(id) ON DELETE SET NULL,
+    courier_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
+    kind VARCHAR(8) NOT NULL CHECK(kind IN ('gift','trade')),
+    offered_kind VARCHAR(16) NOT NULL CHECK(offered_kind IN ('wood','stone','food','knowledge')),
+    offered_amount INTEGER NOT NULL CHECK(offered_amount BETWEEN 1 AND 50),
+    requested_kind VARCHAR(16) CHECK(requested_kind IN ('wood','stone','food','knowledge')),
+    requested_amount INTEGER NOT NULL DEFAULT 0 CHECK(requested_amount BETWEEN 0 AND 50),
+    status VARCHAR(32) NOT NULL DEFAULT 'travel'
+      CHECK(status IN ('travel','awaiting','returning_trade','returning_refund','returning_gift','completed')),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    outward_ms INTEGER NOT NULL CHECK(outward_ms>0),
+    return_ms INTEGER NOT NULL CHECK(return_ms>0),
+    return_started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    CHECK(target_id IS NULL OR target_id<>sender_id),
+    CHECK((kind='gift' AND requested_kind IS NULL AND requested_amount=0)
+       OR (kind='trade' AND requested_kind IS NOT NULL AND requested_amount>0))
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_caravans_sender
+    ON origins_caravans(sender_id,status)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS origins_caravans_target
+    ON origins_caravans(target_id,status)`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_caravan_active_courier
+    ON origins_caravans(courier_id) WHERE status<>'completed' AND courier_id IS NOT NULL`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_known_tribes (
     player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     target_player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -1024,7 +1058,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.14,release:'58.14',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:58.15,release:'58.15',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const race=String(req.body?.race||'human');
@@ -2026,7 +2060,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:58.14,release:'58.14',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:58.15,release:'58.15',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

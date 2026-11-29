@@ -3077,7 +3077,7 @@ function spawnVillagers(){
   // Les explorateurs et convoyeurs absents n'apparaissent pas simultanément au village.
   // Les personnes en déplacement ont déjà été retirées avant la limite mobile.
   const variant=visualCitizenVariant(person);
-  ensureCitizenModel(race,variant);
+  if(race!=='dwarf')ensureCitizenModel(race,variant);
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
   const home=myBuildings.find(b=>String(b.id)===String(person.home_building_id))||center;
   const candidates=myBuildings.filter(b=>(trained?['work','chief']:(child?['chief','hut','farm']:targets[person.job]||['chief','gather'])).includes(b.kind));
@@ -3110,7 +3110,7 @@ function spawnVillagers(){
   const socialRoute=citizenRoutePoints(citizenFindRoute(origin,meet,pass));
   const needEnd=needDestination?citizenNearbyCell(needDestination,home,pass,i+12):origin;
   const needRoute=citizenRoutePoints(citizenFindRoute(origin,needEnd,pass));
-  const model=new THREE.Group(),asset=citizenModels.get(race+'_'+variant);
+  const model=race==='dwarf'?makeDwarfCitizen(variant):new THREE.Group(),asset=race==='dwarf'?null:citizenModels.get(race+'_'+variant);
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
@@ -3119,7 +3119,7 @@ function spawnVillagers(){
    mixer=new THREE.AnimationMixer(clone);actions={};
    for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
    if(actions.Idle)actions.Idle.play();
-  }else citizenFallback(model,race,child);
+  }else if(race!=='dwarf')citizenFallback(model,race,child);
   // V62.18 : silhouette 3D de sécurité, même si un modèle GLB n'affiche aucun pixel.
   // Position et animation restent pilotées par les vraies données du citoyen.
   const bodyBackup=new THREE.Group();
@@ -3144,7 +3144,7 @@ function spawnVillagers(){
   // les arbres (depthTest désactivé), sans affecter le raycasting de la carte.
   bodyBackup.scale.setScalar(child?.82:1.08);
   bodyBackup.userData.citizenFallbackVisible=!asset;
-  bodyBackup.visible=!asset; // Never paint a blocky backup over a successfully loaded 3D citizen.
+  bodyBackup.visible=!asset&&race!=='dwarf'; // Ne pas masquer le nouveau nain 3D.
   model.add(bodyBackup);
   if(race==='fairy'){
    // Retain original GLB wings when present, add wings when the asset lacks them.

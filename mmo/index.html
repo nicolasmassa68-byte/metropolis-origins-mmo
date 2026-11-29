@@ -2102,7 +2102,8 @@ function freeBuilders(){
  const busy=new Set([
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
   ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id)),
-  ...(village?.expedition?.person_id?[String(village.expedition.person_id)]:[])
+  ...(village?.expedition?.person_id?[String(village.expedition.person_id)]:[]),
+  ...(village?.scouting?.person_id?[String(village.scouting.person_id)]:[])
  ]);
  return (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20
   &&!p.training_until_day&&!busy.has(String(p.id))).length;
@@ -2193,6 +2194,11 @@ function renderHudActivities(){
    '👣 '+(expedition.person_name||'Habitant non attribué (ancienne expédition)')+' · Parcelle '+expedition.x+', '+expedition.y+' · découverte au retour',
    'actions','expedition',expedition.id);
  }
+ if(village.scouting){
+  addActivity('🔭 Éclaireur vers une autre tribu',
+    (village.scouting.person_name||'Citoyen')+' · cible : '+village.scouting.target_name+' · position révélée au retour',
+    'actions','scout',village.scouting.id);
+ }
  for(const mission of village.workOrders||[]){
   const verb={wood:'🪓 Coupe de bois',stone:'⛏️ Extraction de pierre',food:'🧺 Cueillette de plantes'}[mission.kind]||'🛠️ Travail';
   addActivity(verb,mission.person_name+' · Parcelle '+mission.x+', '+mission.y,
@@ -2252,6 +2258,12 @@ function updateHudActivityTimers(){
    const elapsed=Date.now()-started;
    stage=elapsed<outward?'🚶 Aller':elapsed<outward+stay?'🔎 Exploration':elapsed<all?'🏠 Retour':'✅ Terminé';
    remaining=all-elapsed;
+  }else if(card.dataset.hudTimerType==='scout'){
+   const scout=village.scouting;
+   if(!scout||String(scout.id)!==card.dataset.hudTimerId)continue;
+   const state=scoutTime(scout);
+   started=new Date(scout.started_at).getTime();all=state.total;
+   remaining=state.remaining;stage=state.stage;
   }else if(card.dataset.hudTimerType==='construction'){
    const site=(village.constructionSites||[]).find(q=>String(q.id)===card.dataset.hudTimerId);
    if(!site)continue;
@@ -2706,8 +2718,10 @@ async function loadVillage(){
   const name=document.createElement('span');name.className='person-name';name.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans`;
   const inTraining=Boolean(p.training_until_day&&p.training_until_day>village.world.day);
   const currentSite=(village.constructionSites||[]).find(q=>String(q.worker_id)===String(p.id));
-  const job=document.createElement('select');job.disabled=p.age<16||inTraining||Boolean(currentSite);
+  const onScout=String(village.scouting?.person_id)===String(p.id);
+  const job=document.createElement('select');job.disabled=p.age<16||inTraining||Boolean(currentSite)||onScout;
   if(currentSite)job.title='En chantier : changement de métier disponible après les travaux';
+  else if(onScout)job.title='En repérage : changement de métier disponible au retour';
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
   job.onchange=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const info=document.createElement('div');info.className='person-personal-row';info.append(name);
@@ -2774,7 +2788,7 @@ async function loadVillage(){
   if(!p.mother_id&&!p.father_id)parents.textContent='Fondateur ou filiation inconnue';
   line.append(parents);$('family').append(line);
  }
- renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();spawnVillagers();
+ renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();spawnVillagers();
 }
 async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}

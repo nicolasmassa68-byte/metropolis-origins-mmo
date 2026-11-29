@@ -955,6 +955,15 @@ body{background:#0b1c16}
 @media(min-width:650px){#game #animalsPanel .livestock-filter-bar{gap:9px!important}#game #animalsPanel .livestock-filter{min-height:92px}}
 #game #animalHerd .animal-tree-empty{grid-column:1/-1;color:#cbd9c3;padding:10px;font-size:11px}
 #game #animalHerd .animal-description{margin:0;padding:4px 12px 9px;color:#d4e0cc;font-size:11px;line-height:1.55}
+
+/* V58.18 — cinq ressources : l'eau et la population tiennent sur la même deuxième rangée. */
+#game #villageCard #resourceHud{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#game #villageCard #resourceHud [data-resource="water"]{grid-column:1!important;grid-row:2!important}
+#game #villageCard #resourceHud .population-tile{grid-column:2 / span 3!important;grid-row:2!important;align-self:stretch!important;min-height:50px!important}
+#game #villageCard:not(.expanded) #resourceHud .population-tile{min-height:50px!important;display:flex!important;gap:4px!important;padding:2px!important}
+#game #villageCard:not(.expanded) #resourceHud .population-tile small{font-size:8px!important;overflow:hidden;text-overflow:ellipsis}
+#game #villageCard:not(.expanded) #resourceHud [data-resource="water"]{border:1px solid #6d9bb4!important;background:#234b4d!important}
+#game #waterConsumptionSummary,#game #animalWaterSummary{background:#193b3e!important;border:1px solid #6f9aa4a0!important;border-radius:12px!important;color:#d8f1ed!important;font-size:12px;line-height:1.55;padding:11px 12px!important}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.18</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -2369,9 +2378,35 @@ function addCompactBuildingLabel(group,name){
  sign.scale.set(activeGraphics==='mobile'?1.35:1.55,activeGraphics==='mobile'?.27:.31,1);
  sign.renderOrder=48;group.add(sign);
 }
+// V58.18 — réservoir en 3D, architecture en bois/pierre selon le peuple.
+function waterReservoirStructure(g,race){
+ const rock={human:0x9a8b71,dwarf:0x777e85,elf:0x78966d,dragon:0x564f62,orc:0x866b4d,fairy:0x9b86a6}[race]||0x9a8b71;
+ const timber={human:0x725335,dwarf:0x5c5148,elf:0x627b51,dragon:0x544043,orc:0x5e3d2c,fairy:0x85729b}[race]||0x725335;
+ // Fond étanche, parois, cerclage et surface d'eau.
+ addMesh(g,new THREE.CylinderGeometry(.93,.99,.24,16),material(0x706b59),0,.12,0);
+ addMesh(g,new THREE.CylinderGeometry(.85,.96,.98,16,1,true),material(rock),0,.67,0);
+ addMesh(g,new THREE.CylinderGeometry(.84,.84,.10,16),material(0x356c83,.3),0,1.09,0);
+ for(const level of [.30,.91,1.13]){
+  const band=new THREE.Mesh(new THREE.TorusGeometry(.92,.065,7,18),material(timber,.75));
+  band.rotation.x=Math.PI/2;band.position.y=level;g.add(band);
+ }
+ // Une jauge matérielle bleutée reste visible au-dessus de la citerne.
+ const water=new THREE.Mesh(new THREE.CircleGeometry(.82,18),
+  new THREE.MeshStandardMaterial({color:0x4da2b9,metalness:.08,roughness:.24,transparent:true,opacity:.85,side:THREE.DoubleSide}));
+ water.rotation.x=-Math.PI/2;water.position.y=1.148;g.add(water);
+ for(const x of [-.78,.78]){
+  addMesh(g,new THREE.CylinderGeometry(.09,.11,1.35,8),material(timber),x,.72,0);
+  addMesh(g,new THREE.CylinderGeometry(.10,.10,.95,8),material(timber),x,1.35,0);
+ }
+ const cross=addMesh(g,new THREE.BoxGeometry(1.76,.12,.14),material(timber),0,1.72,0);
+ cross.castShadow=true;
+ const bucket=addMesh(g,new THREE.CylinderGeometry(.22,.17,.35,9),material(0xa47748),1.08,.22,.52);
+ bucket.rotation.z=.10;
+}
 function structure(kind,x,y,z,own,race='human'){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  if(kind==='sawmill'){sawmillStructure(g,race);return g;}
+ if(kind==='reservoir'){waterReservoirStructure(g,race);return g;}
  if(kind==='farm'){farmSoilStructure(g);return g;}
  if(glbNames[kind]){ if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true; }
  const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);
@@ -2460,7 +2495,7 @@ function createPathPoint(ax,az,bx,bz,k){
 }
 function addSettlementProps(b,lx,ly,h){
  const x=lx-15.5,z=ly-15.5,seed=rng(b.x*9,b.y*7);
- if(['hut','chief','work','store','sawmill'].includes(b.kind)){
+ if(['hut','chief','work','store','sawmill','reservoir'].includes(b.kind)){
   // Hand-made basket, pottery, firewood and a stone grinding slab. Never touch server state.
   const basket=new THREE.Group();basket.position.set(x+.77,h,z+.66);basket.rotation.y=seed*6.28;detailGroup.add(basket);
   const body=new THREE.Mesh(new THREE.CylinderGeometry(.14,.11,.26,10,1,true),basketMat);body.position.y=.17;body.castShadow=true;basket.add(body);
@@ -2473,7 +2508,7 @@ function addSettlementProps(b,lx,ly,h){
  }
 }
 function addVillagePaths(){
- const homes=chunk.buildings.filter(b=>String(b.player_id)===String(player.id)&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','sawmill','farm','pen','fire'].includes(b.kind));
+ const homes=chunk.buildings.filter(b=>String(b.player_id)===String(player.id)&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','sawmill','farm','pen','fire','reservoir'].includes(b.kind));
  if(!homes.length)return;
  // A short network of rustic footpaths, using only currently visible and discovered cells.
  const hub=homes.find(b=>b.kind==='chief')||homes[0];
@@ -3339,6 +3374,12 @@ function openOwnedBuilding(building){
    effects.push('🪵 Cette scierie apporte jusqu’à +2 bois par jour (5 scieries maximum).');
    effects.push('🪵 Production automatique des scieries : +'+(bonus.passive?.wood||0)+' bois/jour. Bûcherons : bonus supplémentaire si actifs.');
    break;
+  case 'reservoir':
+   effects.push('💧 Stock actuel : '+(Number(village?.resources?.water)||0)+' / '+(Number(bonus.storageCaps?.water)||0)+' unités.');
+   effects.push('💧 Chaque réservoir augmente le stockage de 120 unités (10 maximum).');
+   effects.push('🚶 Porteurs d’eau formés : '+(village?.people||[]).filter(p=>p.job==='porteur d’eau'&&!p.training_until_day).length+' citoyen(s).');
+   effects.push('⏱️ Production estimée : +'+statFormat((village?.statistics?.resources||[]).find(x=>x.key==='water')?.productionHour||0)+'/h · Consommation '+statFormat(village?.waterUpkeep?.total||0)+'/h.');
+   break;
   case 'store':
    effects.push('📦 Capacités actuelles de la tribu :');
    for(const [key,icon] of [['wood','🪵'],['stone','🪨'],['food','🍎'],['knowledge','📚']])
@@ -3362,7 +3403,7 @@ function openOwnedBuilding(building){
  }
  $('buildingDetailProduction').textContent=effects.length?effects.join('\n'):'🏘️ Bâtiment actif et intégré à ta tribu.';
  $('buildingGoAnimals').hidden=!['pen','rabbit_trap'].includes(kind);
- $('buildingGoVillagers').hidden=!['hut','work','sawmill','port','farm','gather','chief'].includes(kind);
+ $('buildingGoVillagers').hidden=!['hut','work','sawmill','port','farm','gather','chief','reservoir'].includes(kind);
  showPanel('buildingDetailsPanel',true);
 }
 function inspectTile(x,y){
@@ -4713,6 +4754,7 @@ function updateBuildingBonuses(){
  const lines=[
   '🪵 +'+(daily.wood||0)+' bois / jour (scieries)',
   '🍎 +'+(daily.food||0)+' nourriture / jour (collecte) · champs à récolter manuellement',
+  '💧 Réservoirs : '+(village?.resources?.water||0)+' / '+(bonus.storageCaps?.water||0)+' unités · '+(village?.buildings?.reservoir||0)+' construit(s)',
   '📦 Capacités : 🪵 '+(bonus.storageCaps?.wood||160)
     +' · 🪨 '+(bonus.storageCaps?.stone||120)
     +' · 🍎 '+(bonus.storageCaps?.food||100)
@@ -4722,7 +4764,7 @@ function updateBuildingBonuses(){
  ];
  for(const line of lines){const p=document.createElement('div');p.className='bonus-line';p.textContent=line;box.append(p)}
  const workers=document.createElement('p');workers.className='micro';workers.textContent=
-  'Métiers : scierie +1 bois/bûcheron · atelier +1 savoir/savant · port +1 nourriture/pêcheur, quand ces bâtiments existent.';
+  'Fin des formations : le porteur d’eau produit 12 eau/jour avec un réservoir (+ compétence). Scierie, atelier et port restent actifs pour leurs métiers.';
  box.append(workers);
  const owned=Object.entries(counts).filter(([k,n])=>Number(n)>0);
  const caption=document.createElement('strong');caption.textContent='🏘️ Bâtiments construits';box.append(caption);

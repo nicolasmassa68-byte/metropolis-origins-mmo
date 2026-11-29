@@ -1047,7 +1047,9 @@ function structure(kind,x,y,z,own,race='human'){
  return g;
 }
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
-function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];tileIndex=[];const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
+function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];rayTargets=[];tileIndex=[];
+const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
+const occupiedNaturalCells=new Set((chunk.buildings||[]).map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
 // V37 : terrain continu. Les 32x32 cellules partagent visuellement leurs angles,
 // tout en préservant le brouillard de guerre individuel et le choix précis des parcelles.
 const positions=[],colors3d=[],uvs=[],triTiles=[],worldColor=new THREE.Color();
@@ -1147,6 +1149,9 @@ function placeNature(kind,x,y,z,scale,rot=0){
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;
  const type=chunk.types[ly][lx],h=cornerHeight(lx+.5,ly+.5),n=rng(x,y);
+ const node=naturalNodes.get(x+','+y);
+ // Un gisement épuisé ne garde ni arbre ni rocher 3D pendant sa repousse.
+ if(occupiedNaturalCells.has(x+','+y)||(node&&Number(node.remaining)<=0))continue;
  const forest=['forest','pine','rainforest','scrub'].includes(type);
  if(forest&&n>.29){
   const count=n>.84?3:n>.60?2:1;
@@ -1168,8 +1173,29 @@ for(const b of chunk.buildings){if(String(b.player_id)!==String(player.id))conti
  const h=cornerHeight(lx+.5,ly+.5);const patch=new THREE.Mesh(new THREE.CircleGeometry(.33,10),soilMat);
  patch.rotation.x=-Math.PI/2;patch.position.set(lx-15.5,h+.015,ly-15.18);worldGroup.add(patch);
 }
-// V36: decorative vegetation drawn *only on explored parcels*. Instanced for mobile performance.
-// It is cosmetic: does not reveal unknown biomes or create harvestable resources.
+// V55 : les plantes sauvages réellement récoltables sont placées selon les
+// gisements renvoyés par le serveur. Les herbes d'ambiance restent décoratives.
+const plants=(chunk.natural||[]).filter(n=>n.kind==='food'&&Number(n.remaining)>0);
+if(plants.length){
+ const foliage=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.24,0),
+  material(0x547e3e),plants.length);
+ const berries=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.065,0),
+  material(0xc5ac5c),plants.length);
+ let idx=0;
+ for(const p of plants){
+  const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;
+  if(lx<0||ly<0||lx>=32||ly>=32)continue;
+  const h=cornerHeight(lx+.5,ly+.5),px=lx-15.5,pz=ly-15.5;
+  dummy.position.set(px,h+.20,pz);dummy.scale.set(.98,.68,.98);dummy.rotation.set(0,rng(p.x,p.y)*6.28,0);
+  dummy.updateMatrix();foliage.setMatrixAt(idx,dummy.matrix);
+  dummy.position.set(px+.11,h+.34,pz+.07);dummy.scale.set(1,1,1);
+  dummy.updateMatrix();berries.setMatrixAt(idx,dummy.matrix);idx++;
+ }
+ foliage.count=idx;berries.count=idx;
+ foliage.instanceMatrix.needsUpdate=true;berries.instanceMatrix.needsUpdate=true;
+ worldGroup.add(foliage,berries);
+}
+// V36: herbes de décor instanciées, limitées au terrain exploré.
 const bladeGeo=new THREE.ConeGeometry(.11,.46,4),bladeMat=material(0x819b64),flowerMat=material(0xd6bf7e);
 const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,1500),flowers=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.09,0),flowerMat,160);let gc=0,fc=0;
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){

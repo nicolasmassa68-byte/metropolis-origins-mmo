@@ -4365,7 +4365,7 @@ function renderWorkshopPanel(){
    workshopSearch=search.value;
    // Ne pas reconstruire l'input pendant la frappe : conserver focus et curseur.
    document.querySelectorAll('#workshopTree .workshop-tech').forEach(card=>{
-    const term=workshopSearch.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
+    const term=workshopSearch.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     card.hidden=Boolean(term&&!String(card.dataset.search||'').includes(term));
    });
    document.querySelectorAll('#workshopTree .workshop-tier').forEach(section=>{
@@ -4374,7 +4374,8 @@ function renderWorkshopPanel(){
   });
  }
  const techState=t=>completed.has(t.id)?'Maîtrisées':active?.tech_id===t.id?'En cours':
-  (t.requires||[]).every(id=>completed.has(id))?'Disponibles':'Verrouillées';
+  hasBuilding&&!active&&free.length>0&&(t.requires||[]).every(id=>completed.has(id))&&
+  Object.entries(t.cost||{}).every(([key,n])=>Number(village.resources?.[key]||0)>=Number(n||0))?'Disponibles':'Verrouillées';
  for(const [label,icon] of [['Toutes','🌳'],['Disponibles','✨'],['En cours','⏳'],['Maîtrisées','✅'],['Verrouillées','🔒']]){
   const button=document.createElement('button');button.type='button';
   button.textContent=icon+' '+label+' ('+(label==='Toutes'?list.length:list.filter(t=>techState(t)===label).length)+')';
@@ -4418,7 +4419,7 @@ function renderWorkshopPanel(){
   const card=document.createElement('article');
   card.className='workshop-tech'+(learned?' mastered':isActive?' researching':ready?' ready':' locked');
   card.id='tech-'+tech.id;
-  card.dataset.search=[tech.name,tech.description,tech.effect,tech.category,tech.id,...(tech.requires||[]).map(id=>list.find(t=>t.id===id)?.name||id)].join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+  card.dataset.search=[tech.name,tech.description,tech.effect,tech.category,tech.id,...(tech.requires||[]).map(id=>list.find(t=>t.id===id)?.name||id)].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const top=document.createElement('div');top.className='workshop-tech-head';
   const title=document.createElement('strong');title.textContent=tech.icon+' '+tech.name;
   const tier=document.createElement('small');tier.textContent='Niveau '+tech.tier;
@@ -4476,7 +4477,7 @@ function renderWorkshopPanel(){
   card.append(button);tierGroups.get(tech.tier).append(card);
  }
  if(workshopSearch.trim()){
-  const term=workshopSearch.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
+  const term=workshopSearch.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   document.querySelectorAll('#workshopTree .workshop-tech').forEach(card=>{
    card.hidden=!String(card.dataset.search||'').includes(term);
   });

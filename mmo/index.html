@@ -3531,8 +3531,9 @@ function renderTribeStatistics(){
  const world=$('statsExploration'),ex=s.exploration||{};
  statsGrid(world,[
   ['Parcelles explorées',statFormat(ex.discoveredTiles)],
-  ['Exploration en cours',ex.expeditionActive?'Oui':'Non'],
-  ['Éclaireur en mission',ex.scoutActive?'Oui':'Non']
+  ['Explorations en cours',statFormat(ex.expeditionCount)],
+  ['Éclaireur en mission',ex.scoutActive?'Oui':'Non'],
+  ['Convois en voyage',statFormat(ex.caravansActive)]
  ]);
 }
 $('statsRefresh').onclick=async()=>{
@@ -3699,9 +3700,14 @@ async function loadVillage(){
   const inTraining=Boolean(p.training_until_day&&p.training_until_day>village.world.day);
   const currentSite=(village.constructionSites||[]).find(q=>String(q.worker_id)===String(p.id));
   const onScout=String(village.scouting?.person_id)===String(p.id);
-  const job=document.createElement('select');job.disabled=p.age<16||inTraining||Boolean(currentSite)||onScout;
+  const onExploration=activeExpeditions().some(e=>String(e.person_id)===String(p.id));
+  const onCaravan=caravanActiveCouriers().includes(String(p.id));
+  const job=document.createElement('select');
+  job.disabled=p.age<16||inTraining||Boolean(currentSite)||onScout||onExploration||onCaravan;
   if(currentSite)job.title='En chantier : changement de métier disponible après les travaux';
   else if(onScout)job.title='En repérage : changement de métier disponible au retour';
+  else if(onExploration)job.title='En expédition : changement de métier disponible au retour';
+  else if(onCaravan)job.title='En transport : changement de métier disponible au retour';
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
   job.onchange=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const info=document.createElement('div');info.className='person-personal-row';info.append(name);

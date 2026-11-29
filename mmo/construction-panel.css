@@ -1,0 +1,39 @@
+/* Fenêtre Construire — mêmes codes visuels et même comportement que l'Élevage. */
+#game #construction{--build-gold:#eac48b;color:#f5efdf}
+#game #construction .construction-hero.panel-head{
+ position:relative!important;top:auto!important;display:flex!important;align-items:flex-start!important;
+ justify-content:space-between!important;gap:12px!important;
+ margin:-3px -3px 14px!important;padding:20px 14px 18px!important;min-height:112px!important;
+ border:1px solid #bba06c82!important;border-radius:17px!important;
+ background:radial-gradient(ellipse at 93% 100%,#738c4838 0,transparent 58%),
+ radial-gradient(circle at 5% 90%,#5273457a 0,transparent 38%),
+ linear-gradient(125deg,#10281e,#214d35 59%,#103324)!important;
+ box-shadow:inset 0 0 26px #0e2018,0 8px 18px #091a1335!important;
+}
+#game #construction .construction-hero::after{content:'🛖';position:absolute;right:61px;bottom:9px;font-size:33px;opacity:.35;pointer-events:none}
+#game #construction .construction-hero-copy{min-width:0;flex:1}
+#game #construction .construction-kicker{display:block;color:#d9bd80;font-size:10px;font-weight:800;letter-spacing:1.6px}
+#game #construction .construction-hero h2{margin:5px 0!important;font-size:clamp(20px,4.7vw,29px)!important;line-height:1.12!important;color:#ffe3a7!important;text-shadow:0 2px 6px #001c16}
+#game #construction .construction-hero p{margin:8px 0 0;font-size:12px;color:#d4deca;line-height:1.45}
+#game #construction .construction-hero .close-panel{position:relative;z-index:2;flex:0 0 44px!important;width:44px!important;height:44px!important;min-height:44px!important;border-radius:12px!important;background:#1f4636!important;border:1px solid #71977a!important}
+#game #construction .construction-help{margin:0 0 13px!important;border:1px solid #78987a73!important;border-radius:12px!important;background:#193b2d!important;padding:9px 12px!important;color:#d7e6d2}
+#game #construction .construction-help summary{color:#f4d8a2;font-size:12px;font-weight:700;cursor:pointer}
+#game #construction .construction-help p{font-size:12px;margin:9px 0 4px;line-height:1.6}
+#game #construction .construction-resources{margin:12px 0 14px!important;padding:13px!important;background:linear-gradient(145deg,#244536,#19382c)!important;border:1px solid #ac996975!important;border-radius:15px!important}
+#game #construction .construction-resources-caption{font-weight:780;color:#f5dba6;letter-spacing:.01em;margin-bottom:10px}
+#game #construction .construction-resources-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important}
+#game #construction .construction-resource{min-width:0!important;min-height:83px!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-direction:column!important;gap:4px!important;padding:10px 3px!important;border-radius:12px!important;background:rgba(9,31,20,.45)!important;border:1px solid rgba(220,225,199,.19)!important}
+#game #construction .construction-resource .resource-icon{font-size:22px;line-height:1.1}
+#game #construction .construction-resource strong{font-size:16px;line-height:1.2;color:#fff4d5}
+#game #construction .construction-resource small{font-size:10px;color:#d5e0d1;line-height:1.3}
+#game #construction #modeTools{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;margin:12px 0 18px!important}
+#game #construction #modeTools .build-tile{min-width:0!important;min-height:112px;border-radius:15px!important;background:linear-gradient(145deg,#254635,#173629)!important;border:1px solid #aeb5896d!important;padding:12px!important;gap:7px!important}
+#game #construction #modeTools .build-tile:has(.selected){border-color:#eac48b!important;background:linear-gradient(145deg,#3b5840,#203d30)!important}
+#game #construction #modeTools .build-select{min-height:45px!important;line-height:1.3!important;font-size:14px!important}
+#game #construction #modeTools .build-caption{font-size:11px!important;color:#d1e0cf!important}
+#game #construction #buildingBenefitsSummary,#game #construction #constructionSitesSummary{border-radius:14px!important}
+#game:not([hidden]).construction-open .bottom{position:fixed!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-y!important;pointer-events:auto!important}
+#game:not([hidden]).construction-open .bottom #construction.active{display:block!important;position:relative!important;height:auto!important;min-height:100%!important;max-height:none!important;overflow:visible!important;touch-action:pan-y!important;pointer-events:auto!important}
+@media(min-width:900px){#game:not([hidden]).construction-open .bottom{left:50%!important;right:auto!important;transform:translateX(-50%)!important;width:min(1030px,calc(100vw - 54px))!important;top:70px!important;bottom:94px!important}}
+@media(max-width:899px){#game:not([hidden]).construction-open .bottom{left:8px!important;right:8px!important;transform:none!important;width:calc(100% - 16px)!important;top:max(10px,env(safe-area-inset-top,0px))!important;bottom:calc(78px + env(safe-area-inset-bottom,0px))!important}}
+@media(max-width:385px){#game #construction .construction-resources-grid{gap:4px!important}#game #construction .construction-resource strong{font-size:13px}#game #construction #modeTools{gap:7px!important}#game #construction #modeTools .build-tile{padding:9px!important}}

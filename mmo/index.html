@@ -2535,7 +2535,8 @@ function renderFarmPanel(){
  if(planted){
   details.textContent='🌱 '+planted.name+' · Saisons : '+planted.seasons.join(', ')
    +' · récolte : +'+planted.yield+' 🍎 · semences : '+planted.seedCost+' 🍎.'
-   +(ready?' Récolte possible maintenant.':!inSeason?' Saison défavorable : la pousse attend une saison adaptée.':
+   +(ready?(food+planted.yield>cap?' 📦 Réserve insuffisante : libère '+(food+planted.yield-cap)+' places de nourriture avant de récolter.':' ✅ Récolte possible maintenant.')
+     :!inSeason?' Saison défavorable : la pousse attend une saison adaptée.':
      (rainy||wetted?' Le champ a de l’eau pour cette journée.':' Arrose pour permettre la croissance demain.'));
  }else if(chosen){
   details.textContent=chosen.icon+' '+chosen.name+' · Semences : '+chosen.seedCost+' 🍎 · Rendement : +'+chosen.yield

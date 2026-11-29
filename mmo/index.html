@@ -2386,7 +2386,7 @@ function applyGraphics(){
  if(!renderer)return;
  activeGraphics=chosenQuality();
  const dpr=window.devicePixelRatio||1;
- renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?1.1:activeGraphics==='balanced'?1.65:2));
+ renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?1.8:activeGraphics==='balanced'?1.85:2));
  // On touch devices, disable problematic dynamic shadow maps even when an older quality preset is saved.
  const safeShadows=activeGraphics!=='mobile'&&!matchMedia('(pointer:coarse)').matches;
  renderer.shadowMap.enabled=safeShadows;
@@ -2500,7 +2500,7 @@ function animateCaravans(){
  }
 }
 
-function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0xa6bfc2,.0045);camera=new THREE.PerspectiveCamera(46,1,.1,160);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.52));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();// Neutral hills outside the playable sector: no hidden biome or resource is revealed.
+function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0xa6bfc2,.0045);camera=new THREE.PerspectiveCamera(46,1,.1,160);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.32));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();// Neutral hills outside the playable sector: no hidden biome or resource is revealed.
 const backdropGeo=new THREE.PlaneGeometry(120,120,70,70);backdropGeo.rotateX(-Math.PI/2);const bgPos=backdropGeo.attributes.position;const bgColors=[];const bgC=new THREE.Color();for(let i=0;i<bgPos.count;i++){const x=bgPos.getX(i),z=bgPos.getZ(i);const wave=Math.sin(x*.115)*Math.cos(z*.14)*.52+Math.sin(z*.29+x*.12)*.17;bgPos.setY(i,-.65+wave);bgC.setHSL(.295,.19,.23+(wave+.69)*.029);bgColors.push(bgC.r,bgC.g,bgC.b)}backdropGeo.setAttribute('color',new THREE.Float32BufferAttribute(bgColors,3));backdropGeo.computeVertexNormals();const base=new THREE.Mesh(backdropGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));base.receiveShadow=true;scene.add(base);worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
    // Cycle jour/nuit local partagé selon une horloge de 30 minutes, sans prétendre à une simulation continue serveur.
    const phase=((Date.now()-Date.UTC(2026,10,18))%(30*60*1000))/(30*60*1000);
@@ -2509,7 +2509,7 @@ const backdropGeo=new THREE.PlaneGeometry(120,120,70,70);backdropGeo.rotateX(-Ma
    const hourAngle=phase*2*Math.PI-Math.PI/2;
    sun.position.set(-20+Math.cos(hourAngle)*15,18+daylight*34,16+Math.sin(hourAngle)*12);
    sun.target.position.set(anchor.x,0,anchor.z);sun.target.updateMatrixWorld();
-   sun.intensity=.55+daylight*2.15;skyLight.intensity=.95+daylight*.95;
+   sun.intensity=.85+daylight*2.25;skyLight.intensity=1.0+daylight*.95;
    sun.color.setHSL(.092+daylight*.04,.50,.66+daylight*.06);
    scene.background.setRGB(.35+daylight*.31,.43+daylight*.31,.46+daylight*.31);
    scene.fog.color.copy(scene.background);
@@ -3151,7 +3151,7 @@ function loadEnvironmentModels(){
 }
 const groundDetail=new THREE.TextureLoader().load('./environment/ground-detail.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});
 groundDetail.wrapS=groundDetail.wrapT=THREE.RepeatWrapping;groundDetail.colorSpace=THREE.SRGBColorSpace;
-groundDetail.anisotropy=4;
+groundDetail.anisotropy=8;
 const premiumGround=new THREE.TextureLoader().load('./environment/forest-floor-v43.webp',()=>{if(chunk&&worldGroup)drawChunk()},undefined,()=>{});
 premiumGround.wrapS=premiumGround.wrapT=THREE.RepeatWrapping;premiumGround.colorSpace=THREE.SRGBColorSpace;premiumGround.anisotropy=8;
 const groundNormal=new THREE.TextureLoader().load('./environment/ground-normal.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});

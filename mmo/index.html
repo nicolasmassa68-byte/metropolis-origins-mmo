@@ -1007,7 +1007,7 @@ body{background:#0b1c16}
  <section class="admin-section"><h3>📦 Donner et modifier des ressources</h3>
   <p class="micro">Les modifications respectent les capacités de stockage. « Remplir » atteint la limite de la tribu sélectionnée.</p>
   <div class="admin-form-grid">
-   <label>Ressource<select id="adminResourceKind"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="knowledge">📚 Savoir</option><option value="all">📦 Toutes les ressources</option></select></label>
+   <label>Ressource<select id="adminResourceKind"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="knowledge">📚 Savoir</option><option value="water">💧 Eau</option><option value="all">📦 Toutes les ressources</option></select></label>
    <label>Action<select id="adminResourceMode"><option value="add">➕ Ajouter</option><option value="remove">➖ Retirer</option><option value="set">✏️ Définir</option><option value="fill">📦 Remplir au maximum</option></select></label>
    <label>Quantité<input id="adminResourceAmount" type="number" min="0" max="1000" step="1" value="50" inputmode="numeric"/></label>
   </div>
@@ -2391,9 +2391,11 @@ function waterReservoirStructure(g,race){
   band.rotation.x=Math.PI/2;band.position.y=level;g.add(band);
  }
  // Une jauge matérielle bleutée reste visible au-dessus de la citerne.
+ const levelCapacity=Number(village?.buildingBonuses?.storageCaps?.water)||0;
+ const levelRatio=levelCapacity>0?Math.max(0,Math.min(1,Number(village?.resources?.water||0)/levelCapacity)):0;
  const water=new THREE.Mesh(new THREE.CircleGeometry(.82,18),
   new THREE.MeshStandardMaterial({color:0x4da2b9,metalness:.08,roughness:.24,transparent:true,opacity:.85,side:THREE.DoubleSide}));
- water.rotation.x=-Math.PI/2;water.position.y=1.148;g.add(water);
+ water.rotation.x=-Math.PI/2;water.position.y=.23+.91*levelRatio;water.visible=levelRatio>.01;g.add(water);
  for(const x of [-.78,.78]){
   addMesh(g,new THREE.CylinderGeometry(.09,.11,1.35,8),material(timber),x,.72,0);
   addMesh(g,new THREE.CylinderGeometry(.10,.10,.95,8),material(timber),x,1.35,0);
@@ -3683,6 +3685,7 @@ function renderTribeStatistics(){
   ['En formation',statFormat(c.training)],['Couples',statFormat(c.couples)],
   ['Santé moyenne',c.averageHealth===null?'—':statFormat(c.averageHealth)+' %'],
   ['Faim moyenne',c.averageHunger===null?'—':statFormat(c.averageHunger)+' %'],
+  ['Soif moyenne',c.averageThirst===null?'—':statFormat(c.averageThirst)+' %'],
   ['Énergie moyenne',c.averageEnergy===null?'—':statFormat(c.averageEnergy)+' %']
  ]);
  statsParagraph(people,'🏠 Chaque hutte construite offre 3 lits. La population est limitée à '+

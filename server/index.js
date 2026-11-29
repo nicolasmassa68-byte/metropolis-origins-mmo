@@ -1501,6 +1501,60 @@ async function finishConstructions(client,playerId){
  }
 }
 
+// V58.15 : un convoi emporte les marchandises en dépôt, puis revient après
+// acceptation ou refus. Les transactions garantissent une livraison exactement une fois.
+const CARAVAN_RESOURCES=new Set(['wood','stone','food','knowledge']);
+function caravanDuration(origin,destination){
+ const distance=Math.hypot(Number(origin.x)-Number(destination.x),Number(origin.y)-Number(destination.y));
+ return Math.round(Math.max(2*60e3,Math.min(12*60e3,distance*1100)));
+}
+async function advanceCaravans(client,ownerId,buildingCounts){
+ // Chaque village peut débloquer l'arrivée de ses propres convois entrants.
+ await client.query(`UPDATE origins_caravans SET status='awaiting'
+   WHERE target_id=$1 AND status='travel'
+     AND started_at+(outward_ms*interval '1 millisecond')<=now()`,[ownerId]);
+ await client.query(`UPDATE origins_caravans SET status='awaiting'
+   WHERE sender_id=$1 AND status='travel' AND target_id IS NOT NULL
+     AND started_at+(outward_ms*interval '1 millisecond')<=now()`,[ownerId]);
+ // Si le village destinataire a été supprimé, rien n'est perdu :
+ // le porteur revient avec son chargement initial.
+ await client.query(`UPDATE origins_caravans
+   SET status='returning_refund',return_started_at=now()
+   WHERE sender_id=$1 AND target_id IS NULL AND status IN ('travel','awaiting')`,[ownerId]);
+ const returning=(await client.query(`SELECT * FROM origins_caravans
+   WHERE sender_id=$1 AND status IN ('returning_trade','returning_refund','returning_gift')
+   ORDER BY id FOR UPDATE`,[ownerId])).rows;
+ const caps=resourceCaps(Number(buildingCounts.store||0));
+ for(const shipment of returning){
+  if(!shipment.return_started_at||
+      Date.now()<new Date(shipment.return_started_at).getTime()+Number(shipment.return_ms))continue;
+  const cargo=shipment.status==='returning_trade'?shipment.requested_kind:
+    shipment.status==='returning_refund'?shipment.offered_kind:null;
+  const amount=shipment.status==='returning_trade'?Number(shipment.requested_amount):
+    shipment.status==='returning_refund'?Number(shipment.offered_amount):0;
+  if(cargo){
+   const current=Number((await client.query(`SELECT ${cargo} AS n FROM origins_players WHERE id=$1`,
+    [ownerId])).rows[0].n);
+   if(current+amount>Number(caps[cargo]))continue; // Garder le chargement, pas de perte de ressources.
+   await client.query(`UPDATE origins_players SET ${cargo}=${cargo}+$2 WHERE id=$1`,[ownerId,amount]);
+  }
+  await client.query("UPDATE origins_caravans SET status='completed',completed_at=now() WHERE id=$1",
+    [shipment.id]);
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+    [ownerId,'caravan',shipment.status==='returning_trade'?'📦 Un convoi commercial est rentré avec '+amount+' '+cargo+'.':
+      shipment.status==='returning_refund'?'📦 Ton convoi est revenu avec sa marchandise : '+amount+' '+cargo+'.':
+      '🚶 Ton transporteur est revenu après sa livraison.',worldDay()]);
+ }
+}
+const caravanDetailQuery=`SELECT c.id,c.sender_id,c.target_id,c.courier_id,c.kind,c.offered_kind,
+  c.offered_amount,c.requested_kind,c.requested_amount,c.status,c.started_at,
+  c.outward_ms,c.return_ms,c.return_started_at,c.completed_at,
+  src.name AS sender_name,dest.name AS target_name,person.name AS courier_name
+  FROM origins_caravans c
+  LEFT JOIN origins_players src ON src.id=c.sender_id
+  LEFT JOIN origins_players dest ON dest.id=c.target_id
+  LEFT JOIN origins_people person ON person.id=c.courier_id
+  `;
 async function syncVillage(id){
   const client=await pool.connect();
   try{
@@ -1675,6 +1729,12 @@ async function syncVillage(id){
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     await simulateFamilies(client,id,worldDay());
     await completeWorkOrders(client,id);
+    await advanceCaravans(client,id,buildingCounts);
+    const caravansOutgoing=(await client.query(caravanDetailQuery+
+      "WHERE c.sender_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
+    const caravansIncoming=(await client.query(caravanDetailQuery+
+      "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
+    const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
     const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
@@ -1800,7 +1860,8 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
-    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),scouting,knownTribes,traps,activeBreeder,world:worldClock()};
+    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),scouting,knownTribes,
+      caravansOutgoing,caravansIncoming,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));

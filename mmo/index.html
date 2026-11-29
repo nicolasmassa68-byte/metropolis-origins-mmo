@@ -1205,6 +1205,10 @@ body{background:#0b1c16}
 /* Répartition autonome des habitants : indication non intrusive dans chaque fiche. */
 #game .housing-auto-notice{display:block;color:#dbcb97;line-height:1.45;font-size:11px;margin-bottom:5px}
 #game .house-row select{max-width:100%;min-width:0}
+/* Routines V62.8 : état de productivité et récupération familiale */
+#game .citizen-efficiency,#game .citizen-family-boost{display:block;font-size:11px;line-height:1.55;margin-top:3px;color:#c9e6c6}
+#game .citizen-efficiency.needs-attention{color:#f2c98b}
+#game .citizen-family-boost{color:#e2d5a5}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -2241,10 +2245,28 @@ function citizenNeedDecision(person){
  needs.sort((a,b)=>a.priority-b.priority);
  return needs[0]||{kind:'normal',label:'',priority:100};
 }
+function citizenFamilyAtHome(person){
+ if(!person?.home_building_id)return false;
+ const home=String(person.home_building_id);
+ const residents=(village?.people||[]).filter(p=>p.home_building_id&&String(p.home_building_id)===home&&String(p.id)!==String(person.id));
+ if(!residents.length)return false;
+ const parents=[person.mother_id,person.father_id].filter(Boolean).map(String);
+ const children=residents.some(p=>[p.mother_id,p.father_id].filter(Boolean).some(id=>String(id)===String(person.id)));
+ const spouse=(village?.couples||[]).some(c=>
+  (String(c.mother_id)===String(person.id)&&residents.some(p=>String(p.id)===String(c.father_id)))||
+  (String(c.father_id)===String(person.id)&&residents.some(p=>String(p.id)===String(c.mother_id))));
+ return spouse||children||residents.some(p=>parents.includes(String(p.id)));
+}
+function citizenYieldEfficiency(person){
+ const values=['health','energy','hunger','thirst'].map(key=>Number(person?.[key]??100));
+ const weakest=Math.min(...values);
+ if(Number(person.age)<16||values[0]<=20||values[1]<=22||values[2]<=18||values[3]<=18)return 0;
+ return weakest<35?65:weakest<50?80:weakest<65?90:100;
+}
 function citizenRoutineName(person,phase=citizenDayFraction()){
  const mission=citizenBusyActivity(person);
  if(mission)return mission.label;
- if(phase<.19||phase>=.9)return '💤 Se repose chez soi';
+ if(phase<.19||phase>=.9)return person.home_building_id?'💤 Dort dans son logement':'🌙 Se repose sans logement';
  const need=citizenNeedDecision(person);
  if(need.kind==='training')return need.label;
  if(need.kind!=='normal'){
@@ -2256,7 +2278,7 @@ function citizenRoutineName(person,phase=citizenDayFraction()){
  if(phase<.38)return Number(person.age)<16?'🧸 Va jouer':'🚶 Se rend à son travail';
  if(phase<.69)return Number(person.age)<16?'🧸 Joue près du village':person.job==='sans métier'?'🌿 Vie du village':'🛠️ '+person.job;
  if(phase<.79)return '🚶 Retourne chez soi';
- return '🍲 Temps libre dans la tribu';
+ return citizenFamilyAtHome(person)?'👪 Passe du temps avec sa famille':'🍲 Temps libre dans la tribu';
 }
 function citizenCareStatus(person){
  const day=Number(village?.world?.day)||0;
@@ -2275,10 +2297,12 @@ function citizenCareStatus(person){
 function updateCitizenRoutineBadges(){
  if(!village?.people)return;
  const people=new Map(village.people.map(p=>[String(p.id),p]));
- const tally={rest:0,water:0,food:0,mission:0};
+ const tally={rest:0,water:0,food:0,mission:0,family:0,slowed:0};
  for(const person of village.people){
   const need=citizenNeedDecision(person);
   if(Object.prototype.hasOwnProperty.call(tally,need.kind))tally[need.kind]++;
+  if(citizenFamilyAtHome(person))tally.family++;
+  if(Number(person.age)>=16&&citizenYieldEfficiency(person)<100)tally.slowed++;
  }
  const summary=$('citizenRoutineSummary');
  if(summary){
@@ -2287,6 +2311,8 @@ function updateCitizenRoutineBadges(){
   if(tally.water)labels.push('💧 '+tally.water+' en recherche d’eau');
   if(tally.food)labels.push('🍎 '+tally.food+' en recherche de nourriture');
   if(tally.mission)labels.push('🧭 '+tally.mission+' en mission');
+  if(tally.family)labels.push('👪 '+tally.family+' vivent auprès de leurs proches');
+  if(tally.slowed)labels.push('⚠️ '+tally.slowed+' adultes au rendement réduit');
   summary.textContent=labels.length?labels.join('  ·  '):'✅ Aucun besoin urgent parmi les habitants.';
  }
  document.querySelectorAll('#people .person[data-citizen-id]').forEach(row=>{
@@ -2444,7 +2470,8 @@ function spawnVillagers(){
     &&Number(assignment.y)>=chunk.cy*32&&Number(assignment.y)<(chunk.cy+1)*32){
    destination={x:Number(assignment.x),y:Number(assignment.y),kind:'mission'};
   }
-  const social=myBuildings.find(b=>b.kind==='chief')||center;
+  // Les familles logées ensemble se retrouvent près de leur propre hutte le soir.
+ const social=citizenFamilyAtHome(person)?home:(myBuildings.find(b=>b.kind==='chief')||center);
   const need=citizenNeedDecision(person);
   // Un citoyen sans mission peut se diriger vers un lieu de repos ou de ravitaillement.
   // Les lieux disponibles sont ceux réellement construits sur la carte.
@@ -5476,6 +5503,17 @@ async function loadVillage(){
   }
   houseRow.append(houses);row.append(houseRow);
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
+  const productivity=citizenYieldEfficiency(p);
+  if(Number(p.age)>=16&&p.job!=='sans métier'&&p.job!=='explorateur'&&p.job!=='éleveur'){
+   const perf=document.createElement('small');perf.className='citizen-efficiency'+(productivity<100?' needs-attention':'');
+   perf.textContent='⚒️ Efficacité au travail : '+productivity+' %'+(productivity<100?' · repos, repas et eau nécessaires':' · en pleine forme');
+   row.append(perf);
+  }
+  if(citizenFamilyAtHome(p)){
+   const family=document.createElement('small');family.className='citizen-family-boost';
+   family.textContent='👪 Vie de famille : +1 énergie par jour de jeu au repos';
+   row.append(family);
+  }
   const care=document.createElement('small');care.className='citizen-care';care.textContent=citizenCareStatus(p)||'Soins individuels : prochain cycle de besoins';row.append(care);
    $('people').append(row);
   const line=document.createElement('div');line.className='familyline';

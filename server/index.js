@@ -2194,6 +2194,40 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
   res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer le convoi'});
  }finally{client.release()}
 });
+app.post('/api/caravans/decide',auth,throttle('caravan-decide',40,60000),async(req,res)=>{
+ const id=Number(req.body?.id),decision=req.body?.decision;
+ if(!Number.isSafeInteger(id)||id<1||!['accept','decline'].includes(decision))return res.status(400).json({error:'Décision invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const target=(await client.query('SELECT id,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const shipment=(await client.query("SELECT * FROM origins_caravans WHERE id=$1 AND target_id=$2 AND status='awaiting' FOR UPDATE",[id,target.id])).rows[0];
+  if(!shipment)throw Object.assign(Error('Convoi absent ou déjà traité'),{status:409});
+  if(decision==='accept'){
+   const offered=shipment.offered_kind,asked=shipment.requested_kind;
+   const amount=Number(shipment.offered_amount),payment=shipment.kind==='trade'?Number(shipment.requested_amount):0;
+   const stores=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[target.id])).rows[0].n);
+   const caps=resourceCaps(stores),changes={};
+   if(asked){
+    if(Number(target[asked])<payment)throw Object.assign(Error('Ressources insuffisantes pour cet échange'),{status:409});
+    changes[asked]=Number(target[asked])-payment;
+   }
+   changes[offered]=(changes[offered]??Number(target[offered]))+amount;
+   if(Object.entries(changes).some(([resource,value])=>value<0||value>Number(caps[resource])))
+     throw Object.assign(Error('Stockage insuffisant pour les marchandises'),{status:409});
+   for(const resource of Object.keys(changes))
+     await client.query('UPDATE origins_players SET '+resource+'=$2 WHERE id=$1',[target.id,changes[resource]]);
+  }
+  const returning=decision==='decline'?'returning_refund':shipment.kind==='gift'?'returning_gift':'returning_trade';
+  await client.query('UPDATE origins_caravans SET status=$2,return_started_at=now() WHERE id=$1',[shipment.id,returning]);
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+    [target.id,'caravan',decision==='accept'?'📦 Marchandises acceptées.':'↩️ Convoi refusé.',worldDay()]);
+  await client.query('COMMIT');
+  res.json({ok:true,decision,shipmentId:id});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de traiter le convoi'});}
+ finally{client.release()}
+});
 // V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
 app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
  const search=String(req.query.search||'').trim().slice(0,40);

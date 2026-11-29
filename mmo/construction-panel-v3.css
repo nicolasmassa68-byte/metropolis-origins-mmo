@@ -1,0 +1,132 @@
+/* Construction V3 — composition reprise des fenêtres Élevage et Statistiques */
+#game #construction .construction-live-summary{
+ padding:0!important;margin:12px 0 16px!important;
+ border:1px solid #ac996975!important;border-radius:16px!important;
+ background:linear-gradient(145deg,#244536,#19382c)!important;
+ overflow:hidden!important;color:#f5efdf;
+ box-shadow:inset 0 1px 0 #ffffff0b;
+}
+#game #construction .construction-live-summary .livestock-counts{
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:0!important;padding:17px 6px 16px!important;
+}
+#game #construction .construction-live-summary .livestock-counts>div{
+ min-width:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;
+ column-gap:7px;row-gap:5px;border-right:1px solid #aeb99545!important;
+ padding:5px 3px;text-align:center;
+}
+#game #construction .construction-live-summary .livestock-counts>div:last-child{border-right:0!important}
+#game #construction .construction-live-summary .livestock-counts span{font-size:clamp(21px,5vw,29px);line-height:1}
+#game #construction .construction-live-summary .livestock-counts strong{font-size:clamp(23px,6vw,32px);line-height:1;font-weight:800;color:#fff4d5;font-variant-numeric:tabular-nums}
+#game #construction .construction-live-summary .livestock-counts small{width:100%;font-size:11px;line-height:1.4;color:#d8e6d4;white-space:normal}
+#game #construction .construction-live-summary .livestock-overview{
+ display:flex!important;justify-content:center;flex-wrap:wrap;align-items:center;
+ gap:8px 13px!important;padding:12px 9px!important;
+ background:#102e24a6!important;border-top:1px solid #9fa47752!important;
+ font-size:12px;color:#e4e6d5;text-align:center;line-height:1.4;
+}
+#game #construction .construction-live-summary .livestock-overview b{color:#ffe2ae;font-size:13px;font-variant-numeric:tabular-nums}
+#game #construction .construction-section-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ margin:19px 0 11px;padding:0 2px;color:#f7d9a1;font-size:15px;
+ font-weight:800;letter-spacing:-.02em;
+}
+#game #construction .construction-section-heading small{font-size:11px;color:#c5d5c6;font-weight:500;line-height:1.4}
+#game #construction .construction-resources{
+ padding:0!important;margin:10px 0 16px!important;border:1px solid #ac996975!important;
+ background:linear-gradient(145deg,#244536,#19382c)!important;border-radius:15px!important;
+ overflow:hidden;
+}
+#game #construction .construction-resources-caption{
+ display:block;padding:13px 15px 10px;margin:0!important;font-size:13px;
+ border-bottom:1px solid #bba06c38;color:#ffe1a6!important;
+}
+#game #construction .construction-resources-grid{
+ display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ gap:0!important;padding:12px 5px!important;
+}
+#game #construction .construction-resource{
+ background:none!important;border:none!important;border-right:1px solid #aeb99545!important;
+ border-radius:0!important;min-height:75px!important;padding:8px 3px!important;
+}
+#game #construction .construction-resource:last-child{border-right:0!important}
+#game #construction .construction-resource .resource-icon{font-size:24px!important}
+#game #construction .construction-resource strong{font-size:clamp(14px,3.8vw,20px)!important;color:#fff4d5!important}
+#game #construction .construction-resource small{font-size:11px!important;color:#d8e6d4!important}
+#game #construction #modeTools{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:11px!important;margin:12px 0 17px!important;
+}
+#game #construction #modeTools .build-tile{
+ display:grid!important;grid-template-columns:56px minmax(0,1fr) 34px!important;
+ grid-template-rows:auto auto 1fr auto!important;
+ column-gap:7px!important;row-gap:5px!important;
+ padding:12px!important;min-height:160px!important;
+ background:linear-gradient(145deg,#244536,#19382c)!important;
+ border:1px solid #9aa98573!important;border-radius:16px!important;
+ box-shadow:inset 0 1px 0 #ffffff0b!important;
+ align-items:start;
+}
+#game #construction #modeTools .build-tile:has(.build-select.selected){
+ border-color:#eed09b!important;background:linear-gradient(145deg,#31533c,#214332)!important;
+ box-shadow:0 0 0 1px #eac48b50,inset 0 1px 0 #fff2!important;
+}
+#game #construction #modeTools .build-tile.build-unavailable{filter:saturate(.6)}
+#game #construction #modeTools .build-portrait{
+ grid-column:1!important;grid-row:1 / 3!important;display:grid;place-items:center;
+ width:52px;height:53px;border-radius:12px;
+ background:#102e24b5;border:1px solid #aeb99545;
+ font-size:29px;line-height:1;
+}
+#game #construction #modeTools .build-select{
+ grid-column:2!important;grid-row:1 / 3!important;align-self:center;
+ min-height:48px!important;padding:3px 0!important;line-height:1.3!important;
+ font-size:clamp(12px,3.4vw,16px)!important;font-weight:800!important;
+ color:#f9e9c9!important;text-align:left!important;
+}
+#game #construction #modeTools .build-help{
+ grid-column:3!important;grid-row:1 / 3!important;align-self:center;
+ border:1px solid #aeb99560!important;background:#294b39!important;
+ color:#ffe3ad!important;border-radius:11px!important;width:34px!important;
+ min-width:34px!important;height:39px!important;
+}
+#game #construction #modeTools .build-caption{
+ grid-column:1 / -1!important;grid-row:3!important;
+ font-size:11px!important;line-height:1.55!important;color:#d7e3d2!important;
+ padding:4px 1px 8px!important;
+}
+#game #construction #modeTools .build-price{
+ grid-column:1 / -1!important;grid-row:4!important;
+ font-size:11px!important;line-height:1.55!important;color:#ffe1a6!important;
+ background:#102e24b0;border-radius:10px;border:1px solid #aeb99533;
+ padding:9px!important;min-height:39px;
+}
+#game #construction #constructionSitesSummary{
+ background:linear-gradient(145deg,#244536,#19382c)!important;
+ border:1px solid #ac996975!important;border-radius:15px!important;
+ padding:13px!important;margin:11px 0 15px!important;
+}
+#game #construction #constructionSitesSummary>strong{color:#ffe0a6}
+#game #construction #constructionSitesSummary .construction-site-item{
+ background:#102e24a6!important;border:1px solid #aeb99555!important;
+ border-radius:12px!important;padding:12px!important;
+}
+#game #construction #buildingBenefitsSummary{
+ border:1px solid #ac996975!important;border-radius:15px!important;
+ background:linear-gradient(145deg,#244536,#19382c)!important;
+ padding:13px!important;margin:12px 0 18px!important;
+}
+#game #construction #buildingBenefitsSummary .owned-building{
+ border:1px solid #aeb99555!important;border-radius:11px!important;
+ background:#102e24a6!important;padding:12px!important;margin:3px 0!important;
+}
+@media(min-width:850px){
+ #game #construction #modeTools{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:390px){
+ #game #construction #modeTools{gap:7px!important}
+ #game #construction #modeTools .build-tile{padding:9px!important;grid-template-columns:43px minmax(0,1fr) 32px!important;gap:4px!important}
+ #game #construction #modeTools .build-portrait{width:40px;height:43px;font-size:24px}
+ #game #construction #modeTools .build-help{width:30px!important;min-width:30px!important}
+ #game #construction .construction-live-summary .livestock-overview{gap:7px!important;font-size:11px}
+}

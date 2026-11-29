@@ -2650,7 +2650,7 @@ function citizenNameTag(name){
   citizenNameTextures.set(key,texture);
  }
  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:false}));
- sprite.position.set(0,2.85,0);sprite.scale.set(1.22,.28,1);sprite.renderOrder=60;
+ sprite.position.set(0,2.72,0);sprite.scale.set(1.12,.25,1);sprite.renderOrder=60;sprite.userData.citizenName=true;
  return sprite;
 }
 // V60.5 — les citoyens suivent leur propre routine à l'échelle de la journée du monde.
@@ -3054,6 +3054,9 @@ function animateVillagers(){
   const dt=Math.min(.06,Math.max(0,now-n.last));n.last=now;
   if(n.mixer)n.mixer.update(dt);
   n.model.position.set(point.x,point.y+.035,point.z);
+  // At overview zoom, keep people visible but suppress overlapping name panels.
+  const showNames=camDist<14.5;
+  for(const label of n.model.children){if(label.userData?.citizenName)label.visible=showNames;}
   const old=n.prev;
   if(old&&clip==='Walk'){
    const dx=point.x-old.x,dz=point.z-old.z;
@@ -3857,18 +3860,18 @@ for(const b of chunk.buildings){if(String(b.player_id)!==String(player.id))conti
 // gisements renvoyés par le serveur. Les herbes d'ambiance restent décoratives.
 const plants=(chunk.natural||[]).filter(n=>n.kind==='food'&&Number(n.remaining)>0);
 if(plants.length){
- const foliage=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.24,0),
-  material(0x547e3e),plants.length);
- const berries=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.065,0),
-  material(0xc5ac5c),plants.length);
+ const foliage=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.19,1),
+  material(0x577c4b),plants.length);
+ const berries=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.040,1),
+  material(0xb8a66c),plants.length);
  let idx=0;
  for(const p of plants){
   const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;
   if(lx<0||ly<0||lx>=32||ly>=32)continue;
   const h=cornerHeight(lx+.5,ly+.5),px=lx-15.5,pz=ly-15.5;
-  dummy.position.set(px,h+.20,pz);dummy.scale.set(.98,.68,.98);dummy.rotation.set(0,rng(p.x,p.y)*6.28,0);
+  dummy.position.set(px+(rng(p.x,p.y)-.5)*.24,h+.105,pz+(rng(p.y,p.x)-.5)*.24);dummy.scale.set(.72,.48,.72);dummy.rotation.set(0,rng(p.x,p.y)*6.28,0);
   dummy.updateMatrix();foliage.setMatrixAt(idx,dummy.matrix);
-  dummy.position.set(px+.11,h+.34,pz+.07);dummy.scale.set(1,1,1);
+  dummy.position.set(px+.08,h+.17,pz+.04);dummy.scale.set(.7,.7,.7);
   dummy.updateMatrix();berries.setMatrixAt(idx,dummy.matrix);idx++;
  }
  foliage.count=idx;berries.count=idx;
@@ -3926,7 +3929,7 @@ for(const b of chunk.buildings){
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,b.race||(own?player.race:'human'));
  if(discovered.has(b.x+','+b.y))decorateRaceArchitecture(model,b.kind,b.race||(own?player.race:'human'));
 
- if(own&&Number(b.level)>1)addCompactBuildingLabel(model,'⭐ NIVEAU '+Math.min(5,Number(b.level)));
+ if(own&&Number(b.level)>1&&camDist<17)addCompactBuildingLabel(model,'⭐ NIVEAU '+Math.min(5,Number(b.level)));
  if(own&&b.kind==='farm'){
   const plot=(village?.farmPlots||[]).find(p=>String(p.building_id)===String(b.id));
   const spec=config?.crops?.[plot?.crop];

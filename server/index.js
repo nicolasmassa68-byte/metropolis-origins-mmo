@@ -10,6 +10,7 @@ import {planHousingAssignments} from './housing-allocation.js';
 import {CART_COST,CART_CAPACITY,FOOT_CAPACITY,MAX_CARTS,caravanCapacity,cartTravelDuration,validCargo} from './caravan-carts.js';
 import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockTargets,stockRiskTiming} from './citizen-initiatives.js';
 import {installAsyncRouteSafety} from './async-route.js';
+import {initializeCities,syncColony,installCityEconomyRoutes} from './city-economy.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
 const scrypt=promisify(crypto.scrypt);
@@ -2097,6 +2098,7 @@ async function syncVillage(id){
     const player=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
     if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
     const syncDay=worldDay();
+    await syncColony(client,id,worldDay);
     if(player.water_started_day==null){
       await client.query('UPDATE origins_players SET water_started_day=$2 WHERE id=$1',[id,worldDay()]);
       player.water_started_day=worldDay();
@@ -2273,7 +2275,7 @@ async function syncVillage(id){
     await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
-    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,secondary_city_id FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,syncDay-player.last_day));
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n, SUM(GREATEST(0,level-1))::int AS upgrades FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
@@ -2302,6 +2304,7 @@ async function syncVillage(id){
     if(elapsed){
       const gain={wood:0,stone:0,food:0,water:0,knowledge:0};
       for(const person of people){
+        if(person.secondary_city_id)continue;
         const effectiveJob=person.training_until_day && person.training_until_day<=worldDay()?person.training_job:person.job;
         const activeDays=person.training_until_day
           ?Math.max(0,Math.min(elapsed,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day)))):elapsed;
@@ -2346,7 +2349,7 @@ async function syncVillage(id){
     }
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
-    const upkeep=foodRate(people.length,animalsForUpkeep);
+    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep);
     const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
@@ -2361,7 +2364,7 @@ async function syncVillage(id){
       await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
-    const waterUpkeep=waterRate(people.length,animalsForUpkeep);
+    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep);
     const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000));
     const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
     const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
@@ -2460,7 +2463,7 @@ async function syncVillage(id){
       EXISTS(SELECT 1 FROM origins_caravans c WHERE c.cart_id=t.id AND c.status<>'completed') AS occupied
       FROM origins_carts t WHERE t.player_id=$1 ORDER BY t.id`,[id])).rows;
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,secondary_city_id FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
     const activeScout=(await client.query(`SELECT s.*,p.name AS target_name,p.x AS target_x,p.y AS target_y
@@ -3370,7 +3373,7 @@ app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
 
 app.get('/api/cities',auth,async(req,res)=>{
  const rows=(await pool.query('SELECT id,name,x,y,created_at FROM origins_secondary_cities WHERE player_id=$1',[req.player.id])).rows;
- res.json({cities:[{id:'capital',name:req.player.name,x:req.player.x,y:req.player.y,capital:true},...rows.map(r=>({...r,capital:false}))],maxCities:2,sharedResources:true});
+ res.json({cities:[{id:'capital',name:req.player.name,x:req.player.x,y:req.player.y,capital:true},...rows.map(r=>({...r,capital:false}))],maxCities:2,sharedResources:false});
 });
 app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>{
  const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim();
@@ -3407,7 +3410,7 @@ app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>
     await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[p.id,a,b]);
   }
   await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[p.id,costs.wood,costs.stone,costs.food]);
-  await client.query('COMMIT');res.status(201).json({city,costs,sharedResources:true});
+  await client.query('COMMIT');res.status(201).json({city,costs,sharedResources:false});
  }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'La seconde ville ou son emplacement est déjà occupé.'});res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'});}
  finally{client.release()}
 });
@@ -4032,5 +4035,7 @@ async function migrateExistingBuildingClearances(){
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
 await init();
+await initializeCities(pool);
 await migrateExistingBuildingClearances();
+installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});
 app.listen(PORT,'0.0.0.0',()=>console.log(`Origins MMO alpha listening on ${PORT}`));

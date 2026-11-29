@@ -948,6 +948,101 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     await client.query('COMMIT');res.status(202).json({expedition:trip,explorers,speedBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
+// V54.1 — inspection fiable d'un piège enregistré sur le serveur.
+app.get('/api/trap/:id',auth,async(req,res)=>{
+ const id=Number(req.params.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Piège invalide'});
+ await syncVillage(req.player.id);
+ const r=await pool.query(`SELECT t.building_id,t.rabbit_ready,t.rabbit_sex,t.caught_day,t.checked_day,b.x,b.y
+   FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
+   WHERE t.building_id=$1 AND t.player_id=$2 AND b.player_id=$2 AND b.kind='rabbit_trap'`,
+   [id,req.player.id]);
+ if(!r.rowCount)return res.status(404).json({error:'Piège introuvable'});
+ const trap=r.rows[0];
+ res.json({trap:{...trap,next_check_day:Number(trap.checked_day)+3}});
+});
+// Déplacer le MÊME bâtiment, sans dépenser les ressources ni autoriser les collisions.
+app.post('/api/trap/move',auth,throttle('trap-move',25,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id),x=req.body?.x,y=req.body?.y;
+ if(!Number.isSafeInteger(id)||id<1||!validateCoord(x,y))
+  return res.status(400).json({error:'Piège ou coordonnées invalides'});
+ if(!['forest','grass'].includes(terrain(x,y)))
+  return res.status(400).json({error:'Choisis une forêt ou une plaine pour placer ton piège à lapins'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(511303)');
+  const player=(await client.query('SELECT id,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const trap=(await client.query("SELECT id,x,y FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='rabbit_trap' FOR UPDATE",
+    [id,req.player.id])).rows[0];
+  if(!trap)throw Object.assign(Error('Ce piège ne t’appartient pas'),{status:404});
+  if(Number(trap.x)===x&&Number(trap.y)===y)throw Object.assign(Error('Le piège est déjà sur cette parcelle'),{status:409});
+  const state=(await client.query('SELECT rabbit_ready FROM origins_rabbit_trap_states WHERE building_id=$1 AND player_id=$2 FOR UPDATE',
+    [id,req.player.id])).rows[0];
+  if(!state)throw Object.assign(Error('État du piège introuvable'),{status:404});
+  if(state.rabbit_ready)throw Object.assign(Error('Un lapin est dans le piège : récupère-le avant de déplacer le piège'),{status:409});
+  const discovered=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
+    [req.player.id,x,y]);
+  if(!discovered.rowCount)throw Object.assign(Error('Tu dois explorer la parcelle avant d’y déplacer ton piège'),{status:403});
+  const nearby=(await client.query(`SELECT b.id,b.x,b.y,b.kind,p.race
+    FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
+    WHERE b.id<>$3 AND ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6`,[x,y,id])).rows;
+  if(nearby.some(b=>buildingsOverlap({x,y,kind:'rabbit_trap',race:player.race},b)))
+   throw Object.assign(Error('Trop près d’un bâtiment : choisis une parcelle libre avec un espace suffisant'),{status:409});
+  const moved=(await client.query('UPDATE origins_buildings SET x=$2,y=$3 WHERE id=$1 AND player_id=$4 RETURNING id,x,y,kind',
+    [id,x,y,req.player.id])).rows[0];
+  await client.query(`UPDATE origins_rabbit_trap_states
+    SET checked_day=$2,rabbit_ready=FALSE,rabbit_sex=NULL,caught_day=NULL
+    WHERE building_id=$1 AND player_id=$3`,[id,worldDay(),req.player.id]);
+  await client.query('COMMIT');
+  res.json({ok:true,building:moved,free:true,message:'Piège déplacé, capture reprise dans 3 jours de jeu'});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(e.code==='23505')return res.status(409).json({error:'Parcelle déjà occupée'});
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible de déplacer le piège'});
+ }finally{client.release()}
+});
+// Un lapin attend réellement dans le piège jusqu'à une décision du joueur.
+app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id),decision=req.body?.decision;
+ if(!Number.isSafeInteger(id)||id<1||!['enclos','nourriture'].includes(decision))
+  return res.status(400).json({error:'Décision de piège invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+  const trap=(await client.query(`SELECT t.building_id,t.rabbit_ready,t.rabbit_sex
+    FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
+    WHERE t.building_id=$1 AND t.player_id=$2 AND b.player_id=$2 AND b.kind='rabbit_trap' FOR UPDATE OF t`,
+    [id,req.player.id])).rows[0];
+  if(!trap)throw Object.assign(Error('Piège introuvable'),{status:404});
+  if(!trap.rabbit_ready)throw Object.assign(Error('Aucun lapin dans ce piège'),{status:409});
+  if(decision==='enclos'){
+   const penCount=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='pen'",
+     [req.player.id])).rows[0].n);
+   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',
+     [req.player.id])).rows[0].n);
+   if(penCount===0||count>=capacity(penCount))
+    throw Object.assign(Error('Construis un enclos libre avant de ramener le lapin vivant'),{status:409});
+   await client.query("INSERT INTO origins_animals(player_id,species,sex,created_day,source) VALUES($1,'lapin',$2,$3,'piège')",
+     [req.player.id,trap.rabbit_sex||'M',worldDay()]);
+  }else{
+   await client.query(`UPDATE origins_players SET food=LEAST(
+     1000+200*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store')),
+     food+$2) WHERE id=$1`,[req.player.id,MEAT.lapin]);
+  }
+  await client.query(`UPDATE origins_rabbit_trap_states
+    SET rabbit_ready=FALSE,rabbit_sex=NULL,caught_day=NULL,checked_day=$2
+    WHERE building_id=$1 AND player_id=$3`,[id,worldDay(),req.player.id]);
+  await client.query('COMMIT');
+  res.json({ok:true,decision,food:decision==='nourriture'?MEAT.lapin:0});
+ }catch(e){
+  await client.query('ROLLBACK');
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le piège'});
+ }finally{client.release()}
+});
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const x=req.body?.x,y=req.body?.y,kind=req.body?.kind,cost=COSTS[kind];
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});

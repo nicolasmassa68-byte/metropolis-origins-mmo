@@ -168,17 +168,33 @@ function clearPreview(){
   pendingBuild=null;$('buildConfirm').hidden=true;
   if(ghostBuild){ghostBuild.parent?.remove(ghostBuild);ghostBuild.traverse(o=>{if(o.isMesh&&o.material?.userData?.previewMaterial)o.material.dispose()});ghostBuild=null}
 }
+// Même emprise de bâtiments que le serveur V51.3 (/api/config).
+// Les modèles GLB font souvent 2 à 4 parcelles de large, jamais seulement une case.
+function buildingFootprint(kind,race){
+ if(kind==='rabbit_trap')return [.96,.93];
+ return config?.footprints?.[race]?.[kind]||config?.footprints?.human?.[kind]||[2.4,2.4];
+}
+function buildingCollision(x,y,kind){
+ const footprint=buildingFootprint(kind,player?.race||'human');
+ const gap=Number(config?.buildingGap??.40);
+ return (chunk?.buildings||[]).find(b=>{
+  const existing=buildingFootprint(b.kind,b.race||player?.race||'human');
+  return Math.abs(x-Number(b.x))<(footprint[0]+existing[0])/2+gap &&
+         Math.abs(y-Number(b.y))<(footprint[1]+existing[1])/2+gap;
+ })||null;
+}
 function showBuildPreview(x,y,kind){
   clearPreview();if(!chunk||!config||!village||!worldGroup){status('Carte indisponible : recharge le village.');return;}
   const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
   const cost=config.costs[kind];if(!cost||lx<0||lx>=32||ly<0||ly>=32){status('Impossible de prévisualiser cette parcelle.');return;}
   pendingBuild={x,y,kind};
   const occupied=chunk.buildings.some(b=>Number(b.x)===x&&Number(b.y)===y);
+  const overlapping=buildingCollision(x,y,kind);
   const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
   const r=village.resources;
   const enough=r.wood>=cost.wood&&r.stone>=cost.stone&&r.food>=cost.food;
   const water=chunk.types?.[ly]?.[lx]==='water';
-  const problem=occupied?'Cette parcelle est déjà occupée.':!known?'Cette parcelle n’est pas encore explorée.':water?'Impossible de bâtir dans l’eau.':!enough?'Tu n’as pas assez de ressources.':'';
+  const problem=occupied?'Cette parcelle est déjà occupée.':overlapping?'Trop près d’un bâtiment existant : laisse un espace libre autour des bâtiments.':!known?'Cette parcelle n’est pas encore explorée.':water?'Impossible de bâtir dans l’eau.':!enough?'Tu n’as pas assez de ressources.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
   structure(kind,lx-15.5,h+.06,ly-15.5,true);
@@ -989,13 +1005,13 @@ function nearestFrontier(){
  }
  return best;
 }
-function nearestBuildable(){
+function nearestBuildable(kind){
  if(!chunk||!player)return null;
  const occupied=new Set((chunk.buildings||[]).map(b=>b.x+','+b.y));
  let best=null,score=Infinity;
  for(const p of chunk.discovered||[]){
   const x=Number(p.x),y=Number(p.y),lx=x-chunk.cx*32,ly=y-chunk.cy*32;
-  if(lx<0||lx>=32||ly<0||ly>=32||chunk.types?.[ly]?.[lx]==='water'||occupied.has(x+','+y))continue;
+  if(lx<0||lx>=32||ly<0||ly>=32||chunk.types?.[ly]?.[lx]==='water'||occupied.has(x+','+y)||buildingCollision(x,y,kind))continue;
   const d=(x-player.x)**2+(y-player.y)**2;
   if(d<score){score=d;best={x,y};}
  }
@@ -1013,8 +1029,8 @@ $('quickExplore').onclick=()=>{
 };
 $('quickPlace').onclick=()=>{
  if(mode==='explore'){status('Choisis d’abord un bâtiment dans la liste ci-dessus, puis appuie sur Placer.');return;}
- const tile=nearestBuildable();
- if(!tile){status('Aucune parcelle connue et libre dans ce secteur. Explore ou change de secteur.');return;}
+ const tile=nearestBuildable(mode);
+ if(!tile){status('Pas assez d’espace libre pour ce bâtiment. Explore plus loin et laisse de la place entre les constructions.');return;}
  showBuildPreview(tile.x,tile.y,mode);
 };
 function chooseBuilding(kind){

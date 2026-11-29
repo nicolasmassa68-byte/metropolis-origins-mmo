@@ -2650,7 +2650,7 @@ function citizenNameTag(name){
   citizenNameTextures.set(key,texture);
  }
  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:false}));
- sprite.position.set(0,3.35,0);sprite.scale.set(1.7,.41,1);sprite.renderOrder=60;
+ sprite.position.set(0,2.85,0);sprite.scale.set(1.22,.28,1);sprite.renderOrder=60;
  return sprite;
 }
 // V60.5 — les citoyens suivent leur propre routine à l'échelle de la journée du monde.
@@ -3266,11 +3266,11 @@ function wovenRoundhouse(g,variant='hut'){
  const peak=chief?1.30:storage?1.17:1.11,roofBase=base+height+.12,edge=radius*1.25;
  const thatch=surfaceTexture('thatch');
  // Couronnes superposées : l'effet de chaume épais de la référence, avec bords irréguliers.
- const layers=5;
+ const layers=4;
  for(let i=0;i<layers;i++){
   const r1=edge*(1-i/layers),r2=edge*(1-(i+1)/layers)+.018;
   const low=roofBase+peak*i/layers-.06,high=roofBase+peak*(i+1)/layers+.055;
-  const collar=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.035,r2),r1,high-low,20,1,true),thatch);
+  const collar=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(.035,r2),r1,high-low,32,1,true),thatch);
   collar.position.y=(high+low)/2;collar.castShadow=true;collar.receiveShadow=true;g.add(collar);
   for(let j=0;j<12;j++){
    const ang=j*Math.PI/6+i*.18,r=r1*(.97+(j%3)*.016);
@@ -3708,8 +3708,8 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  if(discovered.has(wx+','+wy)&&chunk.types?.[ly]?.[lx]==='water')waterCells.push({lx,ly,wx,wy});
 }
 if(waterCells.length){
- const waterMaterial=new THREE.MeshBasicMaterial({color:0x83c1be,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
- const waterSurface=new THREE.InstancedMesh(new THREE.PlaneGeometry(.995,.995),waterMaterial,waterCells.length);
+ const waterMaterial=new THREE.MeshBasicMaterial({color:0x6daaa3,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
+ const waterSurface=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.015,1.015),waterMaterial,waterCells.length);
  const waterTransform=new THREE.Object3D();
  const waterTint=new THREE.Color();
  waterCells.forEach(({lx,ly,wx,wy},i)=>{

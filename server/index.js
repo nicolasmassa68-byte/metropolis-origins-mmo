@@ -1661,7 +1661,9 @@ async function syncVillage(id){
         'SELECT id,species,pen_building_id FROM origins_animals WHERE player_id=$1 AND id=$2',
         [id,preg.mother_id])).rows[0];
       if(!mother){
-        await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[preg.mother_id,id]);
+        await client.query('UPDATE origins_animal_registry SET births_count=births_count+1 WHERE animal_id=$1 AND player_id=$2',
+        [preg.father_id,id]);
+      await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[preg.mother_id,id]);
         continue;
       }
       if(!mother.pen_building_id)continue;

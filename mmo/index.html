@@ -1269,7 +1269,10 @@ async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
    else anchor.set(0,.85,0);
   }
  }
+ const retained=(sameSector&&!recenter&&!movingTrapId&&mode==='inspect'&&selectedTile)
+  ?{x:selectedTile.x,y:selectedTile.y}:null;
  clearPreview();clearTileSelection(Boolean(movingTrapId));drawChunk();
+ if(retained)inspectTile(retained.x,retained.y);
 }
 // Le toucher sur la carte ne lance AUCUNE exploration : il n'inspecte que le terrain.
 // Seuls les boutons dédiés peuvent appeler launchExpedition().

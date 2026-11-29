@@ -4134,13 +4134,13 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
   // Deterministic plant details, budgeted for mobile and never affecting gameplay.
   const extra=rng(x*37+7,y*41+11);
   const px=lx-15.5+(extra-.5)*.40,pz=ly-15.5+(n-.5)*.45;
-  if(['forest','pine','rainforest','scrub'].includes(type)&&extra>.88)
+  if(environmentModels.has('bush')&&['forest','pine','rainforest','scrub'].includes(type)&&extra>.88)
    placeNature('bush',px,h,pz,.34,extra*6.28);
-  else if(type==='marsh'&&extra>.84)
+  else if(environmentModels.has('reeds')&&type==='marsh'&&extra>.84)
    placeNature('reeds',px,h,pz,.38,extra*6.28);
-  else if(['grass','drygrass'].includes(type)&&extra>.90)
+  else if(environmentModels.has('flowers')&&['grass','drygrass'].includes(type)&&extra>.90)
    placeNature('flowers',px,h,pz,.25,extra*6.28);
-  else if(['grass','drygrass','marsh'].includes(type)&&extra>.77)
+  else if(environmentModels.has('grass_clump')&&['grass','drygrass','marsh'].includes(type)&&extra>.77)
    placeNature('grass_clump',px,h,pz,.28,extra*6.28);
  }
 

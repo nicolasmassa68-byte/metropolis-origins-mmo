@@ -3612,7 +3612,7 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  }
 }
 const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeVertexNormals();
-const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:premiumGround,normalMap:groundNormal,normalScale:new THREE.Vector2(.27,.27),roughness:.92,metalness:0,side:THREE.DoubleSide});
+const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:premiumGround,normalMap:groundNormal,normalScale:new THREE.Vector2(.34,.34),roughness:.96,metalness:0,side:THREE.DoubleSide});
 const ground=new THREE.Mesh(geometry,groundMat);ground.userData.tiles=triTiles;ground.receiveShadow=true;worldGroup.add(ground);rayTargets.push(ground);
 const mist=new THREE.Mesh(new THREE.PlaneGeometry(32,32),new THREE.MeshBasicMaterial({color:0xbed0c1,transparent:true,opacity:.045,depthWrite:false}));
 mist.rotation.x=-Math.PI/2;mist.position.y=.05; // Atmospheric fog handles distant fading; avoid a flat overlay plane.
@@ -3754,22 +3754,48 @@ if(plants.length){
  foliage.instanceMatrix.needsUpdate=true;berries.instanceMatrix.needsUpdate=true;
  worldGroup.add(foliage,berries);
 }
-// V36: herbes de décor instanciées, limitées au terrain exploré.
-const bladeGeo=new THREE.ConeGeometry(.11,.46,4),bladeMat=material(0x819b64),flowerMat=material(0xd6bf7e);
-const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,1500),flowers=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.09,0),flowerMat,160);let gc=0,fc=0;
+// Premium mobile vegetation: one draw call per instanced mesh, biome-tinted blades.
+// Decorative only: discovered/undiscovered rules and resource gathering are unchanged.
+const mobileVegetation=activeGraphics==='mobile';
+const grassBudget=mobileVegetation?1050:1850,flowerBudget=mobileVegetation?90:180;
+const bladeGeo=new THREE.ConeGeometry(.095,.40,5),bladeMat=material(0xffffff),flowerMat=material(0xffffff);
+const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,grassBudget);
+const flowers=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.075,0),flowerMat,flowerBudget);
+const grassShade=new THREE.Color(),flowerShade=new THREE.Color();
+const biomeVegetation={
+ forest:0x648751,pine:0x557c51,rainforest:0x397f57,grass:0x85a961,
+ scrub:0x8c9460,drygrass:0xb6a16c,marsh:0x6d966b,highland:0x8e9a72,
+ tundra:0xa4ad85,desert:0xb8a77c
+};
+let gc=0,fc=0;
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;if(!discovered.has(wx+','+wy))continue;
  const biome=chunk.types[ly][lx];if(biome==='water'||biome==='snowrock')continue;
  const hh=.24+(Number(height[ly][lx])||1)*.27;
- const density=['forest','pine','rainforest','grass','scrub','drygrass','marsh'].includes(biome)?6:3;
- for(let k=0;k<density&&gc<1500;k++){
+ const density=['forest','pine','rainforest','grass','scrub','drygrass','marsh'].includes(biome)?5:2;
+ for(let k=0;k<density&&gc<grassBudget;k++){
   const r=rng(wx*11+k*17,wy*13+k*31),q=rng(wx*23+k*41,wy*29+k*7);
-  dummy.position.set(lx-15.5+(r-.5)*.84,hh+.14,ly-15.5+(q-.5)*.84);
-  dummy.rotation.set(0,r*6.28,0);const sz=.48+q*.82;dummy.scale.set(sz,sz,sz);dummy.updateMatrix();grass.setMatrixAt(gc++,dummy.matrix);
-  if(fc<160&&r>.91&&k===1){dummy.position.y=hh+.08;dummy.scale.set(.8,.8,.8);dummy.updateMatrix();flowers.setMatrixAt(fc++,dummy.matrix)}
+  const sx=.65+r*.72,sy=.55+q*1.15;
+  dummy.position.set(lx-15.5+(r-.5)*.84,hh+.2*sy,ly-15.5+(q-.5)*.84);
+  dummy.rotation.set(0,r*6.28,0);dummy.scale.set(sx,sy,sx);dummy.updateMatrix();
+  grass.setMatrixAt(gc,dummy.matrix);
+  grassShade.setHex(biomeVegetation[biome]||0x829765);
+  grassShade.multiplyScalar(.84+.26*rng(wx+k*7,wy-k*9));
+  grass.setColorAt(gc,grassShade);gc++;
+  if(fc<flowerBudget&&r>.91&&k===1&&['grass','drygrass','scrub','highland'].includes(biome)){
+   dummy.position.y=hh+.13;dummy.scale.set(.7,.7,.7);dummy.updateMatrix();
+   flowers.setMatrixAt(fc,dummy.matrix);
+   flowerShade.setHex(q>.62?0xf6d692:q>.32?0xeed6ba:0xd9a5a4);
+   flowers.setColorAt(fc,flowerShade);fc++;
+  }
  }
 }
-grass.count=gc;flowers.count=fc;grass.instanceMatrix.needsUpdate=true;flowers.instanceMatrix.needsUpdate=true;worldGroup.add(grass,flowers);
+grass.count=gc;flowers.count=fc;
+grass.instanceMatrix.needsUpdate=true;flowers.instanceMatrix.needsUpdate=true;
+if(grass.instanceColor)grass.instanceColor.needsUpdate=true;
+if(flowers.instanceColor)flowers.instanceColor.needsUpdate=true;
+grass.frustumCulled=false;flowers.frustumCulled=false;
+worldGroup.add(grass,flowers);
 let raceDecorCount=0;
 for(const b of chunk.buildings){
  const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;

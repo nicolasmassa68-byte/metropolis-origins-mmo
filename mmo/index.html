@@ -4043,9 +4043,9 @@ if(waterCells.length){
   waterMaterial.onBeforeCompile=shader=>{
    const wave={value:0};shader.uniforms.uFlowTime=wave;waterWaveTimes.push(wave);
    shader.vertexShader=shader.vertexShader.replace('#include <common>',
-    '#include <common>\\nuniform float uFlowTime;');
+    '#include <common>\nuniform float uFlowTime;');
    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\\ntransformed.y += 0.012 * sin(position.x*17.0 + uFlowTime*.85) + 0.008 * cos(position.z*14.0 - uFlowTime*.7);');
+    '#include <begin_vertex>\ntransformed.y += 0.012 * sin(position.x*17.0 + uFlowTime*.85) + 0.008 * cos(position.z*14.0 - uFlowTime*.7);');
   };
  }
  const waterSurface=new THREE.InstancedMesh(blenderWaterGeometry||new THREE.PlaneGeometry(1.015,1.015),waterMaterial,waterCells.length);

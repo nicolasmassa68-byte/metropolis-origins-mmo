@@ -1,4 +1,4 @@
-const CACHE='origins-mmo-sticky-build-resources-v1';
+const CACHE='origins-mmo-race-real-model-thumbnails-v1';
 const CORE=['./','./index.html','./manifest.webmanifest','./interface-modern.css?v=1','./overview.css?v=1','./overview.js?v=1','./design-system.css?v=20261129-scroll2','./construction-panel.css?v=1','./construction-panel-v3.css?v=1','./construction-cards-horizontal.css?v=2','./construction-art.js?v=2','./construction-sticky-resources.css?v=1'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(async cache=>{

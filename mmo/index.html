@@ -1202,6 +1202,9 @@ body{background:#0b1c16}
 #game .citizen-filter-bar button{min-height:39px;padding:8px 11px;background:#d9bd81;border:1px solid #f3d9a1;border-radius:9px;color:#1b3325;font-weight:800}
 #game .citizen-filter-bar small{width:100%;color:#e3e9d8;font-weight:400}
 #game #people .person[hidden]{display:none!important}
+/* Répartition autonome des habitants : indication non intrusive dans chaque fiche. */
+#game .housing-auto-notice{display:block;color:#dbcb97;line-height:1.45;font-size:11px;margin-bottom:5px}
+#game .house-row select{max-width:100%;min-width:0}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -4868,7 +4871,8 @@ function renderTribeStatistics(){
  ]);
  statsParagraph(people,'🏠 Chaque hutte offre 3 lits au niveau 1, puis +1 lit par niveau (7 au niveau 5). La population est limitée à '+
   statFormat(c.maxPopulation||30)+' habitants. Certains arrivants peuvent vivre sans logement, '+
-  'et une nouvelle construction augmente la capacité dès la fin du chantier.');
+  'et une nouvelle construction augmente la capacité dès la fin du chantier. '+
+  'Les citoyens sans logement sont installés automatiquement dans les places libres ; un choix manuel peut désactiver cette attribution.');
  for(const [job,count] of Object.entries(c.jobCounts||{}).sort((a,b)=>a[0].localeCompare(b[0])))
   statsRow(people,job,statFormat(count)+' habitant(s)');
  if((s.productiveCitizens||[]).length){
@@ -5439,11 +5443,38 @@ async function loadVillage(){
   for(const [icon,label,value,limit] of [['🍎','Faim',p.hunger,35],['💧','Soif',p.thirst,35],['💤','Énergie',p.energy,25],['❤️','Santé',p.health,50]]){const b=document.createElement('span');b.className=Number(value)<limit?'bad':'';b.textContent=`${icon} ${label} ${value??'–'}%`;needs.append(b)}
   row.append(needs);
   const houses=document.createElement('select');houses.setAttribute('aria-label','Logement de '+p.name);
-  const none=document.createElement('option');none.value='';none.textContent='🏕️ Sans logement';houses.append(none);
-  for(const h of village.homes||[]){const o=document.createElement('option');o.value=String(h.id);o.textContent=`🏠 Hutte ${h.x}, ${h.y}`;houses.append(o)}
-  houses.value=p.home_building_id?String(p.home_building_id):'';
-  houses.onchange=async()=>{try{await call('/api/housing','POST',{id:Number(p.id),home:houses.value?Number(houses.value):null});status('Logement enregistré pour '+p.name);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
-  const houseRow=document.createElement('div');houseRow.className='house-row';houseRow.append(houses);row.append(houseRow);
+  const automatic=document.createElement('option');automatic.value='auto';
+  automatic.textContent='✨ Attribution automatique';houses.append(automatic);
+  const none=document.createElement('option');none.value='';
+  none.textContent='🏕️ Rester sans logement (choix manuel)';houses.append(none);
+  for(const h of village.homes||[]){
+   const o=document.createElement('option');o.value=String(h.id);
+   o.textContent=`🏠 Hutte ${h.x}, ${h.y} · ${Number(h.capacity||Number(h.level||1)+2)} lits`;
+   houses.append(o);
+  }
+  houses.value=p.home_building_id?String(p.home_building_id):(p.housing_auto_opt_out?'':'auto');
+  houses.onchange=async()=>{
+   houses.disabled=true;
+   try{
+    const value=houses.value,home=value==='auto'?'auto':value?Number(value):null;
+    const result=await call('/api/housing','POST',{id:Number(p.id),home});
+    status(home==='auto'
+     ?(result.person?.home_building_id?'🏠 '+p.name+' a trouvé une place.':'✨ '+p.name+' attend une place libre.')
+     :home===null?'🏕️ '+p.name+' restera sans logement jusqu’à un nouveau choix.'
+     :'🏠 Logement enregistré pour '+p.name);
+    await loadVillage();
+   }catch(e){status('⚠️ '+e.message);await loadVillage()}
+   finally{houses.disabled=false}
+  };
+  const houseRow=document.createElement('div');houseRow.className='house-row';
+  if(!p.home_building_id){
+   const note=document.createElement('small');note.className='housing-auto-notice';
+   note.textContent=p.housing_auto_opt_out
+    ?'🚫 Placement automatique désactivé pour ce citoyen.'
+    :'✨ En attente : une place libre sera attribuée automatiquement.';
+   houseRow.append(note);
+  }
+  houseRow.append(houses);row.append(houseRow);
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
   const care=document.createElement('small');care.className='citizen-care';care.textContent=citizenCareStatus(p)||'Soins individuels : prochain cycle de besoins';row.append(care);
    $('people').append(row);

@@ -972,7 +972,12 @@ async function loadVillage(){
  $('cultureDetails').textContent=`Bonus permanent : +1 ${c.passiveResource||'nourriture'}/jour pour chaque ${c.passiveJob||'cueilleur'} actif. Métier culturel : +${c.specialtyOutput||2} ${c.resource||'bois'}/jour. ${rs.heritage_researched?'✅ Tradition maîtrisée : +1 production/jour des spécialistes.':'📜 Recherche culturelle : 30 savoir pour +1 production/jour des spécialistes.'}`;
  $('researchHeritage').disabled=Boolean(rs.heritage_researched)||Number(rs.knowledge)<30;
  $('researchHeritage').textContent=rs.heritage_researched?'✅ Tradition maîtrisée':'📜 Étudier notre tradition (30 savoir)';
- const r=village.resources; $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
+ const r=village.resources;
+ for(const [id,key] of [['resWood','wood'],['resStone','stone'],['resFood','food'],['resKnowledge','knowledge']]){
+  $(id).textContent=Number(r[key]||0).toLocaleString('fr-FR');
+ }
+ $('resFood').closest('button')?.classList.toggle('resource-low',Number(r.food)<10);
+ $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
  const creatures=village.animals||[],pending=village.encounters||[];
  $('animalSummary').textContent=`🐇 ${creatures.filter(a=>a.species==='lapin').length} lapin(s) · 🐖 ${creatures.filter(a=>a.species==='cochon').length} cochon(s) · 🐄 ${creatures.filter(a=>a.species==='vache').length} vache(s) · Places ${creatures.length}/${village.animalCapacity||0} · Pièges ${village.traps||0} · ${village.activeBreeder?'✅ Éleveur actif':'⚠️ Aucun éleveur actif : reproduction suspendue'}`;
  const encounters=$('encounterChoices');encounters.replaceChildren();
@@ -1032,7 +1037,7 @@ async function loadVillage(){
  }
  spawnVillagers();
 }
-async function refresh(recenter=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32));else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;status('Monde synchronisé. Touche une parcelle pour explorer ou construire.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+async function refresh(recenter=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32));else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;status('Monde synchronisé. Touche une parcelle pour explorer ou construire.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';
@@ -1117,6 +1122,7 @@ $('quickExplore').onclick=()=>{
  clearPreview();mode='explore';
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode==='explore'));
  $('currentAction').textContent='🧭 Explorer';
+ $('quickActionBuild').textContent='🔨 Construire';
  closePanels();
  action(tile.x,tile.y);
 };
@@ -1134,11 +1140,35 @@ function chooseBuilding(kind){
  $('quickActionBuild').textContent='📍 Placer '+(buildNames[kind]||kind);
  showPanel('construction',true);
 }
+const buildOptions={
+ hut:['🏠','Loger les habitants'],fire:['🔥','Chauffer le camp'],farm:['🌾','Cultiver la terre'],
+ store:['📦','Garder les provisions'],work:['⚒️','Artisanat et outils'],gather:['🌿','Récolter des ressources'],
+ palisade:['🪵','Protéger le village'],guard:['🏹','Surveiller les environs'],port:['⚓','Navigation et pirogues'],
+ rabbit_trap:['🐇','Capturer des lapins'],pen:['🐖','Accueillir les animaux']
+};
 document.querySelectorAll('#modeTools [data-mode]').forEach(b=>{
- b.setAttribute('title','Voir la fiche de '+(buildNames[b.dataset.mode]||b.dataset.mode));
- b.textContent='ⓘ  '+(buildNames[b.dataset.mode]||b.dataset.mode);
- b.onclick=()=>codexOpen('building',b.dataset.mode);
+ const kind=b.dataset.mode;
+ const [icon,description]=buildOptions[kind]||['🏛️','Bâtiment du village'];
+ const tile=document.createElement('div');tile.className='build-tile';
+ b.classList.add('build-select');b.type='button';
+ b.textContent=icon+' '+(buildNames[kind]||kind);
+ b.setAttribute('aria-label','Sélectionner '+(buildNames[kind]||kind));
+ b.onclick=()=>chooseBuilding(kind);
+ const info=document.createElement('button');info.type='button';info.className='build-help';
+ info.textContent='ⓘ';info.setAttribute('aria-label','Informations : '+(buildNames[kind]||kind));
+ info.onclick=()=>codexOpen('building',kind);
+ const desc=document.createElement('span');desc.className='build-caption';desc.textContent=description;
+ const price=document.createElement('span');price.className='build-price';price.dataset.buildPrice=kind;
+ b.replaceWith(tile);tile.append(b,info,desc,price);
 });
+function updateBuildingCards(){
+ if(!config?.costs)return;
+ document.querySelectorAll('[data-build-price]').forEach(el=>{
+  const c=config.costs[el.dataset.buildPrice];
+  if(!c){el.textContent='';return}
+  el.textContent='🪵 '+c.wood+'  🪨 '+c.stone+'  🍎 '+c.food;
+ });
+}
 document.querySelector('[data-mode="explore"]').onclick=()=>{
  clearPreview();mode='explore';document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode==='explore'));
  $('currentAction').textContent='🧭 Explorer';status('Mode exploration : touche une parcelle.');

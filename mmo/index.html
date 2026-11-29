@@ -3700,6 +3700,30 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
 const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeVertexNormals();
 const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:premiumGround,normalMap:groundNormal,normalScale:new THREE.Vector2(.34,.34),roughness:.96,metalness:0,side:THREE.DoubleSide});
 const ground=new THREE.Mesh(geometry,groundMat);ground.userData.tiles=triTiles;ground.receiveShadow=true;worldGroup.add(ground);rayTargets.push(ground);
+// Soft water highlights: only discovered water tiles. Instanced meshes keep mobile draw calls low.
+// These overlays do not intercept ground picking or reveal undiscovered terrain.
+const waterCells=[];
+for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
+ const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;
+ if(discovered.has(wx+','+wy)&&chunk.types?.[ly]?.[lx]==='water')waterCells.push({lx,ly,wx,wy});
+}
+if(waterCells.length){
+ const waterMaterial=new THREE.MeshBasicMaterial({color:0x83c1be,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
+ const waterSurface=new THREE.InstancedMesh(new THREE.PlaneGeometry(.995,.995),waterMaterial,waterCells.length);
+ const waterTransform=new THREE.Object3D();
+ const waterTint=new THREE.Color();
+ waterCells.forEach(({lx,ly,wx,wy},i)=>{
+  waterTransform.position.set(lx-15.5,cornerHeight(lx+.5,ly+.5)-.065,ly-15.5);
+  waterTransform.rotation.set(-Math.PI/2,0,0);
+  waterTransform.scale.set(1,1,1);waterTransform.updateMatrix();
+  waterSurface.setMatrixAt(i,waterTransform.matrix);
+  waterTint.setHex(rng(wx,wy)>.5?0x84b9b1:0x72a9ac);
+  waterSurface.setColorAt(i,waterTint);
+ });
+ waterSurface.instanceMatrix.needsUpdate=true;
+ if(waterSurface.instanceColor)waterSurface.instanceColor.needsUpdate=true;
+ waterSurface.frustumCulled=false;waterSurface.renderOrder=1;worldGroup.add(waterSurface);
+}
 const mist=new THREE.Mesh(new THREE.PlaneGeometry(32,32),new THREE.MeshBasicMaterial({color:0xbed0c1,transparent:true,opacity:.045,depthWrite:false}));
 mist.rotation.x=-Math.PI/2;mist.position.y=.05; // Atmospheric fog handles distant fading; avoid a flat overlay plane.
 // V49: race-specific GLB ornamentation around explored settlements.
@@ -3780,12 +3804,23 @@ function villageVisualClearance(x,y){
 let environmentalCount=0;
 function placeNature(kind,x,y,z,scale,rot=0){
  const base=environmentModels.get(kind);
- if(base){const tree=base.clone(true);tree.position.set(x,y,z);tree.scale.setScalar(scale);tree.rotation.y=rot;worldGroup.add(tree);
+ if(base){const tree=base.clone(true);tree.position.set(x,y,z);
+  // Small stable silhouette variations avoid cloned-looking forests, without extra mesh draws.
+  const variation=rng(x*17,z*11),wide=kind==='broadleaf'?1.1:1;
+  tree.scale.set(scale*wide*(.9+variation*.18),scale*(.92+variation*.20),scale*(.9+(1-variation)*.18));
+  tree.rotation.y=rot;worldGroup.add(tree);
   if(kind!=='boulder'&&windActors.length<42&&rng(x*3,z*4)>.28){windActors.push({g:tree,phase:rng(x,z)*6.283,speed:.28+rng(z,x)*.42,amplitude:.008+rng(x+5,z+8)*.014});}
  }
  else{const group=new THREE.Group();group.position.set(x,y,z);group.rotation.y=rot;
   if(kind==='boulder'){addMesh(group,fallbackStone,stoneMat,0,.22,0,scale,scale*.7,scale);}
-  else{addMesh(group,fallbackTrunk,trunkMat,0,.58*scale,0,scale,scale,scale);addMesh(group,fallbackCrown,leafMat,0,1.5*scale,0,scale,scale,scale);}worldGroup.add(group);}
+  else{
+   addMesh(group,fallbackTrunk,trunkMat,0,.58*scale,0,scale,scale,scale);
+   addMesh(group,fallbackCrown,leafMat,0,1.43*scale,0,scale*1.07,scale*1.02,scale*1.07);
+   if(scale>.48&&kind!=='conifer'){
+    addMesh(group,fallbackCrown,leafMat,.23*scale,1.68*scale,-.10*scale,scale*.55,scale*.52,scale*.55);
+    addMesh(group,fallbackCrown,leafMat,-.24*scale,1.55*scale,.16*scale,scale*.53,scale*.49,scale*.53);
+   }
+  }worldGroup.add(group);}
  environmentalCount++;
 }
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){

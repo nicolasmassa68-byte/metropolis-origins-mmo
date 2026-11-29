@@ -1739,11 +1739,15 @@ async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
  }
  const retained=(sameSector&&!recenter&&!movingTrapId&&mode==='inspect'&&selectedTile)
   ?{x:selectedTile.x,y:selectedTile.y}:null;
+ // Conserver l'emplacement en cours si la carte se rafraîchit automatiquement.
+ const retainedPreview=(sameSector&&!recenter&&pendingBuild&&!buildBusy&&mode!=='inspect')
+  ?{...pendingBuild}:null;
  // Ne jamais réouvrir un panneau caché pendant un rafraîchissement.
  // Le déplacement continue seulement tant que l'utilisateur voit son panneau.
  const keepTrapMove=movingTrapId!==null&&!$('tileSelection').hidden;
  clearPreview();clearTileSelection(keepTrapMove);drawChunk();
  if(retained)inspectTile(retained.x,retained.y);
+ if(retainedPreview)showBuildPreview(retainedPreview.x,retainedPreview.y,retainedPreview.kind);
 }
 // Le toucher sur la carte ne lance AUCUNE exploration : il n'inspecte que le terrain.
 // Seuls les boutons dédiés peuvent appeler launchExpedition().

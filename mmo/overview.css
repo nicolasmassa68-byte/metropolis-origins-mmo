@@ -1,0 +1,24 @@
+
+/* Tableau de bord intelligent — panneaux de lecture seule */
+#game #overviewLauncher{position:absolute;z-index:7;right:14px;bottom:94px;display:flex;align-items:center;gap:8px;background:rgba(15,35,27,.93);border:1px solid rgba(234,210,165,.32);box-shadow:0 12px 30px #0006;color:#f6e5c4;border-radius:13px;padding:10px 14px;font-weight:750;backdrop-filter:blur(14px)}
+#game #overviewLauncher:hover,#game #overviewLauncher[aria-expanded=true]{background:#365041}
+#game #overview{position:absolute;z-index:9;right:14px;bottom:146px;width:min(470px,calc(100vw - 28px));max-height:min(75dvh,740px);overflow-y:auto;overscroll-behavior:contain;padding:17px;border-radius:20px;background:rgba(15,33,26,.96);border:1px solid rgba(229,234,216,.2);box-shadow:0 24px 60px #0009;backdrop-filter:blur(22px);color:#eff2e7}
+#game #overview[hidden]{display:none!important}
+#game .overview-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:13px;border-bottom:1px solid #ffffff24}
+#game .overview-top small{font-size:11px;text-transform:uppercase;letter-spacing:.11em;color:#e5c68e}
+#game .overview-top h2{margin-top:5px;font-size:20px;color:#fbebc9;letter-spacing:-.03em}
+#game .overview-top p{margin-top:4px;color:#b9c9b9;font-size:12px}
+#game #overviewClose{background:#30483b;border:1px solid #ffffff24;width:36px;height:36px;border-radius:10px;padding:0}
+#game .overview-title{font-size:12px;font-weight:750;color:#cbd8cb;margin:18px 0 8px;display:flex;justify-content:space-between}
+#game .overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#game .overview-tile{background:rgba(255,255,255,.045);border:1px solid rgba(229,239,220,.13);padding:13px;text-align:left;border-radius:14px;min-height:110px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;box-shadow:none}
+#game .overview-tile:hover{border-color:rgba(233,197,138,.46);background:rgba(255,255,255,.075)}
+#game .overview-tile .ov-label{font-size:12px;color:#cddacf}
+#game .overview-tile .ov-number{font-size:21px;font-weight:780;color:#fff4dc;letter-spacing:-.03em;line-height:1.2}
+#game .overview-tile .ov-detail{font-size:11px;color:#becdc0;line-height:1.45}
+#game .overview-tile .ov-icon{font-size:19px}
+#game .ov-alert{display:flex;gap:9px;align-items:flex-start;padding:11px;border:1px solid rgba(232,182,117,.25);background:rgba(232,182,117,.09);border-radius:11px;color:#f8e2c5;font-size:12px;line-height:1.45;margin:7px 0}
+#game .ov-alert.ok{border-color:rgba(165,211,172,.17);background:rgba(165,211,172,.06);color:#d9e8d8}
+#game .overview-foot{margin-top:14px;font-size:11px;color:#b4c6b8;line-height:1.45}
+@media(min-width:1050px){#game #overviewLauncher{right:18px;bottom:72px}#game #overview{right:18px;bottom:126px}}
+@media(max-width:700px){#game #overviewLauncher{right:9px;bottom:calc(79px + env(safe-area-inset-bottom));padding:8px 11px;font-size:12px}#game #overview{left:8px;right:8px;bottom:calc(131px + env(safe-area-inset-bottom));width:auto;max-height:calc(100dvh - 163px);padding:13px}#game .overview-tile{min-height:103px;padding:10px}#game .overview-tile .ov-number{font-size:19px}}

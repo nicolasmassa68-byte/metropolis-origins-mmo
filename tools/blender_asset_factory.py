@@ -20,7 +20,7 @@ RACES={
  'orc': {'wall':(0.41,0.32,0.26,1),'roof':(0.24,0.23,0.20,1),'trim':(0.61,0.43,0.27,1),'skin':(0.43,0.59,0.35,1)},
  'fairy': {'wall':(0.65,0.54,0.70,1),'roof':(0.62,0.26,0.54,1),'trim':(0.87,0.72,0.37,1),'skin':(0.92,0.72,0.77,1)}
 }
-BUILDINGS=('chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor')
+BUILDINGS=('chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor','sawmill','quarry','reservoir')
 ANIMALS=('rabbit','deer','boar','wolf','cow','bull','horse','sheep','goat','chicken')
 VEGETATION=('broadleaf','conifer','sapling','boulder','bush','flowers','reeds','grass_clump')
 MATS={}
@@ -175,6 +175,28 @@ def building(race,kind):
   for i in range(5):
    for j in range(4):
     cone('crop',((i-2)*.49,(j-1.5)*.49,.34),.115,.005,.48,green)
+ elif kind=='reservoir':
+  cylinder('stone_cistern_wall',(0,0,.68),1.0,1.35,wall,20)
+  cylinder('dark_inner_water',(0,0,1.35),.86,.08,water,20)
+  for i in range(12):
+   angle=i*math.tau/12
+   cylinder('rim_stone',(math.cos(angle)*.95,math.sin(angle)*.95,1.42),.15,.18,stone,8)
+  cylinder('rain_collector',(0,0,1.66),.22,.42,trim)
+ elif kind=='quarry':
+  for i in range(10):
+   angle=i*2.39;r=.35+(i%3)*.42
+   ellipsoid('rock_vein',(math.cos(angle)*r,math.sin(angle)*r,.21+(i%3)*.17),(.45,.34,.31),stone,10,7)
+  for sign in (-1,1):cylinder('derrick_support',(sign*.82,0,1.15),.12,2.3,wood,10)
+  rounded('derrick_crossbeam',(0,0,2.25),(1.85,.20,.20),wood)
+  cylinder('hoist',(0,0,1.89),.24,.19,trim)
+ elif kind=='sawmill':
+  for sign in (-1,1):
+   cylinder('sawmill_post',(sign*.83,0,.90),.14,1.8,wood,10)
+  rounded('carpenter_bench',(0,0,.79),(2.3,1.15,.18),wood)
+  cylinder('saw_blade',(0,-.08,1.13),.48,.055,stone,20).rotation_euler[0]=math.pi/2
+  for i in range(5):
+   log=cylinder('stacked_logs',(-.40+i*.21,.65,.27),.15,1.72,wood,12)
+   log.rotation_euler[0]=math.pi/2
  elif kind=='pen':
   for x in (-1.5,1.5):
    for y in (-1.25,1.25):cylinder('fence_post',(x,y,.57),.13,1.14,wood)

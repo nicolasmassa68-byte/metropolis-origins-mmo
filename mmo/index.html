@@ -744,7 +744,9 @@ let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onre
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=1.03,camDist=14.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
 const colors={water:0x387b90,grass:0x73965e,forest:0x416749,pine:0x305248,rainforest:0x285d46,rock:0x89918a,highland:0x77817a,snowrock:0xb3c5c4,tundra:0xaeb5a0,marsh:0x647a54,desert:0xc5ab76,scrub:0x968763,drygrass:0xa4a06b,fog:0x5c6e64};
 let expeditionEndsAt=0;
-let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null;let codexSelect=null;
+let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null;
+let scoutTargets=[],scoutDirectoryLoaded=false,scoutDirectoryOwner=null,scoutBusy=false,scoutRefreshBusy=false;
+let codexSelect=null;
 const buildNames={hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',work:'Atelier',sawmill:'Scierie',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
 const codexJobs={
  'sans métier':['Sans métier','Aucune production. Disponible pour une formation de métier.'],
@@ -885,6 +887,125 @@ $('confirmBuild').onclick=async()=>{
   finally{buildBusy=false}
 };
 
+
+/* V58.7 : expéditions d'éclaireurs et positions découvertes côté serveur uniquement. */
+function scoutTime(s){
+ if(!s)return null;
+ const started=new Date(s.started_at).getTime();
+ const outward=Number(s.outward_ms)||0,observe=Number(s.observe_ms)||0,back=Number(s.return_ms)||0;
+ const total=outward+observe+back,elapsed=Math.max(0,Date.now()-started);
+ const stage=elapsed<outward?'🚶 Aller':elapsed<outward+observe?'🔎 Observation':elapsed<total?'🏠 Retour':'✅ Mission terminée';
+ return {total,elapsed,stage,remaining:Math.max(0,total-elapsed),percent:total>0?Math.min(100,Math.round(elapsed/total*100)):100};
+}
+async function fetchScoutTargets(){
+ if(scoutBusy)return;
+ scoutBusy=true;
+ $('scoutSearchButton').disabled=true;
+ try{
+  const term=$('scoutSearch').value.trim().slice(0,40);
+  const response=await call('/api/scout/targets?search='+encodeURIComponent(term));
+  scoutTargets=response.targets||[];
+  scoutDirectoryLoaded=true;
+  scoutDirectoryOwner=String(player?.id||'');
+  renderScoutPanel();
+ }finally{scoutBusy=false;$('scoutSearchButton').disabled=false}
+}
+function scoutAvailableCitizens(){
+ if(!village)return [];
+ const busy=new Set([
+  ...(village.workOrders||[]).map(w=>String(w.person_id)),
+  ...(village.constructionSites||[]).filter(s=>s.worker_id).map(s=>String(s.worker_id)),
+  ...(village.expedition?.person_id?[String(village.expedition.person_id)]:[]),
+  ...(village.scouting?.person_id?[String(village.scouting.person_id)]:[])
+ ]);
+ return (village.people||[]).filter(p=>
+  Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day&&!busy.has(String(p.id)))
+  .sort((a,b)=>(a.job==='explorateur'?0:1)-(b.job==='explorateur'?0:1)||Number(a.id)-Number(b.id));
+}
+function renderScoutPanel(){
+ if(!village)return;
+ const known=village.knownTribes||[],active=village.scouting||null;
+ const targets=$('scoutTarget'),people=$('scoutCitizen');
+ const wasTarget=targets.value,wasCitizen=people.value;
+ targets.replaceChildren();people.replaceChildren();
+ const discovered=new Set(known.map(p=>String(p.id)));
+ const available=(scoutTargets||[]).filter(t=>!t.discovered&&!discovered.has(String(t.id)));
+ for(const t of available){
+  const option=document.createElement('option');
+  option.value=String(t.id);option.textContent=t.name+' · '+(raceLabels[t.race]||t.race)+' (#'+t.id+')';
+  targets.append(option);
+ }
+ if(available.some(t=>String(t.id)===wasTarget))targets.value=wasTarget;
+ for(const p of scoutAvailableCitizens()){
+  const option=document.createElement('option');
+  option.value=String(p.id);option.textContent=(p.job==='explorateur'?'🧭 ':'👣 ')+p.name+' · '+p.job;
+  people.append(option);
+ }
+ if([...people.options].some(o=>o.value===wasCitizen))people.value=wasCitizen;
+ targets.disabled=Boolean(active)||!available.length;
+ people.disabled=Boolean(active)||!people.options.length;
+ $('scoutLaunch').disabled=Boolean(active)||!available.length||!people.options.length||scoutBusy;
+ $('scoutLaunch').textContent=active?'⏳ Éclaireur en mission':'🔭 Envoyer l’éclaireur';
+ const found=$('scoutKnownList');found.replaceChildren();
+ for(const t of known){
+  const row=document.createElement('div');row.className='known-tribe';
+  const label=document.createElement('div');
+  const name=document.createElement('strong');name.textContent='🏘️ '+t.name;
+  const details=document.createElement('small');details.textContent=(raceLabels[t.race]||t.race)+' · territoire découvert';
+  label.append(name,details);
+  const button=document.createElement('button');button.type='button';button.textContent='📍 Voir';
+  button.setAttribute('aria-label','Afficher '+t.name+' sur la carte');
+  button.onclick=()=>openKnownTribe(t);
+  row.append(label,button);found.append(row);
+ }
+ if(!known.length){const msg=document.createElement('p');msg.className='note';msg.textContent='Aucune tribu repérée pour le moment.';found.append(msg)}
+ if(!active){
+  $('scoutProgress').hidden=true;
+  $('scoutStatus').textContent=available.length
+   ?'Choisis un citoyen disponible. Le métier explorateur réduit la durée du voyage.'
+   :scoutDirectoryLoaded?'Aucune tribu inconnue dans cette liste. Utilise la recherche pour en trouver une autre.':'Ouvre l’onglet Carte pour charger les autres tribus.';
+ }else{
+  $('scoutProgress').hidden=false;
+  updateScoutTimer();
+ }
+}
+function updateScoutTimer(){
+ const s=village?.scouting;if(!s)return;
+ const t=scoutTime(s);if(!t)return;
+ $('scoutProgress').value=t.percent;
+ $('scoutStatus').textContent='🔭 '+(s.person_name||'Éclaireur')+' → '+s.target_name
+  +' · '+t.stage+' · '+(t.remaining?timeLabel(t.remaining)+' restantes':'Retour en cours de validation…')
+  +' · lieu révélé au retour';
+}
+async function openKnownTribe(t){
+ if(!t||!Number.isFinite(Number(t.x))||!Number.isFinite(Number(t.y)))return;
+ try{
+  clearPreview();clearTileSelection();mode='inspect';
+  document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('selected'));
+  closePanels();
+  const tx=Number(t.x),ty=Number(t.y);
+  await chunkAt(Math.floor(tx/32),Math.floor(ty/32),{recenter:true});
+  anchor.set(tx-focus.cx*32-15.5,.85,ty-focus.cy*32-15.5);
+  camDist=clamp(camDist,12,25);updateCam();
+  status('📍 '+t.name+' est localisée sur la carte. Tu peux examiner son territoire.');
+ }catch(e){status('⚠️ Impossible de rejoindre la tribu sur la carte : '+e.message)}
+}
+$('scoutSearchButton').onclick=()=>fetchScoutTargets().catch(e=>status('⚠️ '+e.message));
+$('scoutSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('scoutSearchButton').click()}});
+$('scoutLaunch').onclick=async()=>{
+ if(!player||!village||scoutBusy||village.scouting)return;
+ const targetId=Number($('scoutTarget').value),personId=Number($('scoutCitizen').value);
+ if(!targetId||!personId){status('Choisis une tribu et un citoyen disponible.');return}
+ scoutBusy=true;$('scoutLaunch').disabled=true;
+ try{
+  const result=await call('/api/scout','POST',{targetId,personId});
+  status('🔭 '+result.scouting.person_name+' part repérer '+result.scouting.target_name+'. Tu verras son village à son retour.');
+  await loadVillage();
+  renderScoutPanel();
+ }catch(e){status('⚠️ '+e.message)}
+ finally{scoutBusy=false;renderScoutPanel()}
+};
+
 function tripView(e){
  const b=$('expeditionBanner');if(!e){expeditionEndsAt=0;b.style.display='none';return;}
  const start=new Date(e.started_at).getTime(),out=Number(e.outward_ms),stay=Number(e.stay_ms),back=Number(e.return_ms);
@@ -910,6 +1031,8 @@ function showPanel(id,keepOpen=false){
  });
  $('game').classList.add('sheet-open');
  $('game').classList.toggle('construction-open',id==='construction');
+ if(id==='actions'&&!scoutDirectoryLoaded&&!scoutBusy)
+   fetchScoutTargets().catch(e=>status('⚠️ Liste des tribus : '+e.message));
 }
 // Le joueur voit ses habitants et leur état immédiatement, sans devoir
 // défiler d'abord les recherches et les informations culturelles.

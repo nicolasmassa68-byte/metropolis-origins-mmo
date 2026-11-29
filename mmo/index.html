@@ -979,6 +979,36 @@ body{background:#0b1c16}
  color:#f2fffc!important;border-color:#9cdddd!important;
 }
 #adminView .admin-water-job-note{display:block;color:#a9d8db;font-size:10px;font-weight:450;line-height:1.4;margin-top:5px}
+/* V58.22 : détail interactif des ressources, producteurs et consommateurs */
+#game #statisticsPanel button.stat-metric-action{
+ display:block;width:100%;min-width:0;color:#e8f4e3;
+ background:#122f25!important;border:1px solid #79977272!important;
+ min-height:58px;padding:8px 3px!important;cursor:pointer;
+}
+#game #statisticsPanel button.stat-metric-action:focus-visible{
+ outline:2px solid #ffe6ae;outline-offset:2px
+}
+#game #statisticsPanel button.stat-metric-action.selected{
+ background:#2b5740!important;border-color:#e8c88c!important;
+ box-shadow:inset 0 0 0 1px #e8c88c55;
+}
+#game #statisticsPanel button.stat-metric-action::after{
+ content:'⌄';display:block;font-size:12px;line-height:1;color:#e7d199;margin-top:3px
+}
+#game #statisticsPanel button.stat-metric-action.selected::after{content:'⌃'}
+#game #statisticsPanel .stat-breakdown{
+ margin:10px 0 4px;padding:11px 9px;border-radius:11px;
+ border:1px solid #91aa827f;background:#102e24;
+}
+#game #statisticsPanel .stat-breakdown-title{display:block;color:#ffdfaa;font-size:13px;margin:0 0 9px}
+#game #statisticsPanel .stat-breakdown .stat-row{
+ padding:6px 3px;border-bottom:1px solid #93a8892c;gap:8px;
+}
+#game #statisticsPanel .stat-breakdown .stat-row .stat-label{overflow-wrap:anywhere;min-width:0}
+#game #statisticsPanel .stat-breakdown .stat-row .stat-value{
+ flex-shrink:0;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+#game #statisticsPanel .stat-breakdown-note{display:block;color:#b8cdbb;line-height:1.45;margin-top:9px}
 </style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V58.21</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -3697,6 +3727,7 @@ function statsRow(target,label,value){
 function statsParagraph(target,text){
  target.append(statsText('p',text,'stats-note'));
 }
+let statisticsDetailOpen=null;
 function renderTribeStatistics(){
  const s=village?.statistics;
  const slots=['statsResources','statsProduction','statsCitizens','statsAnimals',
@@ -3722,20 +3753,59 @@ function renderTribeStatistics(){
   fill.style.width=(v.capacity>0?Math.min(100,Math.max(0,Number(v.stock)/Number(v.capacity)*100)):0)+'%';
   meter.append(fill);el.append(meter);
   const metrics=statsText('div','','stat-resource-grid');
-  for(const [label,n,format] of [
-   ['Production',v.productionHour,'+'],
-   ['Consommation',v.consumptionHour,'−'],
-   ['Solde net',v.netHour,'±']
+  for(const [label,n,format,kind] of [
+   ['Production',v.productionHour,'+','production'],
+   ['Consommation',v.consumptionHour,'−','consumption'],
+   ['Solde net',v.netHour,'±',null]
   ]){
-   const b=statsText('div','','stat-metric');
+   const clickable=Boolean(kind);
+   const b=statsText(clickable?'button':'div','','stat-metric'+(clickable?' stat-metric-action':''));
    const displayed=format==='±'?statSigned(n):
      format==='+'?'+'+statFormat(n):'−'+statFormat(n);
    const val=statsText('strong',displayed+'/h');
    if(format==='±')val.className=n<0?'stat-negative':'stat-positive';
    else val.className=format==='+'?'stat-positive':'stat-negative';
-   b.append(val,statsText('small',label));metrics.append(b);
+   b.append(val,statsText('small',label));
+   if(clickable){
+    const detailKey=v.key+':'+kind,open=statisticsDetailOpen===detailKey;
+    b.type='button';b.classList.toggle('selected',open);
+    b.setAttribute('aria-expanded',String(open));
+    b.setAttribute('aria-label','Afficher le détail de '+label.toLowerCase()+' : '+(icons[v.key]||v.key));
+    b.title='Afficher qui '+(kind==='production'?'produit':'consomme')+' cette ressource';
+    b.onclick=()=>{
+     statisticsDetailOpen=statisticsDetailOpen===detailKey?null:detailKey;
+     renderTribeStatistics();
+    };
+   }
+   metrics.append(b);
   }
   el.append(metrics);
+  const expanded=statisticsDetailOpen?.startsWith(v.key+':')?
+    statisticsDetailOpen.slice(v.key.length+1):null;
+  if(expanded==='production'||expanded==='consumption'){
+   const detail=statsText('section','','stat-breakdown');
+   const heading=statsText('strong',
+    expanded==='production'?'📈 Qui produit '+(icons[v.key]||v.key)+' ?':'📉 Qui consomme '+(icons[v.key]||v.key)+' ?',
+    'stat-breakdown-title');
+   detail.append(heading);
+   const sources=v.breakdown?.[expanded]||[];
+   if(sources.length){
+    for(const entry of sources){
+     const symbol=entry.type==='building'?'🏗️ ':entry.type==='animal'?'🐾 ':'👤 ';
+     statsRow(detail,symbol+entry.label,(expanded==='production'?'+':'−')+
+      statFormat(entry.amountHour)+'/h');
+    }
+   }else statsParagraph(detail,'Aucune '+(expanded==='production'?'production':'consommation')+
+    ' automatique de cette ressource actuellement.');
+   statsRow(detail,'Total '+(expanded==='production'?'produit':'consommé'),
+     (expanded==='production'?'+':'−')+
+     statFormat(expanded==='production'?v.productionHour:v.consumptionHour)+'/h');
+   const note=statsText('small',expanded==='production'
+    ?'Prévision automatique uniquement : missions et récoltes ponctuelles exclues.'
+    :'Consommation réelle prévue : habitants et animaux, même sans métier actif.',
+    'stat-breakdown-note');
+   detail.append(note);el.append(detail);
+  }
   if(['food','water'].includes(v.key)&&v.autonomyHours!==null)
    statsParagraph(el,'⏳ Réserve estimée à '+statFormat(v.autonomyHours)+' h au solde actuel, hors autres gains et dépenses.');
   $('statsResources').append(el);

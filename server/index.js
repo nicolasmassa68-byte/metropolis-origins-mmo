@@ -578,6 +578,12 @@ async function init(){
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_construction_per_worker
     ON origins_construction_sites(worker_id)
     WHERE completed_at IS NULL AND worker_id IS NOT NULL`);
+  // V62.6 : améliorations chronométrées dans la table existante des chantiers.
+  // Une colonne nullable préserve chaque chantier ancien et toutes les sauvegardes.
+  await pool.query('ALTER TABLE origins_construction_sites ADD COLUMN IF NOT EXISTS upgrade_to_level INTEGER');
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_upgrade_per_building
+    ON origins_construction_sites(building_id)
+    WHERE completed_at IS NULL AND upgrade_to_level IS NOT NULL AND building_id IS NOT NULL`);
   // Les deux premiers habitants de chaque tribu sont les fondateurs, y compris pour les anciennes sauvegardes.
   await pool.query(`WITH ranked AS (SELECT id, ROW_NUMBER() OVER(PARTITION BY player_id ORDER BY id) AS rn FROM origins_people) UPDATE origins_people p SET rename_allowed=TRUE FROM ranked r WHERE p.id=r.id AND r.rn<=2`);
   // Les personnes nées de deux parents connus restent renommables ; les arrivants sans filiation restent verrouillés.
@@ -1766,12 +1772,36 @@ const BUILD_TIME_MINUTES=Object.freeze({
 });
 const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*60*1000;
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
+// Un chantier d'amélioration utilise les mêmes verrous et le même chronomètre
+// que les constructions neuves ; aucun niveau ni bonus avant sa finalisation.
+const upgradeDurationMs=(kind,level)=>Math.max(3*60e3,
+ Math.round(constructionDurationMs(kind)*(0.7+0.45*level)));
 async function finishConstructions(client,playerId){
- const sites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms FROM origins_construction_sites
-   WHERE player_id=$1 AND completed_at IS NULL ORDER BY id FOR UPDATE`,[playerId])).rows;
+ const sites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms,building_id,upgrade_to_level
+   FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL
+   ORDER BY id FOR UPDATE`,[playerId])).rows;
  for(const site of sites){
   const readyAt=new Date(site.started_at).getTime()+Number(site.duration_ms);
   if(!Number.isFinite(readyAt)||Date.now()<readyAt)continue;
+  if(site.upgrade_to_level!==null&&site.upgrade_to_level!==undefined){
+   const upgraded=(await client.query(`UPDATE origins_buildings SET level=$3
+     WHERE id=$1 AND player_id=$2 AND kind=$4 AND level=$3-1 RETURNING id,level`,
+     [site.building_id,playerId,Number(site.upgrade_to_level),site.kind])).rows[0];
+   if(!upgraded){
+    // Garde-fou : ne jamais fabriquer un autre bâtiment en cas d'état historique incohérent.
+    const exists=(await client.query('SELECT level FROM origins_buildings WHERE id=$1 AND player_id=$2',
+      [site.building_id,playerId])).rows[0];
+    if(!exists||Number(exists.level)<Number(site.upgrade_to_level))
+     throw Error('Chantier d’amélioration incohérent : bâtiment absent ou niveau inattendu');
+   }
+   await client.query('UPDATE origins_construction_sites SET completed_at=now() WHERE id=$1 AND player_id=$2',
+    [site.id,playerId]);
+   await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
+     VALUES($1,'construction',$2,$3)`,
+     [playerId,'⬆️ Amélioration terminée : '+site.kind+' niveau '+site.upgrade_to_level+
+       ' sur la parcelle '+site.x+', '+site.y+'.',worldDay()]);
+   continue;
+  }
   const built=(await client.query(`INSERT INTO origins_buildings(player_id,x,y,kind)
     VALUES($1,$2,$3,$4) RETURNING id`,[playerId,site.x,site.y,site.kind])).rows[0];
   await client.query(`UPDATE origins_construction_sites
@@ -2275,7 +2305,7 @@ async function syncVillage(id){
       w.x,w.y,w.kind,w.job,w.started_at,w.outward_ms,w.work_ms,w.return_ms
       FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
       WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id`,[id])).rows;
-    const constructionSites=(await client.query(`SELECT c.id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,
+    const constructionSites=(await client.query(`SELECT c.id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,c.building_id,c.upgrade_to_level,
       p.name AS worker_name FROM origins_construction_sites c
       LEFT JOIN origins_people p ON p.id=c.worker_id
       WHERE c.player_id=$1 AND c.completed_at IS NULL ORDER BY c.id`,[id])).rows;
@@ -2874,7 +2904,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
   const visible=new Set(discovered.map(d=>d.x+','+d.y));
   const settlements=(await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 80',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
   const buildings=(await pool.query('SELECT b.id,b.player_id,b.x,b.y,b.kind,b.level,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4 LIMIT 500',[x0,x0+CHUNK-1,y0,y0+CHUNK-1])).rows.filter(p=>visible.has(p.x+','+p.y));
-  const constructionSites=(await pool.query(`SELECT c.id,c.player_id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,
+  const constructionSites=(await pool.query(`SELECT c.id,c.player_id,c.x,c.y,c.kind,c.started_at,c.duration_ms,c.worker_id,c.building_id,c.upgrade_to_level,
       p.race,worker.name AS worker_name
     FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
     LEFT JOIN origins_people worker ON worker.id=c.worker_id
@@ -3258,6 +3288,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
  }finally{client.release()}
 });
 // V60.2 : niveaux persistants avec paiement et contrôle d'appartenance transactionnels.
+// Une seule amélioration par bâtiment ; coût et affectation du citoyen dans la même transaction.
 app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),async(req,res)=>{
  const id=Number(req.body?.id);
  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Bâtiment invalide'});
@@ -3266,20 +3297,47 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
  try{
   await client.query('BEGIN');
   const player=(await client.query('SELECT wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  const building=(await client.query('SELECT id,kind,x,y,level FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const building=(await client.query('SELECT id,kind,x,y,level FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',
+    [id,req.player.id])).rows[0];
   if(!building)throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
   const level=Number(building.level)||1;
   if(!UPGRADE_BUILDINGS.has(building.kind))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
   if(level>=5)throw Object.assign(Error('Ce bâtiment est déjà au niveau maximal (5)'),{status:409});
+  const ongoing=(await client.query(`SELECT 1 FROM origins_construction_sites
+    WHERE player_id=$1 AND x=$2 AND y=$3 AND completed_at IS NULL`,
+    [req.player.id,building.x,building.y])).rowCount;
+  if(ongoing)throw Object.assign(Error('Un chantier est déjà en cours sur ce bâtiment'),{status:409});
+  const worker=(await client.query(`SELECT p.id,p.name,p.job FROM origins_people p
+    WHERE p.player_id=$1 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
+    AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=p.id AND sc.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
+    ORDER BY CASE WHEN p.job='sans métier' THEN 0 ELSE 1 END,p.id LIMIT 1 FOR UPDATE OF p`,
+    [req.player.id])).rows[0];
+  if(!worker)throw Object.assign(Error('Aucun citoyen adulte disponible pour améliorer ce bâtiment'),{status:409});
   const cost=buildingUpgradeCost(building.kind,level);
   for(const key of ['wood','stone','food','knowledge'])if(Number(player[key]||0)<cost[key])
-   throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
-  await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
-  const upgraded=(await client.query('UPDATE origins_buildings SET level=level+1 WHERE id=$1 AND player_id=$2 RETURNING id,kind,x,y,level',[id,req.player.id])).rows[0];
+   throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
+     ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
+  const durationMs=upgradeDurationMs(building.kind,level);
+  await client.query(`UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5
+    WHERE id=$1`,[req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
+  const site=(await client.query(`INSERT INTO origins_construction_sites
+    (player_id,x,y,kind,duration_ms,worker_id,building_id,upgrade_to_level)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+    RETURNING id,kind,x,y,started_at,duration_ms,worker_id,building_id,upgrade_to_level`,
+    [req.player.id,building.x,building.y,building.kind,durationMs,worker.id,building.id,level+1])).rows[0];
   await client.query('COMMIT');
-  res.json({building:upgraded,cost,message:'Bâtiment amélioré au niveau '+upgraded.level});
- }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible d’améliorer ce bâtiment'});}
- finally{client.release()}
+  res.status(202).json({ok:true,site:{...site,worker_name:worker.name},cost,durationMs,
+    message:'🏗️ Amélioration lancée : niveau '+(level+1)+' dans '+Math.ceil(durationMs/60000)+' min. Bâtisseur : '+worker.name});
+ }catch(e){await client.query('ROLLBACK');
+   if(e.status)return res.status(e.status).json({error:e.message});
+   console.error('Échec du chantier d’amélioration',e);
+   res.status(500).json({error:'Impossible de lancer cette amélioration'});
+ }finally{client.release()}
 });
 
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{

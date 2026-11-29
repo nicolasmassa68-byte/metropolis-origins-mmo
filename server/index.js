@@ -1858,7 +1858,7 @@ async function syncVillage(id){
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount});
-    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),scouting,knownTribes,
+    return {statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,traps,activeBreeder,world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -2006,18 +2006,34 @@ app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,r
     await client.query('COMMIT');res.json({ok:true,cost:{food:3}});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Soin impossible'});}finally{client.release()}
 });
-// Voluntary slaughter converts a domesticated animal into food and frees a pen slot.
+// V58.16 : abattage honnête, quantité réellement conservée dans les réserves.
 app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(req,res)=>{
-  const id=Number(req.body?.id);if(!Number.isSafeInteger(id))return res.status(400).json({error:'Animal invalide'});
-  await syncVillage(req.player.id);const client=await pool.connect();
-  try{await client.query('BEGIN');await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
-    const a=(await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2 RETURNING id,species,sex',[id,req.player.id])).rows[0];
-    if(!a)throw Object.assign(Error('Animal introuvable'),{status:404});
-    await client.query(`UPDATE origins_players SET food=food+LEAST(
- GREATEST(0,100+50*LEAST(5,(SELECT COUNT(*) FROM origins_buildings WHERE player_id=$1 AND kind='store'))-food),$2)
- WHERE id=$1`,[req.player.id,MEAT[a.species]]);
-    await client.query('COMMIT');res.json({animal:a,food:MEAT[a.species]});
-  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
+  const id=Number(req.body?.id);
+  if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({error:'Animal invalide'});
+  await syncVillage(req.player.id);
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const owner=(await client.query('SELECT food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+    const animal=(await client.query(
+      'SELECT id,species,sex FROM origins_animals WHERE id=$1 AND player_id=$2 FOR UPDATE',
+      [id,req.player.id])).rows[0];
+    if(!animal)throw Object.assign(Error('Animal introuvable'),{status:404});
+    const storeCount=Number((await client.query(
+      "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",
+      [req.player.id])).rows[0].n);
+    const maxFood=resourceCaps(storeCount).food;
+    const potential=Number(MEAT[animal.species]||0);
+    const gained=Math.min(potential,Math.max(0,maxFood-Number(owner.food)));
+    if(gained<=0)throw Object.assign(Error('Réserves de nourriture pleines. Libère de la place avant l’abattage.'),{status:409});
+    await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2',[id,req.player.id]);
+    await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[req.player.id,gained]);
+    await client.query('COMMIT');
+    res.json({animal,food:gained,potentialFood:potential,limitedByStorage:gained<potential});
+  }catch(e){
+    await client.query('ROLLBACK');
+    res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'});
+  }finally{client.release()}
 });
 // V58.9 : renommer un enclos de sa propre tribu (aucun autre joueur affecté).
 app.post('/api/enclosures/rename',auth,throttle('pen-rename',24,60*1000),async(req,res)=>{

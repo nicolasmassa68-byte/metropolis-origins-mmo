@@ -5,7 +5,7 @@ import json
 import struct
 from pathlib import Path
 RACES=('human','dwarf','elf','dragon','orc','fairy')
-BUILDINGS=('chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor')
+BUILDINGS=('chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor','sawmill','quarry','reservoir')
 VARIANTS=('male','female','child_male','child_female')
 NATURE=('broadleaf','conifer','sapling','boulder','bush','flowers','reeds','grass_clump')
 ANIMALS=('rabbit','deer','boar','wolf','cow','bull','horse','sheep','goat','chicken')

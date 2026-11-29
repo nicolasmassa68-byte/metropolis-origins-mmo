@@ -1262,10 +1262,11 @@ async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
 }
 // Le toucher sur la carte ne lance AUCUNE exploration : il n'inspecte que le terrain.
 // Seuls les boutons dédiés peuvent appeler launchExpedition().
-let selectedTile=null,expeditionBusy=false,movingTrapId=null,trapMoveBusy=false;
+let selectedTile=null,expeditionBusy=false,movingTrapId=null,trapMoveBusy=false,harvestBusy=false;
 function clearTileSelection(keepMoving=false){
  selectedTile=null;if(!keepMoving)movingTrapId=null;
  $('tileSelection').hidden=!keepMoving;
+ $('naturalActions').hidden=true;
  $('trapActions').hidden=true;
  $('trapCancelMove').hidden=!keepMoving;
  if(keepMoving){
@@ -1346,6 +1347,45 @@ async function moveTrapTo(x,y){
  }catch(e){status('⚠️ Déplacement impossible : '+e.message)}
  finally{trapMoveBusy=false}
 }
+const naturalActions={
+ wood:{icon:'🌳',title:'Arbres et bois',verb:'🪓 Couper du bois',unit:'bois'},
+ stone:{icon:'🪨',title:'Rochers',verb:'⛏️ Miner la pierre',unit:'pierre'},
+ food:{icon:'🌿',title:'Plantes sauvages',verb:'🧺 Cueillir les plantes',unit:'nourriture'}
+};
+function updateNaturalSelection(node){
+ const ui=naturalActions[node?.kind];
+ if(!ui){$('naturalActions').hidden=true;return}
+ $('naturalActions').hidden=false;
+ const amount=Math.max(0,Number(node.remaining)||0),max=Math.max(1,Number(node.max)||1);
+ const stock=Number(village?.resources?.[node.kind]||0);
+ const cap=Number(village?.buildingBonuses?.storageCap)||1000;
+ const full=stock>=cap;
+ $('naturalStatus').textContent=ui.icon+' '+ui.title+' · '+amount+'/'+max+' unités disponibles.'
+  +(amount<=0?' 🌱 Gisement épuisé. Reconstitution à partir du jour '+(node.next_day||'?')+'.':'')
+  +(full?' 📦 Stockage plein.':'');
+ $('harvestSelected').disabled=harvestBusy||amount<=0||full;
+ $('harvestSelected').textContent=amount<=0?'🌱 En cours de repousse'
+  :full?'📦 Stockage plein'
+  :ui.verb+' (+'+Math.min(amount,Number(node.yield)||1)+' '+ui.unit+')';
+}
+$('harvestSelected').onclick=async()=>{
+ if(harvestBusy||!selectedTile?.natural)return;
+ const x=selectedTile.x,y=selectedTile.y,kind=selectedTile.natural.kind;
+ harvestBusy=true;$('harvestSelected').disabled=true;
+ try{
+  const result=await call('/api/harvest','POST',{x,y});
+  const label={wood:'bois',stone:'pierre',food:'nourriture'}[result.kind]||result.kind;
+  status('✅ Récolte effectuée : +'+result.gained+' '+label+' pour ta tribu !');
+  await loadVillage();
+  await chunkAt(focus.cx,focus.cy);
+  if(x>=focus.cx*32&&x<focus.cx*32+32&&y>=focus.cy*32&&y<focus.cy*32+32)
+   inspectTile(x,y);
+ }catch(e){status('⚠️ '+e.message)}
+ finally{
+  harvestBusy=false;
+  if(selectedTile?.natural&&selectedTile.natural.kind===kind)updateNaturalSelection(selectedTile.natural);
+ }
+};
 function inspectTile(x,y){
  if(!chunk)return;
  const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
@@ -1354,15 +1394,20 @@ function inspectTile(x,y){
  const b=known?(chunk.buildings||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
  const ownedTrap=b?.kind==='rabbit_trap'&&String(b.player_id)===String(player?.id);
  const trapId=ownedTrap?Number(b.id):null;
- selectedTile={x,y,known,trapId,rabbitReady:null};
- $('tileSelectionTitle').textContent=ownedTrap?'🐇 Piège à lapins · '+x+', '+y:'📍 Parcelle '+x+', '+y;
+ const natural=known&&!b?(chunk.natural||[]).find(p=>Number(p.x)===x&&Number(p.y)===y):null;
+ selectedTile={x,y,known,trapId,rabbitReady:null,natural:natural||null};
+ $('tileSelectionTitle').textContent=ownedTrap?'🐇 Piège à lapins · '+x+', '+y
+  :natural?'🌿 Ressources · Parcelle '+x+', '+y:'📍 Parcelle '+x+', '+y;
  $('tileSelectionInfo').textContent=ownedTrap?'🐇 Lecture de l’état du piège…'
-  :known?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.':'Terrain déjà découvert · Aucun départ nécessaire.')
+  :known?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.'
+   :natural?'Terrain découvert · Tu peux récolter les ressources naturelles présentes ici.'
+   :'Terrain découvert · Aucune ressource naturelle récoltable sur cette parcelle.')
   :'Terrain non exploré · Tu peux décider d’envoyer une expédition.';
  $('exploreSelected').hidden=known;$('trapActions').hidden=!ownedTrap;
  $('trapCancelMove').hidden=true;$('trapMove').disabled=true;
  $('trapCollectLive').hidden=true;$('trapCollectFood').hidden=true;
  $('trapStatus').textContent='🐇 Vérification du piège…';
+ updateNaturalSelection(natural);
  $('tileSelection').hidden=false;
  if(ownedTrap){
   const cached=(village?.rabbitTraps||[]).find(t=>String(t.building_id)===String(trapId));

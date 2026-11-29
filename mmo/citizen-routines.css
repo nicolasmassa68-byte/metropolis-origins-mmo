@@ -1,0 +1,25 @@
+/* V60.5 — statut de vie quotidienne des habitants, lisible sur mobile. */
+#game #people .person .citizen-routine{
+ grid-column:1/-1;
+ display:flex;
+ align-items:center;
+ gap:6px;
+ min-width:0;
+ margin:3px 0 2px;
+ padding:7px 10px;
+ border:1px solid rgba(198,218,168,.38);
+ border-radius:9px;
+ background:rgba(15,49,32,.7);
+ color:#f0dcad;
+ font-size:11px;
+ font-weight:650;
+ line-height:1.45;
+ overflow-wrap:anywhere;
+}
+#game #people .person:has(.citizen-routine) .person-name{line-height:1.4}
+@media(max-width:550px){
+ #game #people .person .citizen-routine{
+  padding:7px 8px;
+  font-size:11px;
+ }
+}

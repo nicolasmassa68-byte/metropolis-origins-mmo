@@ -1260,6 +1260,9 @@ body{background:#0b1c16}
 #game #villagers .citizen-stock-goal-actions button+button{background:#355744;color:#f3e2be}
 #game #villagers #citizenStockGoalStatus{display:block;color:#ecd3a0;margin-top:8px;min-height:16px}
 @media(max-width:450px){#game #villagers .citizen-stock-goal-rows{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Prévisions de stocks : alerte douce et lisible. */
+#game #villagers .citizen-stock-goal-row.citizen-stock-goal-risk{border-color:#e3ba7899;background:#3e372a}
+#game #villagers .citizen-stock-goal-row.citizen-stock-goal-risk small{color:#ffe0a6}
 </style><link rel="stylesheet" href="interface-modern.css?v=1"><link rel="stylesheet" href="overview.css?v=1"><link rel="stylesheet" href="design-system.css?v=20261129-scroll2"><link rel="stylesheet" href="construction-panel.css?v=1"><link rel="stylesheet" href="construction-panel-v3.css?v=1"><link rel="stylesheet" href="construction-cards-horizontal.css?v=2"><link rel="stylesheet" href="construction-sticky-resources.css?v=1"><link rel="stylesheet" href="civilization-center.css?v=60.4"><link rel="stylesheet" href="building-upgrades.css?v=60.3"><link rel="stylesheet" href="citizen-routines.css?v=60.7"><link rel="stylesheet" href="workshop-tree-v61.css?v=61.0"></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -5105,8 +5108,16 @@ function renderCitizenStockGoals(){
   input.value=String(target);input.dataset.stockGoalKey=key;
   input.disabled=cap<=0;
   input.setAttribute('aria-label','Seuil minimal : '+resource.name);
-  const info=document.createElement('small');info.textContent=
-    'En stock : '+stock+' / '+cap+(cap<=0?' · Stockage non construit':stock<target?' · ⚠️ Sous le seuil':' · ✓ Objectif atteint');
+  const info=document.createElement('small');
+  const forecast=record.projected?.find(q=>q.kind===key);
+  const projected=forecast?Math.round(Number(forecast.projected)*10)/10:null;
+  const forecastPhrase=forecast&&cap>0
+   ?' · Dans '+Number(record.forecastHours||2)+' h : '+projected
+   +(forecast.atRisk?' ⚠️ Risque de pénurie':' ✓ Prévision correcte'):'';
+  info.textContent='En stock : '+stock+' / '+cap+
+   (cap<=0?' · Stockage non construit':stock<target?' · ⚠️ Sous le seuil':' · ✓ Objectif actuel atteint')+
+   forecastPhrase;
+  if(forecast?.atRisk)label.classList.add('citizen-stock-goal-risk');
   label.append(caption,input,info);rows.append(label);
  }
 }
@@ -5157,8 +5168,12 @@ function renderCitizenInitiatives(){
  button.textContent=record.enabled?'✓ Activées':'✕ Désactivées';
  button.setAttribute('aria-pressed',String(Boolean(record.enabled)));
  const active=(village.workOrders||[]).filter(w=>w.initiative_auto);
+ const risks=(record.projected||[]).filter(q=>q.atRisk);
  summary.textContent=record.enabled
-  ?'Les habitants réapprovisionnent les stocks sous tes objectifs (une initiative maximum par jour de jeu). '+(
+  ?(risks.length?'⚠️ Risque sous 2 h : '+risks.map(q=>({
+    food:'🍎 nourriture',water:'💧 eau',wood:'🪵 bois',stone:'🪨 pierre'
+   })[q.kind]||q.kind).join(', ')+'. ':'✅ Réserves prévues au-dessus des seuils pour les deux prochaines heures. ')+
+   'Les habitants anticipent les pénuries (une initiative maximum par jour de jeu). '+(
     active.length?'Mission automatique : '+active.map(w=>(w.person_name||'Un habitant')+
      ' · '+({food:'🍎 nourriture',water:'💧 eau',wood:'🪵 bois',stone:'🪨 pierre'}[w.kind]||w.kind)).join(' ; ')+'.':
     'Aucune mission automatique en cours.')

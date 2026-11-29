@@ -1308,6 +1308,8 @@ body{background:#0b1c16}
  <div id="workshopActive" class="workshop-active" hidden></div>
  <div class="workshop-section-heading"><strong>🌳 Découvertes et technologies</strong><small>Les connaissances sont conservées dans ta tribu.</small></div>
  <div id="workshopTabs" class="workshop-tabs" role="group" aria-label="Filtrer les branches de recherche"></div>
+ <div class="workshop-tools"><label for="workshopSearch">🔎 Trouver une découverte</label><input id="workshopSearch" type="search" placeholder="Technologie, bonus, prérequis…" autocomplete="off"/><div id="workshopStatusFilters" class="workshop-status-filters" role="group" aria-label="État des recherches"></div></div>
+ <div id="workshopRoadmap" class="workshop-roadmap" aria-label="Progression des niveaux"></div>
  <div id="workshopTree" class="workshop-tree"></div>
  <section class="workshop-legacy"><strong>📜 Grandes découvertes de ta civilisation</strong>
   <div id="workshopLegacy"></div>
@@ -4264,7 +4266,7 @@ function statsParagraph(target,text){
  target.append(statsText('p',text,'stats-note'));
 }
 // V58.24 : arbre de technologies de l'Atelier, piloté par le serveur.
-let workshopCategory='Toutes',workshopBusy=false,workshopRefreshFor=null;
+let workshopCategory='Toutes',workshopBusy=false,workshopRefreshFor=null,workshopSearch='',workshopStatus='Toutes';
 function workshopRemaining(research){
  if(!research)return 0;
  return Math.max(0,Number(research.duration_ms||0)-
@@ -4301,8 +4303,8 @@ function renderWorkshopPanel(){
  if(!panel||!village)return;
  const workshop=village.workshop;
  const summary=$('workshopSummary'),activeBlock=$('workshopActive'),tabs=$('workshopTabs');
- const tree=$('workshopTree'),legacy=$('workshopLegacy');
- for(const el of [summary,activeBlock,tabs,tree,legacy])el.replaceChildren();
+ const tree=$('workshopTree'),legacy=$('workshopLegacy'),roadmap=$('workshopRoadmap'),statusFilters=$('workshopStatusFilters');
+ for(const el of [summary,activeBlock,tabs,tree,legacy,roadmap,statusFilters])el.replaceChildren();
  if(!workshop){
   summary.textContent='⚠️ Le serveur doit être mis à jour pour afficher les recherches de l’Atelier.';
   activeBlock.hidden=true;return;
@@ -4355,8 +4357,58 @@ function renderWorkshopPanel(){
   button.onclick=()=>{workshopCategory=category;renderWorkshopPanel()};
   tabs.append(button);
  }
- const visible=list.filter(t=>workshopCategory==='Toutes'||t.category===workshopCategory);
+ const search=$('workshopSearch');
+ if(search&&search.value!==workshopSearch)search.value=workshopSearch;
+ if(search&&!search.dataset.bound){
+  search.dataset.bound='1';
+  search.addEventListener('input',()=>{
+   workshopSearch=search.value;
+   // Ne pas reconstruire l'input pendant la frappe : conserver focus et curseur.
+   document.querySelectorAll('#workshopTree .workshop-tech').forEach(card=>{
+    const term=workshopSearch.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
+    card.hidden=Boolean(term&&!String(card.dataset.search||'').includes(term));
+   });
+   document.querySelectorAll('#workshopTree .workshop-tier').forEach(section=>{
+    section.hidden=![...section.querySelectorAll('.workshop-tech')].some(card=>!card.hidden);
+   });
+  });
+ }
+ const techState=t=>completed.has(t.id)?'Maîtrisées':active?.tech_id===t.id?'En cours':
+  (t.requires||[]).every(id=>completed.has(id))?'Disponibles':'Verrouillées';
+ for(const [label,icon] of [['Toutes','🌳'],['Disponibles','✨'],['En cours','⏳'],['Maîtrisées','✅'],['Verrouillées','🔒']]){
+  const button=document.createElement('button');button.type='button';
+  button.textContent=icon+' '+label+' ('+(label==='Toutes'?list.length:list.filter(t=>techState(t)===label).length)+')';
+  button.className='workshop-state'+(workshopStatus===label?' selected':'');
+  button.setAttribute('aria-pressed',String(workshopStatus===label));
+  button.onclick=()=>{workshopStatus=label;renderWorkshopPanel()};
+  statusFilters.append(button);
+ }
+ const tiers=[1,2,3,4,5],tierNames={1:'Fondations',2:'Premiers savoir-faire',3:'Techniques spécialisées',4:'Organisation avancée',5:'Maîtrise de la civilisation'};
+ for(const tier of tiers){
+  const count=list.filter(t=>t.tier===tier&&completed.has(t.id)).length;
+  const total=list.filter(t=>t.tier===tier).length;
+  if(!total)continue;
+  const pill=document.createElement('div');pill.className='workshop-milestone'+(count===total?' complete':'');
+  const label=document.createElement('strong');label.textContent='Niveau '+tier;
+  const desc=document.createElement('small');desc.textContent=tierNames[tier]+' · '+count+'/'+total;
+  const bar=document.createElement('span');bar.className='workshop-milestone-bar';
+  const fill=document.createElement('i');fill.style.width=(100*count/total)+'%';bar.append(fill);
+  pill.append(label,desc,bar);roadmap.append(pill);
+ }
+ const visible=list.filter(t=>(workshopCategory==='Toutes'||t.category===workshopCategory)&&
+  (workshopStatus==='Toutes'||techState(t)===workshopStatus));
  visible.sort((a,b)=>a.tier-b.tier||a.name.localeCompare(b.name,'fr'));
+ const tierGroups=new Map();
+ for(const tier of [...new Set(visible.map(t=>t.tier))]){
+  const section=document.createElement('section');section.className='workshop-tier';
+  const heading=document.createElement('div');heading.className='workshop-tier-heading';
+  const title=document.createElement('strong');title.textContent='◆ NIVEAU '+tier+' — '+tierNames[tier];
+  const count=document.createElement('small');count.textContent=visible.filter(t=>t.tier===tier).length+' technologies';
+  heading.append(title,count);
+  const grid=document.createElement('div');grid.className='workshop-tier-grid';
+  section.append(heading,grid);tree.append(section);tierGroups.set(tier,grid);
+ }
+ if(!visible.length){const empty=document.createElement('p');empty.className='workshop-empty';empty.textContent='Aucune recherche dans cette sélection. Change de branche ou de filtre.';tree.append(empty)}
  for(const tech of visible){
   const learned=completed.has(tech.id),isActive=active?.tech_id===tech.id;
   const requirements=(tech.requires||[]).filter(id=>!completed.has(id));
@@ -4365,6 +4417,8 @@ function renderWorkshopPanel(){
   const ready=hasBuilding&&free.length>0&&!active&&!learned&&!requirements.length&&!missingResources.length;
   const card=document.createElement('article');
   card.className='workshop-tech'+(learned?' mastered':isActive?' researching':ready?' ready':' locked');
+  card.id='tech-'+tech.id;
+  card.dataset.search=[tech.name,tech.description,tech.effect,tech.category,tech.id,...(tech.requires||[]).map(id=>list.find(t=>t.id===id)?.name||id)].join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
   const top=document.createElement('div');top.className='workshop-tech-head';
   const title=document.createElement('strong');title.textContent=tech.icon+' '+tech.name;
   const tier=document.createElement('small');tier.textContent='Niveau '+tech.tier;
@@ -4384,6 +4438,22 @@ function renderWorkshopPanel(){
    }).join(' · ');
   }else prerequisites.textContent='📖 Recherche de départ';
   card.append(prerequisites);
+  if((tech.requires||[]).length){
+   const links=document.createElement('div');links.className='workshop-dependencies';
+   for(const id of tech.requires){
+    const related=list.find(t=>t.id===id);
+    const link=document.createElement('button');link.type='button';
+    link.className='workshop-parent'+(completed.has(id)?' complete':'');
+    link.textContent=(completed.has(id)?'✓ ':'↳ ')+(related?.name||id);
+    link.title='Afficher la recherche préalable';
+    link.onclick=()=>{workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
+      const target=$('tech-'+id);target?.scrollIntoView({behavior:'smooth',block:'center'});
+      target?.classList.add('workshop-focused');setTimeout(()=>target?.classList.remove('workshop-focused'),2500);
+    };
+    links.append(link);
+   }
+   card.append(links);
+  }
   const button=document.createElement('button');button.type='button';button.className='workshop-start';
   const state=learned?'✅ Recherche maîtrisée':isActive?'🔬 En cours':active?'⏳ Atelier occupé':
    !hasBuilding?'🏛️ Atelier requis':requirements.length?'🔒 Prérequis manquants':
@@ -4403,7 +4473,16 @@ function renderWorkshopPanel(){
    }catch(e){status('⚠️ '+e.message);renderWorkshopPanel()}
    finally{workshopBusy=false}
   };
-  card.append(button);tree.append(card);
+  card.append(button);tierGroups.get(tech.tier).append(card);
+ }
+ if(workshopSearch.trim()){
+  const term=workshopSearch.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
+  document.querySelectorAll('#workshopTree .workshop-tech').forEach(card=>{
+   card.hidden=!String(card.dataset.search||'').includes(term);
+  });
+  document.querySelectorAll('#workshopTree .workshop-tier').forEach(section=>{
+   section.hidden=![...section.querySelectorAll('.workshop-tech')].some(card=>!card.hidden);
+  });
  }
  const legacyTitle=document.createElement('small');legacyTitle.className='workshop-legacy-note';
  legacyTitle.textContent='Découvertes historiques déjà présentes dans le jeu, conservées sans perdre ta progression.';

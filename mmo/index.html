@@ -1484,7 +1484,7 @@ const codexJobs={
  'explorateur':['Explorateur','Gagne de l’XP lorsqu’une expédition revient. Bonus de durée : 25 % avec un explorateur entraîné, puis 35 % avec deux ou 45 % avec trois ; ses niveaux ajoutent de la vitesse jusqu’au plafond de 65 %.'],
  'porteur d’eau':['Porteur d’eau','Après 3 jours de formation, ce citoyen remplit les réservoirs : 12 eaux par jour de jeu, plus son bonus de compétence. Son travail est interrompu en cas de chantier ou mission.']};
 const codexBuildings={
- hut:'Logement de 3 habitants. Améliore leur récupération d’énergie et les protège des intempéries.',
+ hut:'Logement de 3 habitants au niveau 1, améliorable jusqu’à 7 places au niveau 5. Améliore leur récupération d’énergie et les protège des intempéries.',
  fire:'Foyer : +2 énergie par habitant et par jour, jusqu’à deux foyers.',
  farm:'Champ interactif : sélectionne une culture, arrose ou profite de la pluie, puis récolte quand elle est mûre.',
  store:'Réserve : augmente les limites de +80 bois, +60 pierre, +50 nourriture et +40 savoir. Cinq réserves prises en compte.',
@@ -4154,7 +4154,8 @@ function openOwnedBuilding(building){
    break;
   case 'hut':
    const homes=(village?.people||[]).filter(p=>String(p.home_building_id)===String(building.id));
-   effects.push('🏠 Occupants de cette hutte : '+homes.length+'/3.');
+   const hutLevel=Number((village?.buildingLevels||[]).find(b=>String(b.id)===String(building.id))?.level||building.level||1);
+    effects.push('🏠 Occupants de cette hutte : '+homes.length+'/'+(hutLevel+2)+'.');
    effects.push(homes.length?'👥 '+homes.map(p=>p.name).join(', '):'👥 Aucun habitant logé ici.');
    break;
   case 'fire':effects.push('💤 Énergie apportée aux habitants : +'+(bonus.dailyEnergy||0)+' par jour au total (2 foyers pris en compte).');break;
@@ -4766,7 +4767,7 @@ function renderTribeStatistics(){
   ['Soif moyenne',c.averageThirst===null?'—':statFormat(c.averageThirst)+' %'],
   ['Énergie moyenne',c.averageEnergy===null?'—':statFormat(c.averageEnergy)+' %']
  ]);
- statsParagraph(people,'🏠 Chaque hutte construite offre 3 lits. La population est limitée à '+
+ statsParagraph(people,'🏠 Chaque hutte offre 3 lits au niveau 1, puis +1 lit par niveau (7 au niveau 5). La population est limitée à '+
   statFormat(c.maxPopulation||30)+' habitants. Certains arrivants peuvent vivre sans logement, '+
   'et une nouvelle construction augmente la capacité dès la fin du chantier.');
  for(const [job,count] of Object.entries(c.jobCounts||{}).sort((a,b)=>a[0].localeCompare(b[0])))
@@ -5876,8 +5877,9 @@ function updateConstructionOverview(){
  write('constructStores',Number(counts.store)||0);
 }
 /* V60.2 — niveau persistant et améliorations sécurisées via l'API du MMO. */
-const upgradeKinds=new Set(['sawmill','gather','quarry','work','store','reservoir','fire','guard']);
+const upgradeKinds=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
 const upgradeDescriptions={
+ hut:'🏠 +1 place de logement par niveau : 3 lits au niveau 1, jusqu’à 7 au niveau 5.',
  sawmill:'🪵 +1 bois par jour de jeu et par niveau supplémentaire',
  gather:'🍎 +1 nourriture par jour de jeu et par niveau',
  quarry:'🪨 +1 pierre par jour par tailleur actif et par niveau',

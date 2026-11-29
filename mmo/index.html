@@ -1893,6 +1893,7 @@ function closePanels(){
  $('game')?.classList.remove('sheet-open','construction-open');
 }
 function showPanel(id,keepOpen=false){
+ if(id==='construction')updateConstructionPreviewRace();
  if(id==='animalsPanel')$('enclosureFocus').hidden=true;
  const active=document.querySelector('.bottom .panel.active')?.id;
  if(!id||(active===id&&!keepOpen)){closePanels();return}
@@ -4847,7 +4848,7 @@ async function loadVillage(){
  }
  renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();renderCommercePanel();renderTribeStatistics();spawnVillagers();
 }
-async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;
+async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;updateConstructionPreviewRace();
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
@@ -5406,6 +5407,160 @@ function updateBuildingBonuses(){
  if(!owned.length){const t=document.createElement('p');t.textContent='Aucun bâtiment construit';list.append(t)}
  box.append(list);
 }
+/* Aperçus réels des modèles de bâtiments (GLB du peuple + structures procédurales).
+   Un seul renderer WebGL temporaire, avec chargement différé quand les cartes sont visibles. */
+const realBuildPreview={
+ race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
+};
+function constructionPreviewModel(kind,race){
+ if(['sawmill','quarry','reservoir'].includes(kind)){
+  const group=new THREE.Group();
+  if(kind==='sawmill')sawmillStructure(group,race);
+  else if(kind==='quarry')quarryStructure(group,race);
+  else waterReservoirStructure(group,race);
+  return Promise.resolve(group);
+ }
+ const id=(raceModelTypes.includes(kind)?race+'_'+kind:glbNames[kind]);
+ if(!id)return Promise.reject(new Error('Aucun modèle 3D'));
+ const template=neolithicModels.get(id);
+ if(template)return Promise.resolve(template.clone(true));
+ return glbLoader.loadAsync('./models/'+id+'.glb').then(gltf=>gltf.scene);
+}
+function constructionPreviewRenderer(){
+ const state=realBuildPreview;
+ if(state.renderer)return;
+ const canvas=document.createElement('canvas');
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'low-power'});
+ renderer.setPixelRatio(1);
+ renderer.setSize(360,270,false);
+ renderer.outputColorSpace=THREE.SRGBColorSpace;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;
+ renderer.toneMappingExposure=1.47;
+ const scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x5c8271);
+ const camera=new THREE.PerspectiveCamera(36,360/270,.05,110);
+ scene.add(new THREE.HemisphereLight(0xffeed5,0x597362,2.4));
+ const sun=new THREE.DirectionalLight(0xffe6af,3.0);sun.position.set(-5,9,7);scene.add(sun);
+ const floor=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.4,.12,48),new THREE.MeshStandardMaterial({color:0x5e7957,roughness:1}));
+ floor.position.y=-.095;scene.add(floor);
+ state.renderer=renderer;state.scene=scene;state.camera=camera;state.subject=null;
+}
+function releaseConstructionPreviewRenderer(){
+ const state=realBuildPreview;
+ if(state.renderer){
+  state.renderer.dispose();
+  state.renderer.forceContextLoss();
+  state.renderer=null;state.scene=null;state.camera=null;state.subject=null;
+ }
+}
+function drawConstructionModel(model){
+ constructionPreviewRenderer();
+ const state=realBuildPreview;
+ if(state.subject)state.scene.remove(state.subject);
+ state.subject=model;state.scene.add(model);
+ model.position.set(0,0,0);
+ model.rotation.set(0,.35,0);
+ model.scale.setScalar(1);
+ model.updateMatrixWorld(true);
+ const bbox=new THREE.Box3().setFromObject(model);
+ if(bbox.isEmpty())throw new Error('Modèle vide');
+ const center=bbox.getCenter(new THREE.Vector3()),size=bbox.getSize(new THREE.Vector3());
+ model.position.x-=center.x;model.position.z-=center.z;model.position.y-=bbox.min.y;
+ const max=Math.max(.4,size.x,size.y,size.z);
+ const targetY=Math.max(.25,size.y*.42);
+ state.camera.position.set(max*1.35,max*.95,max*1.6);
+ state.camera.lookAt(0,targetY,0);
+ const fit=Math.max(size.y/Math.tan(36*Math.PI/360),Math.max(size.x,size.z)*1.6);
+ const factor=Math.max(1,fit/(max*2.7));
+ state.camera.position.multiplyScalar(factor);
+ state.camera.lookAt(0,targetY,0);
+ state.camera.updateProjectionMatrix();
+ state.renderer.render(state.scene,state.camera);
+ return state.renderer.domElement.toDataURL('image/png');
+}
+async function processConstructionPreviews(){
+ const state=realBuildPreview;
+ if(state.busy)return;
+ state.busy=true;
+ try{
+  while(state.queue.length){
+   const item=state.queue.shift();
+   if(!item||item.epoch!==state.epoch||!item.image.isConnected)continue;
+   const key=item.race+':'+item.kind;
+   try{
+    let url=state.renderCache.get(key);
+    if(!url){
+     if(state.failed.has(key))continue;
+     const model=await constructionPreviewModel(item.kind,item.race);
+     if(item.epoch!==state.epoch)continue;
+     url=drawConstructionModel(model);
+     state.renderCache.set(key,url);
+    }
+    if(item.epoch===state.epoch&&item.image.isConnected){
+     item.image.src=url;
+     item.image.alt='Vrai modèle 3D '+(buildNames[item.kind]||item.kind)+' — '+(raceLabels[item.race]||item.race);
+     item.image.dataset.realModel='true';
+    }
+   }catch(error){
+    state.failed.add(key);
+    console.warn('Aperçu 3D indisponible : '+key,error);
+   }finally{state.pending.delete(key)}
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+  }
+ }finally{
+  state.busy=false;
+  releaseConstructionPreviewRenderer();
+  if(state.queue.length)processConstructionPreviews();
+ }
+}
+function queueConstructionPreview(img,kind,race){
+ const state=realBuildPreview,key=race+':'+kind;
+ if(state.renderCache.has(key)){
+  img.src=state.renderCache.get(key);
+  img.dataset.realModel='true';
+  return;
+ }
+ if(state.failed.has(key)||state.pending.has(key)||img.dataset.realModel==='true')return;
+ state.pending.add(key);
+ state.queue.push({image:img,kind,race,epoch:state.epoch});
+ processConstructionPreviews();
+}
+function updateConstructionPreviewRace(){
+ const state=realBuildPreview,race=raceIds.includes(player?.race)?player.race:'human';
+ if(state.race===race&&state.observer)return;
+ if(state.observer)state.observer.disconnect();
+ state.epoch++;
+ state.queue.length=0;
+ state.pending.clear();
+ state.race=race;
+ const cards=[...document.querySelectorAll('#modeTools .build-tile')];
+ for(const tile of cards){
+  const img=tile.querySelector('.build-visual img');
+  if(!img)continue;
+  const kind=tile.querySelector('.build-select')?.dataset.mode;
+  if(!kind)continue;
+  img.dataset.realModel='false';
+  img.src=window.MO_BUILD_ART?window.MO_BUILD_ART(kind):img.src;
+  tile.dataset.previewKind=kind;
+ }
+ if(!('IntersectionObserver' in window)){
+  cards.forEach(tile=>{const img=tile.querySelector('.build-visual img');if(img)queueConstructionPreview(img,tile.dataset.previewKind,race)});
+  return;
+ }
+ const root=document.querySelector('#game .bottom');
+ state.observer=new IntersectionObserver(entries=>{
+  if(!document.querySelector('#construction.active'))return;
+  for(const entry of entries){
+   if(!entry.isIntersecting)continue;
+   const img=entry.target;
+   const tile=img.closest('.build-tile');
+   if(tile)queueConstructionPreview(img,tile.dataset.previewKind,state.race);
+   state.observer.unobserve(img);
+  }
+ },{root,rootMargin:'220px 0px',threshold:.01});
+ cards.forEach(tile=>{const img=tile.querySelector('.build-visual img');if(img)state.observer.observe(img)});
+}
+
 function updateBuildingCards(){
  if(!config?.costs)return;
  const stock=village?.resources;

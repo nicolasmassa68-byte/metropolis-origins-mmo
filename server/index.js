@@ -1332,6 +1332,11 @@ async function syncVillage(id){
       FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id
       LEFT JOIN origins_people q ON q.id=s.person_id AND q.player_id=s.player_id
       WHERE s.player_id=$1 AND s.completed_at IS NULL`,[id])).rows[0]||null;
+    // Répertorier aussi les villages adverses déjà vus par exploration normale.
+    await client.query(`INSERT INTO origins_known_tribes(player_id,target_player_id)
+      SELECT $1,p.id FROM origins_players p
+      JOIN origins_discoveries d ON d.player_id=$1 AND d.x=p.x AND d.y=p.y
+      WHERE p.id<>$1 ON CONFLICT(player_id,target_player_id) DO NOTHING`,[id]);
     const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at
       FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
       WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
@@ -1571,6 +1576,63 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur élevage'})}finally{client.release()}
 });
 app.get('/api/config',(req,res)=>res.json({version:58.7,release:'58.7',footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels']}));
+// V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
+app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
+ const search=String(req.query.search||'').trim().slice(0,40);
+ const results=(await pool.query(`
+   SELECT p.id,p.name,p.race,(k.target_player_id IS NOT NULL) AS discovered
+   FROM origins_players p
+   LEFT JOIN origins_known_tribes k ON k.player_id=$1 AND k.target_player_id=p.id
+   WHERE p.id<>$1 AND p.name ILIKE ('%'||$2||'%')
+   ORDER BY p.id DESC LIMIT 50`,[req.player.id,search])).rows;
+ res.json({targets:results});
+});
+// Les éclaireurs sont des citoyens adultes ; le métier explorateur accélère la mission.
+app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
+ const targetId=Number(req.body?.targetId),personId=Number(req.body?.personId);
+ if(!Number.isSafeInteger(targetId)||targetId<1||!Number.isSafeInteger(personId)||personId<1)
+  return res.status(400).json({error:'Choisis une tribu et un habitant disponible'});
+ if(targetId===Number(req.player.id))return res.status(400).json({error:'Tu ne peux pas espionner ta propre tribu'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owner=(await client.query('SELECT id,x,y FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const target=(await client.query('SELECT id,name,x,y FROM origins_players WHERE id=$1',[targetId])).rows[0];
+  if(!target)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  if((await client.query('SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND completed_at IS NULL',[owner.id])).rowCount)
+   throw Object.assign(Error('Un éclaireur est déjà en mission : attends son retour'),{status:409});
+  if((await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',[owner.id,targetId])).rowCount)
+   throw Object.assign(Error('Cette tribu est déjà découverte : utilise « Voir sur la carte »'),{status:409});
+  const citizen=(await client.query('SELECT id,name,age,job,health,training_until_day FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',
+    [personId,owner.id])).rows[0];
+  if(!citizen||Number(citizen.age)<16||Number(citizen.health)<=20||citizen.training_until_day)
+   throw Object.assign(Error('Cet habitant doit être adulte, en bonne santé et hors formation'),{status:409});
+  const busy=(await client.query(`SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
+    UNION ALL SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL`,
+    [owner.id,personId])).rowCount;
+  if(busy)throw Object.assign(Error('Cet habitant effectue déjà une mission'),{status:409});
+  const distance=Math.ceil(Math.hypot(Number(target.x)-Number(owner.x),Number(target.y)-Number(owner.y)));
+  const baseLeg=Math.max(2*60*1000,Math.min(12*60*1000,Math.ceil(distance*1400)));
+  const leg=Math.round(baseLeg*(citizen.job==='explorateur'?.7:1));
+  const observation=60*1000;
+  const mission=(await client.query(`INSERT INTO origins_scout_missions
+    (player_id,target_player_id,person_id,outward_ms,observe_ms,return_ms)
+    VALUES($1,$2,$3,$4,$5,$4)
+    RETURNING id,person_id,target_player_id,started_at,outward_ms,observe_ms,return_ms`,
+    [owner.id,targetId,citizen.id,leg,observation])).rows[0];
+  await client.query('COMMIT');
+  res.status(202).json({scouting:{...mission,person_name:citizen.name,target_name:target.name},
+   message:'Éclaireur parti. Les coordonnées resteront secrètes jusqu’à son retour.'});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(e.code==='23505')return res.status(409).json({error:'Un éclaireur est déjà en mission'});
+  console.error('Erreur éclaireur',e);
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible d’envoyer l’éclaireur'});
+ }finally{client.release()}
+});
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);

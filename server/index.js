@@ -2517,6 +2517,8 @@ async function syncVillage(id){
         atRisk,underTarget:q.stock<goal,...timing,assigned,
         availableWorkers:eligible.length,
         candidateName:eligible[0]?.name||null,
+        autoMissionAlreadyRunning:workOrders.some(w=>w.initiative_auto),
+        workSlotsFull:workOrders.length>=3,
         dispatchTodayAvailable:Boolean(updated.auto_initiatives_enabled)&&
           Number(updated.auto_initiative_day||0)<worldDay()
       };

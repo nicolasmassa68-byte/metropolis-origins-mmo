@@ -538,6 +538,10 @@ async function init(){
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS energy INTEGER NOT NULL DEFAULT 90`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS health INTEGER NOT NULL DEFAULT 100`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS home_building_id BIGINT`);
+  // V60.7 : souvenirs des soins quotidiens, sans toucher aux personnages déjà enregistrés.
+  await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS last_meal_day INTEGER');
+  await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS last_drink_day INTEGER');
+  await pool.query('ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS last_rest_day INTEGER');
   // V29 : migrations non destructives : fondateurs et enfants modifiables, nouveaux arrivants verrouillés.
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS rename_allowed BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS training_until_day INTEGER`);
@@ -1998,7 +2002,7 @@ async function syncVillage(id){
     await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
-    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,worldDay()-player.last_day));
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n, SUM(GREATEST(0,level-1))::int AS upgrades FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
@@ -2031,7 +2035,7 @@ async function syncVillage(id){
         const activeDays=person.training_until_day
           ?Math.max(0,Math.min(elapsed,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day)))):elapsed;
         const working=workingPeople.has(String(person.id));
-        const active=person.age>=16 && Number(person.health)>20 && !working;
+        const active=person.age>=16 && Number(person.health)>20 && Number(person.energy)>22 && Number(person.hunger)>18 && Number(person.thirst)>18 && !working;
         const culture=CULTURES[player.race]||CULTURES.human;
         let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
         if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
@@ -2056,23 +2060,6 @@ async function syncVillage(id){
       gain.wood+=bonuses.passive.wood*elapsed;
       gain.food+=bonuses.passive.food*elapsed;
       gain.knowledge+=bonuses.passive.knowledge*elapsed;
-      // Un foyer/hutte protège les habitants ; météo défavorable augmente la fatigue.
-
-      const feed=Number(player.food)+gain.food>0;
-      const waterAvailable=Number(player.water)+gain.water>0;
-      const hydrationElapsed=Math.min(elapsed,Math.max(0,worldDay()-Number(player.water_started_day)));
-      for(let i=0;i<people.length;i++){
-        const person=people[i];
-        const isChild=person.age<16;
-        const underRoof=Boolean(person.home_building_id);
-        let hunger=Math.max(0,Math.min(100,person.hunger+(feed?5:-13)*elapsed));
-        let thirst=Math.max(0,Math.min(100,Number(person.thirst)+(waterAvailable?5:-10)*hydrationElapsed));
-        // Travail plus fatigant, logement et repos améliorent la récupération.
-        let energy=Math.max(0,Math.min(100,person.energy+(underRoof?4:-2+bonuses.dailyEnergy)*elapsed-(isChild?0:person.job==='sans métier'?0:3)*elapsed));
-        if(['Neige','Orage'].includes(weather().kind)&&!underRoof)energy=Math.max(0,energy-2*elapsed);
-        let health=Math.max(0,Math.min(100,person.health+((hunger<25||thirst<25||energy<20)?-4:2+bonuses.dailyHealth)*elapsed));
-        await client.query('UPDATE origins_people SET hunger=$1,thirst=$2,energy=$3,health=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,energy,health,person.id,id]);
-      }
       // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
       const caps=bonuses.storageCaps;
       await client.query(`UPDATE origins_players SET
@@ -2098,7 +2085,7 @@ async function syncVillage(id){
       food_upkeep_remainder=$3,food_upkeep_at=now() WHERE id=$1`,[id,due,remainder]);
     if(unpaid>0){
       const starvation=Math.min(25,Math.max(1,Math.ceil(unpaid/Math.max(1,people.length+animalsForUpkeep.length)*10)));
-      await client.query('UPDATE origins_people SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
+      if(elapsed===0)await client.query('UPDATE origins_people SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
       await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
@@ -2115,12 +2102,48 @@ async function syncVillage(id){
     if(waterShortage>0){
       const dehydration=Math.min(25,Math.max(1,Math.ceil(
         waterShortage/Math.max(1,people.length+animalsForUpkeep.length)*12)));
-      await client.query(`UPDATE origins_people SET thirst=GREATEST(0,thirst-$2),
+      if(elapsed===0)await client.query(`UPDATE origins_people SET thirst=GREATEST(0,thirst-$2),
         health=CASE WHEN thirst-$2<25 THEN GREATEST(0,health-2) ELSE health END WHERE player_id=$1`,
         [id,dehydration]);
       await client.query(`UPDATE origins_animals SET thirst=GREATEST(0,thirst-$2),
         health=CASE WHEN thirst-$2<25 THEN GREATEST(0,health-2) ELSE health END WHERE player_id=$1`,
         [id,dehydration]);
+    }
+    // V60.7 : comportements autonomes réels, liés aux rations horaires déjà débités.
+    // Ne jamais retirer une seconde fois nourriture ou eau pour un repas individuel.
+    // Les taux reflètent la part payée du forfait village (citoyens + animaux).
+    const foodCoverage=due>0?Math.max(0,Math.min(1,(due-unpaid)/due)):(Number(stockBefore.food)>0?1:0);
+    const waterCoverage=dueWater>0?Math.max(0,Math.min(1,(dueWater-waterShortage)/dueWater)):(Number(waterStock.water)>0?1:0);
+    const hydrationElapsed=Math.min(elapsed,Math.max(0,worldDay()-Number(player.water_started_day)));
+    if(elapsed>0){
+      const adverseWeather=['Neige','Orage'].includes(weather().kind);
+      for(const person of people){
+        const isChild=Number(person.age)<16;
+        const underRoof=Boolean(person.home_building_id);
+        const unfit=Number(person.energy)<=32||Number(person.health)<=30;
+        const resting=underRoof&&unfit;
+        const hunger=Math.max(0,Math.min(100,Math.round(Number(person.hunger)+(5*foodCoverage-13*(1-foodCoverage))*elapsed)));
+        const thirst=Math.max(0,Math.min(100,Math.round(Number(person.thirst)+(5*waterCoverage-10*(1-waterCoverage))*hydrationElapsed)));
+        // Les citoyens épuisés, qui se retirent de la production, regagnent de l'énergie chez eux.
+        const oldEnergy=Number(person.energy)||0;
+        const employmentDrain=isChild||person.job==='sans métier'||unfit?0:3;
+        let energy=Math.max(0,Math.min(100,
+          oldEnergy+((underRoof?4:-2)+Number(bonuses.dailyEnergy||0)+(resting?5:0)-employmentDrain)*elapsed));
+        if(adverseWeather&&!underRoof)energy=Math.max(0,energy-2*elapsed);
+        const healthy=hunger>=25&&thirst>=25&&energy>=20;
+        const health=Math.max(0,Math.min(100,Number(person.health)+(healthy?2+Number(bonuses.dailyHealth||0):-4)*elapsed));
+        const day=worldDay();
+        // Une seule mémoire de repas/boisson/repos par cycle, enregistrée avec les besoins.
+        const lastMeal=foodCoverage>=.5?day:null,lastDrink=waterCoverage>=.5&&hydrationElapsed>0?day:null;
+        const lastRest=underRoof&&(!isChild||unfit)?day:null;
+        await client.query(`UPDATE origins_people SET
+          hunger=$2,thirst=$3,energy=$4,health=$5,
+          last_meal_day=COALESCE($6,last_meal_day),
+          last_drink_day=COALESCE($7,last_drink_day),
+          last_rest_day=COALESCE($8,last_rest_day)
+          WHERE id=$1 AND player_id=$9`,
+          [person.id,hunger,thirst,energy,health,lastMeal,lastDrink,lastRest,id]);
+      }
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     await simulateFamilies(client,id,worldDay());
@@ -2132,7 +2155,7 @@ async function syncVillage(id){
       "WHERE c.target_id=$1 ORDER BY c.id DESC LIMIT 25",[id])).rows;
     const activeCaravans=caravansOutgoing.filter(c=>c.status!=='completed');
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
     const activeScout=(await client.query(`SELECT s.*,p.name AS target_name,p.x AS target_x,p.y AS target_y

@@ -470,7 +470,10 @@ async function syncVillage(id){
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
     const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,energy,health,home_building_id,rename_allowed,training_until_day,training_job FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,worldDay()-player.last_day));
-    const hasPort=Boolean((await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[id])).rowCount);
+    const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
+    const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
+    const bonuses=bonusForBuildings(buildingCounts);
+    const hasPort=Boolean(buildingCounts.port);
     if(elapsed){
       const gain={wood:0,stone:0,food:0,knowledge:0};
       for(const person of people){
@@ -482,9 +485,16 @@ async function syncVillage(id){
         if(key && (effectiveJob!=='pêcheur'||hasPort)){
           if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
+          if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+          if(effectiveJob==='savant')amount+=bonuses.workerBonus.scholar;
+          if(effectiveJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           gain[key]+=activeDays*amount;
         }
       }
+      // Les bonus passifs ne se déclenchent qu'à la synchronisation du jour (transaction unique).
+      gain.wood+=bonuses.passive.wood*elapsed;
+      gain.food+=bonuses.passive.food*elapsed;
+      gain.knowledge+=bonuses.passive.knowledge*elapsed;
       // Un foyer/hutte protège les habitants ; météo défavorable augmente la fatigue.
 
       const finalFood=player.food+gain.food-people.length*elapsed;
@@ -495,15 +505,15 @@ async function syncVillage(id){
         const underRoof=Boolean(person.home_building_id);
         let hunger=Math.max(0,Math.min(100,person.hunger+(feed?5:-13)*elapsed));
         // Travail plus fatigant, logement et repos améliorent la récupération.
-        let energy=Math.max(0,Math.min(100,person.energy+(underRoof?4:-2)*elapsed-(isChild?0:person.job==='sans métier'?0:3)*elapsed));
+        let energy=Math.max(0,Math.min(100,person.energy+(underRoof?4:-2+bonuses.dailyEnergy)*elapsed-(isChild?0:person.job==='sans métier'?0:3)*elapsed));
         if(['Neige','Orage'].includes(weather().kind)&&!underRoof)energy=Math.max(0,energy-2*elapsed);
-        let health=Math.max(0,Math.min(100,person.health+((hunger<25||energy<20)?-4:2)*elapsed));
+        let health=Math.max(0,Math.min(100,person.health+((hunger<25||energy<20)?-4:2+bonuses.dailyHealth)*elapsed));
         await client.query('UPDATE origins_people SET hunger=$1,energy=$2,health=$3 WHERE id=$4 AND player_id=$5',[hunger,energy,health,person.id,id]);
       }
       const cost=people.length*elapsed;
-      await client.query(`UPDATE origins_players SET wood=LEAST(1000,wood+$2), stone=LEAST(1000,stone+$3),
-        food=GREATEST(0,LEAST(1000,food+$4-$6)),knowledge=LEAST(1000,knowledge+$5),last_day=$7 WHERE id=$1`,
-        [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,worldDay()]);
+      await client.query(`UPDATE origins_players SET wood=LEAST($7,wood+$2), stone=LEAST($7,stone+$3),
+        food=GREATEST(0,LEAST($7,food+$4-$6)),knowledge=LEAST($7,knowledge+$5),last_day=$8 WHERE id=$1`,
+        [id,gain.wood,gain.stone,gain.food,gain.knowledge,cost,bonuses.storageCap,worldDay()]);
     }
     await client.query(`UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE player_id=$1 AND training_until_day IS NOT NULL AND training_until_day<=$2`,[id,worldDay()]);
     const updated=(await client.query('SELECT wood,food,stone,knowledge,last_day,navigation_researched,boats,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
@@ -524,7 +534,7 @@ async function syncVillage(id){
     const animals=(await client.query('SELECT id,species,sex,created_day,source,hunger,thirst,health FROM origins_animals WHERE player_id=$1 ORDER BY id',[id])).rows;
     const encounters=(await client.query('SELECT id,species,sex,biome,created_at FROM origins_animal_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 5',[id])).rows;
     await client.query('COMMIT');
-    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,homes,expedition,hasPort,animals,encounters,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
+    return {race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,homes,expedition,hasPort,buildings:buildingCounts,buildingBonuses:bonuses,animals,encounters,animalCapacity:capacity(pens),traps,activeBreeder,world:{day:worldDay(),season:season(),weather:weather()}};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));

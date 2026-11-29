@@ -38,6 +38,8 @@ if __name__=='__main__':
   if not p.exists():failures.append(rel+': missing');continue
   ok,result=validate(p)
   if not ok:failures.append(rel+': '+result)
+  elif '_citizen_' in rel and result['animations']<4:
+   failures.append(rel+': four character animation clips required (Idle/Walk/Work/Sleep)')
   else:inventory[rel]=result
  manifest={'version':1,'generator':'Blender procedural asset factory','count':len(inventory),'assets':inventory}
  (args.directory/'assets-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')

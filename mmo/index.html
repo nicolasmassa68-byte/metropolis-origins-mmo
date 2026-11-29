@@ -2105,6 +2105,138 @@ function citizenNameTag(name){
  sprite.position.set(0,2.1,0);sprite.scale.set(1.7,.41,1);
  return sprite;
 }
+// V60.5 — les citoyens suivent leur propre routine à l'échelle de la journée du monde.
+// Les activités et besoins restent calculés par le serveur, sans doubles dépenses locales.
+function citizenDayFraction(){
+ const dayMs=Math.max(1,Number(village?.world?.dayLengthMs)||30*60*1000);
+ const epoch=Date.UTC(2026,10,18);
+ return (((Date.now()-epoch)%dayMs)+dayMs)%dayMs/dayMs;
+}
+function citizenBusyActivity(person){
+ const id=String(person.id);
+ if((village?.constructionSites||[]).some(a=>String(a.worker_id)===id))return {type:'construction',label:'🏗️ Sur un chantier'};
+ if((village?.workOrders||[]).some(a=>String(a.person_id)===id))return {type:'task',label:'🧺 En mission de travail'};
+ if((village?.expeditions||[]).some(a=>String(a.person_id)===id))return {type:'away',label:'🧭 En exploration'};
+ if(village?.expedition&&String(village.expedition.person_id)===id)return {type:'away',label:'🧭 En exploration'};
+ if(village?.scouting&&String(village.scouting.person_id)===id)return {type:'away',label:'🧭 En reconnaissance'};
+ if((village?.caravansOutgoing||[]).some(a=>String(a.courier_id)===id&&a.status!=='completed'))return {type:'away',label:'📦 En caravane'};
+ return null;
+}
+function citizenRoutineName(person,phase=citizenDayFraction()){
+ const mission=citizenBusyActivity(person);
+ if(mission)return mission.label;
+ if(person.training_until_day&&Number(person.training_until_day)>Number(village?.world?.day||0))return '📚 En formation';
+ if(phase<.19||phase>=.9)return '💤 Se repose chez soi';
+ if(phase<.28)return '🌅 Se prépare pour la journée';
+ if(phase<.38)return Number(person.age)<16?'🧸 Va jouer':'🚶 Se rend à son travail';
+ if(phase<.69)return Number(person.age)<16?'🧸 Joue près du village':person.job==='sans métier'?'🌿 Vie du village':'🛠️ '+person.job;
+ if(phase<.79)return '🚶 Retourne chez soi';
+ return '🍲 Temps libre dans la tribu';
+}
+function updateCitizenRoutineBadges(){
+ if(!village?.people)return;
+ const people=new Map(village.people.map(p=>[String(p.id),p]));
+ document.querySelectorAll('#people .person[data-citizen-id]').forEach(row=>{
+  const person=people.get(row.dataset.citizenId),badge=row.querySelector('.citizen-routine');
+  if(person&&badge)badge.textContent=citizenRoutineName(person);
+ });
+}
+function citizenWalkGrid(buildings){
+ const known=new Set((chunk?.discovered||[]).map(p=>Number(p.x)+','+Number(p.y)));
+ const cx=Number(chunk?.cx)||0,cy=Number(chunk?.cy)||0;
+ const pass=new Uint8Array(1024);
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+  if(!known.has((cx*32+x)+','+(cy*32+y)))continue;
+  const terrain=chunk?.types?.[y]?.[x];
+  if(terrain==='water'||terrain==='sea'||terrain==='river')continue;
+  let occupied=false;
+  for(const b of buildings){
+   const bx=Number(b.x)-cx*32,by=Number(b.y)-cy*32;
+   const shape=config?.footprints?.[b.race||player?.race||'human']?.[b.kind]||
+    config?.footprints?.human?.[b.kind]||[1.6,1.6];
+   if(Math.abs(x-bx)<Math.max(.63,Number(shape[0])/2+.13)&&
+      Math.abs(y-by)<Math.max(.63,Number(shape[1])/2+.13)){occupied=true;break}
+  }
+  if(!occupied)pass[y*32+x]=1;
+ }
+ return pass;
+}
+function citizenNearbyCell(b,other,pass,salt=0){
+ const cx=Number(chunk.cx)*32,cy=Number(chunk.cy)*32;
+ const bx=Number(b.x)-cx,by=Number(b.y)-cy;
+ const ox=Number(other.x)-cx,oy=Number(other.y)-cy;
+ const options=[];
+ for(let radius=1;radius<=6;radius++){
+  for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+   if(Math.max(Math.abs(dx),Math.abs(dy))!==radius)continue;
+   const x=bx+dx,y=by+dy;
+   if(x<0||x>=32||y<0||y>=32||!pass[y*32+x])continue;
+   const toward=Math.hypot(x-ox,y-oy);
+   const variation=((x*43+y*17+salt*13)%11+11)%11;
+   options.push({x,y,score:radius*8+toward*.25+variation*.08});
+  }
+  if(options.length)break;
+ }
+ options.sort((a,b)=>a.score-b.score);
+ if(options.length)return options[0];
+ return {x:Math.max(0,Math.min(31,bx)),y:Math.max(0,Math.min(31,by))};
+}
+function citizenFindRoute(from,to,pass){
+ const origin=from.y*32+from.x,goal=to.y*32+to.x;
+ if(origin===goal)return [from];
+ const prev=new Int16Array(1024);prev.fill(-1);
+ const queue=new Int16Array(1024);let head=0,tail=0;
+ queue[tail++]=origin;prev[origin]=origin;
+ const steps=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+ while(head<tail){
+  const cell=queue[head++],x=cell%32,y=Math.floor(cell/32);
+  if(cell===goal)break;
+  for(const [dx,dy] of steps){
+   const nx=x+dx,ny=y+dy;
+   if(nx<0||nx>=32||ny<0||ny>=32)continue;
+   const next=ny*32+nx;
+   if(prev[next]>=0||!pass[next])continue;
+   if(dx&&dy&&(!pass[y*32+nx]||!pass[ny*32+x]))continue;
+   prev[next]=cell;queue[tail++]=next;
+  }
+ }
+ if(prev[goal]<0)return [from,to];
+ const path=[];let current=goal;
+ while(current!==origin&&path.length<1024){
+  path.push({x:current%32,y:Math.floor(current/32)});
+  current=prev[current];
+ }
+ path.push(from);path.reverse();
+ return path;
+}
+function citizenWorldPoint(cell){
+ const x=Math.max(0,Math.min(31,Math.round(cell.x))),y=Math.max(0,Math.min(31,Math.round(cell.y)));
+ return {x:x-15.5,z:y-15.5,y:.25+(Number(chunk?.heights?.[y]?.[x])||1)*.27};
+}
+function citizenRoutePoints(cells){
+ const points=cells.map(citizenWorldPoint);
+ if(points.length===1)points.push({...points[0]});
+ return points;
+}
+function citizenRouteAt(points,fraction){
+ const v=Math.max(0,Math.min(1,fraction));
+ if(!points?.length)return {x:0,y:.5,z:0};
+ if(points.length===1)return {...points[0]};
+ const lengths=[];let total=0;
+ for(let i=1;i<points.length;i++){
+  const delta=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+  total+=delta;lengths.push(total);
+ }
+ if(total<.001)return {...points[0]};
+ const dist=total*v;
+ const idx=lengths.findIndex(n=>n>=dist);
+ const segment=idx<0?lengths.length-1:idx;
+ const prev=segment?lengths[segment-1]:0;
+ const step=(dist-prev)/Math.max(.001,lengths[segment]-prev);
+ const a=points[segment],b=points[segment+1];
+ return {x:a.x+(b.x-a.x)*step,y:a.y+(b.y-a.y)*step,z:a.z+(b.z-a.z)*step};
+}
+function citizenEase(v){const x=Math.max(0,Math.min(1,v));return x*x*(3-2*x)}
 function spawnVillagers(){
  if(npcGroup?.parent)npcGroup.parent.remove(npcGroup);
  for(const n of npcs){
@@ -2112,50 +2244,65 @@ function spawnVillagers(){
   n.model.traverse(o=>{if(o.isSprite||o.userData?.citizenMarker)o.material?.dispose()});
  }
  npcs=[];if(!worldGroup||!chunk||!village||!player)return;
- const myBuildings=chunk.buildings.filter(b=>String(b.player_id)===String(player.id));
+ const myBuildings=(chunk.buildings||[]).filter(b=>String(b.player_id)===String(player.id));
  if(!myBuildings.length)return;
- const home=myBuildings.find(b=>b.kind==='chief')||myBuildings[0];
- const targets={bûcheron:['gather','work'],cueilleur:['gather','farm'],chasseur:['guard','gather'], 'tailleur de pierre':['quarry','work'],'mineur des profondeurs':['quarry','work'],savant:['work','chief'],éleveur:['pen'],pêcheur:['port'],'porteur d’eau':['reservoir']};
+ const center=myBuildings.find(b=>b.kind==='chief')||myBuildings[0];
+ const targets={
+  'bûcheron':['sawmill','gather'],'artisan polyvalent':['work','sawmill'],
+  'gardien des bois':['gather','sawmill'],'cueilleur':['gather','farm'],
+  'chasseur':['guard','gather'],'traqueur de guerre':['guard','gather'],
+  'tailleur de pierre':['quarry','work'],'mineur des profondeurs':['quarry','work'],
+  'savant':['work','chief'],'érudit des flammes':['work','chief'],
+  'herboriste féerique':['gather','farm'],'éleveur':['pen'],
+  'pêcheur':['port'],'porteur d’eau':['reservoir'],
+  'explorateur':['guard','chief']
+ };
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
- const hs=chunk.heights;
- const local=(b)=>{const lx=b.x-chunk.cx*32,lz=b.y-chunk.cy*32;return {x:lx-15.5,z:lz-15.5,y:.25+(Number(hs[lz]?.[lx])||1)*.27}};
+ const pass=citizenWalkGrid(myBuildings);
  const race=raceIds.includes(village.race)?village.race:'human';
- const people=village.people.slice(0,activeGraphics==='mobile'?8:activeGraphics==='balanced'?18:30);
+ const people=(village.people||[]).slice(0,activeGraphics==='mobile'?8:activeGraphics==='balanced'?18:30);
  for(let i=0;i<people.length;i++){
-  const person=people[i];const child=Number(person.age)<16;
+  const person=people[i],child=Number(person.age)<16;
+  const mission=citizenBusyActivity(person);
+  // Les explorateurs et convoyeurs absents n'apparaissent pas simultanément au village.
+  if(mission?.type==='away')continue;
   const variant=visualCitizenVariant(person);
   ensureCitizenModel(race,variant);
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
-  const options=myBuildings.filter(b=>(trained?['chief','work']:targets[person.job]||['hut','chief']).includes(b.kind));
-  const destination=options[i%Math.max(1,options.length)]||home;
-  const goal=local(destination),start=local(home);
-  // Les anciens modèles étaient masqués au centre de la maison du chef.
-  const angle=i*2.39996323+.45,radius=2.15+(i%3)*.20;
-  start.x+=Math.cos(angle)*radius;start.z+=Math.sin(angle)*radius;
-  if(destination===home){
-   goal.x=start.x+.52*Math.cos(angle+1.05);
-   goal.z=start.z+.52*Math.sin(angle+1.05);
-  }else{
-   goal.x+=Math.cos(angle)*1.12;goal.z+=Math.sin(angle)*1.12;
-  }
-  const model=new THREE.Group();const asset=citizenModels.get(race+'_'+variant);
+  const home=myBuildings.find(b=>String(b.id)===String(person.home_building_id))||center;
+  const candidates=myBuildings.filter(b=>(trained?['work','chief']:(child?['chief','hut','farm']:targets[person.job]||['chief','gather'])).includes(b.kind));
+  const destination=candidates[i%Math.max(1,candidates.length)]||center;
+  const social=myBuildings.find(b=>b.kind==='chief')||center;
+  const origin=citizenNearbyCell(home,destination,pass,i);
+  const end=citizenNearbyCell(destination,home,pass,i+4);
+  const meet=citizenNearbyCell(social,home,pass,i+8);
+  const workRoute=citizenRoutePoints(citizenFindRoute(origin,end,pass));
+  const socialRoute=citizenRoutePoints(citizenFindRoute(origin,meet,pass));
+  const model=new THREE.Group(),asset=citizenModels.get(race+'_'+variant);
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
    model.scale.setScalar(citizenScaleNew[race]||.87);
    applyCitizenOutfit(clone,child?'idle':citizenProfession(person.job));
-   mixer=new THREE.AnimationMixer(clone);
-   actions={};for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
+   mixer=new THREE.AnimationMixer(clone);actions={};
+   for(const clip of asset.clips)actions[clip.name]=mixer.clipAction(clip);
    if(actions.Idle)actions.Idle.play();
   }else citizenFallback(model,race,child);
-  const marker=new THREE.Mesh(citizenMarkerGeometry,new THREE.MeshBasicMaterial({color:0xf0cd88,transparent:true,opacity:.8,depthTest:false,depthWrite:false,side:THREE.DoubleSide}));
-  marker.rotation.x=-Math.PI/2;marker.position.y=.045;marker.userData.citizenMarker=true;model.add(marker);
+  const marker=new THREE.Mesh(citizenMarkerGeometry,new THREE.MeshBasicMaterial({
+   color:child?0xc1daa5:0xf0cd88,transparent:true,opacity:.8,depthTest:false,
+   depthWrite:false,side:THREE.DoubleSide
+  }));
+  marker.rotation.x=-Math.PI/2;marker.position.y=.045;
+  marker.userData.citizenMarker=true;model.add(marker);
   const nameLabel=citizenNameTag(person.name);if(nameLabel)model.add(nameLabel);
   model.userData.citizenRace=race;model.userData.citizenVariant=variant;
   npcGroup.add(model);
-  const offset=0,offz=0;
-  npcs.push({model,start,goal,training:trained,child,offset,offz,phase:(i*1.73)%6.28,journey:4.5+(i%4)*1.5,at:performance.now()/1000,last:performance.now()/1000,mixer,actions,currentClip:'Idle'});
+  const now=performance.now()/1000;
+  npcs.push({id:String(person.id),person,model,home:workRoute[0],goal:workRoute[workRoute.length-1],
+   workRoute,socialRoute,training:trained,child,busy:Boolean(mission),phase:(i*1.73)%6.28,
+   last:now,mixer,actions,currentClip:'Idle',prev:null});
  }
+ updateCitizenRoutineBadges();
 }
 function setCitizenClip(n,clip){
  if(!n.actions)return;
@@ -2165,20 +2312,45 @@ function setCitizenClip(n,clip){
  if(previous&&previous!==chosen)previous.crossFadeTo(chosen,.23,false);
  n.currentClip=clip;
 }
-function animateVillagers(){if(!npcs.length)return;const now=performance.now()/1000;
- const dayPart=(Date.now()-Date.UTC(2026,10,18))%(30*60*1000)/(30*60*1000);
- const working=dayPart>.20&&dayPart<.77;
+function animateVillagers(){
+ if(!npcs.length)return;
+ const now=performance.now()/1000,dayPart=citizenDayFraction();
  for(const n of npcs){
-  const pulse=(now-n.at)/n.journey+n.phase;
-  const v=(!working||n.training||n.child)?0:(Math.sin(pulse)+1)/2;
-  const x=n.start.x+(n.goal.x-n.start.x)*v+n.offset,z=n.start.z+(n.goal.z-n.start.z)*v+n.offz;
-  const moving=working&&!n.training&&!n.child&&Math.abs(Math.cos(pulse))>.24&&Math.hypot(n.goal.x-n.start.x,n.goal.z-n.start.z)>.15;
-  const nearWork=working&&!n.training&&!n.child&&v>.78;
-  const clip=!working?'Sleep':n.training?'Idle':moving?'Walk':nearWork?'Work':'Idle';
+  let point,clip='Idle';
+  // 00h–05h : sommeil, le citoyen rentre dans sa maison ; pas d'avatar dehors.
+  const asleep=dayPart<.19||dayPart>=.90;
+  n.model.visible=!asleep;
+  if(asleep){point=n.home;clip='Sleep'}
+  else if(dayPart<.28){point=n.home;clip='Idle'}
+  else if(dayPart<.38){
+   point=citizenRouteAt(n.workRoute,citizenEase((dayPart-.28)/.10));clip='Walk';
+  }else if(dayPart<.69){
+   point={...n.goal};
+   const moving=!n.training&&!n.busy;
+   // Une petite animation de tâche à côté du bâtiment, sans traverser ses murs.
+   if(moving){point.x+=Math.sin(now*.29+n.phase)*.13;point.z+=Math.cos(now*.26+n.phase)*.12;}
+   clip=n.child?'Idle':n.training?'Idle':n.person.job==='sans métier'?'Idle':moving?'Work':'Idle';
+  }else if(dayPart<.79){
+   point=citizenRouteAt(n.workRoute,1-citizenEase((dayPart-.69)/.10));clip='Walk';
+  }else if(dayPart<.835){
+   point=citizenRouteAt(n.socialRoute,citizenEase((dayPart-.79)/.045));clip='Walk';
+  }else if(dayPart<.855){
+   point=citizenRouteAt(n.socialRoute,1);clip='Idle';
+  }else{
+   point=citizenRouteAt(n.socialRoute,1-citizenEase((dayPart-.855)/.045));clip='Walk';
+  }
+  // Pour les missions locales ou la formation, conserver la cohérence avec les affectations serveur.
+  if(n.training&&dayPart>=.38&&dayPart<.69)clip='Idle';
   setCitizenClip(n,clip);
-  if(n.mixer){n.mixer.update(Math.min(.06,Math.max(0,now-n.last)));n.last=now;}
-  n.model.position.set(x,n.start.y+(n.goal.y-n.start.y)*v+.035,z);
-  n.model.rotation.y=Math.atan2(n.goal.x-n.start.x,n.goal.z-n.start.z)+(Math.cos(pulse)>0?0:Math.PI);
+  const dt=Math.min(.06,Math.max(0,now-n.last));n.last=now;
+  if(n.mixer)n.mixer.update(dt);
+  n.model.position.set(point.x,point.y+.035,point.z);
+  const old=n.prev;
+  if(old&&clip==='Walk'){
+   const dx=point.x-old.x,dz=point.z-old.z;
+   if(Math.hypot(dx,dz)>.0001)n.model.rotation.y=Math.atan2(dx,dz);
+  }
+  n.prev={x:point.x,z:point.z};
  }
 }
 // V33: animaux 3D légers, animés localement près des enclos du propriétaire.
@@ -4768,7 +4940,7 @@ async function loadVillage(){
  const jobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau',village.culture?.specialty].filter(Boolean);if(village.culture?.specialty){const c=village.culture;codexJobs[c.specialty]=[c.specialty,`Métier exclusif des ${c.label}. Production de base : +${c.specialtyOutput} ${c.resource} par jour de jeu actif ; +1 supplémentaire après la recherche culturelle. Formation obligatoire de 3 jours.`]}const jobCodex=$('jobCodex');jobCodex.replaceChildren();for(const j of jobs){const b=document.createElement('button');b.textContent=j+' ⓘ';b.style.cssText='font-size:11px;padding:5px 7px;margin:2px';b.onclick=()=>codexOpen('job',j);jobCodex.append(b)}
  const names=new Map(village.people.map(q=>[String(q.id),q.name]));$('people').replaceChildren();$('family').replaceChildren();
  for(const p of village.people){
-  const row=document.createElement('div');row.className='person';
+  const row=document.createElement('div');row.className='person';row.dataset.citizenId=String(p.id);
   const name=document.createElement('span');name.className='person-name';name.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans`;
   const inTraining=Boolean(p.training_until_day&&p.training_until_day>village.world.day);
   const currentSite=(village.constructionSites||[]).find(q=>String(q.worker_id)===String(p.id));
@@ -4840,7 +5012,8 @@ async function loadVillage(){
   houses.value=p.home_building_id?String(p.home_building_id):'';
   houses.onchange=async()=>{try{await call('/api/housing','POST',{id:Number(p.id),home:houses.value?Number(houses.value):null});status('Logement enregistré pour '+p.name);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const houseRow=document.createElement('div');houseRow.className='house-row';houseRow.append(houses);row.append(houseRow);
-  $('people').append(row);
+  const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
+   $('people').append(row);
   const line=document.createElement('div');line.className='familyline';
   line.textContent=`${citizenLabel(p)} · ${p.name} · ${p.age} ans · ${p.job}${p.twin_group_id?' · 👶 Jumeau/jumelle':''}`;
   const parents=document.createElement('small');parents.textContent='Parents : '+[p.mother_id,p.father_id].filter(Boolean).map(id=>names.get(String(id))||'Inconnu').join(' et ')||'Fondateur';
@@ -5672,6 +5845,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  status('Carte en mode consultation : touche une parcelle pour ses informations. Pour explorer, utilise un bouton dédié.');
  closePanels();
 };
+setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,

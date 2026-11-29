@@ -1,0 +1,19 @@
+/* V60.2 : bâtiments évolutifs — cartes de niveau 1 à 5. */
+#game #buildingUpgrades{margin:13px 0 17px}
+#game .building-upgrades-intro{font-size:12px;line-height:1.55;color:#d0dfcf;margin:6px 0 12px}
+#game .building-upgrades-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#game .building-upgrade-card{display:flex;flex-direction:column;gap:8px;min-width:0;background:linear-gradient(145deg,#294b39,#142f23);border:1px solid #b9ae846b;border-radius:15px;padding:13px;overflow:hidden}
+#game .building-upgrade-title{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+#game .building-upgrade-title strong{color:#ffe7b5;font-size:14px;line-height:1.35}
+#game .building-upgrade-title small{color:#c7d7c6;font-size:10px;display:block;margin-top:3px}
+#game .building-upgrade-level{background:#10291e;border:1px solid #b9ad795b;color:#f6dfa7;border-radius:99px;padding:5px 8px;white-space:nowrap;font-size:11px;font-weight:800}
+#game .building-upgrade-progress{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#game .building-upgrade-progress i{height:8px;background:#102b20;border-radius:99px;border:1px solid #b5c5a141}
+#game .building-upgrade-progress i.done{background:linear-gradient(90deg,#c59e5f,#f4d695);border-color:#f1d29a}
+#game .building-upgrade-effect{font-size:11px;color:#cbdcce;line-height:1.5;min-height:32px}
+#game .building-upgrade-cost{font-size:12px;color:#ffe4b2;background:#102b21aa;border-radius:10px;padding:9px;line-height:1.55}
+#game .building-upgrade-card button{min-height:41px;border-radius:11px;border:1px solid #e8c88e!important;background:#e8c88e!important;color:#302719!important;font-weight:800}
+#game .building-upgrade-card button:disabled{background:#294637!important;color:#cbd2c7!important;border-color:#78947b!important}
+#game .building-upgrade-max{color:#afe4b1;font-weight:800;font-size:12px;text-align:center;padding:10px}
+#game .building-upgrades-empty{font-size:12px;color:#d7dfd0;padding:13px;border:1px dashed #b6bc9d5c;border-radius:13px}
+@media(max-width:750px){#game .building-upgrades-list{grid-template-columns:minmax(0,1fr)}}

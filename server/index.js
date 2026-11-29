@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {citizenFitForWork,rationCoverage,advanceCitizenNeeds} from './simulation-core.js';
 import {installAsyncRouteSafety} from './async-route.js';
+import {EXTENDED_TECHS} from './workshop-extended.js';
 const scrypt=promisify(crypto.scrypt);
 
 const PORT = Number(process.env.PORT || 10000);
@@ -180,7 +181,8 @@ const WORKSHOP_TECHS=Object.freeze([
   effect:'+2 savoir/jour supplémentaires par savant actif.'},
  {id:'healing',category:'Santé',tier:3,icon:'❤️',name:'Soins organisés',minutes:8,cost:{knowledge:55,food:10},requires:['herbalism'],
   description:'Organiser les soins des habitants dans toute la tribu.',
-  effect:'+1 santé par habitant et par jour de jeu, en plus des plantes médicinales.'}
+  effect:'+1 santé par habitant et par jour de jeu, en plus des plantes médicinales.'},
+ ...EXTENDED_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
 const activeWorkshopTechs=async(client,playerId)=>new Set(
@@ -219,22 +221,22 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  const n=k=>Math.max(0,Number(counts[k]||0));
  const has=id=>techs.has(id);
  return {
-  passive:{wood:(2+(has('carpentry')?1:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
-   food:(1+(has('basketry')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
-  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]])),water:Math.min(10,n('reservoir'))*120+extra('reservoir')*120},
-  storageCap:resourceCaps(n('store')).wood, // compatibilité anciens clients
+  passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
+   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
+  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)}[k]||0)])),water:Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)},
+  storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0), // compatibilité anciens clients
 
-  dailyEnergy:2*Math.min(n('fire'),2)+extra('fire'),
-  dailyHealth:Math.min(n('guard'),2)+extra('guard')+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0),
+  dailyEnergy:2*Math.min(n('fire'),2)+extra('fire')+(has('weaving')?1:0)+(has('public_health')?1:0),
+  dailyHealth:Math.min(n('guard'),2)+extra('guard')+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0)+(has('water_filters')?1:0)+(has('herbal_remedies')?2:0)+(has('public_health')?2:0),
   workerBonus:{
-   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0),
-   stonecutter:2*Math.min(3,n('quarry'))+extra('quarry')+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0),
-   scholar:(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0),
-   fisher:n('port')>0?1:0,
-   watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)
+   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0)+(has('master_craftsmen')?2:0),
+   stonecutter:2*Math.min(3,n('quarry'))+extra('quarry')+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0)+(has('stone_cutting')?2:0)+(has('master_craftsmen')?2:0),
+   scholar:(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0)+(has('observations')?1:0)+(has('scribal_schools')?2:0)+(has('knowledge_centers')?3:0),
+   fisher:(n('port')>0?1:0)+(has('fishing_nets')?2:0)+(has('maritime_fishing')?3:0),
+   watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)+(has('wells')?2:0)+(has('water_distribution')?3:0)+(has('water_engineering')?5:0)
   },
-  cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0),
-  milkYieldBonus:has('animal_care')?1:0,
+  cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0)+(has('seed_selection')?2:0)+(has('field_terraces')?3:0)+(has('intensive_farming')?5:0),
+  milkYieldBonus:(has('animal_care')?1:0)+(has('herd_selection')?1:0)+(has('pasture_management')?1:0)+(has('organized_livestock')?2:0),
   animalCapacity:n('pen')*8
  };
 }

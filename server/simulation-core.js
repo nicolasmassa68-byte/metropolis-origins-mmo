@@ -6,6 +6,22 @@ export function citizenFitForWork(person){
  return stat(person.age)<16?false:stat(person.health)>20&&stat(person.energy)>22&&
   stat(person.hunger)>18&&stat(person.thirst)>18;
 }
+// Production prévisible : la fatigue ou une pénurie affecte le rendement,
+// sans créer de nouvelle consommation ou retirer le droit à son métier.
+export function citizenWorkEfficiency(person){
+ if(!citizenFitForWork(person))return 0;
+ const values=['health','energy','hunger','thirst'].map(key=>stat(person[key],100));
+ const weakest=Math.min(...values);
+ if(weakest<35)return .65;
+ if(weakest<50)return .8;
+ if(weakest<65)return .9;
+ return 1;
+}
+export function citizenDailyOutput(baseAmount,person){
+ const amount=Math.max(0,stat(baseAmount));
+ const efficiency=citizenWorkEfficiency(person);
+ return efficiency>0&&amount>0?Math.max(1,Math.round(amount*efficiency)):0;
+}
 export function rationCoverage(due,shortage,stock){
  const owed=Math.max(0,stat(due));
  if(owed<=0)return stat(stock)>0?1:0;
@@ -13,7 +29,7 @@ export function rationCoverage(due,shortage,stock){
 }
 export function advanceCitizenNeeds({
  person,elapsed,hydrationElapsed,foodCoverage,waterCoverage,
- dailyEnergy=0,dailyHealth=0,adverseWeather=false,day
+ dailyEnergy=0,dailyHealth=0,adverseWeather=false,familyAtHome=false,day
 }){
  const days=clamp(Math.trunc(stat(elapsed)),0,14);
  const waterDays=clamp(Math.trunc(stat(hydrationElapsed)),0,days);
@@ -25,7 +41,7 @@ export function advanceCitizenNeeds({
  const hunger=clamp(Math.round(stat(person.hunger)+(5*coveredFood-13*(1-coveredFood))*days),0,100);
  const thirst=clamp(Math.round(stat(person.thirst)+(5*coveredWater-10*(1-coveredWater))*waterDays),0,100);
  const drain=stat(person.age)<16||person.job==='sans métier'||unfit?0:3;
- let energy=clamp(stat(person.energy)+((underRoof?4:-2)+stat(dailyEnergy)+(resting?5:0)-drain)*days,0,100);
+ let energy=clamp(stat(person.energy)+((underRoof?4:-2)+stat(dailyEnergy)+(resting?5:0)-drain+(underRoof&&familyAtHome?1:0))*days,0,100);
  if(adverseWeather&&!underRoof)energy=Math.max(0,energy-2*days);
  const healthy=hunger>=25&&thirst>=25&&energy>=20;
  const health=clamp(stat(person.health)+(healthy?2+stat(dailyHealth):-4)*days,0,100);

@@ -1220,8 +1220,9 @@ function scoutAvailableCitizens(){
  const busy=new Set([
   ...(village.workOrders||[]).map(w=>String(w.person_id)),
   ...(village.constructionSites||[]).filter(s=>s.worker_id).map(s=>String(s.worker_id)),
-  ...(village.expedition?.person_id?[String(village.expedition.person_id)]:[]),
-  ...(village.scouting?.person_id?[String(village.scouting.person_id)]:[])
+  ...activeExpeditions().filter(e=>e.person_id).map(e=>String(e.person_id)),
+  ...(village.scouting?.person_id?[String(village.scouting.person_id)]:[]),
+  ...caravanActiveCouriers()
  ]);
  return (village.people||[]).filter(p=>
   Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day&&!busy.has(String(p.id)))
@@ -1311,13 +1312,64 @@ $('scoutLaunch').onclick=async()=>{
  finally{scoutBusy=false;renderScoutPanel()}
 };
 
-function tripView(e){
- const b=$('expeditionBanner');if(!e){expeditionEndsAt=0;b.style.display='none';return;}
- const start=new Date(e.started_at).getTime(),out=Number(e.outward_ms),stay=Number(e.stay_ms),back=Number(e.return_ms);
- const now=Date.now(),remaining=Math.max(0,start+out+stay+back-now);
- const phase=now<start+out?'🚶 Aller':now<start+out+stay?'🔎 Exploration':now<start+out+stay+back?'🏠 Retour':'✅ Retour terminé';
- b.style.display='block';b.textContent=`${phase} · 👣 ${e.person_name||'Explorateur non attribué'} · vers ${e.x}, ${e.y} · Temps total restant : ${Math.ceil(remaining/60e3)} min ${Math.floor(remaining%60e3/1000)} s. La zone ne sera révélée qu’au retour.`;
- expeditionEndsAt=start+out+stay+back;
+function activeExpeditions(){return village?.expeditions||[]}
+function caravanActiveCouriers(){
+ return (village?.caravansOutgoing||[]).filter(c=>c.status!=='completed'&&c.courier_id).map(c=>String(c.courier_id));
+}
+function busyCitizenIds(){
+ return new Set([
+  ...(village?.workOrders||[]).map(w=>String(w.person_id)),
+  ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id)),
+  ...activeExpeditions().filter(e=>e.person_id).map(e=>String(e.person_id)),
+  ...(village?.scouting?.person_id?[String(village.scouting.person_id)]:[]),
+  ...caravanActiveCouriers()
+ ]);
+}
+function availableExpeditionCitizens(){
+ const busy=busyCitizenIds(),additional=activeExpeditions().length>0;
+ return (village?.people||[]).filter(p=>
+   Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day&&!busy.has(String(p.id))&&
+   (!additional||p.job==='explorateur'))
+  .sort((a,b)=>(a.job==='explorateur'?0:1)-(b.job==='explorateur'?0:1)||Number(a.id)-Number(b.id));
+}
+function renderExpeditionGuide(){
+ const s=$('expeditionGuide'),old=s.value,available=availableExpeditionCitizens(),active=activeExpeditions();
+ const explorers=(village?.people||[]).filter(p=>p.job==='explorateur'&&
+  Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day).length;
+ const maximum=Math.min(6,Math.max(1,explorers));
+ s.replaceChildren();
+ for(const p of available){
+  const o=document.createElement('option');o.value=String(p.id);
+  o.textContent=(p.job==='explorateur'?'🧭 ':'👣 ')+p.name+' · '+p.job;s.append(o);
+ }
+ if(available.some(p=>String(p.id)===old))s.value=old;
+ s.disabled=!available.length||active.length>=maximum;
+ $('quickExplore').disabled=s.disabled;
+ $('expeditionCapacity').textContent='🧭 '+active.length+'/'+maximum+
+  ' expédition(s) en cours · '+explorers+' explorateur(s) formé(s) · '+
+  (active.length>=maximum?'Capacité atteinte.':available.length?'Choisis un citoyen puis une destination.':'Aucun citoyen disponible.');
+}
+function tripView(trips){
+ const b=$('expeditionBanner');
+ const current=Array.isArray(trips)?trips:trips?[trips]:[];
+ b.replaceChildren();
+ if(!current.length){expeditionEndsAt=0;b.style.display='none';return;}
+ const title=document.createElement('strong');
+ title.textContent='🧭 '+current.length+' expédition(s) en cours';b.append(title);
+ expeditionEndsAt=Infinity;
+ for(const e of current){
+  const start=new Date(e.started_at).getTime(),out=Number(e.outward_ms),
+   stay=Number(e.stay_ms),back=Number(e.return_ms),finish=start+out+stay+back;
+  expeditionEndsAt=Math.min(expeditionEndsAt,finish);
+  const remaining=Math.max(0,finish-Date.now());
+  const phase=Date.now()<start+out?'🚶 Aller':Date.now()<start+out+stay?'🔎 Exploration':
+   Date.now()<finish?'🏠 Retour':'✅ Terminé';
+  const p=document.createElement('p');p.className='note';
+  p.textContent=phase+' · 👣 '+(e.person_name||'Habitant')+
+    ' · parcelle '+e.x+', '+e.y+' · '+timeLabel(remaining)+' restantes';
+  b.append(p);
+ }
+ b.style.display='block';
 }
 let toastTimeout=null;function status(s){$('status').textContent=s;$('loginStatus').textContent=s;if(!$('game').hidden){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,4100)}}
 function closePanels(){
@@ -2480,8 +2532,9 @@ function updateNaturalSelection(node){
  const mission=workOrderOnTile(node),working=new Set([
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
   ...(village?.constructionSites||[]).filter(site=>site.worker_id).map(site=>String(site.worker_id)),
-  ...(village?.expedition?.person_id?[String(village.expedition.person_id)]:[]),
-  ...(village?.scouting?.person_id?[String(village.scouting.person_id)]:[])
+  ...activeExpeditions().filter(e=>e.person_id).map(e=>String(e.person_id)),
+  ...(village?.scouting?.person_id?[String(village.scouting.person_id)]:[]),
+  ...caravanActiveCouriers()
  ]);
  const specialJob=village?.culture?.resource===node.kind?village.culture.specialty:null;
  const eligible=(village?.people||[]).filter(p=>
@@ -2545,8 +2598,9 @@ function freeBuilders(){
  const busy=new Set([
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
   ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id)),
-  ...(village?.expedition?.person_id?[String(village.expedition.person_id)]:[]),
-  ...(village?.scouting?.person_id?[String(village.scouting.person_id)]:[])
+  ...activeExpeditions().filter(e=>e.person_id).map(e=>String(e.person_id)),
+  ...(village?.scouting?.person_id?[String(village.scouting.person_id)]:[]),
+  ...caravanActiveCouriers()
  ]);
  return (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20
   &&!p.training_until_day&&!busy.has(String(p.id))).length;
@@ -2631,10 +2685,9 @@ function renderHudActivities(){
   card.onclick=()=>showPanel(panel,true);
   list.append(card);entries++;
  };
- const expedition=village.expedition;
- if(expedition){
+ for(const expedition of activeExpeditions()){
   addActivity('🧭 Exploration en cours',
-   '👣 '+(expedition.person_name||'Habitant non attribué (ancienne expédition)')+' · Parcelle '+expedition.x+', '+expedition.y+' · découverte au retour',
+   '👣 '+(expedition.person_name||'Habitant')+' · Parcelle '+expedition.x+', '+expedition.y+' · découverte au retour',
    'actions','expedition',expedition.id);
  }
  if(village.scouting){
@@ -2690,11 +2743,13 @@ function renderHudActivities(){
 }
 function updateHudActivityTimers(){
  if(!village||!$('villageCard').classList.contains('expanded'))return;
- const exp=village.expedition;
+ const exps=activeExpeditions();
  const jobs=village.workOrders||[];
  for(const card of $('hudActivityList').querySelectorAll('[data-hud-timer-type]')){
   let started=0,all=0,stage='',remaining=0;
-  if(card.dataset.hudTimerType==='expedition'&&exp&&String(exp.id)===card.dataset.hudTimerId){
+  if(card.dataset.hudTimerType==='expedition'){
+   const exp=exps.find(e=>String(e.id)===card.dataset.hudTimerId);
+   if(!exp)continue;
    started=new Date(exp.started_at).getTime();
    const outward=Number(exp.outward_ms)||0,stay=Number(exp.stay_ms)||0,back=Number(exp.return_ms)||0;
    all=outward+stay+back;
@@ -3073,8 +3128,10 @@ async function launchExpedition(x,y){
  $('quickExplore').disabled=true;$('exploreSelected').disabled=true;
  try{
   status('Préparation de l’expédition…');
-  const response=await call('/api/explore','POST',{x,y});
-  tripView(response.expedition);
+  const personId=Number($('expeditionGuide').value);
+  if(!personId)throw Error('Choisis un citoyen disponible pour explorer.');
+  const response=await call('/api/explore','POST',{x,y,personId});
+  tripView([...activeExpeditions(),response.expedition]);
   clearTileSelection();
   status('🧭 '+(response.expedition?.person_name||'Un habitant')+' part explorer'+(response.speedBonus?' · bonus : -'+Math.round(response.speedBonus*100)+' % sur les trajets':'')+' ; aller, exploration puis retour.');
   await chunkAt(focus.cx,focus.cy);
@@ -3349,7 +3406,7 @@ $('statsFarms').onclick=()=>showPanel('farmPanel',true);
 async function loadVillage(){
  village=await call('/api/village');
  worldClockSyncedAt=Date.now();renderWorldClock();
- updateBuildingBonuses();updateBuildingCards();tripView(village.expedition);
+ updateBuildingBonuses();updateBuildingCards();tripView(activeExpeditions());renderExpeditionGuide();
  const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';renderWorldClock();$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
  const c=village.culture||{};const rs=village.resources||{};
  $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
@@ -4176,7 +4233,7 @@ if(token&&api)(async()=>{
  }
 })();setInterval(()=>{if(player&&!document.hidden){
  renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();
- if(village?.expedition)tripView(village.expedition);
+ if(activeExpeditions().length)tripView(activeExpeditions());
  if(village?.scouting){
   updateScoutTimer();
   const t=scoutTime(village.scouting);

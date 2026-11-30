@@ -223,6 +223,9 @@ async function finishWorkshopResearch(client,playerId){
 // Stockage équilibré V58 : progressif, distinct par catégorie.
 const RESOURCE_CAP_BASE=Object.freeze({wood:160,stone:120,food:100,knowledge:80});
 const RESOURCE_CAP_STORE=Object.freeze({wood:80,stone:60,food:50,knowledge:40});
+// Réserve commune initiale : assez pour démarrer, mais un réservoir reste utile.
+const STARTER_WATER=24;
+const BASE_WATER_CAP=24;
 function resourceCaps(stores){
  const count=Math.max(0,Math.min(5,Math.trunc(Number(stores)||0)));
  return Object.fromEntries(Object.keys(RESOURCE_CAP_BASE).map(key=>[
@@ -236,7 +239,7 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  return {
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
    food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
-  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)}[k]||0)])),water:Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)},
+  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)},
   storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0), // compatibilité anciens clients
 
   dailyEnergy:2*Math.min(n('fire'),2)+extra('fire')+(has('weaving')?1:0)+(has('public_health')?1:0),
@@ -1034,8 +1037,8 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
   // Un nouveau token de tribu, jamais retourné : la session du compte reste valable.
   const key=hash(crypto.randomBytes(32).toString('hex'));
   const player=(await client.query(
-   'INSERT INTO origins_players(name,token_hash,x,y,race,last_day) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,x,y,race',
-   [name,key,x,y,race,worldDay()])).rows[0];
+   'INSERT INTO origins_players(name,token_hash,x,y,race,last_day,water,water_started_day) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,x,y,race,water',
+   [name,key,x,y,race,worldDay(),STARTER_WATER,worldDay()])).rows[0];
   for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25)
    await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
      [player.id,x+dx,y+dy]);
@@ -1150,7 +1153,7 @@ app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',
   const stores=Number((await client.query(
    "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='store'",[id])).rows[0].n);
   const waterTanks=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='reservoir'",[id])).rows[0].n);
-  const caps={...resourceCaps(stores),water:Math.min(10,waterTanks)*120},chosen=kind==='all'?keys:[kind],previous={},updated={},delta={};
+  const caps={...resourceCaps(stores),water:BASE_WATER_CAP+Math.min(10,waterTanks)*120},chosen=kind==='all'?keys:[kind],previous={},updated={},delta={};
   for(const key of chosen){
    const before=Number(current[key]),max=caps[key];
    let after=before;
@@ -1346,7 +1349,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     }
     if(!found){await client.query('ROLLBACK');return res.status(503).json({error:'Aucun emplacement disponible'})}
     const token=crypto.randomBytes(32).toString('hex');
-    const p=(await client.query('INSERT INTO origins_players(name,token_hash,x,y,race) VALUES($1,$2,$3,$4,$5) RETURNING id,name,x,y,race',[req.body.name.trim(),hash(token),x,y,race])).rows[0];
+    const p=(await client.query('INSERT INTO origins_players(name,token_hash,x,y,race,water,water_started_day) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,x,y,race,water',[req.body.name.trim(),hash(token),x,y,race,STARTER_WATER,worldDay()])).rows[0];
     const cells=[];for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25)cells.push([p.id,x+dx,y+dy]);
     for(const [id,a,b] of cells)await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,a,b]);
     await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4)',[p.id,x,y,'chief']);
@@ -1808,7 +1811,7 @@ async function completeWorkOrders(client,playerId){
    const waterStock=(await client.query('SELECT water FROM origins_players WHERE id=$1 FOR UPDATE',[playerId])).rows[0];
    const tanks=Number((await client.query(
     "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='reservoir'",[playerId])).rows[0].n);
-   const capacity=Math.min(10,tanks)*120;
+   const capacity=BASE_WATER_CAP+Math.min(10,tanks)*120;
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
      WHERE person_id=$1 AND player_id=$2 AND job='porteur d’eau'`,[work.person_id,playerId])).rows[0]?.xp||0;
    const skillBonus=Math.floor((professionLevel(xp)-1)/3);

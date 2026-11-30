@@ -324,6 +324,16 @@ function waterSourceInfo(x,y){
   .some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)!=='water');
  return {type,label,saltwater:type==='sea',shore,yield:type==='sea'?8:12,woodCost:type==='sea'?2:0};
 }
+// Tous les nouveaux villages apparaissent à portée d'une berge d'eau douce déjà révélée.
+// Les cases à quatre pas du centre sont comprises dans les découvertes de départ (rayon 5).
+function hasNearbyFreshWater(x,y){
+ for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+  if(dx*dx+dy*dy>16)continue;
+  const source=waterSourceInfo(x+dx,y+dy);
+  if(source&&source.shore&&!source.saltwater)return true;
+ }
+ return false;
+}
 const NATURAL_KIND_RULES=Object.freeze({
  wood:{max:9,yield:3,regenDays:2,label:'Arbres',icon:'🌳'},
  stone:{max:7,yield:2,regenDays:3,label:'Rochers',icon:'🪨'},
@@ -1016,6 +1026,7 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
    x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
    y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
    if(terrain(x,y)==='water')continue;
+   if(!hasNearbyFreshWater(x,y))continue;
    const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
    if(!near.rowCount){found=true;break;}
   }
@@ -1329,6 +1340,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
       x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
       y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
       if(terrain(x,y)==='water')continue;
+   if(!hasNearbyFreshWater(x,y))continue;
       const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
       if(!near.rowCount){found=true;break}
     }

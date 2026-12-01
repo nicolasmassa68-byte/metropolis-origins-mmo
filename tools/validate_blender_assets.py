@@ -15,7 +15,7 @@ def expected():
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_hut_level_{n}.glb' for n in range(1,6)])
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief') for n in range(1,6)])
 def validate(path):
  content=path.read_bytes()
  if len(content)<32 or content[:4]!=b'glTF':return False,'invalid GLB signature'
@@ -41,6 +41,8 @@ if __name__=='__main__':
   if not ok:failures.append(rel+': '+result)
   elif '_citizen_' in rel and result['animations']<4:
    failures.append(rel+': four character animation clips required (Idle/Walk/Work/Sleep)')
+  elif rel.startswith('models/fairy_chief_level_') and result['animations']!=1:
+   failures.append(rel+': one looping tree habitat animation is required')
   else:inventory[rel]=result
  manifest={'version':1,'generator':'Blender procedural asset factory','count':len(inventory),'assets':inventory}
  (args.directory/'assets-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')

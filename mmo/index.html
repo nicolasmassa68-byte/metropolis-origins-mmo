@@ -1628,6 +1628,7 @@ body{background:#0b1c16}
 <a id="blender3DToggle" href="?blender3d=1" style="display:inline-block;padding:10px 12px;border-radius:8px;color:#ffe4ad;background:#304b39;border:1px solid #80906c;font-weight:650">🎨 Tester le nouveau monde 3D</a><p id="blender3DLiveStatus" class="note" role="status" aria-live="polite">Initialisation des modèles 3D…</p>
 <a href="./blender-viewer.html" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les modèles séparément</a>
 <a href="./blender-viewer.html?model=fairy_hut_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de la hutte féerique</a>
+<a href="./blender-viewer.html?model=fairy_chief_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de l’arbre-habitat des fées</a>
 </div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
@@ -1830,7 +1831,7 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true,kind==='hut'?player?.race:'human');
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief'].includes(kind)?player?.race:'human');
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild){
    ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
@@ -2458,6 +2459,7 @@ const mistTime={value:0},mistOrigin=new THREE.Vector2();
 function animateEnvironment(dt){
  mistTime.value=dt;
  for(const uniform of waterWaveTimes)uniform.value=dt;
+ animateBuildings(dt);
  // Rotation subtile des arbres (racines fixes) ; pas de mouvement de ressources cachées.
  if(activeGraphics!=='mobile')for(const a of windActors){a.g.rotation.z=Math.sin(dt*a.speed+a.phase)*a.amplitude;
  a.g.rotation.x=Math.cos(dt*a.speed*.8+a.phase)*a.amplitude*.43;}
@@ -3494,13 +3496,43 @@ function loadEnvironmentModels(){
 }
 let modelsRequested=false;
 const requestedBuildings=new Set();
+const animatedBuildingClips=new Map(),buildingAnimations=new Map();
+function animateBuildings(time){
+ for(const [container,{mixer,model,duration}] of buildingAnimations){
+  if(!container.parent){
+   mixer.stopAllAction();mixer.uncacheRoot(model);
+   buildingAnimations.delete(container);
+  }else mixer.setTime((time+Math.abs(container.position.x*1.67+container.position.z*2.39))%duration);
+ }
+}
+function attachBuildingClone(container,id,template){
+ const model=template.clone(true);
+ container.add(model);
+ const clip=animatedBuildingClips.get(id);
+ if(!clip)return;
+ const mixer=new THREE.AnimationMixer(model);
+ mixer.clipAction(clip).play();
+ const duration=clip.duration;
+ buildingAnimations.set(container,{mixer,model,duration});
+ mixer.setTime((performance.now()/1000+Math.abs(container.position.x*1.67+container.position.z*2.39))%duration);
+}
 function ensureBuildingModel(id){
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
+ const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- loadWorldAsset('models',id,'./models/'+(fairyHutLevel?'fairy_hut':id)+'.glb',gltf=>{
+ const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':id;
+ loadWorldAsset('models',id,'./models/'+fallbackId+'.glb',gltf=>{
    const model=gltf.scene;
-   if(gltf.__blenderStaged){
+   const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
+   if(tree){
+    const bounds=new THREE.Box3().setFromObject(tree);
+    // One scale across the five scenes preserves the increase in height and crown size.
+    const treeScale=.43;
+    model.scale.setScalar(treeScale);
+    model.position.y=-bounds.min.y*treeScale;
+    if(gltf.animations[0])animatedBuildingClips.set(id,gltf.animations[0]);
+   }else if(gltf.__blenderStaged){
     // Existing building footprints and hit areas never change with a cosmetic asset.
     const kind=fairyHutLevel?'hut':id.split('_').at(-1);
     const footprintWidth={chief:2.5,hut:1.95,store:1.75,work:2.05,
@@ -3519,7 +3551,7 @@ function ensureBuildingModel(id){
      model.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z).multiplyScalar(scale));
     }
    }
-   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=false;
+   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=!tree||o===tree||o.parent===tree;o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
        if(!mat)continue;mat.side=THREE.DoubleSide;
        if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.06);mat.roughness=Math.max(mat.roughness,.78);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.65)}
@@ -3533,19 +3565,19 @@ function ensureBuildingModel(id){
      const accents=container.children.filter(child=>child.name==='CivilizationArchitecturalDetails');
      const color=container.userData.previewColor;
      if(color!==undefined)disposeBuildPreviewMaterials(container);
-     container.clear();container.add(model.clone(true),...accents);container.userData.glbFallback=false;
+     container.clear();attachBuildingClone(container,id,model);if(accents.length)container.add(...accents);container.userData.glbFallback=false;
      if(color!==undefined)styleBuildPreview(container,color);
    }
    modelWaiters.delete(id);
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&kind==='hut'
-  ?'fairy_hut_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
+ const id=blender3DPreview&&race==='fairy'&&['hut','chief'].includes(kind)
+  ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
  const template=neolithicModels.get(id);
- if(template){group.add(template.clone(true));return true}
+ if(template){attachBuildingClone(group,id,template);return true}
  if(!modelWaiters.has(id))modelWaiters.set(id,[]);
  modelWaiters.get(id).push(group);
  ensureBuildingModel(id);
@@ -4040,7 +4072,10 @@ for(const mesh of landscapeVisuals){
  else{mesh.geometry.dispose();mesh.material.dispose()}
 }
 landscapeVisuals=[];
-worldGroup.clear();windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
+worldGroup.clear();
+for(const {mixer,model} of buildingAnimations.values()){mixer.stopAllAction();mixer.uncacheRoot(model)}
+buildingAnimations.clear();
+windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
 const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
  .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const dummy=new THREE.Object3D();let knownCount=0;
@@ -4278,7 +4313,8 @@ for(const b of chunk.buildings){
  const own=String(b.player_id)===String(player.id);
  const race=b.race||(own?player.race:'human');
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level);
- if(discovered.has(b.x+','+b.y)&&!(blender3DPreview&&race==='fairy'&&b.kind==='hut')){
+ const fairyTree=blender3DPreview&&race==='fairy'&&b.kind==='chief';
+ if(discovered.has(b.x+','+b.y)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&b.kind==='hut')){
   decorateRaceArchitecture(model,b.kind,race);
  }
 
@@ -4305,9 +4341,9 @@ for(const b of chunk.buildings){
   target.userData.buildingPos={x:Number(b.x),y:Number(b.y)};
   worldGroup.add(target);buildingRayTargets.push(target);
  }
-if(own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
+if(!fairyTree&&own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
 // V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
-if(discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
+if(!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
    (activeGraphics!=='mobile'||b.kind==='chief')&&raceDecorCount<(activeGraphics==='mobile'?3:16)){
  const decor=new THREE.Group();decor.position.set(lx-15.5+.96,h,ly-15.5+.82);
  decor.rotation.y=rng(b.x*13,b.y*7)*Math.PI*2;
@@ -4318,7 +4354,7 @@ if(discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(
 }
 if(b.kind==='fire'&&fireActors.length<3){const flame=new THREE.Mesh(new THREE.ConeGeometry(.15,.43,7),new THREE.MeshBasicMaterial({color:0xff9b39,transparent:true,opacity:.8,depthWrite:false}));flame.position.set(lx-15.5,h+.27,ly-15.5);worldGroup.add(flame);const glow=new THREE.PointLight(0xff9a47,1.0,3.8,2);glow.position.set(lx-15.5,h+.55,ly-15.5);worldGroup.add(glow);fireActors.push({flame,glow,phase:rng(b.x,b.y)*6.28});}
 
-if(own&&(b.kind==='chief'||b.kind==='hut')){const ox=lx-15.5,oz=ly-15.5;const yard=new THREE.Group();yard.position.set(ox,h,oz);worldGroup.add(yard);
+if(!fairyTree&&own&&(b.kind==='chief'||b.kind==='hut')){const ox=lx-15.5,oz=ly-15.5;const yard=new THREE.Group();yard.position.set(ox,h,oz);worldGroup.add(yard);
 for(let k=0;k<3;k++)addMesh(yard,new THREE.DodecahedronGeometry(.14,0),material(k===0?0x988d6d:0x6b735b),1.25+(k%2)*.28,.09,(k-1)*.35,.8,.65,.65);
 addMesh(yard,cylinder,material(0x6e4d31),-.85,.14,.9,.10,.3,.10);
 }}

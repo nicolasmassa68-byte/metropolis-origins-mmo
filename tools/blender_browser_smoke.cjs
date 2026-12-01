@@ -13,9 +13,9 @@ const path=require('node:path');
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===138,{timeout:45000}).catch(()=>{});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===143,{timeout:45000}).catch(()=>{});
  const total=await page.locator('#model option').count();
- if(total!==138)throw Error('Viewer catalog expected 138 assets, found '+total+' status '+await page.locator('#status').innerText());
+ if(total!==143)throw Error('Viewer catalog expected 143 assets, found '+total+' status '+await page.locator('#status').innerText());
  fs.mkdirSync('blender-browser-screenshots',{recursive:true});
  // Representative visual cases across all six civilizations, plus world assets.
  // Exercise drawChunk with the same sector and assets viewed by each civilization.
@@ -59,7 +59,7 @@ const path=require('node:path');
     const natural=discovered.filter(({x,y})=>types[y][x]==='grass'&&(x*7+y*13)%11===0)
      .map(({x,y})=>({x,y,kind:'food',remaining:3}));
     chunk={cx:0,cy:0,types,heights,discovered,natural,constructionSites:[],settlements:[],
-     buildings:[{id:1,player_id:1,x:13,y:14,kind:'chief',race:'human',level:1},
+     buildings:[{id:1,player_id:1,x:13,y:14,kind:'chief',race:'fairy',level:5},
       {id:2,player_id:1,x:15,y:16,kind:'hut',race:'fairy',level:2}]};
     let previous='';
     for(const [observer,race] of raceIds.entries()){
@@ -107,7 +107,25 @@ const path=require('node:path');
     capture();
     if(visible!==backgroundOnly)throw Error('A hidden sector surface is still visible at max zoom');
    };
-   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2');
+   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2')&&animatedBuildingClips.has('fairy_chief_level_5');
+   window.checkTreeHabitatFlight=()=>{
+    const actor=[...buildingAnimations.values()][0];
+    if(!actor)throw Error('Missing tree habitat actor');
+    const fliers=[],wings=[];
+    actor.model.traverse(obj=>{
+     if(obj.name.includes('trajectoire'))fliers.push(obj);
+     if(obj.name.includes('aile'))wings.push(obj);
+    });
+    if(fliers.length!==12||wings.length!==24)throw Error('Expected 12 flying fairies with 24 moving wing joints, found '+fliers.length+' and '+wings.length);
+    actor.mixer.setTime(0);
+    const start=fliers.map(o=>o.position.clone()),startWings=wings.map(o=>o.quaternion.clone());
+    actor.mixer.setTime(.083);
+    if(wings.some((o,i)=>o.quaternion.angleTo(startWings[i])<.02))throw Error('Fairy wings are static');
+    actor.mixer.setTime(2);
+    if(fliers.some((o,i)=>o.position.distanceTo(start[i])<.7))throw Error('Fairy orbit is static');
+    animateBuildings(2.2);
+    renderer.render(scene,camera);
+   };
   `;
   await route.fulfill({response,body:html.replace('</script><script src="start-tutorial.js',fixture+'</script><script src="start-tutorial.js')});
  });
@@ -120,20 +138,22 @@ const path=require('node:path');
  if(triangleCount<18000)throw Error('Shared landscape not rendered');
  await page.waitForFunction(()=>window.landscapeFixtureReady(),null,{timeout:20000});
  await page.evaluate(()=>window.finishLandscapeFixture());
+ await page.evaluate(()=>window.checkTreeHabitatFlight());
+ console.log('PASS: tree habitat loaded in the actual game with 12 moving fairies');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-landscape.png'});
  console.log('PASS: shared landscape and tile picking in the six civilizations');
  await page.evaluate(()=>window.checkMistAtZoomOut());
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-world-mist.png'});
  console.log('PASS: no unexplored sector edges at maximum zoom');
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===138);
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===143);
  const cases=[
   'models/human_citizen_male.glb','models/dwarf_citizen_male.glb',
   'models/elf_citizen_female.glb','models/dragon_citizen_male.glb',
   'models/orc_citizen_female.glb','models/fairy_citizen_female.glb',
   'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
   'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
-  ...[1,2,3,4,5].map(level=>'models/fairy_hut_level_'+level+'.glb'),
+  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb']),
   'animals/horse.glb','animals/rabbit.glb','environment/broadleaf.glb',
   'environment/conifer.glb','environment/water_tile.glb'
  ];

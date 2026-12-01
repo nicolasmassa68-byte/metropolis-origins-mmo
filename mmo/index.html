@@ -7707,15 +7707,20 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(blender3DPreview&&kind==='reservoir'&&race==='fairy'){
-  const id='fairy_reservoir_level_1',template=neolithicModels.get(id);
+ if(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(kind)){
+  const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
    glbLoader.loadAsync('./blender-staging/models/'+id+'.glb').then(gltf=>gltf.scene);
   return model.then(preview=>{
    const water=preview.getObjectByName('ReservoirWater');
    if(water)setReservoirFill(water,1);
    return preview;
-  }).catch(()=>{const group=new THREE.Group();waterReservoirStructure(group,race);return group;});
+  }).catch(error=>{
+   if(kind!=='reservoir')throw error;
+   const group=new THREE.Group();
+   waterReservoirStructure(group,race);
+   return group;
+  });
  }
  if(['sawmill','quarry','reservoir','farm'].includes(kind)){
   const group=new THREE.Group();
@@ -7845,7 +7850,9 @@ function updateConstructionPreviewRace(){
   const kind=tile.querySelector('.build-select')?.dataset.mode;
   if(!kind)continue;
   img.dataset.realModel='false';
-  img.src=window.MO_BUILD_ART?window.MO_BUILD_ART(kind):img.src;
+  if(blender3DPreview&&race==='fairy'&&kind==='hut'){
+   img.src='./art/fairy-hut-level-1.png';
+  }else if(window.MO_BUILD_ART)img.src=window.MO_BUILD_ART(kind);
   tile.dataset.previewKind=kind;
  }
  if(!('IntersectionObserver' in window)){

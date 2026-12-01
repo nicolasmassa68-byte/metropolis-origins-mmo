@@ -13,9 +13,9 @@ const path=require('node:path');
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===143,{timeout:45000}).catch(()=>{});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===148,{timeout:45000}).catch(()=>{});
  const total=await page.locator('#model option').count();
- if(total!==143)throw Error('Viewer catalog expected 143 assets, found '+total+' status '+await page.locator('#status').innerText());
+ if(total!==148)throw Error('Viewer catalog expected 148 assets, found '+total+' status '+await page.locator('#status').innerText());
  fs.mkdirSync('blender-browser-screenshots',{recursive:true});
  // Representative visual cases across all six civilizations, plus world assets.
  // Exercise drawChunk with the same sector and assets viewed by each civilization.
@@ -60,7 +60,8 @@ const path=require('node:path');
      .map(({x,y})=>({x,y,kind:'food',remaining:3}));
     chunk={cx:0,cy:0,types,heights,discovered,natural,constructionSites:[],settlements:[],
      buildings:[{id:1,player_id:1,x:13,y:14,kind:'chief',race:'fairy',level:5},
-      {id:2,player_id:1,x:15,y:16,kind:'hut',race:'fairy',level:2}]};
+      {id:2,player_id:1,x:15,y:16,kind:'hut',race:'fairy',level:2},
+      {id:3,player_id:1,x:10,y:15,kind:'reservoir',race:'fairy',level:5}]};
     let previous='';
     for(const [observer,race] of raceIds.entries()){
      player={id:observer+1,x:13,y:14,race};
@@ -107,7 +108,29 @@ const path=require('node:path');
     capture();
     if(visible!==backgroundOnly)throw Error('A hidden sector surface is still visible at max zoom');
    };
-   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2')&&animatedBuildingClips.has('fairy_chief_level_5');
+   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2')&&animatedBuildingClips.has('fairy_chief_level_5')&&neolithicModels.has('fairy_reservoir_level_5');
+   window.checkReservoirStocks=()=>{
+    player={id:1,x:13,y:14,race:'fairy'};
+    village={resources:{water:0},buildingBonuses:{storageCaps:{water:120}},people:[]};
+    drawChunk();
+    const water=ownReservoirs.values().next().value;
+    if(!water||water.visible)throw Error('An empty reservoir must hide its water');
+    let mesh;
+    water.traverse(obj=>{if(!mesh&&obj.morphTargetInfluences)mesh=obj});
+    if(!mesh)throw Error('Reservoir water has no morph targets');
+    const height=()=>mesh.getVertexPosition(0,new THREE.Vector3()).y;
+    const heights=[];
+    for(const stock of [1,60,120]){
+     village.resources.water=stock;
+     refreshReservoirFills();
+     if(!water.visible)throw Error('Positive water stock is still hidden');
+     heights.push(height());
+    }
+    if(!(heights[0]<heights[1]&&heights[1]<heights[2]))throw Error('Water height did not follow the stock');
+    village.resources.water=60;
+    refreshReservoirFills();
+    renderer.render(scene,camera);
+   };
    window.checkTreeHabitatFlight=()=>{
     const actor=[...buildingAnimations.values()][0];
     if(!actor)throw Error('Missing tree habitat actor');
@@ -139,6 +162,8 @@ const path=require('node:path');
  await page.waitForFunction(()=>window.landscapeFixtureReady(),null,{timeout:20000});
  await page.evaluate(()=>window.finishLandscapeFixture());
  await page.evaluate(()=>window.checkTreeHabitatFlight());
+ await page.evaluate(()=>window.checkReservoirStocks());
+ console.log('PASS: fairy reservoir responds to empty, partial and full stock in the actual game');
  console.log('PASS: tree habitat loaded in the actual game with 12 moving fairies');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-landscape.png'});
  console.log('PASS: shared landscape and tile picking in the six civilizations');
@@ -146,14 +171,14 @@ const path=require('node:path');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-world-mist.png'});
  console.log('PASS: no unexplored sector edges at maximum zoom');
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===143);
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===148);
  const cases=[
   'models/human_citizen_male.glb','models/dwarf_citizen_male.glb',
   'models/elf_citizen_female.glb','models/dragon_citizen_male.glb',
   'models/orc_citizen_female.glb','models/fairy_citizen_female.glb',
   'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
   'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
-  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb']),
+  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb','models/fairy_reservoir_level_'+level+'.glb']),
   'animals/horse.glb','animals/rabbit.glb','environment/broadleaf.glb',
   'environment/conifer.glb','environment/water_tile.glb'
  ];
@@ -169,6 +194,13 @@ const path=require('node:path');
   if(status!==file.replace('.glb',''))throw Error(file+' rendered incorrectly: '+status);
   const stats=await page.locator('#stats').innerText();
   if(!stats.includes('Maillages :'))throw Error(file+' has no mesh statistics');
+  if(file==='models/fairy_reservoir_level_5.glb'){
+   const slider=page.locator('#reservoirFill');
+   for(const fill of ['0','50','100']){
+    await slider.fill(fill);
+    if(await page.locator('#reservoirPercent').innerText()!==fill+' %')throw Error('Reservoir gallery slider did not update');
+   }
+  }
   const label=path.basename(file,'.glb');
   await page.screenshot({path:'blender-browser-screenshots/'+label+'.png',fullPage:true});
   console.log('PASS',file,stats);

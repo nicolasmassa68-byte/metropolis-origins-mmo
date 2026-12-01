@@ -1645,6 +1645,7 @@ body{background:#0b1c16}
 <a href="./blender-viewer.html" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les modèles séparément</a>
 <a href="./blender-viewer.html?model=fairy_hut_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de la hutte féerique</a>
 <a href="./blender-viewer.html?model=fairy_chief_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de l’arbre-habitat des fées</a>
+<a href="./blender-viewer.html?model=fairy_reservoir_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq réservoirs-nénuphars</a>
 </div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
@@ -1734,6 +1735,7 @@ body{background:#0b1c16}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
 import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=2';
+import { reservoirStockFraction,setReservoirFill } from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=.98,camDist=15.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
@@ -1848,7 +1850,7 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief'].includes(kind)?player?.race:'human');
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir'].includes(kind)?player?.race:'human');
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild){
    ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
@@ -3514,6 +3516,17 @@ function loadEnvironmentModels(){
 let modelsRequested=false;
 const requestedBuildings=new Set();
 const animatedBuildingClips=new Map(),buildingAnimations=new Map();
+const ownReservoirs=new Map();
+function villageWaterFill(){
+ return reservoirStockFraction(village?.resources?.water,village?.buildingBonuses?.storageCaps?.water);
+}
+function refreshReservoirFills(){
+ const fill=villageWaterFill();
+ for(const [container,water] of ownReservoirs){
+  if(container.parent)setReservoirFill(water,fill);
+  else ownReservoirs.delete(container);
+ }
+}
 function animateBuildings(time){
  for(const [container,{mixer,model,duration}] of buildingAnimations){
   if(!container.parent){
@@ -3525,6 +3538,14 @@ function animateBuildings(time){
 function attachBuildingClone(container,id,template){
  const model=template.clone(true);
  container.add(model);
+ if(id.startsWith('fairy_reservoir_level_')){
+  const water=model.getObjectByName('ReservoirWater');
+  if(water){
+   const own=container.userData.ownReservoir;
+   setReservoirFill(water,own?villageWaterFill():.5);
+   if(own)ownReservoirs.set(container,water);
+  }
+ }
  const clip=animatedBuildingClips.get(id);
  if(!clip)return;
  const mixer=new THREE.AnimationMixer(model);
@@ -3536,13 +3557,21 @@ function attachBuildingClone(container,id,template){
 function ensureBuildingModel(id){
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
+ const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':id;
+ const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':id;
  loadWorldAsset('models',id,'./models/'+fallbackId+'.glb',gltf=>{
    const model=gltf.scene;
    const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
-   if(tree){
+   const lily=fairyReservoirLevel&&gltf.__blenderStaged?model.getObjectByName('LilyBasin'):null;
+   const water=lily?model.getObjectByName('ReservoirWater'):null;
+   if(lily){
+    const bounds=new THREE.Box3().setFromObject(lily);
+    const lilyScale=.46;
+    model.scale.setScalar(lilyScale);
+    model.position.y=-bounds.min.y*lilyScale;
+   }else if(tree){
     const bounds=new THREE.Box3().setFromObject(tree);
     // One scale across the five scenes preserves the increase in height and crown size.
     const treeScale=.43;
@@ -3568,10 +3597,12 @@ function ensureBuildingModel(id){
      model.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z).multiplyScalar(scale));
     }
    }
-   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=!tree||o===tree||o.parent===tree;o.receiveShadow=false;
+   model.traverse(o=>{if(!o.isMesh)return;
+     const liquid=water&&(o===water||o.parent===water);
+     o.castShadow=!liquid&&(!tree||o===tree||o.parent===tree);o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
        if(!mat)continue;mat.side=THREE.DoubleSide;
-       if(mat.isMeshStandardMaterial){mat.metalness=Math.min(mat.metalness,.06);mat.roughness=Math.max(mat.roughness,.78);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.65)}
+       if(mat.isMeshStandardMaterial&&!liquid){mat.metalness=Math.min(mat.metalness,.06);mat.roughness=Math.max(mat.roughness,.78);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.65)}
        if(mat.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}
        mat.needsUpdate=true;
      }
@@ -3589,7 +3620,7 @@ function ensureBuildingModel(id){
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&['hut','chief'].includes(kind)
+ const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir'].includes(kind)
   ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
@@ -3978,7 +4009,8 @@ function structure(kind,x,y,z,own,race='human',level=1){
   quarryStructure(g,race);return g;
  }
  if(kind==='reservoir'){
-  if(blender3DPreview){if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true;}
+  g.userData.ownReservoir=own;
+  if(blender3DPreview){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
   waterReservoirStructure(g,race);return g;
  }
  if(kind==='farm'){farmSoilStructure(g);return g;}
@@ -4091,7 +4123,7 @@ for(const mesh of landscapeVisuals){
 landscapeVisuals=[];
 worldGroup.clear();
 for(const {mixer,model} of buildingAnimations.values()){mixer.stopAllAction();mixer.uncacheRoot(model)}
-buildingAnimations.clear();
+buildingAnimations.clear();ownReservoirs.clear();
 windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
 const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
@@ -4331,7 +4363,7 @@ for(const b of chunk.buildings){
  const race=b.race||(own?player.race:'human');
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level);
  const fairyTree=blender3DPreview&&race==='fairy'&&b.kind==='chief';
- if(discovered.has(b.x+','+b.y)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&b.kind==='hut')){
+ if(discovered.has(b.x+','+b.y)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
   decorateRaceArchitecture(model,b.kind,race);
  }
 
@@ -4358,7 +4390,7 @@ for(const b of chunk.buildings){
   target.userData.buildingPos={x:Number(b.x),y:Number(b.y)};
   worldGroup.add(target);buildingRayTargets.push(target);
  }
-if(!fairyTree&&own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
+if(!fairyTree&&!(blender3DPreview&&race==='fairy'&&b.kind==='reservoir')&&own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
 // V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
 if(!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
    (activeGraphics!=='mobile'||b.kind==='chief')&&raceDecorCount<(activeGraphics==='mobile'?3:16)){
@@ -6213,6 +6245,7 @@ let herdSelectedSpecies='all';
 let animalProfileOpenId=null;
 async function loadVillage(){
  village=await call('/api/village');
+ refreshReservoirFills();
  renderCitizenInitiatives();renderCitizenStockGoals();
  worldClockSyncedAt=Date.now();renderWorldClock();
  renderWorkshopPanel();renderTrapRegistry();updateBuildingBonuses();updateBuildingCards();tripView(activeExpeditions());renderExpeditionGuide();
@@ -7674,6 +7707,16 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
+ if(blender3DPreview&&kind==='reservoir'&&race==='fairy'){
+  const id='fairy_reservoir_level_1',template=neolithicModels.get(id);
+  const model=template?Promise.resolve(template.clone(true)):
+   glbLoader.loadAsync('./blender-staging/models/'+id+'.glb').then(gltf=>gltf.scene);
+  return model.then(preview=>{
+   const water=preview.getObjectByName('ReservoirWater');
+   if(water)setReservoirFill(water,1);
+   return preview;
+  }).catch(()=>{const group=new THREE.Group();waterReservoirStructure(group,race);return group;});
+ }
  if(['sawmill','quarry','reservoir','farm'].includes(kind)){
   const group=new THREE.Group();
   if(kind==='sawmill')sawmillStructure(group,race);

@@ -8,6 +8,7 @@ header{padding:18px 22px 10px;display:flex;justify-content:space-between;align-i
 h1{font-size:clamp(20px,4vw,27px);margin:0}header a{color:#e8c78b;text-decoration:none}
 aside{display:flex;flex-wrap:wrap;gap:12px;padding:12px 22px;background:#152b23eb;border-block:1px solid #536a4c}
 label{display:flex;gap:6px;flex-direction:column;font-size:12px;color:#c3d4c2;flex:1 1 155px}
+#reservoirControl[hidden]{display:none}
 select{font:inherit;background:#203d30;border:1px solid #6b886f;border-radius:10px;padding:11px;color:#fff;min-height:44px;width:100%}
 main{flex:1;position:relative;min-height:60dvh}canvas{width:100%;height:100%;display:block;touch-action:none}
 #info{position:absolute;left:16px;bottom:15px;padding:12px 15px;max-width:min(420px,90%);background:#10241fdb;border:1px solid #69816780;border-radius:12px;font-size:13px;pointer-events:none}
@@ -20,6 +21,7 @@ main{flex:1;position:relative;min-height:60dvh}canvas{width:100%;height:100%;dis
  <label>Catégorie<select id="category"><option value="all">Tous les modèles</option><option value="citizen">Personnages</option><option value="building">Bâtiments</option><option value="animal">Animaux</option><option value="environment">Végétation / Terrain / Eau</option></select></label>
  <label>Peuple<select id="race"><option value="all">Toutes les races</option><option value="human">Humains</option><option value="dwarf">Nains</option><option value="elf">Elfes</option><option value="dragon">Draconiens</option><option value="orc">Orcs</option><option value="fairy">Fées</option></select></label>
  <label>Modèle<select id="model" aria-label="Choisir le modèle 3D"></select></label>
+ <label id="reservoirControl" hidden>Remplissage <output id="reservoirPercent">100 %</output><input id="reservoirFill" type="range" min="0" max="100" step="1" value="100" aria-label="Remplissage du réservoir"></label>
 </aside>
 <main id="viewer"><div id="info"><strong id="status">Chargement du catalogue Blender…</strong><div id="stats"></div><div>Tourne le modèle avec le doigt, pince pour zoomer.</div></div></main>
 <footer>Prévisualisation seulement — sans connexion au compte ni modification de sauvegarde. Les modèles sont générés avec Blender et restent en validation visuelle.</footer>
@@ -27,6 +29,7 @@ main{flex:1;position:relative;min-height:60dvh}canvas{width:100%;height:100%;dis
 import * as THREE from 'three';
 import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
+import {setReservoirFill} from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id);
 const container=$('viewer'),renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -45,7 +48,7 @@ controls.minDistance=.5;controls.maxDistance=28;
 const ground=new THREE.Mesh(new THREE.CircleGeometry(14,72),new THREE.MeshStandardMaterial({color:0x354637,roughness:1}));
 ground.rotation.x=-Math.PI/2;ground.position.y=-.018;ground.receiveShadow=true;scene.add(ground);
 const grid=new THREE.GridHelper(16,16,0x566857,0x374b40);scene.add(grid);
-const loader=new GLTFLoader();let catalog=[],displayed=null,request=0,manifest,previewMixer=null;
+const loader=new GLTFLoader();let catalog=[],displayed=null,request=0,manifest,previewMixer=null,previewWater=null;
 const clock=new THREE.Clock();
 const raceNames={human:'Humain',dwarf:'Nain',elf:'Elfe',dragon:'Draconien',orc:'Orc',fairy:'Fée'};
 function isRace(path,race){return path.startsWith('models/'+race+'_')}
@@ -58,7 +61,8 @@ function updateList(){
  for(const path of result){const opt=document.createElement('option');opt.value=path;
   const hut=path.match(/^models\/fairy_hut_level_([1-5])\.glb$/);
   const tree=path.match(/^models\/fairy_chief_level_([1-5])\.glb$/);
-  opt.textContent=hut?'Hutte fée — Niveau '+hut[1]:tree?'Arbre-habitat des fées — Niveau '+tree[1]:path.replace(/^(models|animals|environment)\//,'').replace(/\.glb$/,'').replace(/_/g,' ');
+  const lily=path.match(/^models\/fairy_reservoir_level_([1-5])\.glb$/);
+  opt.textContent=hut?'Hutte fée — Niveau '+hut[1]:tree?'Arbre-habitat des fées — Niveau '+tree[1]:lily?'Réservoir-nénuphar — Niveau '+lily[1]:path.replace(/^(models|animals|environment)\//,'').replace(/\.glb$/,'').replace(/_/g,' ');
   $('model').append(opt);}
  if(result.length){
   const first=result.find(path=>path==='models/'+initialModel+'.glb')||result[0];
@@ -67,6 +71,7 @@ function updateList(){
  initialModel=null;
 }
 function clearModel(){
+ previewWater=null;$('reservoirControl').hidden=true;
  if(!displayed)return;
  if(previewMixer){previewMixer.stopAllAction();previewMixer.uncacheRoot(displayed);previewMixer=null;}
  scene.remove(displayed);displayed=null;
@@ -76,6 +81,10 @@ function loadModel(path){
  loader.load('./blender-staging/'+path,gltf=>{
   if(current!==request)return;
   displayed=gltf.scene;scene.add(displayed);
+  if(path.startsWith('models/fairy_reservoir_level_')){
+   previewWater=displayed.getObjectByName('ReservoirWater');
+   if(previewWater){$('reservoirControl').hidden=false;$('reservoirFill').oninput();}
+  }
   if(path.startsWith('models/fairy_chief_level_')&&gltf.animations[0]){
    previewMixer=new THREE.AnimationMixer(displayed);
    previewMixer.clipAction(gltf.animations[0]).play();
@@ -98,11 +107,16 @@ new ResizeObserver(resize).observe(container);resize();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.1);previewMixer?.update(dt);controls.update();renderer.render(scene,camera)}animate();
 $('category').onchange=updateList;$('race').onchange=updateList;
 $('model').onchange=()=>loadModel($('model').value);
+$('reservoirFill').oninput=()=>{
+ const value=Number($('reservoirFill').value);
+ $('reservoirPercent').textContent=value+' %';
+ if(previewWater)setReservoirFill(previewWater,value/100);
+};
 try{
  const response=await fetch('./blender-staging/assets-manifest.json',{cache:'no-store'});
  if(!response.ok)throw Error('La collection Blender n’est pas encore publiée');
  manifest=await response.json();catalog=Object.keys(manifest.assets||{}).sort();
- if(/^fairy_(?:hut|chief)_level_[1-5]$/.test(initialModel||'')){
+ if(/^fairy_(?:hut|chief|reservoir)_level_[1-5]$/.test(initialModel||'')){
   $('category').value='building';$('race').value='fairy';
  }
  $('status').textContent=catalog.length+' modèles disponibles';updateList();

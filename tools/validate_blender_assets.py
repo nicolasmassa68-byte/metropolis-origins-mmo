@@ -15,7 +15,7 @@ def expected():
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief') for n in range(1,6)])
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir') for n in range(1,6)])
 def validate(path):
  content=path.read_bytes()
  if len(content)<32 or content[:4]!=b'glTF':return False,'invalid GLB signature'
@@ -28,6 +28,13 @@ def validate(path):
  except Exception as e:return False,'corrupted glTF JSON: '+str(e)
  if not model.get('meshes'):return False,'no visible meshes'
  if not model.get('materials'):return False,'no materials'
+ if path.name.startswith('fairy_reservoir_level_'):
+  nodes={n.get('name'):n for n in model.get('nodes',[])}
+  liquid=nodes.get('ReservoirWater',{})
+  meshes=model['meshes']
+  water_mesh=meshes[liquid['mesh']] if 'mesh' in liquid else {}
+  if 'LilyBasin' not in nodes or water_mesh.get('extras',{}).get('targetNames')!=['Fill20','Fill40','Fill60','Fill80','Fill100']:
+   return False,'missing reservoir water morph targets'
  return True,{'bytes':len(content),'meshes':len(model['meshes']),'materials':len(model['materials']),'animations':len(model.get('animations',[]))}
 if __name__=='__main__':
  parser=argparse.ArgumentParser()

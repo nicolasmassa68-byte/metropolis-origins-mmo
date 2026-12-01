@@ -4102,34 +4102,42 @@ function addSettlementProps(b,lx,ly,h){
  }
 }
 function addVillagePaths(){
- const homes=chunk.buildings.filter(b=>String(b.player_id)===String(player.id)&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','sawmill','quarry','farm','pen','fire','reservoir'].includes(b.kind));
- if(!homes.length)return;
- // A short network of rustic footpaths, using only currently visible and discovered cells.
- const hub=homes.find(b=>b.kind==='chief')||homes[0];
+ // Every visible village uses the same trails regardless of the viewer.
+ const walkable=['chief','hut','work','store','sawmill','quarry','farm','pen','fire','reservoir'];
+ const villages=new Map();
+ const sorted=[...chunk.buildings].sort((a,b)=>a.player_id-b.player_id||a.x-b.x||a.y-b.y);
+ for(const b of sorted){
+  if(!discovered.has(b.x+','+b.y)||!walkable.includes(b.kind))continue;
+  if(!villages.has(b.player_id))villages.set(b.player_id,[]);
+  villages.get(b.player_id).push(b);
+ }
  const trails=[];
- const max=activeGraphics==='mobile'?8:20;
- let pathCount=0;
- for(const b of homes){if(b===hub||pathCount>=max)continue;
-  const dx=b.x-hub.x,dz=b.y-hub.y,dist=Math.hypot(dx,dz);
-  if(dist>8||dist<.8)continue;
-  let ok=true;
-  const rows=[],steps=Math.ceil(dist*9);
-  for(let i=0;i<=steps;i++){
-   const t=i/steps,wiggle=Math.sin(t*Math.PI)*Math.sin(t*7.1)*.19;
-   const px=hub.x-chunk.cx*32+.5+dx*t-dz/dist*wiggle;
-   const pz=hub.y-chunk.cy*32+.5+dz*t+dx/dist*wiggle;
-   const width=.31+.08*Math.sin(t*12+b.x*.5);
-   const row=[];
-   for(const across of [-.5,-.25,0,.25,.5]){
-    const x=px-dz/dist*width*across,z=pz+dx/dist*width*across;
-    const biome=terrain.biome(Math.floor(x),Math.floor(z));
-    if(!biome||biome==='water'){ok=false;break}
-    row.push([x-16,terrain.pathSurface(x,z)+.017,z-16,.90+.18*rng(x*15,z*14)]);
+ for(const homes of villages.values()){
+  const hub=homes.find(b=>b.kind==='chief')||homes[0];
+  for(const b of homes){
+   if(b===hub||trails.length>=20)continue;
+   const dx=b.x-hub.x,dz=b.y-hub.y,dist=Math.hypot(dx,dz);
+   if(dist>8||dist<.8)continue;
+   let ok=true;
+   const rows=[],steps=Math.ceil(dist*9);
+   for(let i=0;i<=steps;i++){
+    const t=i/steps,wiggle=Math.sin(t*Math.PI)*Math.sin(t*7.1)*.19;
+    const px=hub.x-chunk.cx*32+.5+dx*t-dz/dist*wiggle;
+    const pz=hub.y-chunk.cy*32+.5+dz*t+dx/dist*wiggle;
+    const width=.31+.08*Math.sin(t*12+b.x*.5);
+    const row=[];
+    for(const across of [-.5,-.25,0,.25,.5]){
+     const x=px-dz/dist*width*across,z=pz+dx/dist*width*across;
+     const biome=terrain.biome(Math.floor(x),Math.floor(z));
+     if(!biome||biome==='water'){ok=false;break}
+     row.push([x-16,terrain.pathSurface(x,z)+.017,z-16,.90+.18*rng(x*15,z*14)]);
+    }
+    if(!ok)break;
+    rows.push(row);
    }
-   if(!ok)break;
-   rows.push(row);
+   if(ok)trails.push(rows);
   }
-  if(ok){trails.push(rows);pathCount++}
+  if(trails.length>=20)break;
  }
  const paths=makeWorldPaths(trails);
  if(paths){detailGroup.add(paths);landscapeVisuals.push(paths)}
@@ -4141,19 +4149,13 @@ const trunkMat=material(0x5b4632),leafMat=material(0x395c3f),stoneMat=material(0
 const fallbackTrunk=new THREE.CylinderGeometry(.11,.16,1.2,7),fallbackCrown=new THREE.IcosahedronGeometry(.66,1),fallbackStone=new THREE.DodecahedronGeometry(.5,1);
 // V62.17 : clairières VISUELLES autour des habitations et du camp de départ.
 // Les arbres/ressources restent présents en base et peuvent toujours être récoltés.
+const clearings=[
+ ...(chunk.settlements||[]).map(b=>[Number(b.x),Number(b.y),5.8**2]),
+ ...(chunk.buildings||[]).map(b=>[Number(b.x),Number(b.y),3.4**2]),
+ ...(chunk.constructionSites||[]).map(b=>[Number(b.x),Number(b.y),3.4**2])
+];
 function villageVisualClearance(x,y){
- if(!player)return 0;
- const buildings=(chunk?.buildings||[]).filter(b=>String(b.player_id)===String(player.id));
- const sites=(chunk?.constructionSites||[]).filter(b=>String(b.player_id)===String(player.id));
- const home={x:Number(player.x),y:Number(player.y)};
- const anchors=[home,...buildings,...sites];
- for(const p of anchors){
-  const px=Number(p.x),py=Number(p.y);
-  if(!Number.isFinite(px)||!Number.isFinite(py))continue;
-  const radius=p===home?5.8:3.4;
-  if(Math.hypot(x-px,y-py)<=radius)return 1;
- }
- return 0;
+ return clearings.some(([px,py,radiusSq])=>(x-px)**2+(y-py)**2<=radiusSq);
 }
 let environmentalCount=0;
 function placeNature(kind,x,y,z,scale,rot=0){

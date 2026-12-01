@@ -96,11 +96,15 @@ const path=require('node:path');
      buildings:[{id:1,player_id:1,x:13,y:14,kind:'chief',race:'human',level:1},
       {id:2,player_id:1,x:15,y:16,kind:'hut',race:'fairy',level:2}]};
     let previous='';
-    for(const race of raceIds){
-     player={id:1,x:13,y:14,race};
+    for(const [observer,race] of raceIds.entries()){
+     player={id:observer+1,x:13,y:14,race};
      drawChunk();
-     const mesh=rayTargets[0],geometry=mesh.geometry;
-     const hash=Object.keys(geometry.attributes).map(key=>geometry.attributes[key].array.join(',')).join('|');
+     if(!landscapeVisuals.some(obj=>obj.geometry.attributes.color?.itemSize===4))throw Error('Shared trails missing');
+     if(!landscapeVisuals.some(obj=>obj.isInstancedMesh&&obj.count>0))throw Error('Landscape plants missing');
+     const mesh=rayTargets[0];
+     const hash=landscapeVisuals.map(object=>object.isInstancedMesh
+      ?object.instanceMatrix.array.join(',')
+      :Object.values(object.geometry.attributes).map(attribute=>attribute.array.join(',')).join('|')).join('|');
      if(previous&&previous!==hash)throw Error('Land geometry changed with civilization: '+race);
      previous=hash;
      const hit=new THREE.Raycaster(new THREE.Vector3(-2.5,8,-.5),new THREE.Vector3(0,-1,0)).intersectObject(mesh)[0];

@@ -1101,7 +1101,7 @@ app.get('/api/admin/tribes/:id',adminAuth,async(req,res)=>{
  const exists=await pool.query('SELECT 1 FROM origins_players WHERE id=$1',[id]);
  if(!exists.rowCount)return res.status(404).json({error:'Tribu introuvable'});
  await syncVillage(id);
- const [p,stores,people,sites,works,exp,animals]=await Promise.all([
+ const [p,stores,people,sites,works,exp,animals,buildings]=await Promise.all([
   pool.query(`SELECT p.id,p.name,p.race,p.wood,p.stone,p.food,p.knowledge,
     p.x,p.y,p.last_day,a.email AS account_email
     FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id
@@ -1118,12 +1118,16 @@ app.get('/api/admin/tribes/:id',adminAuth,async(req,res)=>{
   pool.query(`SELECT id,kind,person_id,x,y,started_at,outward_ms,work_ms,return_ms
      FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL ORDER BY id LIMIT 100`,[id]),
   pool.query('SELECT id,x,y,started_at,completed_at FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[id]),
-  pool.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',[id])
+  pool.query('SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1',[id]),
+  pool.query(`SELECT b.id,b.kind,b.x,b.y,b.level,EXISTS(
+    SELECT 1 FROM origins_construction_sites c WHERE c.player_id=b.player_id
+     AND c.completed_at IS NULL AND (c.building_id=b.id OR (c.x=b.x AND c.y=b.y))
+   ) AS has_active_site FROM origins_buildings b WHERE b.player_id=$1 ORDER BY b.kind,b.id`,[id])
  ]);
  const tribe=p.rows[0];
  res.json({tribe,caps:resourceCaps(stores.rows[0].n),stores:stores.rows[0].n,
   people:people.rows.map(person=>({...person,level:professionLevel(person.xp)})),
-  sites:sites.rows,workOrders:works.rows,expedition:exp.rows[0]||null,animalCount:animals.rows[0].n,
+  buildings:buildings.rows,sites:sites.rows,workOrders:works.rows,expedition:exp.rows[0]||null,animalCount:animals.rows[0].n,
   world:worldClock()});
 });
 app.get('/api/admin/audit',adminAuth,async(req,res)=>{
@@ -1297,6 +1301,42 @@ app.post('/api/admin/tribes/:id/people/:personId',adminAuth,throttle('admin-peop
   await client.query('COMMIT');res.json({ok:true,...result});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de modifier cet habitant'})}
  finally{client.release()}
+});
+app.post('/api/admin/tribes/:id/buildings/:buildingId/level',adminAuth,
+ throttle('admin-building-level',25,60*1000),async(req,res)=>{
+ if(!validAdminId(req.params.id)||!validAdminId(req.params.buildingId))
+  return res.status(400).json({error:'Identifiant invalide'});
+ const id=Number(req.params.id),buildingId=Number(req.params.buildingId);
+ const level=req.body?.level;
+ if(!Number.isInteger(level)||level<2||level>5)
+  return res.status(400).json({error:'Choisis un niveau entier entre 2 et 5'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  const building=(await client.query(
+   'SELECT id,kind,x,y,level FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',
+   [buildingId,id])).rows[0];
+  if(!building)throw Object.assign(Error('Bâtiment introuvable dans cette tribu'),{status:404});
+  const previousLevel=Number(building.level)||1;
+  if(level<=previousLevel)throw Object.assign(Error('Choisis un niveau supérieur au niveau actuel'),{status:409});
+  const active=(await client.query(`SELECT 1 FROM origins_construction_sites WHERE player_id=$1
+    AND completed_at IS NULL AND (building_id=$2 OR (x=$3 AND y=$4)) LIMIT 1`,
+    [id,buildingId,building.x,building.y])).rowCount;
+  if(active)throw Object.assign(Error('Termine le chantier en cours avant de changer le niveau'),{status:409});
+  const updated=(await client.query('UPDATE origins_buildings SET level=$3 WHERE id=$1 AND player_id=$2 RETURNING id,kind,x,y,level',
+   [buildingId,id,level])).rows[0];
+  if(updated.kind==='hut')await autoHouseCitizens(client,id);
+  await appendAdminAudit(client,req.account.id,id,'upgrade_building',
+   {buildingId,kind:building.kind,x:building.x,y:building.y,previousLevel,level});
+  await client.query('COMMIT');
+  res.json({ok:true,building:updated});
+ }catch(e){
+  await client.query('ROLLBACK');
+  if(!e.status)console.error('Changement de niveau administratif',e);
+  res.status(e.status||500).json({error:e.status?e.message:'Impossible de changer le niveau du bâtiment'});
+ }finally{client.release()}
 });
 app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admin-sites',15,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id)||!validAdminId(req.params.siteId))
@@ -3115,7 +3155,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{

@@ -1388,6 +1388,14 @@ body{background:#0b1c16}
    <button id="adminSaveCitizen" type="button" class="primary">💾 Enregistrer les modifications</button>
   </details>
  </section>
+ <section class="admin-section"><h3>🏠 Niveaux des bâtiments</h3>
+  <div class="admin-form-row">
+   <label>Bâtiment<select id="adminBuildingSelect" disabled></select></label>
+   <label>Nouveau niveau<select id="adminBuildingLevel" disabled></select></label>
+  </div>
+  <p class="micro" id="adminBuildingStatus">Choisis une tribu.</p>
+  <button id="adminUpgradeBuilding" type="button" class="primary" disabled>Augmenter le niveau</button>
+ </section>
  <section class="admin-section"><h3>🏗️ Chantiers et activités</h3>
   <div id="adminSiteList" class="admin-list"></div>
  </section>
@@ -6981,14 +6989,43 @@ function adminCitizenDetail(){
   ['adminEditHunger',person.hunger],['adminEditEnergy',person.energy]
  ])$(field).value=String(value);
 }
+let adminBuildingBusy=false,adminTribeRequest=0;
+function adminBuildingName(building){
+ return building.kind==='chief'?'Bâtiment principal':buildNames[building.kind]||building.kind;
+}
+function adminBuildingControls(){
+ const select=$('adminBuildingSelect'),level=$('adminBuildingLevel');
+ const selected=(adminTribeData?.buildings||[]).find(b=>String(b.id)===select.value);
+ const existing=Number(selected?.level)||1;
+ level.replaceChildren();
+ if(selected&&!selected.has_active_site){
+  for(let n=existing+1;n<=5;n++)level.add(new Option('Niveau '+n,n));
+ }
+ select.disabled=adminBuildingBusy||!select.options.length;
+ level.disabled=adminBuildingBusy||!level.options.length;
+ $('adminUpgradeBuilding').disabled=level.disabled;
+ $('adminBuildingStatus').textContent=selected
+  ?selected.has_active_site?'Termine le chantier en cours pour modifier le niveau.':existing>=5?'Ce bâtiment est au niveau maximal.':'Amélioration immédiate, sans coût en ressources.'
+  :adminTribeData?'Aucun bâtiment à afficher.':'Choisis une tribu.';
+}
 async function loadAdminTribe(){
  const id=adminSelectedId();
+ const request=++adminTribeRequest;
  const selectedCitizen=adminSelectedTribeId===id?$('adminCitizenSelect').value:'';
+ const selectedBuilding=adminSelectedTribeId===id?$('adminBuildingSelect').value:'';
  adminSelectedTribeId=id;adminTribeData=null;
  $('adminCitizenSelect').replaceChildren();$('adminSiteList').replaceChildren();
+ $('adminBuildingSelect').replaceChildren();adminBuildingControls();
  if(!id){$('adminTribeSummary').textContent='Choisis une tribu pour l’administrer.';adminCitizenDetail();return}
  const data=await call('/api/admin/tribes/'+id);
+ if(request!==adminTribeRequest||id!==adminSelectedId())return;
  adminTribeData=data;
+ const buildings=$('adminBuildingSelect');
+ for(const b of data.buildings||[]){
+  buildings.add(new Option(adminBuildingName(b)+' · niv. '+b.level+' · '+b.x+', '+b.y,b.id));
+ }
+ if(Array.from(buildings.options).some(option=>option.value===selectedBuilding))buildings.value=selectedBuilding;
+ adminBuildingControls();
  const p=data.tribe,c=data.caps;
  $('adminTribeSummary').textContent='🏘️ '+p.name+' · #'+p.id+' · '+p.race
   +' · Position : '+p.x+', '+p.y+'\n'
@@ -7211,6 +7248,22 @@ $('adminLogout').onclick=accountSignOut;
 $('adminTribeSelect').onchange=()=>loadAdminTribe().catch(e=>adminFlash(e.message,true));
 $('adminLoadTribe').onclick=()=>loadAdminTribe().catch(e=>adminFlash(e.message,true));
 $('adminCitizenSelect').onchange=adminCitizenDetail;
+$('adminBuildingSelect').onchange=adminBuildingControls;
+$('adminUpgradeBuilding').onclick=async()=>{
+ if(adminBuildingBusy)return;
+ const id=adminSelectedId(),buildingId=$('adminBuildingSelect').value,level=Number($('adminBuildingLevel').value);
+ const building=(adminTribeData?.buildings||[]).find(b=>String(b.id)===buildingId);
+ if(!id||!building||!Number.isInteger(level)||level<=Number(building.level)||level>5)return;
+ const name=adminBuildingName(building);
+ if(!confirm('Passer « '+name+' » de la tribu '+adminTribeData.tribe.name+' au niveau '+level+' ?'))return;
+ adminBuildingBusy=true;adminBuildingControls();
+ try{
+  await call('/api/admin/tribes/'+id+'/buildings/'+buildingId+'/level','POST',{level});
+  adminFlash(name+' amélioré au niveau '+level+'.');
+  await Promise.all([loadAdminTribe(),loadAdminAudit()]);
+ }catch(error){adminFlash(error.message,true)}
+ finally{adminBuildingBusy=false;adminBuildingControls()}
+};
 $('adminReloadAudit').onclick=()=>loadAdminAudit().then(()=>adminFlash('Journal actualisé.')).catch(e=>adminFlash(e.message,true));
 $('adminResourceMode').onchange=()=>{
  const fill=$('adminResourceMode').value==='fill';

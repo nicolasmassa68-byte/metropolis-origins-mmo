@@ -2909,7 +2909,7 @@ function citizenNearbyCell(b,other,pass,salt=0){
  if(options.length)return options[0];
  return {x:Math.max(0,Math.min(31,bx)),y:Math.max(0,Math.min(31,by))};
 }
-function citizenFindRoute(from,to,pass){
+function citizenFindRoute(from,to,pass,strict=false){
  const origin=from.y*32+from.x,goal=to.y*32+to.x;
  if(origin===goal)return [from];
  const prev=new Int16Array(1024);prev.fill(-1);
@@ -2928,7 +2928,7 @@ function citizenFindRoute(from,to,pass){
    prev[next]=cell;queue[tail++]=next;
   }
  }
- if(prev[goal]<0)return [from,to];
+ if(prev[goal]<0)return strict?[from]:[from,to];
  const path=[];let current=goal;
  while(current!==origin&&path.length<1024){
   path.push({x:current%32,y:Math.floor(current/32)});
@@ -2963,6 +2963,29 @@ function citizenRouteAt(points,fraction){
  const step=(dist-prev)/Math.max(.001,lengths[segment]-prev);
  const a=points[segment],b=points[segment+1];
  return {x:a.x+(b.x-a.x)*step,y:a.y+(b.y-a.y)*step,z:a.z+(b.z-a.z)*step};
+}
+function citizenRouteLength(points){
+ let length=0;
+ for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+ return length;
+}
+function fairyPatrol(cell,pass,seed){
+ const {x,y}=cell,point=citizenWorldPoint(cell);
+ if(!pass[y*32+x])return null;
+ const directions=[[1,0],[0,1],[-1,0],[0,-1]];
+ const neighbors=({x,y})=>directions.map((_,i)=>{
+  const [mx,my]=directions[(i+seed)%directions.length];
+  return {x:x+mx,y:y+my};
+ }).filter(p=>p.x>=0&&p.x<32&&p.y>=0&&p.y<32&&pass[p.y*32+p.x]);
+ const first=neighbors(cell)[0];
+ let points;
+ if(first){
+  const next=neighbors(first).find(p=>p.x!==x||p.y!==y);
+  points=citizenRoutePoints(next?[cell,first,next,first,cell]:[cell,first,cell]);
+ }else{
+  points=[point,{...point,x:point.x+.23},{...point,z:point.z+.23},point];
+ }
+ return {points,length:citizenRouteLength(points)};
 }
 function citizenEase(v){const x=Math.max(0,Math.min(1,v));return x*x*(3-2*x)}
 
@@ -3135,8 +3158,9 @@ function spawnVillagers(){
   'explorateur':['guard','chief']
  };
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
- const pass=citizenWalkGrid(myBuildings);
  const race=raceIds.includes(village.race)?village.race:'human';
+ const fairy=race==='fairy';
+ const pass=citizenWalkGrid(fairy?[...chunk.buildings,...(chunk.constructionSites||[])]:myBuildings);
  const people=(village.people||[])
   .filter(person=>citizenBusyActivity(person)?.type!=='away')
   .slice(0,activeGraphics==='mobile'?8:activeGraphics==='balanced'?18:30);
@@ -3175,10 +3199,15 @@ function spawnVillagers(){
   const origin=citizenNearbyCell(home,destination,pass,i);
   const end=citizenNearbyCell(destination,home,pass,i+4);
   const meet=citizenNearbyCell(social,home,pass,i+8);
-  const workRoute=citizenRoutePoints(citizenFindRoute(origin,end,pass));
-  const socialRoute=citizenRoutePoints(citizenFindRoute(origin,meet,pass));
+  const workCells=citizenFindRoute(origin,end,pass,fairy),socialCells=citizenFindRoute(origin,meet,pass,fairy);
+  const workRoute=citizenRoutePoints(workCells),socialRoute=citizenRoutePoints(socialCells);
   const needEnd=needDestination?citizenNearbyCell(needDestination,home,pass,i+12):origin;
-  const needRoute=citizenRoutePoints(citizenFindRoute(origin,needEnd,pass));
+  const needCells=citizenFindRoute(origin,needEnd,pass,fairy),needRoute=citizenRoutePoints(needCells);
+  const patrols=new Map();
+  if(fairy)for(const cell of [origin,workCells.at(-1),socialCells.at(-1),needCells.at(-1)]){
+   const point=citizenWorldPoint(cell),key=point.x+','+point.z;
+   if(!patrols.has(key))patrols.set(key,fairyPatrol(cell,pass,i));
+  }
   const asset=citizenModels.get(race+'_'+variant);
   const model=race==='dwarf'&&!asset?makeDwarfCitizen(variant):new THREE.Group();
   let mixer=null,actions=null;
@@ -3248,7 +3277,7 @@ function spawnVillagers(){
   npcGroup.add(model);
   const now=performance.now()/1000;
   npcs.push({id:String(person.id),person,model,home:workRoute[0],goal:workRoute[workRoute.length-1],
-   workRoute,socialRoute,needRoute,needKind:need.kind,training:trained,child,busy:Boolean(mission),phase:(i*1.73)%6.28,
+   workRoute,socialRoute,needRoute,patrols,needKind:need.kind,training:trained,child,busy:Boolean(mission),phase:(i*1.73)%6.28,
    last:now,mixer,actions,currentClip:'Idle',prev:null});
  }
  updateCitizenRoutineBadges();
@@ -3264,8 +3293,21 @@ function setCitizenClip(n,clip){
 function animateVillagers(){
  if(!npcs.length)return;
  const now=performance.now()/1000,dayPart=citizenDayFraction();
+ const daySeconds=Math.max(60,(Number(village?.world?.dayLengthMs)||1800000)/1000);
  for(const n of npcs){
   let point,clip='Idle';
+  const fairy=n.model.userData.citizenRace==='fairy';
+  const roaming=n.child||(n.person.job==='sans métier'&&!n.busy&&!n.training);
+  function travel(points,start,end,back=false){
+   let position=citizenEase((dayPart-start)/(end-start));
+   clip='Walk';
+   if(fairy){
+    const length=citizenRouteLength(points);
+    position=length>.001?Math.min(1,Math.max(0,dayPart-start)*daySeconds*.84/length):1;
+    if(position===1)clip='Idle';
+   }
+   return citizenRouteAt(points,back?1-position:position);
+  }
   // Les habitants se reposent près de leur logement pendant la nuit.
   const asleep=dayPart<.19||dayPart>=.90;
   // Les habitants restent repérables en 3D pendant le repos ; aucune simulation modifiée.
@@ -3277,20 +3319,20 @@ function animateVillagers(){
     // Repos : le citoyen reste à proximité de son propre logement.
     point=n.home;clip='Idle';
    }else if(dayPart<.38){
-    point=citizenRouteAt(n.needRoute,citizenEase(Math.max(0,(dayPart-.19)/.19)));clip='Walk';
+    point=travel(n.needRoute,.19,.38);
    }else if(dayPart<.79){
     point=citizenRouteAt(n.needRoute,1);clip='Idle';
    }else{
-    point=citizenRouteAt(n.needRoute,1-citizenEase((dayPart-.79)/.11));clip='Walk';
+    point=travel(n.needRoute,.79,.90,true);
    }
   }
   else if(dayPart<.28){point=n.home;clip='Idle'}
   else if(dayPart<.38){
-   point=citizenRouteAt(n.workRoute,citizenEase((dayPart-.28)/.10));clip='Walk';
+   point=travel(fairy&&roaming?n.socialRoute:n.workRoute,.28,.38);
   }else if(dayPart<.69){
    point={...n.goal};
-   const roaming=n.child||(n.person.job==='sans métier'&&!n.busy&&!n.training);
-   if(roaming){
+   if(roaming&&fairy){point=n.socialRoute.at(-1);clip='Idle'}
+   else if(roaming){
     // Enfants et habitants libres se promènent sur les passages praticables du village.
     const play=(Math.sin(now*.16+n.phase)+1)/2;
     point=citizenRouteAt(n.socialRoute,play);
@@ -3298,20 +3340,29 @@ function animateVillagers(){
    }else{
     const working=!n.training;
     // Petits gestes près du lieu de travail, sans traverser les bâtiments.
-    if(working){point.x+=Math.sin(now*.29+n.phase)*.10;point.z+=Math.cos(now*.26+n.phase)*.10;}
+    if(working&&!fairy){point.x+=Math.sin(now*.29+n.phase)*.10;point.z+=Math.cos(now*.26+n.phase)*.10;}
     clip=n.training?'Idle':working?'Work':'Idle';
    }
   }else if(dayPart<.79){
-   point=citizenRouteAt(n.workRoute,1-citizenEase((dayPart-.69)/.10));clip='Walk';
+   point=travel(fairy&&roaming?n.socialRoute:n.workRoute,.69,.79,true);
   }else if(dayPart<.835){
-   point=citizenRouteAt(n.socialRoute,citizenEase((dayPart-.79)/.045));clip='Walk';
+   point=travel(n.socialRoute,.79,.835);
   }else if(dayPart<.855){
    point=citizenRouteAt(n.socialRoute,1);clip='Idle';
   }else{
-   point=citizenRouteAt(n.socialRoute,1-citizenEase((dayPart-.855)/.045));clip='Walk';
+   point=travel(n.socialRoute,.855,.90,true);
   }
   // Pour les missions locales ou la formation, conserver la cohérence avec les affectations serveur.
-  if(n.training&&dayPart>=.38&&dayPart<.69)clip='Idle';
+  const studying=n.training&&dayPart>=.38&&dayPart<.69;
+  if(studying)clip='Idle';
+  if(fairy&&clip!=='Walk'&&!studying){
+   const patrol=n.patrols.get(point.x+','+point.z);
+   if(patrol&&patrol.length>.001){
+    const duration=patrol.length/(asleep?.52:.81),pause=clip==='Work'?4:asleep?2:1;
+    const lap=(now+n.phase)%(duration+pause);
+    if(lap<duration){point=citizenRouteAt(patrol.points,lap/duration);clip='Walk'}
+   }
+  }
   setCitizenClip(n,clip);
   const dt=Math.min(.06,Math.max(0,now-n.last));n.last=now;
   if(n.mixer)n.mixer.update(dt);

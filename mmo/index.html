@@ -2589,13 +2589,7 @@ function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.We
 scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
    // Use the same server-synchronized world clock as the tribe HUD.
    // Keep the map readable at night while giving dawn, daylight and night distinct moods.
-   const clock=village?.world;
-   const dayLength=Math.max(60000,Number(clock?.dayLengthMs)||1800000);
-   const baseMinutes=Number(clock?.minuteOfDay);
-   const clockReady=clock?.minuteOfDay!==undefined&&Number.isFinite(baseMinutes)&&worldClockSyncedAt>0;
-   const minuteOfDay=clockReady
-    ?((baseMinutes+(Date.now()-worldClockSyncedAt)*1440/dayLength)%1440+1440)%1440
-    :((Date.now()/1800000*1440)%1440+1440)%1440;
+   const minuteOfDay=worldMinutesSinceSync()??(Date.now()/1800000*1440%1440);
    const hour=minuteOfDay/60;
    const smooth=(x)=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
    const daylight=smooth((hour-4.8)/2.5)*(1-smooth((hour-17.8)/2.8));
@@ -2762,9 +2756,8 @@ function citizenNameTag(name){
 // V60.5 — les citoyens suivent leur propre routine à l'échelle de la journée du monde.
 // Les activités et besoins restent calculés par le serveur, sans doubles dépenses locales.
 function citizenDayFraction(){
- const dayMs=Math.max(1,Number(village?.world?.dayLengthMs)||30*60*1000);
- const epoch=Date.UTC(2026,10,18);
- return (((Date.now()-epoch)%dayMs)+dayMs)%dayMs/dayMs;
+ const minutes=worldMinutesSinceSync();
+ return minutes===null ? .5 : ((minutes%1440)+1440)%1440/1440;
 }
 function citizenBusyActivity(person){
  const id=String(person.id);
@@ -3273,12 +3266,12 @@ function animateVillagers(){
  const now=performance.now()/1000,dayPart=citizenDayFraction();
  for(const n of npcs){
   let point,clip='Idle';
-  // 00h–05h : sommeil, le citoyen rentre dans sa maison ; pas d'avatar dehors.
+  // Les habitants se reposent près de leur logement pendant la nuit.
   const asleep=dayPart<.19||dayPart>=.90;
   // Les habitants restent repérables en 3D pendant le repos ; aucune simulation modifiée.
   n.model.visible=true;
   const needsAttention=n.needKind==='rest'||n.needKind==='food'||n.needKind==='water';
-  if(asleep){point=n.home;clip=n.actions?.Sleep?'Sleep':'Idle'}
+  if(asleep){point=n.home;clip=n.model.userData.citizenRace!=='fairy'&&n.actions?.Sleep?'Sleep':'Idle'}
   else if(needsAttention){
    if(n.needKind==='rest'){
     // Repos : le citoyen reste à proximité de son propre logement.
@@ -5477,20 +5470,24 @@ function showWorldEvents(){
 }
 
 let worldClockSyncedAt=0;
+function worldMinutesSinceSync(){
+ const clock=village?.world,base=Number(clock?.minuteOfDay);
+ if(clock?.minuteOfDay==null||!Number.isFinite(base)||worldClockSyncedAt<=0)return null;
+ const dayLength=Math.max(60000,Number(clock.dayLengthMs)||1800000);
+ return base+Math.max(0,Date.now()-worldClockSyncedAt)*1440/dayLength;
+}
 function renderWorldClock(){
  if(!village?.world)return;
  const time=village.world;
- const dayLength=Number(time.dayLengthMs)||1800000;
- const baseMinutes=Number(time.minuteOfDay);
+ const minutes=worldMinutesSinceSync();
  const firstDay=Number(time.day)||1;
- if(time.minuteOfDay===undefined||!Number.isFinite(baseMinutes)){
+ if(minutes===null){
   $('climate').textContent='📅 Jour '+firstDay+' · '+(time.season||'Printemps');
   $('clockTime').textContent='🕒 En attente du serveur…';
   return;
  }
  // Heure du serveur, puis progression locale entre les synchronisations.
- const elapsed=Math.max(0,Date.now()-worldClockSyncedAt);
- const absoluteMinutes=baseMinutes+Math.floor(elapsed*1440/dayLength);
+ const absoluteMinutes=Math.floor(minutes);
  const day=firstDay+Math.floor(absoluteMinutes/1440);
  const minute=((absoluteMinutes%1440)+1440)%1440;
  const hours=Math.floor(minute/60),mins=minute%60;

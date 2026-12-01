@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Blender procedural asset factory",
-  "count": 167,
+  "count": 172,
   "assets": {
     "models/human_citizen_male.glb": {
       "bytes": 364024,
@@ -979,6 +979,36 @@
       "bytes": 496832,
       "meshes": 49,
       "materials": 11,
+      "animations": 0
+    },
+    "models/fairy_quarry_level_1.glb": {
+      "bytes": 97532,
+      "meshes": 2,
+      "materials": 13,
+      "animations": 0
+    },
+    "models/fairy_quarry_level_2.glb": {
+      "bytes": 122716,
+      "meshes": 2,
+      "materials": 13,
+      "animations": 0
+    },
+    "models/fairy_quarry_level_3.glb": {
+      "bytes": 214148,
+      "meshes": 2,
+      "materials": 13,
+      "animations": 0
+    },
+    "models/fairy_quarry_level_4.glb": {
+      "bytes": 259880,
+      "meshes": 2,
+      "materials": 13,
+      "animations": 0
+    },
+    "models/fairy_quarry_level_5.glb": {
+      "bytes": 351780,
+      "meshes": 2,
+      "materials": 13,
       "animations": 0
     },
     "models/fairy_citizen_v2_male.glb": {

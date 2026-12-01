@@ -13,9 +13,9 @@ const path=require('node:path');
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===133,{timeout:45000}).catch(()=>{});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===138,{timeout:45000}).catch(()=>{});
  const total=await page.locator('#model option').count();
- if(total!==133)throw Error('Viewer catalog expected 133 assets, found '+total+' status '+await page.locator('#status').innerText());
+ if(total!==138)throw Error('Viewer catalog expected 138 assets, found '+total+' status '+await page.locator('#status').innerText());
  fs.mkdirSync('blender-browser-screenshots',{recursive:true});
  // Representative visual cases across all six civilizations, plus world assets.
  const cases=[
@@ -24,6 +24,7 @@ const path=require('node:path');
   'models/orc_citizen_female.glb','models/fairy_citizen_female.glb',
   'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
   'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
+  ...[1,2,3,4,5].map(level=>'models/fairy_hut_level_'+level+'.glb'),
   'animals/horse.glb','animals/rabbit.glb','environment/broadleaf.glb',
   'environment/conifer.glb','environment/water_tile.glb'
  ];

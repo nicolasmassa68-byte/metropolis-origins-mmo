@@ -3617,7 +3617,7 @@ function ensureBuildingModel(id){
    const field=(fairyGatherLevel||fairyWorkLevel)&&gltf.__blenderStaged?model.getObjectByName(fairyWorkLevel?'FairyAlchemyWorkshop':'FairyMushroomField'):null;
    if(field){
     const bounds=new THREE.Box3().setFromObject(field);
-    const fieldScale=fairyWorkLevel ? .48 : .415;
+    const fieldScale=fairyWorkLevel ? .70 : .415;
     model.scale.setScalar(fieldScale);
     model.position.y=-bounds.min.y*fieldScale;
    }else if(lily){

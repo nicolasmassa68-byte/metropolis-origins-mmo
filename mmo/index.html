@@ -1622,11 +1622,12 @@ body{background:#0b1c16}
  <section class="stats-section"><h3>🏛️ Bâtiments et chantiers</h3><div id="statsBuildings"></div></section>
  <section class="stats-section"><h3>🌱 Cultures et récoltes</h3><div id="statsCrops"></div></section>
  <section class="stats-section"><h3>🧭 Exploration du monde</h3><div id="statsExploration"></div></section>
-</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.24</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><details class="guide"><summary>🧪 Nouvel univers Blender (aperçu)</summary><p>Teste les nouveaux modèles Blender pour les six peuples, bâtiments, végétation, eau et animaux. Le mode normal et tes sauvegardes restent inchangés.</p><p><a href="?blender3d=1" style="color:#f5d490">🎮 Tester les modèles Blender en jeu</a></p><p><a href="./blender-viewer.html" style="color:#f5d490" target="_blank" rel="noopener">🖼️ Inspecter les 133 modèles 3D</a></p><small>Ce mode d’aperçu requiert la publication du catalogue GLB par le pipeline GitHub.</small></details><div class="guide" id="blender3DSetting" style="border:1px solid #6c866f;border-radius:12px;padding:12px;margin:12px 0;background:#173428">
+</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.24</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a></div><details class="guide"><summary>🧪 Nouvel univers Blender (aperçu)</summary><p>Teste les nouveaux modèles Blender pour les six peuples, bâtiments, végétation, eau et animaux. Le mode normal et tes sauvegardes restent inchangés.</p><p><a href="?blender3d=1" style="color:#f5d490">🎮 Tester les modèles Blender en jeu</a></p><p><a href="./blender-viewer.html" style="color:#f5d490" target="_blank" rel="noopener">🖼️ Inspecter les modèles 3D</a></p><small>Ce mode d’aperçu requiert la publication du catalogue GLB par le pipeline GitHub.</small></details><div class="guide" id="blender3DSetting" style="border:1px solid #6c866f;border-radius:12px;padding:12px;margin:12px 0;background:#173428">
 <strong>🌍 Monde Blender 3D</strong>
 <p class="note">Nouvelle collection de modèles : 6 peuples, bâtiments, végétation, eau et animaux. Le mode normal est conservé.</p>
 <a id="blender3DToggle" href="?blender3d=1" style="display:inline-block;padding:10px 12px;border-radius:8px;color:#ffe4ad;background:#304b39;border:1px solid #80906c;font-weight:650">🎨 Tester le nouveau monde 3D</a><p id="blender3DLiveStatus" class="note" role="status" aria-live="polite">Initialisation des modèles 3D…</p>
 <a href="./blender-viewer.html" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les modèles séparément</a>
+<a href="./blender-viewer.html?model=fairy_hut_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de la hutte féerique</a>
 </div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
@@ -1787,9 +1788,15 @@ $('codexSelect').onclick=()=>{if(!codexSelect)return;chooseBuilding(codexSelect)
 $('codexModal').addEventListener('click',e=>{if(e.target===$('codexModal'))$('codexModal').hidden=true});
 function infoButton(category,key){const b=document.createElement('button');b.type='button';b.className='codex-link';b.textContent='ⓘ';b.setAttribute('aria-label','Informations sur '+key);b.onclick=e=>{e.stopPropagation();codexOpen(category,key)};return b}
 
+function styleBuildPreview(group,color){
+ group.traverse(o=>{if(o.isMesh){const mat=o.material.clone();mat.transparent=true;mat.opacity=.52;mat.depthWrite=false;mat.emissive?.setHex(color);mat.userData.previewMaterial=true;o.material=mat}});
+}
+function disposeBuildPreviewMaterials(group){
+ group.traverse(o=>{if(o.isMesh&&o.material?.userData?.previewMaterial)o.material.dispose()});
+}
 function clearPreview(){
   pendingBuild=null;$('buildConfirm').hidden=true;$('game').classList.remove('placement-active');
-  if(ghostBuild){ghostBuild.parent?.remove(ghostBuild);ghostBuild.traverse(o=>{if(o.isMesh&&o.material?.userData?.previewMaterial)o.material.dispose()});ghostBuild=null}
+  if(ghostBuild){ghostBuild.parent?.remove(ghostBuild);disposeBuildPreviewMaterials(ghostBuild);ghostBuild=null}
   if(ghostOutline){ghostOutline.parent?.remove(ghostOutline);ghostOutline.traverse(o=>{if(o.isMesh){o.geometry?.dispose();o.material?.dispose()}});ghostOutline=null}
 }
 // Même emprise de bâtiments que le serveur V51.3 (/api/config).
@@ -1823,9 +1830,12 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true);
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,kind==='hut'?player?.race:'human');
   ghostBuild=worldGroup.children[count]||null;
-  if(ghostBuild)ghostBuild.traverse(o=>{if(o.isMesh){const mat=o.material.clone();mat.transparent=true;mat.opacity=.52;mat.depthWrite=false;mat.emissive?.setHex(problem?0x662222:0x16583b);mat.userData.previewMaterial=true;o.material=mat}});
+  if(ghostBuild){
+   ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
+   styleBuildPreview(ghostBuild,ghostBuild.userData.previewColor);
+  }
   // Bordure lumineuse de l'emprise du bâtiment, indépendante du modèle 3D.
   const [fw,fd]=buildingFootprint(kind,player?.race||'human');
   const cx=lx-15.5,cz=ly-15.5;
@@ -3510,22 +3520,29 @@ groundNormal.wrapS=groundNormal.wrapT=THREE.RepeatWrapping;groundNormal.colorSpa
 let modelsRequested=false;
 const requestedBuildings=new Set();
 function ensureBuildingModel(id){
+ const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- loadWorldAsset('models',id,'./models/'+id+'.glb',gltf=>{
+ loadWorldAsset('models',id,'./models/'+(fairyHutLevel?'fairy_hut':id)+'.glb',gltf=>{
    const model=gltf.scene;
    if(gltf.__blenderStaged){
     // Existing building footprints and hit areas never change with a cosmetic asset.
-    const kind=id.split('_').at(-1);
+    const kind=fairyHutLevel?'hut':id.split('_').at(-1);
     const footprintWidth={chief:2.5,hut:1.95,store:1.75,work:2.05,
      pen:1.65,port:1.85,palisade:1.45,guard:1.55,fire:1.13,
      farm:1.88,gather:1.50,decor:1.2,sawmill:1.86,quarry:1.88,reservoir:1.64}[kind]||1.7;
-    const extent=new THREE.Vector3();new THREE.Box3().setFromObject(model).getSize(extent);
+    const bounds=new THREE.Box3().setFromObject(model);
+    const extent=bounds.getSize(new THREE.Vector3());
     const extentXZ=Math.max(extent.x,extent.z);
     const limitHeight=kind==='chief'?2.9:kind==='guard'?2.8:kind==='palisade'?1.65:2.25;
     const fit=Math.min(extentXZ>.01?footprintWidth/extentXZ:1,
       extent.y>.01?limitHeight/extent.y:1);
-    model.scale.multiplyScalar(Math.max(.12,Math.min(1.5,fit)));
+    const scale=Math.max(.12,Math.min(1.5,fit));
+    model.scale.multiplyScalar(scale);
+    if(fairyHutLevel){
+     const center=bounds.getCenter(new THREE.Vector3());
+     model.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z).multiplyScalar(scale));
+    }
    }
    model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
@@ -3537,13 +3554,20 @@ function ensureBuildingModel(id){
    });
    neolithicModels.set(id,model);
    for(const container of modelWaiters.get(id)||[]){
-     if(container.userData.glbFallback&&container.parent){const accents=container.children.filter(child=>child.name==='CivilizationArchitecturalDetails');container.clear();container.add(model.clone(true),...accents);container.userData.glbFallback=false}
+     if(!container.userData.glbFallback||!container.parent)continue;
+     const accents=container.children.filter(child=>child.name==='CivilizationArchitecturalDetails');
+     const color=container.userData.previewColor;
+     if(color!==undefined)disposeBuildPreviewMaterials(container);
+     container.clear();container.add(model.clone(true),...accents);container.userData.glbFallback=false;
+     if(color!==undefined)styleBuildPreview(container,color);
    }
    modelWaiters.delete(id);
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
-function attachGlb(group,kind,race='human'){
- const id=raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
+function attachGlb(group,kind,race='human',level=1){
+ const id=blender3DPreview&&race==='fairy'&&kind==='hut'
+  ?'fairy_hut_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
+  :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
  const template=neolithicModels.get(id);
  if(template){group.add(template.clone(true));return true}
@@ -3919,7 +3943,7 @@ function quarryStructure(g,race){
  woodenPole(g,.71,.12,.94,1.05,.44,.69,.045,timber);
  addMesh(g,new THREE.CylinderGeometry(.17,.17,.13,10),dark,1.05,.20,.71);
 }
-function structure(kind,x,y,z,own,race='human'){
+function structure(kind,x,y,z,own,race='human',level=1){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  if(kind==='sawmill'){
   if(blender3DPreview){if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true;}
@@ -3934,7 +3958,7 @@ function structure(kind,x,y,z,own,race='human'){
   waterReservoirStructure(g,race);return g;
  }
  if(kind==='farm'){farmSoilStructure(g);return g;}
- if(glbNames[kind]){ if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true; }
+ if(glbNames[kind]){ if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true; }
  const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);
  if(kind==='chief'||kind==='hut'||kind==='store'||kind==='work')wovenRoundhouse(g,kind);
  else if(kind==='rabbit_trap'){
@@ -4312,8 +4336,11 @@ for(const b of chunk.buildings){
  const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;
  if(lx<0||ly<0||lx>=32||ly>=32)continue;
  const h=.25+(Number(height[ly][lx])||1)*.27,own=String(b.player_id)===String(player.id);
- const model=structure(b.kind,lx-15.5,h,ly-15.5,own,b.race||(own?player.race:'human'));
- if(discovered.has(b.x+','+b.y))decorateRaceArchitecture(model,b.kind,b.race||(own?player.race:'human'));
+ const race=b.race||(own?player.race:'human');
+ const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level);
+ if(discovered.has(b.x+','+b.y)&&!(blender3DPreview&&race==='fairy'&&b.kind==='hut')){
+  decorateRaceArchitecture(model,b.kind,race);
+ }
 
  if(own&&Number(b.level)>1&&camDist<17)addCompactBuildingLabel(model,'⭐ NIVEAU '+Math.min(5,Number(b.level)));
  if(own&&b.kind==='farm'){

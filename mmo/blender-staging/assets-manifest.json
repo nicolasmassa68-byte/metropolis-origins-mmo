@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Blender procedural asset factory",
-  "count": 133,
+  "count": 138,
   "assets": {
     "models/human_citizen_male.glb": {
       "bytes": 368516,
@@ -799,6 +799,36 @@
       "bytes": 23008,
       "meshes": 1,
       "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_hut_level_1.glb": {
+      "bytes": 457296,
+      "meshes": 1,
+      "materials": 16,
+      "animations": 0
+    },
+    "models/fairy_hut_level_2.glb": {
+      "bytes": 552980,
+      "meshes": 1,
+      "materials": 25,
+      "animations": 0
+    },
+    "models/fairy_hut_level_3.glb": {
+      "bytes": 766268,
+      "meshes": 1,
+      "materials": 25,
+      "animations": 0
+    },
+    "models/fairy_hut_level_4.glb": {
+      "bytes": 1024944,
+      "meshes": 1,
+      "materials": 25,
+      "animations": 0
+    },
+    "models/fairy_hut_level_5.glb": {
+      "bytes": 1143188,
+      "meshes": 1,
+      "materials": 25,
       "animations": 0
     }
   }

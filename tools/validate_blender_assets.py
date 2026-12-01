@@ -14,7 +14,8 @@ def expected():
   +[f'models/{r}_{b}.glb' for r in RACES for b in BUILDINGS]
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
-  +['environment/water_tile.glb'])
+  +['environment/water_tile.glb']
+  +[f'models/fairy_hut_level_{n}.glb' for n in range(1,6)])
 def validate(path):
  content=path.read_bytes()
  if len(content)<32 or content[:4]!=b'glTF':return False,'invalid GLB signature'

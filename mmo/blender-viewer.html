@@ -49,14 +49,20 @@ const loader=new GLTFLoader();let catalog=[],displayed=null,request=0,manifest;
 const raceNames={human:'Humain',dwarf:'Nain',elf:'Elfe',dragon:'Draconien',orc:'Orc',fairy:'Fée'};
 function isRace(path,race){return path.startsWith('models/'+race+'_')}
 function categoryFor(path){if(path.startsWith('animals/'))return 'animal';if(path.startsWith('environment/'))return 'environment';return path.includes('_citizen_')?'citizen':'building'}
+let initialModel=new URLSearchParams(location.search).get('model');
 function updateList(){
  const cat=$('category').value,race=$('race').value;
  const result=catalog.filter(path=>(cat==='all'||categoryFor(path)===cat)&&(race==='all'||isRace(path,race)));
  $('model').replaceChildren();
  for(const path of result){const opt=document.createElement('option');opt.value=path;
-  opt.textContent=path.replace(/^(models|animals|environment)\//,'').replace(/\.glb$/,'').replace(/_/g,' ');
+  const hut=path.match(/^models\/fairy_hut_level_([1-5])\.glb$/);
+  opt.textContent=hut?'Hutte fée — Niveau '+hut[1]:path.replace(/^(models|animals|environment)\//,'').replace(/\.glb$/,'').replace(/_/g,' ');
   $('model').append(opt);}
- if(result.length)loadModel(result[0]);else{$('status').textContent='Aucun modèle correspondant';clearModel();}
+ if(result.length){
+  const first=result.find(path=>path==='models/'+initialModel+'.glb')||result[0];
+  $('model').value=first;loadModel(first);
+ }else{$('status').textContent='Aucun modèle correspondant';clearModel();}
+ initialModel=null;
 }
 function clearModel(){if(displayed){scene.remove(displayed);displayed=null;}}
 function loadModel(path){
@@ -86,6 +92,9 @@ try{
  const response=await fetch('./blender-staging/assets-manifest.json',{cache:'no-store'});
  if(!response.ok)throw Error('La collection Blender n’est pas encore publiée');
  manifest=await response.json();catalog=Object.keys(manifest.assets||{}).sort();
+ if(/^fairy_hut_level_[1-5]$/.test(initialModel||'')){
+  $('category').value='building';$('race').value='fairy';
+ }
  $('status').textContent=catalog.length+' modèles disponibles';updateList();
 }catch(e){$('status').textContent=e.message;$('stats').textContent='Consulte le pipeline Blender dans GitHub Actions.';}
 </script></body></html>

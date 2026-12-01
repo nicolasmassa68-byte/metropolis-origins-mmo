@@ -54,6 +54,78 @@ const path=require('node:path');
  await page.goto('http://127.0.0.1:8765/index.html?blender3d=0',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.querySelector('#blender3DToggle')?.textContent?.includes('Tester le nouveau monde 3D'),{timeout:20000});
  console.log('PASS: rollback query option works');
+ // Exercise drawChunk with the same sector and assets viewed by each civilization.
+ await page.route('**/map-fixture.html',async route=>{
+  const response=await route.fetch({url:'http://127.0.0.1:8765/index.html'});
+  const html=await response.text();
+  const fixture=`
+   window.drawLandscapeFixture=()=>{
+    const canvas=document.createElement('canvas');
+    canvas.id='landscapeFixture';
+    Object.assign(canvas.style,{position:'fixed',top:0,left:0,zIndex:99999});
+    document.body.appendChild(canvas);
+    renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
+    renderer.setSize(1120,730);
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.12;
+    renderer.shadowMap.enabled=true;
+    renderer.debug.onShaderError=(gl,program,vertex,fragment)=>{
+     throw Error(gl.getProgramInfoLog(program)+' '+gl.getShaderInfoLog(vertex)+' '+gl.getShaderInfoLog(fragment));
+    };
+    scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x687363);
+    scene.add(new THREE.HemisphereLight(0xffeed5,0x455744,1.75));
+    const sun=new THREE.DirectionalLight(0xffd6a4,2.4);
+    sun.position.set(-5,12,8);sun.castShadow=true;
+    Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10});
+    sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.018;
+    scene.add(sun);
+    worldGroup=new THREE.Group();scene.add(worldGroup);
+    camera=new THREE.PerspectiveCamera(44,1120/730,.1,135);
+    camDist=13;camElev=1.1;camAngle=.55;anchor.set(-1.1,0,-.8);
+    const types=Array.from({length:32},(_,z)=>Array.from({length:32},(_,x)=>{
+     if(Math.abs(x-Math.round(18+Math.sin(z*.53)*2))<=1)return 'water';
+     return x>20?'forest':x<12?'scrub':'grass';
+    }));
+    const heights=types.map((row,z)=>row.map((_,x)=>1+(.5+.5*Math.sin(x*.45+z*.35))*.57));
+    const discovered=types.flatMap((row,z)=>row.flatMap((_,x)=>
+     Math.hypot((x-16)*.82,z-15)<9?[{x,y:z}]:[]));
+    const natural=discovered.filter(({x,y})=>types[y][x]==='grass'&&(x*7+y*13)%11===0)
+     .map(({x,y})=>({x,y,kind:'food',remaining:3}));
+    chunk={cx:0,cy:0,types,heights,discovered,natural,constructionSites:[],settlements:[],
+     buildings:[{id:1,player_id:1,x:13,y:14,kind:'chief',race:'human',level:1},
+      {id:2,player_id:1,x:15,y:16,kind:'hut',race:'fairy',level:2}]};
+    let previous='';
+    for(const race of raceIds){
+     player={id:1,x:13,y:14,race};
+     drawChunk();
+     const mesh=rayTargets[0],geometry=mesh.geometry;
+     const hash=Object.keys(geometry.attributes).map(key=>geometry.attributes[key].array.join(',')).join('|');
+     if(previous&&previous!==hash)throw Error('Land geometry changed with civilization: '+race);
+     previous=hash;
+     const hit=new THREE.Raycaster(new THREE.Vector3(-2.5,8,-.5),new THREE.Vector3(0,-1,0)).intersectObject(mesh)[0];
+     if(!hit||mesh.userData.tiles[hit.faceIndex].x!==13||mesh.userData.tiles[hit.faceIndex].y!==15)throw Error('Land picking moved');
+     renderer.render(scene,camera);
+    }
+    loadEnvironmentModels();
+    return renderer.info.render.triangles;
+   };
+   window.finishLandscapeFixture=()=>{
+    drawChunk();
+    renderer.render(scene,camera);
+   };
+   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2');
+  `;
+  await route.fulfill({response,body:html.replace('</script><script src="start-tutorial.js',fixture+'</script><script src="start-tutorial.js')});
+ });
+ await page.goto('http://127.0.0.1:8765/map-fixture.html?blender3d=1',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>typeof window.drawLandscapeFixture==='function',null,{timeout:20000});
+ const triangleCount=await page.evaluate(()=>window.drawLandscapeFixture());
+ if(triangleCount<18000)throw Error('Shared landscape not rendered');
+ await page.waitForFunction(()=>window.landscapeFixtureReady(),null,{timeout:20000});
+ await page.evaluate(()=>window.finishLandscapeFixture());
+ await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-landscape.png'});
+ console.log('PASS: shared landscape and tile picking in the six civilizations');
  await browser.close();
  if(runtimeErrors.length)throw Error('Browser errors: '+runtimeErrors.slice(0,8).join(' | '));
  console.log('Browser visual smoke: '+cases.length+' assets rendered. Failed network requests:',failedRequests.slice(0,8));

@@ -1,0 +1,246 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js';
+
+const SIZE=32;
+const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+const ease=t=>t*t*(3-2*t);
+const modes={
+ grass:0x708849,forest:0x4f7449,pine:0x4d704c,rainforest:0x4e7847,scrub:0x7d884f,
+ drygrass:0x9a8b56,marsh:0x647e58,desert:0xb8a279,highland:0x818471,rock:0x858476,
+ tundra:0x8c947e,snowrock:0xb7bdad,water:0x647c56
+};
+const palette=new Map(Object.entries(modes).map(([name,value])=>[name,new THREE.Color(value)]));
+const fogColor=new THREE.Color(0x687363);
+const edges=[[-1,0,0,0,0,1],[1,0,1,0,1,1],[0,-1,0,0,1,0],[0,1,0,1,1,1]];
+
+export function createWorldTerrain(chunk,discovered,cornerHeight) {
+ const cells=Array.from({length:SIZE},(_,y)=>Array.from({length:SIZE},(_,x)=>
+  discovered.has((x+chunk.cx*SIZE)+','+(y+chunk.cy*SIZE))?chunk.types[y][x]:null));
+ const get=(x,y)=>cells[y]?.[x];
+ const boundaries=cells.map((row,y)=>row.map((type,x)=>type==='water'?
+  edges.filter(([dx,dy])=>get(x+dx,y+dy)!=='water').map(e=>[x+e[2],y+e[3],x+e[4],y+e[5]]):[]));
+ const coastline=(x,y)=>{
+  const ix=Math.floor(x),iy=Math.floor(y);
+  let nearest=1;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   for(const [ax,ay,bx,by] of boundaries[iy+dy]?.[ix+dx]||[]){
+    const qx=x-clamp(x,ax,bx),qy=y-clamp(y,ay,by);
+    nearest=Math.min(nearest,qx*qx+qy*qy);
+   }
+  }
+  return (get(clamp(ix,0,SIZE-1),clamp(iy,0,SIZE-1))==='water'?1:-1)*Math.sqrt(nearest);
+ };
+ const sampleCache=new Map();
+ const cachedCorners=new Map();
+ function corner(x,y){
+  const key=y*(SIZE+1)+x;
+  if(!cachedCorners.has(key))cachedCorners.set(key,cornerHeight(x,y));
+  return cachedCorners.get(key);
+ }
+ function sample(x,y) {
+  const key=x.toFixed(5)+','+y.toFixed(5);
+  let result=sampleCache.get(key);
+  if(result)return result;
+  const ix=clamp(Math.floor(x),0,SIZE-1),iy=clamp(Math.floor(y),0,SIZE-1);
+  const u=x-ix,v=y-iy;
+  const a=corner(ix,iy),b=corner(ix+1,iy);
+  const c=corner(ix,iy+1),d=corner(ix+1,iy+1);
+  const surface=u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+  const distance=coastline(x,y);
+  let nearestFog=.34;
+  if(!get(ix,iy))nearestFog=0;
+  else for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   if(get(ix+dx,iy+dy))continue;
+   const ex=x-clamp(x,ix+dx,ix+dx+1),ey=y-clamp(y,iy+dy,iy+dy+1);
+   nearestFog=Math.min(nearestFog,Math.hypot(ex,ey));
+  }
+  const visibility=ease(nearestFog/.34);
+  const worldX=x+chunk.cx*SIZE, worldY=y+chunk.cy*SIZE;
+  const wash=Math.sin(worldX*9.3+Math.sin(worldY*4.9))*Math.cos(worldY*7.7+worldX*1.6)*.035;
+  const bank=ease(clamp((distance+wash+.21)/.39,0,1));
+  const ripples=Math.sin(worldX*2.7+worldY*1.9)*Math.cos(worldY*3.1-worldX*.7)*.023;
+  result={distance:distance+wash,visibility,y:surface-.115*bank+ripples*(1-bank)};
+  sampleCache.set(key,result);
+  return result;
+ }
+ function colorAt(x,y,known,target) {
+  if(!known)return target.copy(fogColor);
+  const ix=Math.floor(x-.5),iy=Math.floor(y-.5);
+  const u=x-.5-ix,v=y-.5-iy;
+  let total=0;
+  target.setRGB(0,0,0);
+  for(let dy=0;dy<=1;dy++)for(let dx=0;dx<=1;dx++){
+   const biome=get(ix+dx,iy+dy);
+   if(!biome)continue;
+   const color=palette.get(biome)||palette.get('grass');
+   const weight=(dx?u:1-u)*(dy?v:1-v);
+   total+=weight;
+   target.r+=color.r*weight;target.g+=color.g*weight;target.b+=color.b*weight;
+  }
+  if(total)target.multiplyScalar(1/total);else target.copy(palette.get('grass'));
+  return target.lerp(fogColor,1-sample(x,y).visibility);
+ }
+ // Match the triangles chosen by drawChunk, including its interior sampling grid.
+ function pathSurface(x,y) {
+  const step=1/3;
+  const x0=Math.floor(x/step)*step,y0=Math.floor(y/step)*step;
+  const u=(x-x0)/step,v=(y-y0)/step;
+  const a=sample(x0,y0).y,b=sample(x0+step,y0).y;
+  const c=sample(x0,y0+step).y,d=sample(x0+step,y0+step).y;
+  return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+ }
+ return {sample,colorAt,pathSurface,biome:get};
+}
+
+export function makeWorldGround(chunk,time) {
+ const material=new THREE.MeshStandardMaterial({
+  vertexColors:true,roughness:.88,side:THREE.DoubleSide
+ });
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.uWorldTime=time;
+  shader.uniforms.uWorldOrigin={value:new THREE.Vector2(chunk.cx*SIZE+16,chunk.cy*SIZE+16)};
+  shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+   attribute vec2 worldTerrain;
+   uniform vec2 uWorldOrigin;
+   varying vec2 vWorldWorld;
+   varying vec2 vWorldTerrain;`).replace('#include <begin_vertex>',`#include <begin_vertex>
+   vWorldWorld=position.xz+uWorldOrigin;
+   vWorldTerrain=worldTerrain;`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+   uniform float uWorldTime;
+   varying vec2 vWorldWorld;
+   varying vec2 vWorldTerrain;
+   float landHash(vec2 p){
+    vec3 q=fract(vec3(p.xyx)*.1031);
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+   }
+   float landNoise(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.0-2.0*f);
+    return mix(mix(landHash(i),landHash(i+vec2(1.,0.)),f.x),
+     mix(landHash(i+vec2(0.,1.)),landHash(i+vec2(1.,1.)),f.x),f.y);
+   }
+  `).replace('#include <color_fragment>',`#include <color_fragment>
+   vec2 p=vWorldWorld;
+   float large=landNoise(p*.47);
+   float shapes=landNoise(p*2.65);
+   float grain=landNoise(p*15.);
+   float known=vWorldTerrain.y;
+   float shore=vWorldTerrain.x+(shapes-.5)*.11;
+   float wet=smoothstep(-.33,.012,shore)*known;
+   float river=smoothstep(-.040,.041,shore)*known;
+   vec3 moss=mix(vec3(.69,.77,.62),vec3(1.19,1.12,.86),large);
+   vec3 loam=mix(diffuseColor.rgb*moss*(.79+.31*shapes+.15*grain),diffuseColor.rgb*(.85+.22*large),1.-known);
+   vec3 bank=mix(vec3(.135,.102,.060),vec3(.292,.235,.141),shapes*.68+grain*.32);
+   float rhythm=sin(dot(p,vec2(5.1,13.4))+shapes*2.9+uWorldTime*.91);
+   float filaments=smoothstep(.70,.97,rhythm)*(.28+.70*landNoise(p*2.1-uWorldTime*.13));
+   float deep=smoothstep(.055,.65,shore);
+   vec3 water=mix(vec3(.121,.345,.249),vec3(.031,.180,.160),deep);
+   water*=.86+large*.26+grain*.075;
+   water+=filaments*vec3(.065,.125,.095);
+   float lace=(1.-smoothstep(.007,.068,abs(shore-.072)))*smoothstep(.33,.75,shapes);
+   water+=lace*vec3(.067,.098,.068);
+   diffuseColor.rgb=mix(mix(loam,bank,wet*.91),water,river);
+  `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+   roughnessFactor=mix(roughnessFactor,.41,river);`);
+ };
+ return material;
+}
+
+function colored(geometry,color) {
+ const result=geometry.index?geometry.toNonIndexed():geometry;
+ if(result!==geometry)geometry.dispose();
+ const tint=new THREE.Color(color),count=result.attributes.position.count;
+ const values=new Float32Array(count*3);
+ for(let i=0;i<count;i++)tint.toArray(values,i*3);
+ result.setAttribute('color',new THREE.BufferAttribute(values,3));
+ return result;
+}
+function ellipsoid(position,size,color) {
+ const geo=new THREE.IcosahedronGeometry(1,1);
+ geo.scale(...size);geo.translate(...position);
+ return colored(geo,color);
+}
+function stem(height,x,z,color) {
+ return colored(new THREE.CylinderGeometry(.013,.021,height,5).translate(x,height/2,z),color);
+}
+function leaves(count,length,height,palette,reed=false) {
+ return Array.from({length:count},(_,l)=>{
+  const angle=l*2.399963,reach=length*(.70+(l%4)*.105),rise=height*(.73+(l%3)*.17);
+  const pos=[],angleCos=Math.cos(angle),angleSin=Math.sin(angle);
+  const rows=[];
+  for(let i=0;i<=5;i++){
+   const t=i/5,w=.006+Math.sin(t*Math.PI)*reach*(reed?.18:.30);
+   const length=reach*Math.pow(t,reed?1.5:1);
+   const y=rise*(reed?t:Math.sin(t*2.2));
+   rows.push([-1,0,1].map(s=>[length*angleCos+w*s*angleSin,y+.043*Math.sin(Math.PI*t)*(1-Math.abs(s)),length*angleSin-w*s*angleCos]));
+  }
+  for(let i=0;i<5;i++)for(let j=0;j<2;j++)pos.push(...rows[i][j],...rows[i+1][j],...rows[i][j+1],...rows[i][j+1],...rows[i+1][j],...rows[i+1][j+1]);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(pos.length/3*2),2));
+  geo.computeVertexNormals();
+  return colored(geo,palette[l%palette.length]);
+ });
+}
+function merge(parts) {
+ const geo=mergeGeometries(parts);
+ for(const part of parts)part.dispose();
+ return geo;
+}
+let plants;
+export function worldPlantMeshes() {
+ if(plants)return plants;
+ const greens=[0x4c773d,0x699a48,0x8aab58,0x355f42];
+ const rosette=leaves(7,.25,.19,greens);
+ for(let i=0;i<5;i++){
+  const a=i*2.39,x=Math.cos(a)*.091,z=Math.sin(a)*.091;
+  rosette.push(stem(.18,x,z,0x436344),ellipsoid([x,.197+i%2*.037,z],[.045,.049,.043],i%2?0xa64a52:0xb86353));
+ }
+ const blossom=leaves(5,.19,.12,greens);
+ blossom.push(stem(.28,0,0,0x567b3d));
+ for(let i=0;i<5;i++){
+  const a=i*Math.PI*2/5;
+  blossom.push(ellipsoid([Math.cos(a)*.057,.282,Math.sin(a)*.057],[.048,.025,.048],i%2?0x9993bc:0xe2d6af));
+ }
+ blossom.push(ellipsoid([0,.300,0],[.034,.022,.034],0xe9b35d));
+ const toadstools=[];
+ for(const [x,z,height,cap] of [[-.075,0,.24,.13],[.091,.055,.16,.098]]){
+  toadstools.push(stem(height,x,z,0xe3bb8a),ellipsoid([x,height,z],[cap,cap*.52,cap],0xad7650),
+   ellipsoid([x-cap*.30,height+cap*.48,z+.012],[.019,.009,.019],0xf3cb9c));
+ }
+ const rushes=leaves(8,.19,.41,greens,true);
+ for(const [x,z,h] of [[-.047,.015,.39],[.071,-.06,.47]]){
+  rushes.push(stem(h,x,z,0x69864e),ellipsoid([x,h,z],[.026,.082,.026],0xa48b54));
+ }
+ const shared=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,side:THREE.DoubleSide});
+ plants={geometry:{berry:merge(rosette),flower:merge(blossom),mushroom:merge(toadstools),reed:merge(rushes),
+  fern:merge(leaves(8,.34,.23,greens))},material:shared};
+ return plants;
+}
+
+export function makeWorldPaths(trails) {
+ if(!trails.length)return null;
+ const geometry=new THREE.BufferGeometry();
+ const position=[],color=[];
+ const dirt=new THREE.Color(0x956e49),edge=new THREE.Color(0x796343);
+ const append=(a,b,c)=>{for(const p of [a,b,c]){position.push(...p[0]);color.push(...p[1]);}};
+ for(const rows of trails)for(let i=1;i<rows.length;i++){
+  for(let j=0;j<4;j++){
+   const v=(row,k)=>{const [x,y,z,tint]=row[k],blend=Math.abs(k-2)/2,col=dirt.clone().lerp(edge,blend).multiplyScalar(tint);
+    return [[x,y,z],[col.r,col.g,col.b,blend===1?0:blend===0?.81:.61]]};
+   const a=v(rows[i-1],j),b=v(rows[i-1],j+1),c=v(rows[i],j),d=v(rows[i],j+1);
+   append(a,b,c);append(c,b,d);
+  }
+ }
+ if(!position.length)return null;
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+ geometry.setAttribute('color',new THREE.Float32BufferAttribute(color,4));
+ geometry.computeVertexNormals();
+ const material=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,depthWrite:false,roughness:1,side:THREE.DoubleSide,
+  polygonOffset:true,polygonOffsetFactor:-2});
+ const mesh=new THREE.Mesh(geometry,material);
+ mesh.receiveShadow=true;
+ return mesh;
+}

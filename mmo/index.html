@@ -1716,10 +1716,10 @@ body{background:#0b1c16}
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
+import { createWorldTerrain,makeWorldGround,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=.98,camDist=15.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
-const colors={water:0x387b90,grass:0x73965e,forest:0x416749,pine:0x305248,rainforest:0x285d46,rock:0x89918a,highland:0x77817a,snowrock:0xb3c5c4,tundra:0xaeb5a0,marsh:0x647a54,desert:0xc5ab76,scrub:0x968763,drygrass:0xa4a06b,fog:0x5c6e64};
 let expeditionEndsAt=0;
 let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null,selectedFarmId=null,farmBusy=false;
 let scoutTargets=[],scoutDirectoryLoaded=false,scoutDirectoryOwner=null,scoutBusy=false,scoutRefreshBusy=false;
@@ -3473,28 +3473,10 @@ function startCitizenLoading(){ /* chargement lors de la découverte de la tribu
 
 // V41: texturized environmental assets loaded as separate GLB models.
 const environmentModels=new Map();
-const environmentNames=blender3DPreview?
- ['broadleaf','conifer','sapling','boulder','bush','flowers','reeds','grass_clump']:
- ['broadleaf','conifer','sapling','boulder'];
-let blenderWaterGeometry=null,blenderWaterLoading=false;
-function loadBlenderWaterAsset(){
- if(!blender3DPreview||blenderWaterLoading)return;
- blenderWaterLoading=true;
- loadWorldAsset('environment','water_tile',null,gltf=>{
-  gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse(mesh=>{
-   if(mesh.isMesh&&!blenderWaterGeometry){
-    blenderWaterGeometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-    blenderWaterGeometry.scale(.125,.125,.125);blenderWaterGeometry.computeVertexNormals();
-   }
-  });
-  if(blenderWaterGeometry&&chunk&&worldGroup)drawChunk();
- },()=>{});
-}
+const environmentNames=['broadleaf','conifer','sapling','boulder'];
 let environmentRequestStarted=false;
 function loadEnvironmentModels(){
  if(environmentRequestStarted)return;environmentRequestStarted=true;
- loadBlenderWaterAsset();
  for(const name of environmentNames){
   loadWorldAsset('environment',name,'./environment/'+name+'.glb',gltf=>{
    gltf.scene.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=false;
@@ -3508,15 +3490,6 @@ function loadEnvironmentModels(){
   },e=>console.warn('Décor 3D de secours pour '+name,e));
  }
 }
-const groundDetail=new THREE.TextureLoader().load('./environment/ground-detail.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});
-groundDetail.wrapS=groundDetail.wrapT=THREE.RepeatWrapping;groundDetail.colorSpace=THREE.SRGBColorSpace;
-groundDetail.anisotropy=8;
-const premiumGround=new THREE.TextureLoader().load('./environment/forest-floor-v43.webp',()=>{if(chunk&&worldGroup)drawChunk()},undefined,()=>{});
-premiumGround.wrapS=premiumGround.wrapT=THREE.RepeatWrapping;premiumGround.colorSpace=THREE.SRGBColorSpace;premiumGround.anisotropy=8;
-const groundNormal=new THREE.TextureLoader().load('./environment/ground-normal.webp',()=>{if(chunk&&worldGroup)drawChunk();},undefined,()=>{});
-groundNormal.wrapS=groundNormal.wrapT=THREE.RepeatWrapping;groundNormal.colorSpace=THREE.NoColorSpace;
-
-
 let modelsRequested=false;
 const requestedBuildings=new Set();
 function ensureBuildingModel(id){
@@ -4058,90 +4031,62 @@ function decorateRaceArchitecture(group,kind,race){
 }
 
 function rng(x,y){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
-function drawChunk(){if(!chunk||!worldGroup)return;worldGroup.clear();windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
+let landscapeVisuals=[];
+function drawChunk(){if(!chunk||!worldGroup)return;
+for(const mesh of landscapeVisuals){
+ if(mesh.isInstancedMesh)mesh.dispose();
+ else{mesh.geometry.dispose();mesh.material.dispose()}
+}
+landscapeVisuals=[];
+worldGroup.clear();windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
 const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
- .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const byBiome=new Map();const treeByType=new Map();const dummy=new THREE.Object3D();let knownCount=0;
+ .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const dummy=new THREE.Object3D();let knownCount=0;
 // V37 : terrain continu. Les 32x32 cellules partagent visuellement leurs angles,
 // tout en préservant le brouillard de guerre individuel et le choix précis des parcelles.
-const positions=[],colors3d=[],uvs=[],triTiles=[],worldColor=new THREE.Color();
+const positions=[],colors3d=[],triTiles=[],terrainData=[];
+const worldColor=new THREE.Color();
 const hSample=(ix,iy)=>{const a=clamp(Math.floor(ix),0,31),b=clamp(Math.floor(iy),0,31);return Number(height[b][a])||1};
 const cornerHeight=(cx,cy)=>{let total=0;for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++)total+=hSample(cx+dx,cy+dz);return .16+total/4*.29};
-const vcolor=(x,y,known,type)=>{if(!known)return new THREE.Color().setHSL(.31,.12,.34+rng(x,y)*.024);const col=new THREE.Color(colors[type]||0x73965e);col.multiplyScalar(.85+rng(x*3+13,y*7+4)*.22);return col};
+const terrain=createWorldTerrain(chunk,discovered,cornerHeight);
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32,known=discovered.has(x+','+y),type=known?chunk.types[ly][lx]:'fog';
  if(known)knownCount++;
- const a=cornerHeight(lx,ly),b=cornerHeight(lx+1,ly),c=cornerHeight(lx,ly+1),d=cornerHeight(lx+1,ly+1);
- const tile={x,y,type,known},base=vcolor(x,y,known,type),steps=3;
+ const tile={x,y,type,known},steps=3;
  for(let j=0;j<steps;j++)for(let i=0;i<steps;i++){
-  const make=(fx,fz)=>{let yy=a*(1-fx)*(1-fz)+b*fx*(1-fz)+c*(1-fx)*fz+d*fx*fz;
-   if(known&&type!=='water')yy+=(rng(x*21+Math.floor(fx*9),y*13+Math.floor(fz*9))-.5)*.055*Math.sin(Math.PI*fx)*Math.sin(Math.PI*fz);
-   if(type==='water')yy-=.09;return [lx-16+fx,yy,ly-16+fz]};
+  const make=(fx,fz)=>[lx-16+fx,terrain.sample(lx+fx,ly+fz).y,ly-16+fz];
   const x0=i/steps,x1=(i+1)/steps,z0=j/steps,z1=(j+1)/steps;
   const v=[make(x0,z0),make(x1,z0),make(x0,z1),make(x1,z0),make(x1,z1),make(x0,z1)];
-  for(let k=0;k<6;k++){positions.push(...v[k]);uvs.push((v[k][0]+16)/2,(v[k][2]+16)/2);const variation=.96+rng(x*31+i*7+k,y*19+j*13)*.075;const col=base.clone().multiplyScalar(variation);colors3d.push(col.r,col.g,col.b)}
+  for(let k=0;k<6;k++){
+   positions.push(...v[k]);
+   const gx=v[k][0]+16,gz=v[k][2]+16;
+   const sample=terrain.sample(gx,gz);
+   terrainData.push(sample.distance,known?sample.visibility:0);
+   terrain.colorAt(gx,gz,known,worldColor);
+   colors3d.push(worldColor.r,worldColor.g,worldColor.b);
+  }
   triTiles.push(tile,tile);
  }
 }
-const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeVertexNormals();
-const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:premiumGround,normalMap:groundNormal,normalScale:new THREE.Vector2(.34,.34),roughness:.96,metalness:0,side:THREE.DoubleSide});
-const ground=new THREE.Mesh(geometry,groundMat);ground.userData.tiles=triTiles;ground.receiveShadow=true;worldGroup.add(ground);rayTargets.push(ground);
-// Soft water highlights: only discovered water tiles. Instanced meshes keep mobile draw calls low.
-// These overlays do not intercept ground picking or reveal undiscovered terrain.
-const waterCells=[];
-for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
- const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;
- if(discovered.has(wx+','+wy)&&chunk.types?.[ly]?.[lx]==='water')waterCells.push({lx,ly,wx,wy});
-}
-if(waterCells.length){
- const waterMaterial=blenderWaterGeometry?
-  new THREE.MeshStandardMaterial({color:0x5ca7ba,roughness:.27,metalness:.06,
-    transparent:true,opacity:.56,depthWrite:false,side:THREE.DoubleSide}):
-  new THREE.MeshBasicMaterial({color:0x6daaa3,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
- if(blenderWaterGeometry){
-  // GPU wave displacement keeps a single instanced draw call on mobile.
-  waterMaterial.onBeforeCompile=shader=>{
-   const wave={value:0};shader.uniforms.uFlowTime=wave;waterWaveTimes.push(wave);
-   shader.vertexShader=shader.vertexShader.replace('#include <common>',
-    '#include <common>\nuniform float uFlowTime;');
-   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\ntransformed.y += 0.012 * sin(position.x*17.0 + uFlowTime*.85) + 0.008 * cos(position.z*14.0 - uFlowTime*.7);');
-  };
- }
- const waterSurface=new THREE.InstancedMesh(blenderWaterGeometry||new THREE.PlaneGeometry(1.015,1.015),waterMaterial,waterCells.length);
- const waterTransform=new THREE.Object3D();
- const waterTint=new THREE.Color();
- waterCells.forEach(({lx,ly,wx,wy},i)=>{
-  waterTransform.position.set(lx-15.5,cornerHeight(lx+.5,ly+.5)-.065,ly-15.5);
-  waterTransform.rotation.set(blenderWaterGeometry?0:-Math.PI/2,0,0);
-  waterTransform.scale.set(1,1,1);waterTransform.updateMatrix();
-  waterSurface.setMatrixAt(i,waterTransform.matrix);
-  waterTint.setHex(rng(wx,wy)>.5?0x84b9b1:0x72a9ac);
-  waterSurface.setColorAt(i,waterTint);
- });
- waterSurface.instanceMatrix.needsUpdate=true;
- if(waterSurface.instanceColor)waterSurface.instanceColor.needsUpdate=true;
- waterSurface.frustumCulled=false;waterSurface.renderOrder=1;worldGroup.add(waterSurface);
-}
-const mist=new THREE.Mesh(new THREE.PlaneGeometry(32,32),new THREE.MeshBasicMaterial({color:0xbed0c1,transparent:true,opacity:.045,depthWrite:false}));
-mist.rotation.x=-Math.PI/2;mist.position.y=.05; // Atmospheric fog handles distant fading; avoid a flat overlay plane.
+const geometry=new THREE.BufferGeometry();
+geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));
+geometry.setAttribute('worldTerrain',new THREE.Float32BufferAttribute(terrainData,2));
+geometry.computeVertexNormals();
+const riverTime={value:0};
+waterWaveTimes.push(riverTime);
+const ground=new THREE.Mesh(geometry,makeWorldGround(chunk,riverTime));
+ground.userData.tiles=triTiles;
+ground.receiveShadow=true;
+worldGroup.add(ground);
+rayTargets.push(ground);
+landscapeVisuals.push(ground);
 // V49: race-specific GLB ornamentation around explored settlements.
 // V43 premium surroundings: props are strictly visual, restricted to discovered tiles.
 // High quality on desktop, reduced object budgets on battery-powered devices.
 const detailGroup=new THREE.Group();worldGroup.add(detailGroup);
-const earthMat=new THREE.MeshStandardMaterial({color:0x8b704b,map:groundDetail,roughness:1,polygonOffset:true,polygonOffsetFactor:-2});
 const twigMat=surfaceTexture('bark'),basketMat=surfaceTexture('wattle');
 const jarMat=new THREE.MeshStandardMaterial({color:0xb1805d,roughness:.97});
-const pathMat=new THREE.MeshStandardMaterial({color:0xa58b65,map:groundDetail,transparent:true,opacity:.88,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-3});
-function surfaceY(fx,fz){const gx=fx+16,gz=fz+16;return cornerHeight(gx,gz)}
-function createPathPoint(ax,az,bx,bz,k){
- const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);if(len<.08)return;
- const width=.35+Math.min(.12,len*.035);const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,len),pathMat);
- mesh.rotation.x=-Math.PI/2;
- mesh.position.set((ax+bx)/2,surfaceY((ax+bx)/2,(az+bz)/2)+.026,(az+bz)/2);
- mesh.rotateOnWorldAxis(new THREE.Vector3(0,1,0),-Math.atan2(dx,dz));
- detailGroup.add(mesh);
-}
 function addSettlementProps(b,lx,ly,h){
  const x=lx-15.5,z=ly-15.5,seed=rng(b.x*9,b.y*7);
  if(['hut','chief','work','store','sawmill','reservoir','quarry'].includes(b.kind)){
@@ -4161,23 +4106,33 @@ function addVillagePaths(){
  if(!homes.length)return;
  // A short network of rustic footpaths, using only currently visible and discovered cells.
  const hub=homes.find(b=>b.kind==='chief')||homes[0];
+ const trails=[];
  const max=activeGraphics==='mobile'?8:20;
  let pathCount=0;
  for(const b of homes){if(b===hub||pathCount>=max)continue;
   const dx=b.x-hub.x,dz=b.y-hub.y,dist=Math.hypot(dx,dz);
   if(dist>8||dist<.8)continue;
-  const segments=Math.max(2,Math.ceil(dist*3));let ok=true;
-  for(let i=0;i<=segments;i++){const fx=hub.x+dx*i/segments,fz=hub.y+dz*i/segments;
-   if(!discovered.has(Math.round(fx)+','+Math.round(fz))){ok=false;break}}
-  if(!ok)continue;
-  for(let i=0;i<segments;i++){
-   const t=i/segments,u=(i+1)/segments;
-   const wiggle=Math.sin(t*Math.PI)*(.1+rng(b.x,b.y)*.07);
-   const p=(s)=>[hub.x+dx*s+Math.sin(s*5)*wiggle,hub.y+dz*s+Math.cos(s*4)*wiggle];
-   const a=p(t),c=p(u);
-   createPathPoint(a[0]-chunk.cx*32-15.5,a[1]-chunk.cy*32-15.5,c[0]-chunk.cx*32-15.5,c[1]-chunk.cy*32-15.5,i)
-  }pathCount++
+  let ok=true;
+  const rows=[],steps=Math.ceil(dist*9);
+  for(let i=0;i<=steps;i++){
+   const t=i/steps,wiggle=Math.sin(t*Math.PI)*Math.sin(t*7.1)*.19;
+   const px=hub.x-chunk.cx*32+.5+dx*t-dz/dist*wiggle;
+   const pz=hub.y-chunk.cy*32+.5+dz*t+dx/dist*wiggle;
+   const width=.31+.08*Math.sin(t*12+b.x*.5);
+   const row=[];
+   for(const across of [-.5,-.25,0,.25,.5]){
+    const x=px-dz/dist*width*across,z=pz+dx/dist*width*across;
+    const biome=terrain.biome(Math.floor(x),Math.floor(z));
+    if(!biome||biome==='water'){ok=false;break}
+    row.push([x-16,terrain.pathSurface(x,z)+.017,z-16,.90+.18*rng(x*15,z*14)]);
+   }
+   if(!ok)break;
+   rows.push(row);
+  }
+  if(ok){trails.push(rows);pathCount++}
  }
+ const paths=makeWorldPaths(trails);
+ if(paths){detailGroup.add(paths);landscapeVisuals.push(paths)}
 }
 
 // V41: textured trees, saplings and boulders, visible only on explored terrain.
@@ -4243,20 +4198,6 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  }
  if(['grass','drygrass','marsh'].includes(type)&&n>.94){placeNature('sapling',lx-15.5,h,ly-15.5,.26+n*.06,n*6.28)}
  if(['rock','highland','snowrock'].includes(type)&&n>.49){placeNature('boulder',lx-15.5+(n-.5)*.4,h-.06,ly-15.5,.38+n*.21,n*6.28)}
- if(blender3DPreview){
-  // Deterministic plant details, budgeted for mobile and never affecting gameplay.
-  const extra=rng(x*37+7,y*41+11);
-  const px=lx-15.5+(extra-.5)*.40,pz=ly-15.5+(n-.5)*.45;
-  if(environmentModels.has('bush')&&['forest','pine','rainforest','scrub'].includes(type)&&extra>.88)
-   placeNature('bush',px,h,pz,.34,extra*6.28);
-  else if(environmentModels.has('reeds')&&type==='marsh'&&extra>.84)
-   placeNature('reeds',px,h,pz,.38,extra*6.28);
-  else if(environmentModels.has('flowers')&&['grass','drygrass'].includes(type)&&extra>.90)
-   placeNature('flowers',px,h,pz,.25,extra*6.28);
-  else if(environmentModels.has('grass_clump')&&['grass','drygrass','marsh'].includes(type)&&extra>.77)
-   placeNature('grass_clump',px,h,pz,.28,extra*6.28);
- }
-
 }
 // Building yards: subtle footpaths, respecting fog-of-war and grid picking.
 const soilMat=new THREE.MeshStandardMaterial({color:0x816a4b,roughness:1,transparent:true,opacity:.85,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
@@ -4269,73 +4210,67 @@ for(const b of chunk.buildings){if(String(b.player_id)!==String(player.id))conti
 // V55 : les plantes sauvages réellement récoltables sont placées selon les
 // gisements renvoyés par le serveur. Les herbes d'ambiance restent décoratives.
 const plants=(chunk.natural||[]).filter(n=>n.kind==='food'&&Number(n.remaining)>0);
-if(plants.length){
- const foliage=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.19,1),
-  material(0x577c4b),plants.length);
- const berries=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.040,1),
-  material(0xb8a66c),plants.length);
- let idx=0;
+{
+ const {geometry,material}=worldPlantMeshes();
+ const scatter={berry:[],fern:[],flower:[],mushroom:[],reed:[]};
+ const cap=activeGraphics==='mobile'?{fern:85,flower:46,mushroom:26,reed:40}:{fern:160,flower:78,mushroom:45,reed:68};
+ const addPlant=(kind,x,z,size,angle)=>{
+  if(scatter[kind].length>=(cap[kind]??Infinity))return;
+  scatter[kind].push({x,z,size,angle});
+ };
  for(const p of plants){
-  const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;
-  if(lx<0||ly<0||lx>=32||ly>=32)continue;
-  const h=cornerHeight(lx+.5,ly+.5),px=lx-15.5,pz=ly-15.5;
-  dummy.position.set(px+(rng(p.x,p.y)-.5)*.24,h+.105,pz+(rng(p.y,p.x)-.5)*.24);dummy.scale.set(.72,.48,.72);dummy.rotation.set(0,rng(p.x,p.y)*6.28,0);
-  dummy.updateMatrix();foliage.setMatrixAt(idx,dummy.matrix);
-  dummy.position.set(px+.08,h+.17,pz+.04);dummy.scale.set(.7,.7,.7);
-  dummy.updateMatrix();berries.setMatrixAt(idx,dummy.matrix);idx++;
+  const px=p.x-chunk.cx*32,pz=p.y-chunk.cy*32;
+  const biome=terrain.biome(px,pz);
+  if(!biome||biome==='water')continue;
+  const n=rng(p.x,p.y);
+  addPlant('berry',px+.42+n*.16,pz+.45+rng(p.y,p.x)*.11,.75+n*.38,n*Math.PI*2);
  }
- foliage.count=idx;berries.count=idx;
- foliage.instanceMatrix.needsUpdate=true;berries.instanceMatrix.needsUpdate=true;
- worldGroup.add(foliage,berries);
-}
-// Premium mobile vegetation: one draw call per instanced mesh, biome-tinted blades.
-// Decorative only: discovered/undiscovered rules and resource gathering are unchanged.
-// Visual V2: low, natural ground cover instead of thousands of triangular spikes.
-const mobileVegetation=activeGraphics==='mobile';
-const grassBudget=mobileVegetation?680:1250,flowerBudget=mobileVegetation?40:90;
-const bladeGeo=new THREE.IcosahedronGeometry(.15,0),bladeMat=material(0xffffff),flowerMat=material(0xffffff);
-const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,grassBudget);
-const flowers=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.075,0),flowerMat,flowerBudget);
-const grassShade=new THREE.Color(),flowerShade=new THREE.Color();
-const biomeVegetation={
- forest:0x5e8050,pine:0x55754c,rainforest:0x4d845d,grass:0x7ea35c,
- scrub:0x87945f,drygrass:0xb29b63,marsh:0x73966f,highland:0x8e9a72,
- tundra:0xa4ad85,desert:0xb8a77c
-};
-let gc=0,fc=0;
-for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
- const wx=lx+chunk.cx*32,wy=ly+chunk.cy*32;
- if(!discovered.has(wx+','+wy)||villageVisualClearance(wx,wy))continue;
- const biome=chunk.types[ly][lx];if(biome==='water'||biome==='snowrock')continue;
- const hh=.24+(Number(height[ly][lx])||1)*.27;
- const density=['forest','pine','rainforest'].includes(biome)?2:['grass','scrub','drygrass','marsh'].includes(biome)?1:0;
- for(let k=0;k<density&&gc<grassBudget;k++){
-  const r=rng(wx*11+k*17,wy*13+k*31),q=rng(wx*23+k*41,wy*29+k*7);
-  const sx=.43+r*.35,sy=.17+q*.17,sz=.43+q*.35;
-  dummy.position.set(lx-15.5+(r-.5)*.84,hh+.035,ly-15.5+(q-.5)*.84);
-  dummy.rotation.set(0,r*6.28,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();
-  grass.setMatrixAt(gc,dummy.matrix);
-  grassShade.setHex(biomeVegetation[biome]||0x7f9765).multiplyScalar(.92+.10*rng(wx+k*7,wy-k*9));
-  grass.setColorAt(gc++,grassShade);
-  if(fc<flowerBudget&&r>.965&&k===0&&['grass','drygrass','scrub'].includes(biome)){
-   dummy.position.y=hh+.065;dummy.scale.set(.32,.20,.32);dummy.updateMatrix();
-   flowers.setMatrixAt(fc,dummy.matrix);
-   flowerShade.setHex(q>.66?0xf2d28c:q>.33?0xe8d8c4:0xd9b2aa);
-   flowers.setColorAt(fc++,flowerShade);
+ const structures=[...(chunk.buildings||[]),...(chunk.constructionSites||[])];
+ const inYard=(x,z)=>structures.some(b=>{
+  const dx=x-(b.x-chunk.cx*32+.5),dz=z-(b.y-chunk.cy*32+.5);
+  return dx*dx+dz*dz<(b.kind==='chief'?2.0:1.04);
+ });
+ for(let lz=0;lz<32;lz++)for(let lx=0;lx<32;lx++){
+  const biome=terrain.biome(lx,lz);
+  if(!['grass','drygrass','forest','pine','rainforest','scrub','marsh'].includes(biome))continue;
+  const wx=lx+chunk.cx*32, wz=lz+chunk.cy*32;
+  const seed=rng(wx*3.1+18,wz*7.8+19),angle=seed*Math.PI*2;
+  const patch=.5+.5*Math.sin(wx*.57+Math.sin(wz*.49)*1.7);
+  const x=lx+.24+.52*rng(wx*9+17,wz*12+6),z=lz+.22+.55*rng(wz*13+2,wx*8+9);
+  if(inYard(x,z))continue;
+  const wet=terrain.sample(x,z).distance;
+  if(wet>-.36&&wet<-.065&&seed>.27){
+   addPlant('reed',x,z,.76+seed*.53,angle);
+   continue;
+  }
+  if(seed<.25+patch*.47){
+   const kind=seed<.12?'flower':seed<.21?'mushroom':'fern';
+   addPlant(kind,x,z,.64+patch*.50,angle);
+   const otherX=x+.19*Math.cos(angle),otherZ=z+.19*Math.sin(angle);
+   if(seed<.24&&otherX>lx+.07&&otherX<lx+.93&&otherZ>lz+.07&&otherZ<lz+.93&&!inYard(otherX,otherZ)){
+    addPlant('fern',otherX,otherZ,.51+patch*.22,angle+1.6);
+   }
   }
  }
+ for(const [kind,instances] of Object.entries(scatter)){
+  if(!instances.length)continue;
+  const mesh=new THREE.InstancedMesh(geometry[kind],material,instances.length);
+  for(const [i,{x,z,size,angle}] of instances.entries()){
+   dummy.position.set(x-16,terrain.pathSurface(x,z)-.009,z-16);
+   dummy.rotation.set(0,angle,0);dummy.scale.setScalar(size);dummy.updateMatrix();
+   mesh.setMatrixAt(i,dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.receiveShadow=true;
+  worldGroup.add(mesh);landscapeVisuals.push(mesh);
+ }
 }
-grass.count=gc;flowers.count=fc;
-grass.instanceMatrix.needsUpdate=true;flowers.instanceMatrix.needsUpdate=true;
-if(grass.instanceColor)grass.instanceColor.needsUpdate=true;
-if(flowers.instanceColor)flowers.instanceColor.needsUpdate=true;
-grass.frustumCulled=false;flowers.frustumCulled=false;
-worldGroup.add(grass,flowers);
 let raceDecorCount=0;
 for(const b of chunk.buildings){
  const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;
  if(lx<0||ly<0||lx>=32||ly>=32)continue;
- const h=.25+(Number(height[ly][lx])||1)*.27,own=String(b.player_id)===String(player.id);
+ const h=terrain.pathSurface(lx+.5,ly+.5)+.013;
+ const own=String(b.player_id)===String(player.id);
  const race=b.race||(own?player.race:'human');
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level);
  if(discovered.has(b.x+','+b.y)&&!(blender3DPreview&&race==='fairy'&&b.kind==='hut')){

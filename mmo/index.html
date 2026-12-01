@@ -1716,7 +1716,7 @@ body{background:#0b1c16}
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
-import { createWorldTerrain,makeWorldGround,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=1';
+import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=2';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=.98,camDist=15.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
@@ -2454,7 +2454,9 @@ if(qualityControl){qualityControl.value=localStorage.getItem('metropolis_graphic
  localStorage.setItem('metropolis_graphics_v42',qualityControl.value);applyGraphics();status('🎨 Qualité '+qualityControl.options[qualityControl.selectedIndex].text+' appliquée.');
 });}
 const waterWaveTimes=[];
+const mistTime={value:0},mistOrigin=new THREE.Vector2();
 function animateEnvironment(dt){
+ mistTime.value=dt;
  for(const uniform of waterWaveTimes)uniform.value=dt;
  // Rotation subtile des arbres (racines fixes) ; pas de mouvement de ressources cachées.
  if(activeGraphics!=='mobile')for(const a of windActors){a.g.rotation.z=Math.sin(dt*a.speed+a.phase)*a.amplitude;
@@ -2562,8 +2564,8 @@ function animateCaravans(){
  }
 }
 
-function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.46));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();// Neutral hills outside the playable sector: no hidden biome or resource is revealed.
-const backdropGeo=new THREE.PlaneGeometry(120,120,70,70);backdropGeo.rotateX(-Math.PI/2);const bgPos=backdropGeo.attributes.position;const bgColors=[];const bgC=new THREE.Color();for(let i=0;i<bgPos.count;i++){const x=bgPos.getX(i),z=bgPos.getZ(i);const wave=Math.sin(x*.115)*Math.cos(z*.14)*.52+Math.sin(z*.29+x*.12)*.17;bgPos.setY(i,-.65+wave);bgC.setHSL(.31,.28,.18+(wave+.69)*.030);bgColors.push(bgC.r,bgC.g,bgC.b)}backdropGeo.setAttribute('color',new THREE.Float32BufferAttribute(bgColors,3));backdropGeo.computeVertexNormals();const base=new THREE.Mesh(backdropGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));base.receiveShadow=true;scene.add(base);worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
+function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.46));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();
+scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
    // Use the same server-synchronized world clock as the tribe HUD.
    // Keep the map readable at night while giving dawn, daylight and night distinct moods.
    const clock=village?.world;
@@ -4048,6 +4050,7 @@ const positions=[],colors3d=[],triTiles=[],terrainData=[];
 const worldColor=new THREE.Color();
 const hSample=(ix,iy)=>{const a=clamp(Math.floor(ix),0,31),b=clamp(Math.floor(iy),0,31);return Number(height[b][a])||1};
 const cornerHeight=(cx,cy)=>{let total=0;for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++)total+=hSample(cx+dx,cy+dz);return .16+total/4*.29};
+mistOrigin.set(chunk.cx*32+16,chunk.cy*32+16);
 const terrain=createWorldTerrain(chunk,discovered,cornerHeight);
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32,known=discovered.has(x+','+y),type=known?chunk.types[ly][lx]:'fog';

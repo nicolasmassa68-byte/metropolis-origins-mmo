@@ -47,14 +47,15 @@ export function createWorldTerrain(chunk,discovered,cornerHeight) {
   const c=corner(ix,iy+1),d=corner(ix+1,iy+1);
   const surface=u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
   const distance=coastline(x,y);
-  let nearestFog=.34;
+  const fadeWidth=.74;
+  let nearestFog=fadeWidth;
   if(!get(ix,iy))nearestFog=0;
   else for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
    if(get(ix+dx,iy+dy))continue;
    const ex=x-clamp(x,ix+dx,ix+dx+1),ey=y-clamp(y,iy+dy,iy+dy+1);
    nearestFog=Math.min(nearestFog,Math.hypot(ex,ey));
   }
-  const visibility=ease(nearestFog/.34);
+  const visibility=ease(nearestFog/fadeWidth);
   const worldX=x+chunk.cx*SIZE, worldY=y+chunk.cy*SIZE;
   const wash=Math.sin(worldX*9.3+Math.sin(worldY*4.9))*Math.cos(worldY*7.7+worldX*1.6)*.035;
   const bank=ease(clamp((distance+wash+.21)/.39,0,1));
@@ -92,9 +93,23 @@ export function createWorldTerrain(chunk,discovered,cornerHeight) {
  return {sample,colorAt,pathSurface,biome:get};
 }
 
+const landNoiseSource=`
+   float landHash(vec2 p){
+    vec3 q=fract(vec3(p.xyx)*.1031);
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+   }
+   float landNoise(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.0-2.0*f);
+    return mix(mix(landHash(i),landHash(i+vec2(1.,0.)),f.x),
+     mix(landHash(i+vec2(0.,1.)),landHash(i+vec2(1.,1.)),f.x),f.y);
+   }
+`;
+
 export function makeWorldGround(chunk,time) {
  const material=new THREE.MeshStandardMaterial({
-  vertexColors:true,roughness:.88,side:THREE.DoubleSide
+  vertexColors:true,roughness:.88,side:THREE.DoubleSide,transparent:true,forceSinglePass:true
  });
  material.onBeforeCompile=shader=>{
   shader.uniforms.uWorldTime=time;
@@ -110,23 +125,15 @@ export function makeWorldGround(chunk,time) {
    uniform float uWorldTime;
    varying vec2 vWorldWorld;
    varying vec2 vWorldTerrain;
-   float landHash(vec2 p){
-    vec3 q=fract(vec3(p.xyx)*.1031);
-    q+=dot(q,q.yzx+33.33);
-    return fract((q.x+q.y)*q.z);
-   }
-   float landNoise(vec2 p){
-    vec2 i=floor(p),f=fract(p);
-    f=f*f*(3.0-2.0*f);
-    return mix(mix(landHash(i),landHash(i+vec2(1.,0.)),f.x),
-     mix(landHash(i+vec2(0.,1.)),landHash(i+vec2(1.,1.)),f.x),f.y);
-   }
+   ${landNoiseSource}
   `).replace('#include <color_fragment>',`#include <color_fragment>
+   float known=vWorldTerrain.y;
+   if(known<=0.001)discard;
    vec2 p=vWorldWorld;
    float large=landNoise(p*.47);
    float shapes=landNoise(p*2.65);
    float grain=landNoise(p*15.);
-   float known=vWorldTerrain.y;
+   diffuseColor.a*=smoothstep(0.,.98,known+(shapes-.5)*known*(1.-known)*1.3);
    float shore=vWorldTerrain.x+(shapes-.5)*.11;
    float wet=smoothstep(-.33,.012,shore)*known;
    float river=smoothstep(-.040,.041,shore)*known;
@@ -146,6 +153,40 @@ export function makeWorldGround(chunk,time) {
    roughnessFactor=mix(roughnessFactor,.41,river);`);
  };
  return material;
+}
+
+export function makeWorldMist(skyColor,time,origin) {
+ const material=new THREE.MeshBasicMaterial({toneMapped:false});
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.uMistSky={value:skyColor};
+  shader.uniforms.uMistTime=time;
+  shader.uniforms.uMistOrigin={value:origin};
+  shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+   uniform vec2 uMistOrigin;
+   varying vec2 vMistPosition;`).replace('#include <begin_vertex>',`#include <begin_vertex>
+   vMistPosition=position.xz+uMistOrigin;`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+   uniform vec3 uMistSky;
+   uniform float uMistTime;
+   varying vec2 vMistPosition;
+   ${landNoiseSource}
+  `).replace('#include <color_fragment>',`#include <color_fragment>
+   vec2 drift=vec2(uMistTime*.034,-uMistTime*.021);
+   vec2 p=vMistPosition*vec2(.115,.082);
+   vec2 flow=vec2(landNoise(p+drift),landNoise(p.yx-drift+vec2(25.3,1.7)));
+   float clouds=landNoise(p+flow*1.25-drift);
+   float wisps=landNoise(p*2.35+flow*.63+drift);
+   float mist=smoothstep(.15,.83,clouds*.77+wisps*.23);
+   vec3 tint=mix(vec3(.091,.123,.127),uMistSky,.48);
+   diffuseColor.rgb=tint*mix(.73,1.18,mist);
+  `);
+ };
+ const geometry=new THREE.PlaneGeometry(340,340);
+ geometry.rotateX(-Math.PI/2);
+ const mesh=new THREE.Mesh(geometry,material);
+ mesh.name='ExplorationMist';
+ mesh.position.y=-.25;
+ return mesh;
 }
 
 function colored(geometry,color) {

@@ -37,7 +37,9 @@ const path=require('node:path');
      throw Error(gl.getProgramInfoLog(program)+' '+gl.getShaderInfoLog(vertex)+' '+gl.getShaderInfoLog(fragment));
     };
     scene=new THREE.Scene();
-    scene.background=new THREE.Color(0x687363);
+    scene.background=new THREE.Color().setRGB(.28,.36,.33);
+    scene.fog=new THREE.FogExp2(scene.background,.0045);
+    scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));
     scene.add(new THREE.HemisphereLight(0xffeed5,0x455744,1.75));
     const sun=new THREE.DirectionalLight(0xffd6a4,2.4);
     sun.position.set(-5,12,8);sun.castShadow=true;
@@ -82,6 +84,29 @@ const path=require('node:path');
     drawChunk();
     renderer.render(scene,camera);
    };
+   window.checkMistAtZoomOut=()=>{
+    camDist=40;camElev=1.26;
+    updateCam();
+    camera.updateMatrixWorld();
+    const ground=rayTargets[0],gl=renderer.getContext();
+    const samples=[[-15.7,0],[-15,0],[-14,-9],[15.7,0],[16.4,0],[15,9]].map(([x,z])=>
+     new THREE.Vector3(x,.48,z).project(camera)).filter(v=>Math.abs(v.x)<.96&&Math.abs(v.y)<.96);
+    if(samples.length<4)throw Error('Zoomed-out sector edges not in shot');
+    const capture=()=>{
+     renderer.render(scene,camera);
+     return samples.map(({x,y})=>{
+      const rgba=new Uint8Array(4);
+      gl.readPixels(Math.floor((x+1)*gl.drawingBufferWidth/2),Math.floor((y+1)*gl.drawingBufferHeight/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+      return rgba.join(',');
+     }).join('|');
+    };
+    const visible=capture();
+    ground.visible=false;
+    const backgroundOnly=capture();
+    ground.visible=true;
+    capture();
+    if(visible!==backgroundOnly)throw Error('A hidden sector surface is still visible at max zoom');
+   };
    window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2');
   `;
   await route.fulfill({response,body:html.replace('</script><script src="start-tutorial.js',fixture+'</script><script src="start-tutorial.js')});
@@ -97,6 +122,9 @@ const path=require('node:path');
  await page.evaluate(()=>window.finishLandscapeFixture());
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-landscape.png'});
  console.log('PASS: shared landscape and tile picking in the six civilizations');
+ await page.evaluate(()=>window.checkMistAtZoomOut());
+ await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-world-mist.png'});
+ console.log('PASS: no unexplored sector edges at maximum zoom');
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.querySelector('#model').options.length===138);
  const cases=[

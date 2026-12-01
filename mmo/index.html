@@ -3617,7 +3617,7 @@ function ensureBuildingModel(id){
    const field=(fairyGatherLevel||fairyWorkLevel)&&gltf.__blenderStaged?model.getObjectByName(fairyWorkLevel?'FairyAlchemyWorkshop':'FairyMushroomField'):null;
    if(field){
     const bounds=new THREE.Box3().setFromObject(field);
-    const fieldScale=fairyWorkLevel?.36:.415;
+    const fieldScale=fairyWorkLevel ? .48 : .415;
     model.scale.setScalar(fieldScale);
     model.position.y=-bounds.min.y*fieldScale;
    }else if(lily){
@@ -4503,10 +4503,9 @@ for(const site of chunk.constructionSites||[]){
 }
 for(const p of chunk.settlements){
  const lx=p.x-chunk.cx*32,ly=p.y-chunk.cy*32;
- const own=String(p.id)===String(player.id);
- const marker=addMesh(worldGroup,cone,material(own?0xffca69:0x73c2f2),lx-15.5,3.35,ly-15.5,.40,.78,.40);
- marker.rotation.z=Math.PI;
- if(!own){
+ if(String(p.id)!==String(player.id)){
+  const marker=addMesh(worldGroup,cone,material(0x73c2f2),lx-15.5,3.35,ly-15.5,.40,.78,.40);
+  marker.rotation.z=Math.PI;
   // Étiquette 3D réservée aux villages réellement découverts dans ce secteur.
   const textCanvas=document.createElement('canvas');textCanvas.width=512;textCanvas.height=96;
   const ctx=textCanvas.getContext('2d');

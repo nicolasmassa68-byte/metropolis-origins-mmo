@@ -15,7 +15,7 @@ def expected():
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather') for n in range(1,6)]
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work') for n in range(1,6)]
   +[f'models/fairy_citizen_v2_{v}.glb' for v in VARIANTS])
 def validate(path):
  content=path.read_bytes()
@@ -29,6 +29,8 @@ def validate(path):
  except Exception as e:return False,'corrupted glTF JSON: '+str(e)
  if not model.get('meshes'):return False,'no visible meshes'
  if not model.get('materials'):return False,'no materials'
+ if path.name.startswith('fairy_work_level_') and not any(n.get('name')=='FairyAlchemyWorkshop' for n in model.get('nodes',[])):
+  return False,'missing fairy alchemy workshop mesh'
  if path.name.startswith('fairy_gather_level_'):
   if not any(n.get('name')=='FairyMushroomField' for n in model.get('nodes',[])):
    return False,'missing fairy mushroom field mesh'

@@ -13,9 +13,9 @@ const path=require('node:path');
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===157,{timeout:45000}).catch(()=>{});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===162,{timeout:45000}).catch(()=>{});
  const total=await page.locator('#model option').count();
- if(total!==157)throw Error('Viewer catalog expected 157 assets, found '+total+' status '+await page.locator('#status').innerText());
+ if(total!==162)throw Error('Viewer catalog expected 162 assets, found '+total+' status '+await page.locator('#status').innerText());
  fs.mkdirSync('blender-browser-screenshots',{recursive:true});
  // Representative visual cases across all six civilizations, plus world assets.
  // Exercise drawChunk with the same sector and assets viewed by each civilization.
@@ -62,7 +62,8 @@ const path=require('node:path');
      buildings:[{id:1,player_id:1,x:13,y:14,kind:'chief',race:'fairy',level:5},
       {id:2,player_id:1,x:15,y:16,kind:'hut',race:'fairy',level:2},
       {id:3,player_id:1,x:10,y:15,kind:'reservoir',race:'fairy',level:5},
-      {id:4,player_id:1,x:12,y:18,kind:'gather',race:'fairy',level:5}]};
+      {id:4,player_id:1,x:12,y:18,kind:'gather',race:'fairy',level:5},
+      {id:5,player_id:1,x:13,y:19,kind:'work',race:'fairy',level:5}]};
     let previous='';
     for(const [observer,race] of raceIds.entries()){
      player={id:observer+1,x:13,y:14,race};
@@ -109,11 +110,16 @@ const path=require('node:path');
     capture();
     if(visible!==backgroundOnly)throw Error('A hidden sector surface is still visible at max zoom');
    };
-   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2')&&animatedBuildingClips.has('fairy_chief_level_5')&&neolithicModels.has('fairy_reservoir_level_5')&&neolithicModels.get('fairy_gather_level_5')?.getObjectByName('FairyMushroomField');
+   window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2')&&animatedBuildingClips.has('fairy_chief_level_5')&&neolithicModels.has('fairy_reservoir_level_5')&&neolithicModels.get('fairy_gather_level_5')?.getObjectByName('FairyMushroomField')&&neolithicModels.get('fairy_work_level_5')?.getObjectByName('FairyAlchemyWorkshop');
    window.checkFairyGather=async()=>{
     if(!worldGroup.getObjectByName('FairyMushroomField'))throw Error('Mushroom field missing from the actual game');
     const card=await constructionPreviewModel('gather','fairy');
     if(!card.getObjectByName('FairyMushroomField'))throw Error('Construction card requested the old model');
+    if(!worldGroup.getObjectByName('FairyAlchemyWorkshop'))throw Error('Workshop missing from the actual game');
+    const workshop=await constructionPreviewModel('work','fairy');
+    if(!workshop.getObjectByName('FairyAlchemyWorkshop'))throw Error('Construction card requested the old workshop model');
+    const thumbnail=await fetch('./art/fairy-work-level-1.png');
+    if(!thumbnail.ok||!(await thumbnail.blob()).type.includes('image/png'))throw Error('Workshop thumbnail missing');
     const image=await fetch('./art/fairy-gather-level-1.png');
     if(!image.ok||!(await image.blob()).type.includes('image/png'))throw Error('Construction thumbnail missing');
    };
@@ -214,7 +220,7 @@ const path=require('node:path');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-world-mist.png'});
  console.log('PASS: no unexplored sector edges at maximum zoom');
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===157);
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===162);
  const cases=[
   'models/human_citizen_male.glb','models/dwarf_citizen_male.glb',
   'models/elf_citizen_female.glb','models/dragon_citizen_male.glb',
@@ -222,7 +228,7 @@ const path=require('node:path');
   ...['male','female','child_male','child_female'].map(v=>'models/fairy_citizen_v2_'+v+'.glb'),
   'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
   'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
-  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb','models/fairy_reservoir_level_'+level+'.glb','models/fairy_gather_level_'+level+'.glb']),
+  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb','models/fairy_reservoir_level_'+level+'.glb','models/fairy_gather_level_'+level+'.glb','models/fairy_work_level_'+level+'.glb']),
   'animals/horse.glb','animals/rabbit.glb','environment/broadleaf.glb',
   'environment/conifer.glb','environment/water_tile.glb'
  ];

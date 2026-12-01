@@ -1851,7 +1851,7 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather'].includes(kind)?player?.race:'human');
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work'].includes(kind)?player?.race:'human');
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild){
    ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
@@ -3604,19 +3604,20 @@ function ensureBuildingModel(id){
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
+ const fairyWorkLevel=id?.startsWith('fairy_work_level_');
  const fairyGatherLevel=id?.startsWith('fairy_gather_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':id;
+ const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':id;
  loadWorldAsset('models',id,'./models/'+fallbackId+'.glb',gltf=>{
    const model=gltf.scene;
    const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
    const lily=fairyReservoirLevel&&gltf.__blenderStaged?model.getObjectByName('LilyBasin'):null;
    const water=lily?model.getObjectByName('ReservoirWater'):null;
-   const field=fairyGatherLevel&&gltf.__blenderStaged?model.getObjectByName('FairyMushroomField'):null;
+   const field=(fairyGatherLevel||fairyWorkLevel)&&gltf.__blenderStaged?model.getObjectByName(fairyWorkLevel?'FairyAlchemyWorkshop':'FairyMushroomField'):null;
    if(field){
     const bounds=new THREE.Box3().setFromObject(field);
-    const fieldScale=.415;
+    const fieldScale=fairyWorkLevel?.36:.415;
     model.scale.setScalar(fieldScale);
     model.position.y=-bounds.min.y*fieldScale;
    }else if(lily){
@@ -3673,7 +3674,7 @@ function ensureBuildingModel(id){
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather'].includes(kind)
+ const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work'].includes(kind)
   ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
@@ -7764,7 +7765,7 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather'].includes(kind)){
+ if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
    glbLoader.loadAsync('./blender-staging/models/'+id+'.glb').then(gltf=>gltf.scene);
@@ -7907,7 +7908,7 @@ function updateConstructionPreviewRace(){
   const kind=tile.querySelector('.build-select')?.dataset.mode;
   if(!kind)continue;
   img.dataset.realModel='false';
-  if(blender3DPreview&&race==='fairy'&&['hut','gather'].includes(kind)){
+  if(blender3DPreview&&race==='fairy'&&['hut','gather','work'].includes(kind)){
    img.src='./art/fairy-'+kind+'-level-1.png';
   }else if(window.MO_BUILD_ART)img.src=window.MO_BUILD_ART(kind);
   tile.dataset.previewKind=kind;

@@ -8,7 +8,7 @@ const path=require('node:path');
    headless:true,
    args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--disable-web-security']
  });
- const page=await browser.newPage({viewport:{width:1170,height:770},deviceScaleFactor:1});
+ const page=await browser.newPage({viewport:{width:1170,height:770},deviceScaleFactor:1,serviceWorkers:'block'});
  const failedRequests=[],runtimeErrors=[];
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
@@ -118,8 +118,11 @@ const path=require('node:path');
   `;
   await route.fulfill({response,body:html.replace('</script><script src="start-tutorial.js',fixture+'</script><script src="start-tutorial.js')});
  });
- await page.goto('http://127.0.0.1:8765/map-fixture.html?blender3d=1',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>typeof window.drawLandscapeFixture==='function',null,{timeout:20000});
+ const fixturePage=await page.goto('http://127.0.0.1:8765/map-fixture.html?blender3d=1',{waitUntil:'domcontentloaded'});
+ if(!fixturePage?.ok())throw Error('Landscape fixture returned HTTP '+fixturePage?.status());
+ await page.waitForFunction(()=>typeof window.drawLandscapeFixture==='function',null,{timeout:20000}).catch(error=>{
+  throw Error('Landscape fixture not initialized: '+error.message+' | '+runtimeErrors.join(' | '));
+ });
  const triangleCount=await page.evaluate(()=>window.drawLandscapeFixture());
  if(triangleCount<18000)throw Error('Shared landscape not rendered');
  await page.waitForFunction(()=>window.landscapeFixtureReady(),null,{timeout:20000});

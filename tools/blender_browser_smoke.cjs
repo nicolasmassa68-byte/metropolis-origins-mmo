@@ -13,9 +13,9 @@ const path=require('node:path');
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===148,{timeout:45000}).catch(()=>{});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===152,{timeout:45000}).catch(()=>{});
  const total=await page.locator('#model option').count();
- if(total!==148)throw Error('Viewer catalog expected 148 assets, found '+total+' status '+await page.locator('#status').innerText());
+ if(total!==152)throw Error('Viewer catalog expected 152 assets, found '+total+' status '+await page.locator('#status').innerText());
  fs.mkdirSync('blender-browser-screenshots',{recursive:true});
  // Representative visual cases across all six civilizations, plus world assets.
  // Exercise drawChunk with the same sector and assets viewed by each civilization.
@@ -109,6 +109,35 @@ const path=require('node:path');
     if(visible!==backgroundOnly)throw Error('A hidden sector surface is still visible at max zoom');
    };
    window.landscapeFixtureReady=()=>neolithicModels.has('fairy_hut_level_2')&&animatedBuildingClips.has('fairy_chief_level_5')&&neolithicModels.has('fairy_reservoir_level_5');
+   window.prepareFairyCitizens=()=>{
+    for(const variant of ['male','female','child_male','child_female'])ensureCitizenModel('fairy',variant);
+   };
+   window.fairyCitizensReady=()=>['male','female','child_male','child_female'].every(v=>citizenModels.get('fairy_'+v)?.template.getObjectByName('CitizenRig'));
+   window.checkFairyCitizens=()=>{
+    player={id:1,x:13,y:14,race:'fairy'};
+    village.race='fairy';village.world={day:1};
+    village.people=[
+     {id:1,name:'Ada',sex:'F',age:24,job:'sans métier',health:100,hunger:100,energy:100},
+     {id:2,name:'Noé',sex:'M',age:24,job:'sans métier',health:100,hunger:100,energy:100},
+     {id:3,name:'Lina',sex:'F',age:8,job:'sans métier',health:100,hunger:100,energy:100},
+     {id:4,name:'Nilo',sex:'M',age:7,job:'sans métier',health:100,hunger:100,energy:100}];
+    spawnVillagers();
+    if(npcs.length!==4)throw Error('Four fairy citizens were not spawned');
+    const variants=npcs.map(npc=>npc.model.userData.citizenVariant);
+    if(variants.join(',')!=='female,male,child_female,child_male')throw Error('Incorrect fairy ages or sexes: '+variants.join(','));
+    for(const [index,npc] of npcs.entries()){
+     npc.model.position.set(-3.4+index*.47,.52,1.3);
+     const root=npc.model.getObjectByName('CitizenRig'),wings=root?.getObjectByName('Wings_Left'),leg=root?.getObjectByName('Leg_Left');
+     if(!wings||!leg||!['Idle','Walk','Work','Sleep'].every(kind=>npc.actions[kind]))throw Error('Citizen rig or animation missing');
+     setCitizenClip(npc,'Walk');
+     npc.mixer.update(.25);
+     if(leg.quaternion.angleTo(new THREE.Quaternion())<.05)throw Error('Walking joint is static');
+     const initial=wings.quaternion.clone();
+     npc.mixer.update(.045);
+     if(wings.quaternion.angleTo(initial)<.05)throw Error('Wings are static in the game');
+    }
+    renderer.render(scene,camera);
+   };
    window.checkReservoirStocks=()=>{
     player={id:1,x:13,y:14,race:'fairy'};
     village={resources:{water:0},buildingBonuses:{storageCaps:{water:120}},people:[]};
@@ -164,6 +193,10 @@ const path=require('node:path');
  await page.evaluate(()=>window.checkTreeHabitatFlight());
  await page.evaluate(()=>window.checkReservoirStocks());
  console.log('PASS: fairy reservoir responds to empty, partial and full stock in the actual game');
+ await page.evaluate(()=>window.prepareFairyCitizens());
+ await page.waitForFunction(()=>window.fairyCitizensReady(),null,{timeout:20000});
+ await page.evaluate(()=>window.checkFairyCitizens());
+ console.log('PASS: four fairy citizen rigs and animated wings in the actual game');
  console.log('PASS: tree habitat loaded in the actual game with 12 moving fairies');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-landscape.png'});
  console.log('PASS: shared landscape and tile picking in the six civilizations');
@@ -171,11 +204,12 @@ const path=require('node:path');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-world-mist.png'});
  console.log('PASS: no unexplored sector edges at maximum zoom');
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===148);
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===152);
  const cases=[
   'models/human_citizen_male.glb','models/dwarf_citizen_male.glb',
   'models/elf_citizen_female.glb','models/dragon_citizen_male.glb',
   'models/orc_citizen_female.glb','models/fairy_citizen_female.glb',
+  ...['male','female','child_male','child_female'].map(v=>'models/fairy_citizen_v2_'+v+'.glb'),
   'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
   'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
   ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb','models/fairy_reservoir_level_'+level+'.glb']),

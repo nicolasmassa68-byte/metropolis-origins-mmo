@@ -19,10 +19,33 @@ let clock=new THREE.Clock();function frame(){requestAnimationFrame(frame);let dt
 $('error').textContent='Initialisation du moteur 3D…';
 const resize=()=>{const {width,height}=root.getBoundingClientRect();camera.aspect=Math.max(1,width)/Math.max(1,height);camera.updateProjectionMatrix();renderer.setSize(Math.max(1,width),Math.max(1,height),false)};new ResizeObserver(resize).observe(root);resize();
 const roles=['work','hunter','scholar','farmer','fisher','breeder','miner','woodcutter'];
+const requestedRace=new URLSearchParams(location.search).get('race');
+if(Array.from($('race').options).some(option=>option.value===requestedRace))$('race').value=requestedRace;
 function outfit(){if(!model)return;model.traverse(o=>{if(o.name?.startsWith('Outfit_')&&roles.includes(o.name.slice(7)))o.visible=o.name==='Outfit_'+$('job').value;if(o.name?.startsWith('Tool_')&&roles.includes(o.name.slice(5)))o.visible=o.name==='Tool_'+$('job').value})}
 function clip(){if(!mixer||!current)return;const name=$('motion').value;const next=mixer.clipAction(current.animations.find(c=>c.name===name)||current.animations[0]);if(action&&action!==next){next.reset().play();action.crossFadeTo(next,.24,false)}else next.play();action=next;}
 const loader=new GLTFLoader();loader.setCrossOrigin('anonymous');let serial=0;
-function load(){const n=++serial;if(model){scene.remove(model);model=null};if(mixer){mixer.stopAllAction();mixer=null};$('error').textContent='Chargement du GLB…';const path='./models/'+$('race').value+'_citizen_'+$('variant').value+'.glb';
-loader.load(path,gltf=>{if(n!==serial)return;model=gltf.scene;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(model);mixer=new THREE.AnimationMixer(model);current=gltf;outfit();clip();$('error').textContent='';const size=new THREE.Box3().setFromObject(model);orbit.target.set(0,size.max.y*.44,0);orbit.update()},undefined,err=>{if(n!==serial)return;$('error').textContent='Impossible de charger '+path+'\n'+(err?.message||err)})}
+async function load(){
+ const n=++serial,race=$('race').value,variant=$('variant').value;
+ if(mixer){mixer.stopAllAction();mixer.uncacheRoot(model)}
+ if(model)scene.remove(model);
+ model=null;mixer=null;action=null;current=null;
+ $('job').disabled=race==='fairy'&&variant.startsWith('child_');
+ $('error').textContent='Chargement du GLB…';
+ const legacy='./models/'+race+'_citizen_'+variant+'.glb';
+ try{
+  const gltf=await (race==='fairy'
+   ?loader.loadAsync('./blender-staging/models/fairy_citizen_v2_'+variant+'.glb').catch(()=>loader.loadAsync(legacy))
+   :loader.loadAsync(legacy));
+  if(n!==serial)return;
+  model=gltf.scene;
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  scene.add(model);mixer=new THREE.AnimationMixer(model);current=gltf;
+  outfit();clip();$('error').textContent='';
+  const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+  const span=Math.max(.85,size.y,size.x*.90);
+  camera.position.set(span*.55,span*.57,span*1.62);
+  orbit.target.set(0,bounds.min.y+size.y*.46,0);orbit.update();
+ }catch(error){if(n===serial)$('error').textContent='Impossible de charger le personnage : '+(error?.message||error)}
+}
 for(const k of ['race','variant'])$(k).addEventListener('change',load);$('job').addEventListener('change',outfit);$('motion').addEventListener('change',clip);load();
 </script></body></html>

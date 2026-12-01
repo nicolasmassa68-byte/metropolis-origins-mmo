@@ -15,7 +15,8 @@ def expected():
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir') for n in range(1,6)])
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir') for n in range(1,6)]
+  +[f'models/fairy_citizen_v2_{v}.glb' for v in VARIANTS])
 def validate(path):
  content=path.read_bytes()
  if len(content)<32 or content[:4]!=b'glTF':return False,'invalid GLB signature'
@@ -28,6 +29,13 @@ def validate(path):
  except Exception as e:return False,'corrupted glTF JSON: '+str(e)
  if not model.get('meshes'):return False,'no visible meshes'
  if not model.get('materials'):return False,'no materials'
+ if path.name.startswith('fairy_citizen_v2_'):
+  nodes={n.get('name') for n in model.get('nodes',[])}
+  actions={a.get('name') for a in model.get('animations',[])}
+  if not {'CitizenRig','Wings_Left','Wings_Right','Arm_Left','Arm_Right','Leg_Left','Leg_Right'} <= nodes:
+   return False,'missing fairy joints'
+  if actions!={'Idle','Walk','Work','Sleep'}:
+   return False,'expected Idle, Walk, Work and Sleep'
  if path.name.startswith('fairy_reservoir_level_'):
   nodes={n.get('name'):n for n in model.get('nodes',[])}
   liquid=nodes.get('ReservoirWater',{})

@@ -85,7 +85,10 @@ function loadModel(path){
    previewWater=displayed.getObjectByName('ReservoirWater');
    if(previewWater){$('reservoirControl').hidden=false;$('reservoirFill').oninput();}
   }
-  if(path.startsWith('models/fairy_chief_level_')&&gltf.animations[0]){
+  if(path.startsWith('models/fairy_citizen_v2_')){
+   displayed.traverse(o=>{if(o.name.startsWith('Tool_'))o.visible=false});
+  }
+  if((path.startsWith('models/fairy_chief_level_')||path.startsWith('models/fairy_citizen_v2_'))&&gltf.animations[0]){
    previewMixer=new THREE.AnimationMixer(displayed);
    previewMixer.clipAction(gltf.animations[0]).play();
   }

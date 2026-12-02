@@ -4120,7 +4120,7 @@ function ensureCitizenModel(race,variant){
  const id=race+'_'+variant;
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
  citizenLoading.add(id);
- const assetName=race==='fairy'?'fairy_citizen_v2_'+variant:id;
+ const assetName=race==='fairy'||race==='dwarf'?race+'_citizen_v2_'+variant:id;
  loadWorldAsset('models',assetName,'./models/'+race+'_citizen_'+variant+'.glb',gltf=>{
   citizenLoading.delete(id);
   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=!gltf.__blenderStaged||race!=='fairy'||!o.parent?.name.startsWith('Wings_');o.receiveShadow=false;
@@ -8947,7 +8947,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=89').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=90').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

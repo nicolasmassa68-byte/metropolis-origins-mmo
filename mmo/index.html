@@ -1452,6 +1452,7 @@ body{background:#0b1c16}
 <style>#game #people .citizen-vitals{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important;flex-wrap:nowrap!important;width:100%;margin:4px 0 8px}#game #people .citizen-vitals span{font-size:clamp(10px,2.9vw,13px)!important;padding:6px 2px!important;white-space:nowrap;text-align:center;min-width:0}#game #people .citizen-basic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#game #people .citizen-basic-mission{font-size:12px;padding:8px 4px;min-height:40px;white-space:nowrap}#game #people .citizen-basic-mission:disabled{opacity:.45}</style>
 <style>#game #people .citizen-change-job{margin-top:8px;border-top:1px solid #6c90735c;padding-top:10px}#game #people .citizen-change-job>summary{display:block;cursor:pointer;text-align:center;padding:11px 8px;border:1px solid #81977c;border-radius:10px;background:#284737;font-weight:650;list-style:none}#game #people .citizen-change-job>summary::-webkit-details-marker{display:none}#game #people .citizen-change-job>summary::after{content:' ▾'}#game #people .citizen-change-job[open]>summary::after{content:' ▴'}#game #people .citizen-change-job-body{display:grid;gap:8px;padding-top:10px}#game #people .citizen-change-job-body button:disabled{opacity:.5}</style>
 <style>#overviewActivityList{display:grid;gap:8px}#overviewActivityList .hud-activity-card{display:grid;gap:5px;text-align:left;width:100%;padding:11px 12px;border:1px solid #6b89715e;background:#20372c;border-radius:12px;white-space:normal}#overviewActivityList .hud-activity-card strong{font-size:14px;color:#f5e4bd}#overviewActivityList .hud-activity-sub{font-size:12px;color:#b9cbbd}#overviewActivityList .hud-activity-timer{font-size:12px;color:#e5c48d}#overviewActivityList progress{width:100%;height:7px;accent-color:#e2bf7d}#overview{overflow-y:auto;overscroll-behavior:contain}</style>
+<style>@media(pointer:coarse){#game .bottom .panel.active,#game .dock,#game #villageCard,#game #overview{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#game #overview{background:#14271f!important}#game .bottom .panel.active{overscroll-behavior:contain}}</style>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="worldMapHint">Vert : exploré · Noir : inconnu · Doré : village · Clique pour te déplacer</div><button id="worldMapClose" type="button">Fermer la carte</button></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -2751,7 +2752,11 @@ function animateCaravans(){
 }
 
 function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.46));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();
-scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();(function animate(){requestAnimationFrame(animate);
+scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();let lastSceneFrame=0;(function animate(now=performance.now()){requestAnimationFrame(animate);
+   if(document.hidden||$('game').hidden)return;
+   const overlayOpen=!$('overview').hidden||Boolean(document.querySelector('#game .bottom .panel.active'));
+   const frameInterval=overlayOpen?1000/15:activeGraphics==='mobile'?1000/40:1000/60;
+   if(now-lastSceneFrame<frameInterval-1)return;lastSceneFrame=now;
    // Use the same server-synchronized world clock as the tribe HUD.
    // Keep the map readable at night while giving dawn, daylight and night distinct moods.
    const minuteOfDay=worldMinutesSinceSync()??(Date.now()/1800000*1440%1440);
@@ -3113,12 +3118,15 @@ function citizenPortraitNode(p){
  const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];return node;
 }
 function updateCitizenPortraits(){
- if(!village||citizenPortraitDisabled)return;
+ if(!village||citizenPortraitDisabled||!$('villagers').classList.contains('active'))return;
+ let newRenders=0;
  const people=new Map((village.people||[]).map(p=>[String(p.id),p]));
  for(const node of document.querySelectorAll('[data-citizen-portrait]')){
   const p=people.get(node.dataset.citizenPortrait);if(!p)continue;
   const key=citizenPortraitKey(p);if(node.dataset.portraitReady===key)continue;
-  const url=makeCitizenPortrait(p);if(!url)continue;
+  if(!node.getClientRects().length)continue;
+  const cached=citizenPortraitCache.has(key);if(!cached&&newRenders>=1)continue;
+  const url=makeCitizenPortrait(p);if(!url)continue;if(!cached)newRenders++;
   const img=document.createElement('img');img.src=url;img.alt='';img.style.cssText='width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important';node.replaceChildren(img);node.dataset.portraitReady=key;
  }
 }
@@ -5631,9 +5639,12 @@ function renderHudActivities(){
 }
 function updateHudActivityTimers(){
  if(!village)return;
+ const hudVisible=$('villageCard').classList.contains('expanded'),overviewVisible=!$('overview').hidden;
+ if(!hudVisible&&!overviewVisible)return;
  const exps=activeExpeditions();
  const jobs=village.workOrders||[];
- for(const card of document.querySelectorAll('#hudActivityList [data-hud-timer-type],#overviewActivityList [data-hud-timer-type]')){
+ const timerSelectors=[hudVisible?'#hudActivityList [data-hud-timer-type]':'',overviewVisible?'#overviewActivityList [data-hud-timer-type]':''].filter(Boolean).join(',');
+ for(const card of document.querySelectorAll(timerSelectors)){
   let started=0,all=0,stage='',remaining=0;
   if(card.dataset.hudTimerType==='expedition'){
    const exp=exps.find(e=>String(e.id)===card.dataset.hudTimerId);
@@ -5681,7 +5692,7 @@ function updateHudActivityTimers(){
   }else continue;
   const timer=card.querySelector('.hud-activity-timer');
   const progress=card.querySelector('progress');
-  if(timer)timer.textContent=stage+' · '+(remaining<=0?'Synchronisation du retour…':timeLabel(remaining)+' restantes');
+  if(timer){const value=stage+' · '+(remaining<=0?'Synchronisation du retour…':timeLabel(remaining)+' restantes');if(timer.textContent!==value)timer.textContent=value;}
   if(progress)progress.value=Number.isFinite(started)&&all>0
    ?Math.max(0,Math.min(100,Math.round((Date.now()-started)/all*100))):0;
  }
@@ -8761,7 +8772,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=87').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=88').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

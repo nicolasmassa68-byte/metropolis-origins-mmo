@@ -1,5 +1,7 @@
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import helmet from 'helmet';
 import cors from 'cors';
 import pg from 'pg';
@@ -26,7 +28,12 @@ const pool = new pg.Pool({connectionString:DATABASE_URL,ssl:process.env.PGSSL===
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy',1);
+const webRoot=fileURLToPath(new URL('../',import.meta.url));
 app.use(helmet());
+const gameHeaders=helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'","https://cdn.jsdelivr.net"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'","data:","blob:"],connectSrc:["'self'","https://cdn.jsdelivr.net"],workerSrc:["'self'","blob:"]}},crossOriginEmbedderPolicy:false});
+app.get('/',(req,res)=>res.redirect('/mmo/'));
+app.use('/mmo',gameHeaders,express.static(path.join(webRoot,'mmo')));
+app.use('/solo',gameHeaders,express.static(path.join(webRoot,'solo')));
 app.use(cors({origin:FRONTEND_ORIGIN.split(',').map(v=>v.trim())}));
 app.use(express.json({limit:'16kb'}));
 installAsyncRouteSafety(app);

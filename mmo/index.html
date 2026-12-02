@@ -2834,6 +2834,12 @@ function openCitizenRename(person){
  form.onsubmit=async event=>{event.preventDefault();const name=input.value.trim();if(name.length<2||name.length>24){error.textContent='Le prénom doit contenir 2 à 24 caractères.';return}if(name===person.name){dialog.close();return}save.disabled=true;random.disabled=true;cancel.disabled=true;input.disabled=true;try{await call('/api/rename','POST',{id:Number(person.id),name});dialog.close();status('Prénom enregistré');await loadVillage()}catch(e){error.textContent=e.message;save.disabled=false;random.disabled=false;cancel.disabled=false;input.disabled=false}};
  dialog.showModal();
 }
+function citizenResidency(person){
+ const joined=Number(person.city_joined_day??person.born_day),today=Number(village.world.day);
+ if(!Number.isFinite(joined)||joined<1||!Number.isFinite(today))return 'Ancienneté inconnue';
+ const days=Math.max(0,Math.floor(today-joined)),years=Math.floor(days/30),rest=days%30;
+ return days===0?'Arrivé aujourd’hui':years?years+' an'+(years>1?'s':'')+(rest?' et '+rest+' j':'')+' dans la ville':days+' jour'+(days>1?'s':'')+' dans la ville';
+}
 function citizenLabel(person){
  const sex=citizenSex(person),child=Number(person.age)<16;
  return child?(sex==='F'?'👧 Fille':'👦 Garçon'):(sex==='F'?'👩 Femme':'👨 Homme');
@@ -7133,7 +7139,7 @@ async function loadVillage(){
   }
   const professionRow=document.createElement('div');professionRow.className='person-profession-row';
   professionRow.append(job,infoButton('job',p.job));
-  row.append(info,professionRow);
+  const seniority=document.createElement('small');seniority.textContent='⌛ Ancienneté : '+citizenResidency(p);row.append(info,seniority,professionRow);
   if(currentSite){
    const busy=document.createElement('div');busy.className='profession-skill';
    busy.textContent='👷 En construction : '+(buildNames[currentSite.kind]||currentSite.kind)
@@ -7242,7 +7248,7 @@ async function loadVillage(){
   const title=document.createElement('strong');title.textContent=citizenLabel(p)+' · '+p.name;
   const subtitle=document.createElement('small');subtitle.textContent=p.age+' ans · '+p.job+
     (p.skill&&p.job!=='sans métier'?' · Nv. '+(Number(p.skill.level)||1):'');
-  compact.append(title,subtitle);
+  const residency=document.createElement('small');residency.textContent='⌛ '+citizenResidency(p);compact.append(title,subtitle,residency);
   const state=document.createElement('span');state.className='citizen-card-state';
   const activeOrder=(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id));
   state.textContent=currentSite?'🏗️ Chantier':onExploration?'🧭 Exploration':

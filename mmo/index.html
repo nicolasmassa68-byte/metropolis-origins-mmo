@@ -1811,7 +1811,7 @@ body{background:#0b1c16}
  <section class="stats-section"><h3>🏛️ Bâtiments et chantiers</h3><div id="statsBuildings"></div></section>
  <section class="stats-section"><h3>🌱 Cultures et récoltes</h3><div id="statsCrops"></div></section>
  <section class="stats-section"><h3>🧭 Exploration du monde</h3><div id="statsExploration"></div></section>
-</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.24</p><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a> · <a href="./citizens-viewer.html?race=fairy" target="_blank" rel="noopener" style="color:#f5d490">Voir les quatre fées</a></div><details class="guide"><summary>🧪 Nouvel univers Blender (aperçu)</summary><p>Teste les nouveaux modèles Blender pour les six peuples, bâtiments, végétation, eau et animaux. Le mode normal et tes sauvegardes restent inchangés.</p><p><a href="?blender3d=1" style="color:#f5d490">🎮 Tester les modèles Blender en jeu</a></p><p><a href="./blender-viewer.html" style="color:#f5d490" target="_blank" rel="noopener">🖼️ Inspecter les modèles 3D</a></p><small>Ce mode d’aperçu requiert la publication du catalogue GLB par le pipeline GitHub.</small></details><div class="guide" id="blender3DSetting" style="border:1px solid #6c866f;border-radius:12px;padding:12px;margin:12px 0;background:#173428">
+</div><div id="settingsPanel" class="card panel"><div class="panel-head"><h2>⚙️ Options</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><p class="micro">Metropolis Origins MMO V58.24</p><div class="guide" id="musicOptions"><strong>🎵 Musique d’ambiance</strong><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><button type="button" id="musicToggle" aria-pressed="false">Activer la musique</button><label for="musicVolume">Volume</label><input id="musicVolume" type="range" min="0" max="100" value="25" style="min-width:0;flex:1"></div><small id="musicStatus" aria-live="polite">Ambiance originale · instrumental</small></div><div class="guide graphics-quality"><label for="graphicsPreset"><strong>🎨 Qualité graphique 3D</strong></label><select id="graphicsPreset" aria-label="Qualité graphique du jeu"><option value="auto">Automatique (recommandé)</option><option value="mobile">Mobile · autonomie</option><option value="balanced">Équilibré · PC et mobiles récents</option><option value="ultra">Élevée · PC</option></select><p class="note">Ajuste la résolution interne, les ombres et les animations. Ne modifie pas ta progression.</p></div><div class="guide"><strong>🧍 Nouveaux citoyens V51</strong><p>Modèles GLB homme / femme / garçon / fille pour les six peuples. Le sexe est conservé dans ta sauvegarde et en grandissant.</p><a href="./citizens-viewer.html" target="_blank" rel="noopener" style="color:#f5d490">Ouvrir la galerie des citoyens 3D ↗</a> · <a href="./citizens-viewer.html?race=fairy" target="_blank" rel="noopener" style="color:#f5d490">Voir les quatre fées</a></div><details class="guide"><summary>🧪 Nouvel univers Blender (aperçu)</summary><p>Teste les nouveaux modèles Blender pour les six peuples, bâtiments, végétation, eau et animaux. Le mode normal et tes sauvegardes restent inchangés.</p><p><a href="?blender3d=1" style="color:#f5d490">🎮 Tester les modèles Blender en jeu</a></p><p><a href="./blender-viewer.html" style="color:#f5d490" target="_blank" rel="noopener">🖼️ Inspecter les modèles 3D</a></p><small>Ce mode d’aperçu requiert la publication du catalogue GLB par le pipeline GitHub.</small></details><div class="guide" id="blender3DSetting" style="border:1px solid #6c866f;border-radius:12px;padding:12px;margin:12px 0;background:#173428">
 <strong>🌍 Monde Blender 3D</strong>
 <p class="note">Nouvelle collection de modèles : 6 peuples, bâtiments, végétation, eau et animaux. Le mode normal est conservé.</p>
 <a id="blender3DToggle" href="?blender3d=1" style="display:inline-block;padding:10px 12px;border-radius:8px;color:#ffe4ad;background:#304b39;border:1px solid #80906c;font-weight:650">🎨 Tester le nouveau monde 3D</a><p id="blender3DLiveStatus" class="note" role="status" aria-live="polite">Initialisation des modèles 3D…</p>
@@ -8868,6 +8868,54 @@ function updateOverviewExtras(){
 el('overviewLauncher')?.addEventListener('click',()=>queueMicrotask(updateOverviewExtras));
 setInterval(updateOverviewExtras,1000);
 for(const id of ['ovWood','ovStone','ovKnowledge'])el(id)?.closest('button')?.addEventListener('click',()=>{if(typeof showPanel==='function')showPanel('statisticsPanel',true)});
+})();
+</script><script>
+(()=>{'use strict';
+const button=document.getElementById('musicToggle'),slider=document.getElementById('musicVolume'),status=document.getElementById('musicStatus'),game=document.getElementById('game');
+if(!button||!slider||!game)return;
+let enabled=false,ctx=null,master=null,timer=null,next=0,bar=0;
+const read=(key,fallback)=>{try{return localStorage.getItem(key)??fallback}catch{return fallback}};
+const write=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
+let wanted=read('mo_music_enabled','0')==='1';
+slider.value=read('mo_music_volume','25');
+const notes=[[62,69,74,77,76,74],[58,65,70,74,72,70],[65,72,77,81,79,77],[60,67,72,76,74,72],[62,69,77,74,69,72],[58,65,74,70,65,67],[65,72,76,77,72,69],[60,67,72,74,67,64]];
+const bass=[50,46,53,48,50,46,53,48];
+function tone(midi,time,duration,level,type='sine'){
+ const osc=ctx.createOscillator(),gain=ctx.createGain();
+ osc.type=type;osc.frequency.value=440*2**((midi-69)/12);
+ gain.gain.setValueAtTime(0.0001,time);gain.gain.exponentialRampToValueAtTime(level,time+.035);
+ gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
+ osc.connect(gain);gain.connect(master);osc.start(time);osc.stop(time+duration+.03);
+ osc.onended=()=>{osc.disconnect();gain.disconnect()};
+}
+function schedule(){
+ if(!enabled||ctx.state!=='running'||document.hidden||game.hidden)return;
+ if(next<ctx.currentTime)next=ctx.currentTime+.1;
+ while(next<ctx.currentTime+.35){
+ const n=bar%notes.length,t=next;
+ tone(bass[n],t,3.8,.12);tone(bass[n]+7,t+.04,3.6,.045);
+ notes[n].forEach((m,i)=>{tone(m,t+i*.63,1.25,.075,'sine');tone(m+12,t+i*.63,.5,.012,'triangle')});
+ next+=4.2;bar++;
+ }
+}
+function volume(){if(master&&ctx)master.gain.setTargetAtTime(Number(slider.value)/100*.38,ctx.currentTime,.08)}
+function render(){button.textContent=wanted?'Couper la musique':'Activer la musique';button.setAttribute('aria-pressed',String(wanted));status.textContent=wanted?(enabled?'Musique activée':'Musique en attente d’une interaction'):'Musique désactivée'}
+async function start(){
+ if(!wanted||document.hidden||game.hidden)return;
+ try{
+ const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error('Audio indisponible');
+ if(!ctx){ctx=new Audio();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination)}
+ await ctx.resume();if(!wanted||document.hidden||game.hidden)return;
+ enabled=true;volume();next=ctx.currentTime+.1;if(!timer)timer=setInterval(schedule,180);schedule();render();
+ }catch{status.textContent='Audio indisponible : touche Activer pour réessayer';wanted=false;render()}
+}
+function pause(){enabled=false;if(timer){clearInterval(timer);timer=null}if(ctx){master.gain.cancelScheduledValues(ctx.currentTime);master.gain.setTargetAtTime(.0001,ctx.currentTime,.025);ctx.suspend().catch(()=>{})}render()}
+button.addEventListener('click',()=>{wanted=!wanted;write('mo_music_enabled',wanted?'1':'0');if(wanted)start();else pause();render()});
+slider.addEventListener('input',()=>{write('mo_music_volume',slider.value);volume()});
+document.addEventListener('pointerup',()=>{if(wanted&&!enabled&&!game.hidden)start()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(wanted)start()});
+new MutationObserver(()=>{if(game.hidden)pause();else if(wanted)start()}).observe(game,{attributes:true,attributeFilter:['hidden']});
+render();
 })();
 </script></body></html>
 

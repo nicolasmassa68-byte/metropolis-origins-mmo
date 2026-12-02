@@ -7514,7 +7514,9 @@ async function loadVillage(){
       }
       status(result.message||p.name+' part en mission.');
      }
-     closePanels();
+     expandedCitizenIds.delete(String(p.id));
+     const citizenDetails=row.querySelector('details.citizen-card-details');
+     if(citizenDetails)citizenDetails.open=false;
      await loadVillage();
     }catch(e){status('⚠️ '+e.message);mission.disabled=false}
    };

@@ -4234,14 +4234,11 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
 // V56 : mission de récolte chronométrée. Aucun stock n'est crédité au départ.
 // Le gain arrive seulement après l'aller, le travail et le retour, via syncVillage().
 app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
- const x=req.body?.x,y=req.body?.y,personId=Number(req.body?.workerId);
- if(!validateCoord(x,y)||!Number.isSafeInteger(personId)||personId<1)
+ let x=req.body?.x,y=req.body?.y;const personId=Number(req.body?.workerId),nearest=req.body?.nearest===true;
+ if((!nearest&&!validateCoord(x,y))||!Number.isSafeInteger(personId)||personId<1)
   return res.status(400).json({error:'Sélectionne une parcelle et un habitant'});
- const source=waterSourceInfo(x,y);
+ let source,kind;
  const study=req.body?.kind==='study';
- const kind=study?'study':source?'water':naturalKind(x,y);
- if(study&&terrain(x,y)==='water')return res.status(400).json({error:'Les recherches se font sur la terre ferme'});
- if(!kind)return res.status(400).json({error:'Aucune ressource exploitable sur cette parcelle'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
@@ -4252,6 +4249,33 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,req.player.id])).rows[0];
   if(!worker||worker.age<16||worker.health<=20)
    throw Object.assign(Error('Cet habitant ne peut pas effectuer la mission'),{status:409});
+  if(nearest){
+   const desired=Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
+   if(!desired)throw Object.assign(Error('Ce métier ne dispose pas de mission de terrain'),{status:409});
+   const candidates=(await client.query(`SELECT d.x,d.y,h.kind AS saved_kind,h.remaining,h.updated_day,r.last_day
+    FROM origins_discoveries d
+    LEFT JOIN origins_natural_harvests h ON h.player_id=d.player_id AND h.x=d.x AND h.y=d.y
+    LEFT JOIN origins_research_sites r ON r.player_id=d.player_id AND r.x=d.x AND r.y=d.y
+    WHERE d.player_id=$1
+    AND NOT EXISTS(SELECT 1 FROM origins_buildings b WHERE b.x=d.x AND b.y=d.y)
+    AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.x=d.x AND c.y=d.y AND c.completed_at IS NULL)
+    AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.player_id=d.player_id AND w.x=d.x AND w.y=d.y AND w.completed_at IS NULL)
+    ORDER BY (d.x-$2)*(d.x-$2)+(d.y-$3)*(d.y-$3),d.x,d.y`,[req.player.id,player.x,player.y])).rows;
+   const target=candidates.find(t=>{
+    const a=Number(t.x),b=Number(t.y),water=waterSourceInfo(a,b);
+    if(desired==='study')return terrain(a,b)!=='water'&&(t.last_day==null||worldDay()>=Number(t.last_day)+2);
+    if(desired==='water')return water&&(water.shore||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost);
+    return !water&&naturalKind(a,b)===desired&&naturalAmount(desired,t.saved_kind===desired?t:null,worldDay()).remaining>0;
+   });
+   if(!target)throw Object.assign(Error('Aucune parcelle découverte et exploitable pour ce métier. Explore davantage.'),{status:409});
+   x=Number(target.x);y=Number(target.y);kind=desired;source=waterSourceInfo(x,y);
+  }else{
+   source=waterSourceInfo(x,y);kind=study?'study':source?'water':naturalKind(x,y);
+   if(study&&terrain(x,y)==='water')throw Object.assign(Error('Les recherches se font sur la terre ferme'),{status:400});
+   if(!kind)throw Object.assign(Error('Aucune ressource exploitable sur cette parcelle'),{status:400});
+  }
+  if((await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND scholar_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
+   throw Object.assign(Error('Cet habitant effectue déjà une recherche à l’atelier'),{status:409});
   const required=WORK_REQUIRED_JOB[kind];
   if(!qualifiedHarvestJob(kind,worker.job,player.race)||worker.training_until_day)
    throw Object.assign(Error('Il faut un '+required+' ou un spécialiste de ton peuple ayant terminé sa formation'),{status:409});

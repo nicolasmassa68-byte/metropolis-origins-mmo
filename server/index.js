@@ -4234,7 +4234,7 @@ app.use((err,req,res,next)=>{
 // par METROPOLIS_RESET_ONCE sur Render. Le journal reste après TRUNCATE,
 // empêchant tout effacement lors des futurs redémarrages.
 async function applyOneTimeWorldReset(){
-  const resetId=(process.env.METROPOLIS_RESET_ONCE||'').trim();
+  const resetId='full-accounts-reset-20261202-v628'; // Explicit one-time reset; journal prevents repeats.
   if(!resetId)return;
   if(!/^[A-Za-z0-9._-]{8,100}$/.test(resetId))throw new Error('METROPOLIS_RESET_ONCE invalide');
   const client=await pool.connect();
@@ -4256,7 +4256,10 @@ async function applyOneTimeWorldReset(){
       if(names.some(v=>!/^origins_[a-z0-9_]+$/.test(v)))throw new Error('Nom de table inattendu');
       if(names.length){
         const list=names.map(n=>`public."${n}"`).join(',');
+        const preserveAdmins=names.includes('origins_accounts');
+        if(preserveAdmins)await client.query("CREATE TEMP TABLE reset_admin_accounts ON COMMIT DROP AS SELECT email,password_hash,role,created_at FROM origins_accounts WHERE role='admin'");
         await client.query(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+        if(preserveAdmins)await client.query("INSERT INTO origins_accounts(email,password_hash,role,created_at) SELECT email,password_hash,role,created_at FROM reset_admin_accounts ON CONFLICT(email) DO NOTHING");
       }
       await client.query('INSERT INTO metropolis_reset_journal(reset_id) VALUES($1)',[resetId]);
       await client.query(`INSERT INTO metropolis_world_meta(id,started_at) VALUES(1,now())

@@ -1985,7 +1985,7 @@ function codexOpen(category,key){
   const guide=buildingGuide[key];
   const race=raceIds.includes(player?.race)?player.race:'human';
   const canUpgrade=upgradeKinds.has(key)||(race==='fairy'&&((key==='pen'&&config?.fairyPenCapacity)||(key==='port'&&config?.fairyPortUpgrades)||(key==='farm'&&config?.fairyFarmLevels)));
-  const maxLevel=canUpgrade||(race==='dragon'&&hasFactionBuildingLevels(key,race))?5:1;
+  const maxLevel=canUpgrade||(['dragon','orc'].includes(race)&&hasFactionBuildingLevels(key,race))?5:1;
   let level=1;
   const render=()=>{
    body.replaceChildren();
@@ -4065,7 +4065,8 @@ const factionBuildingKinds=new Set(raceModelTypes.filter(kind=>kind!=='decor'));
 const factionFallbackParts=new WeakMap();
 function buildingVisualLevel(level){return Math.min(5,Math.max(1,Math.trunc(Number(level))||1))}
 function hasFactionBuildingLevels(kind,race){
- return (race==='dwarf'||race==='dragon')&&factionBuildingKinds.has(kind)||race==='dragon'&&kind==='rabbit_trap';
+ return (race==='dwarf'&&factionBuildingKinds.has(kind))||
+  (['dragon','orc'].includes(race)&&(factionBuildingKinds.has(kind)||kind==='rabbit_trap'));
 }
 function usesFactionBuilding(kind,race){return blender3DPreview&&hasFactionBuildingLevels(kind,race)}
 const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
@@ -4133,7 +4134,7 @@ function ensureCitizenModel(race,variant){
  const id=race+'_'+variant;
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
  citizenLoading.add(id);
- const assetName=['fairy','dwarf','dragon'].includes(race)?race+'_citizen_v2_'+variant:id;
+ const assetName=['fairy','dwarf','dragon','orc'].includes(race)?race+'_citizen_v2_'+variant:id;
  loadWorldAsset('models',assetName,'./models/'+race+'_citizen_'+variant+'.glb',gltf=>{
   citizenLoading.delete(id);
   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=!gltf.__blenderStaged||race!=='fairy'||!o.parent?.name.startsWith('Wings_');o.receiveShadow=false;
@@ -4243,7 +4244,7 @@ function animateBuildings(time){
 function attachBuildingClone(container,id,template){
  const model=template.clone(true);
  container.add(model);
- if(/^(fairy|dwarf|dragon)_boat_level_/.test(id))carriedBoats.set(container,model);
+ if(/^(fairy|dwarf|dragon|orc)_boat_level_/.test(id))carriedBoats.set(container,model);
  if(id.startsWith('fairy_fire_level_')&&container.userData.fireActor)container.userData.fireActor.flame=model.getObjectByName('FairyHearthFlame');
  if(id.startsWith('fairy_reservoir_level_')){
   const water=model.getObjectByName('ReservoirWater');
@@ -4268,7 +4269,7 @@ function attachBuildingClone(container,id,template){
  mixer.setTime((performance.now()/1000+Math.abs(container.position.x*1.67+container.position.z*2.39))%duration);
 }
 function ensureBuildingModel(id){
- const [,factionRace,factionKind]=id?.match(/^(dwarf|dragon)_(.+)_level_[1-5]$/)||[];
+ const [,factionRace,factionKind]=id?.match(/^(dwarf|dragon|orc)_(.+)_level_[1-5]$/)||[];
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
@@ -8967,7 +8968,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=91').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=92').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

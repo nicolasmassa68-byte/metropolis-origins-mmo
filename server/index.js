@@ -63,7 +63,7 @@ const COSTS=Object.freeze({
 // aux boîtes englobantes artistiques ; les centres ne peuvent toujours pas
 // partager une même parcelle. La même tolérance est transmise au client.
 const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
-const fairyPenFootprint=[8,6];
+const fairyPenFootprint=[6,4];
 const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
 function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;

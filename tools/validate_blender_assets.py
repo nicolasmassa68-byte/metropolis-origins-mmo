@@ -15,7 +15,7 @@ def expected():
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry') for n in range(1,6)]
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry','pen') for n in range(1,6)]
   +[f'models/fairy_citizen_v2_{v}.glb' for v in VARIANTS])
 def validate(path):
  content=path.read_bytes()
@@ -31,6 +31,8 @@ def validate(path):
  if not model.get('materials'):return False,'no materials'
  if path.name.startswith('fairy_work_level_') and not any(n.get('name')=='FairyAlchemyWorkshop' for n in model.get('nodes',[])):
   return False,'missing fairy alchemy workshop mesh'
+ if path.name.startswith('fairy_pen_level_') and not any(n.get('name')=='FairyGardenPen' for n in model.get('nodes',[])):
+  return False,'missing fairy pen geometry'
  if path.name.startswith('fairy_quarry_level_'):
   nodes={n.get('name') for n in model.get('nodes',[]) if 'mesh' in n}
   colors={tuple(m['emissiveFactor']) for m in model['materials'] if any(m.get('emissiveFactor',[]))}

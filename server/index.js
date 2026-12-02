@@ -62,8 +62,10 @@ const COSTS=Object.freeze({
 // On contrôle la collision des volumes utiles en retirant 0,32 parcelle
 // aux boîtes englobantes artistiques ; les centres ne peuvent toujours pas
 // partager une même parcelle. La même tolérance est transmise au client.
+const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
+const fairyPenFootprint=[8,6];
 const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
-function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||!UPGRADE_BUILDINGS.has(kind))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
+function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60]};
 const FOOTPRINTS=Object.freeze({
@@ -72,7 +74,7 @@ const FOOTPRINTS=Object.freeze({
  elf:{chief:[4.48,4.48],hut:[3.23,3.45],store:[2.80,2.77],work:[2.82,2.79],guard:[2.52,2.41],pen:[2.31,2.16],fire:[2.09,1.43],port:[2.08,2.48],palisade:[2.99,.61],farm:[2.05,1.55],gather:[1.83,1.66]},
  dragon:{chief:[3.70,3.91],hut:[2.99,3.25],store:[2.31,2.61],work:[2.28,2.61],guard:[2.21,2.21],pen:[2.37,2.27],fire:[1.72,1.72],port:[2.11,2.77],palisade:[2.61,.77],farm:[2.20,1.94],gather:[1.65,1.55]},
  orc:{chief:[3.58,3.70],hut:[2.80,3.01],store:[2.41,2.61],work:[2.41,2.69],guard:[2.31,2.69],pen:[2.27,2.25],fire:[1.99,1.79],port:[2.12,2.70],palisade:[2.65,.62],farm:[2.04,1.79],gather:[2.09,1.51]},
- fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:[2.20,2.26],fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
+ fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:fairyPenFootprint,fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
 function footprint(kind,race){
  return kind==='rabbit_trap'?[.96,.93]:kind==='reservoir'?[2.05,2.05]:kind==='quarry'?[2.80,2.60]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
@@ -139,7 +141,7 @@ const BUILDING_EFFECTS=Object.freeze({
  guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
- pen:'+8 places pour les animaux par enclos ; nécessaire pour la reproduction.',
+ pen:'8 places au niveau 1 ; +4 places par niveau pour les enclos des fées.',
  reservoir:'💧 +120 unités de stockage d’eau par réservoir (10 maximum). Un porteur d’eau actif remplit les réservoirs : 12 unités par jour de jeu avant bonus de compétence. L’eau est consommée par les habitants et les animaux.',
  rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
 });
@@ -507,7 +509,8 @@ async function init(){
     ),free_slots AS (
       SELECT b.player_id,b.id,ROW_NUMBER() OVER (PARTITION BY b.player_id ORDER BY b.id,slot.n) AS rn
       FROM origins_buildings b
-      CROSS JOIN LATERAL generate_series(1,GREATEST(0,8-(
+      JOIN origins_players owner ON owner.id=b.player_id
+      CROSS JOIN LATERAL generate_series(1,GREATEST(0,(CASE WHEN owner.race='fairy' THEN 8+4*(LEAST(5,GREATEST(1,b.level))-1) ELSE 8 END)-(
         SELECT COUNT(*)::int FROM origins_animals a WHERE a.pen_building_id=b.id
       ))) AS slot(n)
       WHERE b.kind='pen'
@@ -1428,7 +1431,6 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
 const MEAT=Object.freeze({lapin:8,cochon:28,vache:40,taureau:45,cheval:35});
 const HORSE_TAME_LEVEL=3,HORSE_TAME_FOOD=6,HORSE_TAME_WATER=4;
 const HORSE_ADULT_DAYS=15,HORSE_EXPEDITION_SPEED=.35,HORSE_CARAVAN_SPEED=.35;
-function capacity(pens){return pens*8}
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
 const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2,cheval:1.5});
 const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3,cheval:1.6});
@@ -1585,19 +1587,21 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
 // Appelé sous verrou origins_players FOR UPDATE : une seule affectation à la fois.
 async function availablePen(client,playerId,preferred){
  const rows=(await client.query(`
-   SELECT b.id,b.x,b.y,COUNT(a.id)::int AS occupied
-   FROM origins_buildings b LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
+   SELECT b.id,b.x,b.y,b.level,owner.race,COUNT(a.id)::int AS occupied
+   FROM origins_buildings b JOIN origins_players owner ON owner.id=b.player_id
+   LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
    WHERE b.player_id=$1 AND b.kind='pen'
-   GROUP BY b.id,b.x,b.y ORDER BY b.id`,[playerId])).rows;
+   GROUP BY b.id,owner.race ORDER BY b.id`,[playerId])).rows;
  if(preferred!==null&&preferred!==undefined&&preferred!==''){
   const id=Number(preferred);
   if(!Number.isSafeInteger(id)||id<1)throw Object.assign(Error('Enclos invalide'),{status:400});
   const found=rows.find(p=>Number(p.id)===id);
   if(!found)throw Object.assign(Error('Cet enclos ne t’appartient pas'),{status:404});
-  if(Number(found.occupied)>=8)throw Object.assign(Error('Cet enclos est plein (8 animaux maximum)'),{status:409});
+  const limit=enclosureCapacity(found.race,found.level);
+  if(Number(found.occupied)>=limit)throw Object.assign(Error('Cet enclos est plein ('+limit+' animaux maximum)'),{status:409});
   return found.id;
  }
- const free=rows.find(p=>Number(p.occupied)<8);
+ const free=rows.find(p=>Number(p.occupied)<enclosureCapacity(p.race,p.level));
  if(!free)throw Object.assign(Error('Aucun enclos avec une place libre'),{status:409});
  return free.id;
 }
@@ -2275,10 +2279,12 @@ async function syncVillage(id){
         continue;
       }
       if(!mother.pen_building_id)continue;
-      const occupied=Number((await client.query(
-        'SELECT COUNT(*)::int AS n FROM origins_animals WHERE player_id=$1 AND pen_building_id=$2',
-        [id,mother.pen_building_id])).rows[0].n);
-      if(occupied>=8)continue; // La gestation reste en attente si l'enclos est plein.
+      const occupied=(await client.query(
+        `SELECT COUNT(a.id)::int AS n,b.level FROM origins_buildings b
+          LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
+          WHERE b.id=$2 AND b.player_id=$1 AND b.kind='pen' GROUP BY b.id`,
+        [id,mother.pen_building_id])).rows[0];
+      if(!occupied||Number(occupied.n)>=enclosureCapacity(player.race,occupied.level))continue; // La gestation reste en attente si l'enclos est plein.
       const sex=crypto.randomInt(2)===0?'F':'M';
       const species=preg.family==='bovin'?(sex==='F'?'vache':'taureau'):preg.family;
       const baby=(await client.query(
@@ -2658,10 +2664,11 @@ async function syncVillage(id){
     const animalRegistry=(await client.query(`SELECT animal_id,player_id,species,sex,name,born_day,
       mother_id,father_id,births_count,last_birth_day,lactation_until_day,milk_total,death_day
       FROM origins_animal_registry WHERE player_id=$1 ORDER BY animal_id`,[id])).rows;
-    const enclosures=(await client.query(`SELECT b.id,b.x,b.y,b.custom_name,COUNT(a.id)::int AS occupied,8 AS capacity
+    const enclosures=(await client.query(`SELECT b.id,b.x,b.y,b.custom_name,b.level,COUNT(a.id)::int AS occupied
       FROM origins_buildings b LEFT JOIN origins_animals a ON a.pen_building_id=b.id AND a.player_id=$1
       WHERE b.player_id=$1 AND b.kind='pen'
-      GROUP BY b.id,b.x,b.y,b.custom_name ORDER BY b.id`,[id])).rows;
+      GROUP BY b.id ORDER BY b.id`,[id])).rows.map(p=>({...p,capacity:enclosureCapacity(player.race,p.level)}));
+    bonuses.animalCapacity=enclosures.reduce((total,p)=>total+p.capacity,0);
     const encounters=(await client.query('SELECT id,species,sex,biome,created_at FROM origins_animal_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 5',[id])).rows;
     const rabbitTraps=(await client.query(`SELECT t.building_id,t.rabbit_ready,t.rabbit_sex,t.caught_day,t.checked_day,b.x,b.y
       FROM origins_rabbit_trap_states t JOIN origins_buildings b ON b.id=t.building_id
@@ -2747,7 +2754,7 @@ async function syncVillage(id){
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
-    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:capacity(pens),enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -3192,7 +3199,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:CROPS,footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:CROPS,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -3485,9 +3492,9 @@ app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>
       UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y])).rowCount)
    throw Object.assign(Error('Parcelle occupée.'),{status:409});
   const nearby=(await client.query(`SELECT b.x,b.y,b.kind,pl.race FROM origins_buildings b JOIN origins_players pl ON pl.id=b.player_id
-   WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6
+   WHERE ABS(b.x-$1)<=8 AND ABS(b.y-$2)<=6
    UNION ALL SELECT c.x,c.y,c.kind,pl.race FROM origins_construction_sites c JOIN origins_players pl ON pl.id=c.player_id
-   WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=6 AND ABS(c.y-$2)<=6`,[x,y])).rows;
+   WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[x,y])).rows;
   if(nearby.some(b=>buildingsOverlap({x,y,kind:'chief',race:p.race},b)))
    throw Object.assign(Error('Emplacement trop proche d’une construction.'),{status:409});
   if((await client.query('SELECT 1 FROM origins_players WHERE id<>$3 AND ABS(x-$1)<8 AND ABS(y-$2)<8 LIMIT 1',[x,y,p.id])).rowCount)
@@ -3744,10 +3751,10 @@ app.post('/api/trap/move',auth,throttle('trap-move',25,60*1000),async(req,res)=>
   if(!discovered.rowCount)throw Object.assign(Error('Tu dois explorer la parcelle avant d’y déplacer ton piège'),{status:403});
   const nearby=(await client.query(`SELECT b.x,b.y,b.kind,p.race
     FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
-    WHERE b.id<>$3 AND ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6
+    WHERE b.id<>$3 AND ABS(b.x-$1)<=8 AND ABS(b.y-$2)<=6
     UNION ALL SELECT c.x,c.y,c.kind,p.race
     FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
-    WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=6 AND ABS(c.y-$2)<=6`,[x,y,id])).rows;
+    WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[x,y,id])).rows;
   if(nearby.some(b=>buildingsOverlap({x,y,kind:'rabbit_trap',race:player.race},b)))
    throw Object.assign(Error('Trop près d’un bâtiment : choisis une parcelle libre avec un espace suffisant'),{status:409});
   const moved=(await client.query('UPDATE origins_buildings SET x=$2,y=$3 WHERE id=$1 AND player_id=$4 RETURNING id,x,y,kind',
@@ -3943,13 +3950,13 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT wood,stone,food,knowledge,free_construction FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const player=(await client.query('SELECT wood,stone,food,knowledge,race,free_construction FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
   if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
   const building=(await client.query('SELECT id,kind,x,y,level FROM origins_buildings WHERE id=$1 AND player_id=$2 FOR UPDATE',
     [id,req.player.id])).rows[0];
   if(!building)throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
   const level=Number(building.level)||1;
-  if(!UPGRADE_BUILDINGS.has(building.kind)&&!(player.free_construction&&building.kind==='chief'))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
+  if(!UPGRADE_BUILDINGS.has(building.kind)&&!(building.kind==='pen'&&player.race==='fairy')&&!(player.free_construction&&building.kind==='chief'))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
   if(level>=5)throw Object.assign(Error('Ce bâtiment est déjà au niveau maximal (5)'),{status:409});
   const ongoing=(await client.query(`SELECT 1 FROM origins_construction_sites
     WHERE player_id=$1 AND x=$2 AND y=$3 AND completed_at IS NULL`,
@@ -4027,10 +4034,10 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
       throw Object.assign(Error('Une mission de récolte est en cours sur cette parcelle'),{status:409});
     const near=await client.query(`SELECT b.x,b.y,b.kind,p.race
       FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
-      WHERE ABS(b.x-$1)<=6 AND ABS(b.y-$2)<=6
+      WHERE ABS(b.x-$1)<=8 AND ABS(b.y-$2)<=6
       UNION ALL SELECT c.x,c.y,c.kind,p.race
       FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
-      WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=6 AND ABS(c.y-$2)<=6`,[x,y]);
+      WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[x,y]);
     const newBuilding={x,y,kind,race:player.race};
     if(near.rows.some(b=>buildingsOverlap(newBuilding,b)))
       throw Object.assign(new Error('Emprise du bâtiment en conflit avec une autre construction : déplace d’une case.'),{status:409});

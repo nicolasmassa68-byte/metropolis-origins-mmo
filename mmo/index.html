@@ -2953,13 +2953,50 @@ function varyCitizenPortraitMorphology(subject,p,race){
  return owned;
 }
 // Geometry-based coiffures, built only for the portrait clone.
+// The Blender fairy assets bake body, hair and clothes into vertex-colored geometry.
+// Separate the hair triangles on a portrait-only geometry clone.
+function splitBakedFairyPortrait(subject,p){
+ if(Number(p.age)<16)return null;
+ const mesh=subject.getObjectByName('FairyBody');
+ if(!mesh?.isMesh||!mesh.geometry?.index)return null;
+ const source=mesh.geometry,positions=source.getAttribute('position'),colors=source.getAttribute('color');
+ if(!positions||!colors)return null;
+ const female=citizenSex(p)==='F',seed=citizenPortraitSeed(p);
+ const hairColors=female?[[42,11,8],[76,19,14]]:[[10,6,4],[18,11,7]];
+ const clothColors=female?[[69,27,57],[134,53,90],[44,18,32]]:[[17,59,44],[36,79,30]];
+ const skinColor=female?[186,105,70]:[152,79,41];
+ const close=(a,b)=>a.every((v,k)=>Math.abs(v-b[k])<=2);
+ const hair=new Uint8Array(positions.count),face=new THREE.Box3();
+ const geometry=source.clone(),newColors=geometry.getAttribute('color');
+ const palette=[0x426eac,0x9664a9,0x5b976b,0xb56a49,0x9b5377,0x397d83,0x9d8b45,0x7763aa,0xb64d55];
+ const outfit=new THREE.Color(palette[(seed>>>4)%palette.length]);
+ let hairCount=0,faceCount=0;
+ for(let i=0;i<positions.count;i++){
+  const rgb=[colors.getX(i),colors.getY(i),colors.getZ(i)].map(v=>Math.round(v*255));
+  const y=positions.getY(i);
+  if(hairColors.some(c=>close(rgb,c))){hair[i]=1;hairCount++;}
+  if(close(rgb,skinColor)&&y>2.32){face.expandByPoint(new THREE.Vector3(positions.getX(i),y,positions.getZ(i)));faceCount++;}
+  if(clothColors.some(c=>close(rgb,c))){
+   const brightness=(rgb[0]+rgb[1]+rgb[2])/255;
+   newColors.setXYZ(i,outfit.r*(.48+brightness*.65),outfit.g*(.48+brightness*.65),outfit.b*(.48+brightness*.65));
+  }
+ }
+ if(hairCount<30||faceCount<30||face.isEmpty()){geometry.dispose();return null;}
+ const index=source.index,kept=[];
+ for(let i=0;i<index.count;i+=3){const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);if(!(hair[a]&&hair[b]&&hair[c]))kept.push(a,b,c);}
+ if(kept.length===index.count){geometry.dispose();return null;}
+ geometry.setIndex(kept);newColors.needsUpdate=true;geometry.computeBoundingBox();geometry.computeBoundingSphere();
+ mesh.geometry=geometry;subject.updateMatrixWorld(true);
+ return {face:face.applyMatrix4(mesh.matrixWorld),geometry};
+}
 function sculptCitizenPortraitHair(subject,p,race){
  if(race==='dragon')return [];
- const seed=citizenPortraitSeed(p),style=(seed>>>9)%9,child=Number(p.age)<16;
+ const seed=citizenPortraitSeed(p),style=(Number(p.id)%9+9)%9,child=Number(p.age)<16;
  const hairColor=[0x30231c,0x71412c,0xa05a36,0xc79651,0x514035,0x9b8270,0x332d38][seed%7];
  subject.updateMatrixWorld(true);
- let face=null,largest=0;
- subject.traverse(o=>{
+ const baked=race==='fairy'?splitBakedFairyPortrait(subject,p):null;
+ let face=baked?.face||null,largest=0;
+ if(!baked)subject.traverse(o=>{
   if(!o.isMesh||o.isSkinnedMesh||!o.visible)return;
   const n=String(o.name||'').toLowerCase();
   if(!/^(head|face|visage|tete|tête)([_. -]|$)/.test(n))return;
@@ -2976,7 +3013,7 @@ function sculptCitizenPortraitHair(subject,p,race){
   if(/hair|cheveu|coiffure|ponytail|braid|tresse|fringe|bangs/.test(n)&&!/brow|beard|barbe|moustache/.test(n))oldHair.push(o);
  });
  // Preserve baked-in hair if there is no independently replaceable hair mesh.
- if(!oldHair.length)return [];
+ if(!oldHair.length&&!baked)return [];
  for(const o of oldHair)o.visible=false;
  const group=new THREE.Group();group.name='IndividualPortraitHair';
  group.position.copy(subject.worldToLocal(center.clone()));
@@ -2986,7 +3023,7 @@ function sculptCitizenPortraitHair(subject,p,race){
  const geo=new THREE.SphereGeometry(1,16,12),base=new THREE.MeshStandardMaterial({color:hairColor,roughness:.83});
  const shine=base.clone();shine.color.lerp(new THREE.Color(0xe4c18c),.19);
  const tie=new THREE.MeshStandardMaterial({color:race==='fairy'?0x9ed7bb:0xb99353,roughness:.68});
- const owned=[geo,base,shine,tie];
+ const owned=[geo,base,shine,tie];if(baked)owned.push(baked.geometry);
  function lock(x,y,z,sx,sy,sz,rot=0,mat=base){
   const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.z=rot;group.add(m);return m;
  }
@@ -8635,7 +8672,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=76').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=77').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

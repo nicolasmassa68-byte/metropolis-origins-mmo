@@ -17,7 +17,7 @@ def expected():
   +[f'animals/{a}.glb' for a in ANIMALS]
   +[f'animals/village_{a}.glb' for a in VILLAGE_ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry','pen','port','boat','fire','farm','sawmill') for n in range(1,6)]
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry','pen','port','boat','fire','farm','sawmill','palisade','guard') for n in range(1,6)]
   +[f'models/fairy_citizen_v2_{v}.glb' for v in VARIANTS])
 def validate(path):
  content=path.read_bytes()
@@ -33,6 +33,9 @@ def validate(path):
  if not model.get('materials'):return False,'no materials'
  if path.name.startswith('fairy_work_level_') and not any(n.get('name')=='FairyAlchemyWorkshop' for n in model.get('nodes',[])):
   return False,'missing fairy alchemy workshop mesh'
+ for kind,mesh in (('palisade','FairyBloomPalisade'),('guard','FairyLeafWatchtower')):
+  if path.name.startswith(f'fairy_{kind}_level_') and not any(n.get('name')==mesh for n in model.get('nodes',[])):
+   return False,'missing fairy watchtower or palisade geometry'
  if path.name.startswith('fairy_sawmill_level_'):
   nodes={n.get('name') for n in model.get('nodes',[]) if 'mesh' in n}
   if not {'FairyMagicSawmill','MagicLumberGlow'} <= nodes or not any(any(m.get('emissiveFactor',[])) for m in model['materials']):

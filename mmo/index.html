@@ -1480,7 +1480,7 @@ body{background:#0b1c16}
  <div class="admin-heading-actions"><button type="button" id="adminCreateTribe">Créer ma tribu personnelle</button><button type="button" id="adminLogout">Se déconnecter</button></div>
  <p class="micro" style="margin-top:15px">Les opérations sensibles sont confirmées et enregistrées. Aucun outil de remise à zéro du monde n'est exposé.</p>
 </section>
-<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="region" aria-label="Placement du bâtiment"><div class="build-sheet"><div class="preview-headline"><div class="preview-eyebrow">🔨 APERÇU · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2></div><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><div class="preview-move"><span class="preview-move-hint">📍 Touche la carte ou déplace d'une case</span><div class="preview-nudge" aria-label="Ajuster l'emplacement"><button type="button" data-build-dx="0" data-build-dy="-1" aria-label="Déplacer vers le nord">↑</button><button type="button" data-build-dx="-1" data-build-dy="0" aria-label="Déplacer vers l'ouest">←</button><button type="button" data-build-dx="0" data-build-dy="1" aria-label="Déplacer vers le sud">↓</button><button type="button" data-build-dx="1" data-build-dy="0" aria-label="Déplacer vers l'est">→</button></div></div><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Construire ici</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">📅 Jour et saison</div><div id="clockTime" role="status" aria-label="Heure du monde">🕒 Synchronisation…</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Statistiques du bois">🪵 <strong id="resWood">—</strong><small class="resource-rate rate-gain" data-resource-gain="wood">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="wood">−—/h</small></button><button type="button" data-resource="stone" aria-label="Statistiques de la pierre">🪨 <strong id="resStone">—</strong><small class="resource-rate rate-gain" data-resource-gain="stone">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="stone">−—/h</small></button><button type="button" data-resource="food" aria-label="Statistiques de la nourriture">🍎 <strong id="resFood">—</strong><small class="resource-rate rate-gain" data-resource-gain="food">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="food">−—/h</small></button><button type="button" data-resource="knowledge" aria-label="Statistiques du savoir">📚 <strong id="resKnowledge">—</strong><small class="resource-rate rate-gain" data-resource-gain="knowledge">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="knowledge">−—/h</small></button><button type="button" data-resource="water" aria-label="Statistiques de l’eau">💧 <strong id="resWater">—</strong><small class="resource-rate rate-gain" data-resource-gain="water">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="water">−—/h</small></button>
+<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="region" aria-label="Placement du bâtiment"><div class="build-sheet"><div class="preview-headline"><div class="preview-eyebrow">🔨 APERÇU · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2></div><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><div class="preview-move"><span class="preview-move-hint">📍 Touche la carte ou déplace d'une case</span><div class="preview-nudge" aria-label="Ajuster l'emplacement"><button type="button" data-build-dx="0" data-build-dy="-1" aria-label="Déplacer vers le nord">↑</button><button type="button" data-build-dx="-1" data-build-dy="0" aria-label="Déplacer vers l'ouest">←</button><button type="button" data-build-dx="0" data-build-dy="1" aria-label="Déplacer vers le sud">↓</button><button type="button" data-build-dx="1" data-build-dy="0" aria-label="Déplacer vers l'est">→</button></div></div><button id="rotateBuildPalisade" type="button" hidden>↻ Pivoter de 90°</button><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Construire ici</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><strong id="identity">Tribu</strong><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">📅 Jour et saison</div><div id="clockTime" role="status" aria-label="Heure du monde">🕒 Synchronisation…</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Statistiques du bois">🪵 <strong id="resWood">—</strong><small class="resource-rate rate-gain" data-resource-gain="wood">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="wood">−—/h</small></button><button type="button" data-resource="stone" aria-label="Statistiques de la pierre">🪨 <strong id="resStone">—</strong><small class="resource-rate rate-gain" data-resource-gain="stone">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="stone">−—/h</small></button><button type="button" data-resource="food" aria-label="Statistiques de la nourriture">🍎 <strong id="resFood">—</strong><small class="resource-rate rate-gain" data-resource-gain="food">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="food">−—/h</small></button><button type="button" data-resource="knowledge" aria-label="Statistiques du savoir">📚 <strong id="resKnowledge">—</strong><small class="resource-rate rate-gain" data-resource-gain="knowledge">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="knowledge">−—/h</small></button><button type="button" data-resource="water" aria-label="Statistiques de l’eau">💧 <strong id="resWater">—</strong><small class="resource-rate rate-gain" data-resource-gain="water">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="water">−—/h</small></button>
 <button type="button" class="population-tile" id="populationTile" aria-label="Voir les statistiques des habitants et des logements">
  <span aria-hidden="true">👥</span><strong id="resPopulation">—/—</strong>
  <small id="populationFree">Places disponibles : —</small>
@@ -1626,7 +1626,7 @@ body{background:#0b1c16}
  <div id="buildingDetailSummary" class="building-detail-banner">Sélectionne un bâtiment sur la carte.</div>
  <div id="buildingDetailEffects" class="guide"></div>
  <div id="buildingDetailProduction" class="building-detail-info"></div>
- <div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div>
+ <div class="bar" id="buildingDemolishActions"><button id="rotateBuiltPalisade" type="button" hidden>↻ Pivoter de 90°</button><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div>
  <section id="buildingDetailUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
  </div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
@@ -1889,27 +1889,30 @@ function clearPreview(){
 }
 // Même emprise de bâtiments que le serveur V51.3 (/api/config).
 // Les modèles GLB font souvent 2 à 4 parcelles de large, jamais seulement une case.
-function buildingFootprint(kind,race){
+function buildingFootprint(kind,race,rotation=0){
  if(kind==='rabbit_trap')return [.96,.93];
- return config?.footprints?.[race]?.[kind]||config?.footprints?.human?.[kind]||[2.4,2.4];
+ const size=config?.footprints?.[race]?.[kind]||config?.footprints?.human?.[kind]||[2.4,2.4];
+ return kind==='palisade'&&Number(rotation)===90?[size[1],size[0]]:size;
 }
-function buildingCollision(x,y,kind){
- const footprint=buildingFootprint(kind,player?.race||'human');
+function buildingCollision(x,y,kind,rotation){
+ const footprint=buildingFootprint(kind,player?.race||'human',rotation);
  const gap=Number(config?.buildingGap??-.32);
  return [...(chunk?.buildings||[]),...(chunk?.constructionSites||[])].find(b=>{
-  const existing=buildingFootprint(b.kind,b.race||player?.race||'human');
+  const existing=buildingFootprint(b.kind,b.race||player?.race||'human',b.rotation);
   return Math.abs(x-Number(b.x))<(footprint[0]+existing[0])/2+gap &&
          Math.abs(y-Number(b.y))<(footprint[1]+existing[1])/2+gap;
  })||null;
 }
-function showBuildPreview(x,y,kind){
+function showBuildPreview(x,y,kind,rotation=(pendingBuild?.kind===kind?pendingBuild.rotation:0)){
+  rotation=kind==='palisade'&&rotation===90?90:0;
   clearPreview();if(!chunk||!config||!village||!worldGroup){status('Carte indisponible : recharge le village.');return;}
   const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
   const cost=config.costs[kind];if(!cost||lx<0||lx>=32||ly<0||ly>=32){status('Impossible de prévisualiser cette parcelle.');return;}
-  pendingBuild={x,y,kind};
+  pendingBuild={x,y,kind,rotation};
+  $('rotateBuildPalisade').hidden=kind!=='palisade'||!config?.palisadeRotation;
   const occupied=[...(chunk.buildings||[]),...(chunk.constructionSites||[])]
    .some(b=>Number(b.x)===x&&Number(b.y)===y);
-  const overlapping=buildingCollision(x,y,kind);
+  const overlapping=buildingCollision(x,y,kind,rotation);
   const known=(chunk.discovered||[]).some(p=>Number(p.x)===x&&Number(p.y)===y);
   const r=village.resources;
   const free=village.freeConstruction===true;
@@ -1919,14 +1922,14 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)?player?.race:'human');
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)?player?.race:'human',1,rotation);
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild){
    ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
    styleBuildPreview(ghostBuild,ghostBuild.userData.previewColor);
   }
   // Bordure lumineuse de l'emprise du bâtiment, indépendante du modèle 3D.
-  const [fw,fd]=buildingFootprint(kind,player?.race||'human');
+  const [fw,fd]=buildingFootprint(kind,player?.race||'human',rotation);
   const cx=lx-15.5,cz=ly-15.5;
   const outlineMaterial=new THREE.MeshBasicMaterial({color:problem?0xff735e:0x7aff9f,transparent:true,opacity:.85,depthTest:false});
   ghostOutline=new THREE.Group();
@@ -1955,6 +1958,11 @@ document.querySelectorAll('[data-build-dx][data-build-dy]').forEach(button=>{
   showBuildPreview(next.x,next.y,next.kind);
  };
 });
+$('rotateBuildPalisade').onclick=()=>{
+ if(!pendingBuild||pendingBuild.kind!=='palisade'||buildBusy)return;
+ const {x,y,rotation}=pendingBuild;
+ showBuildPreview(x,y,'palisade',rotation===90?0:90);
+};
 $('cancelBuild').onclick=()=>{clearPreview();status('Construction annulée. Aucune ressource dépensée.')};
 $('confirmBuild').onclick=async()=>{
   if(buildBusy||!pendingBuild)return;
@@ -3756,6 +3764,8 @@ function ensureBuildingModel(id){
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
+ const fairyPalisadeLevel=id?.startsWith('fairy_palisade_level_');
+ const fairyGuardLevel=id?.startsWith('fairy_guard_level_');
  const fairySawmillLevel=id?.startsWith('fairy_sawmill_level_');
  const fairyFarmLevel=id?.startsWith('fairy_farm_level_');
  const fairyFireLevel=id?.startsWith('fairy_fire_level_');
@@ -3768,7 +3778,7 @@ function ensureBuildingModel(id){
  const fairyGatherLevel=id?.startsWith('fairy_gather_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':fairyFarmLevel?'fairy_farm':fairySawmillLevel?'fairy_sawmill':id;
+ const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':fairyFarmLevel?'fairy_farm':fairySawmillLevel?'fairy_sawmill':fairyPalisadeLevel?'fairy_palisade':fairyGuardLevel?'fairy_guard':id;
  loadWorldAsset('models',id,fairyBoatLevel?null:'./models/'+fallbackId+'.glb',gltf=>{
    const model=gltf.scene;
    const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
@@ -3780,7 +3790,15 @@ function ensureBuildingModel(id){
    const gardenPen=fairyPenLevel&&gltf.__blenderStaged?model.getObjectByName('FairyGardenPen'):null;
    const petalHearth=fairyFireLevel&&gltf.__blenderStaged?model.getObjectByName('FairyPetalHearth'):null;
    const magicSawmill=fairySawmillLevel&&gltf.__blenderStaged?model.getObjectByName('FairyMagicSawmill'):null;
-   if(magicSawmill){
+   if((fairyPalisadeLevel||fairyGuardLevel)&&gltf.__blenderStaged){
+    const bounds=new THREE.Box3().setFromObject(model);
+    if(fairyPalisadeLevel){
+     const size=bounds.getSize(new THREE.Vector3());
+     const [width,depth]=buildingFootprint('palisade','fairy');
+     model.scale.set(width/size.x,1,depth/size.z);
+    }
+    model.position.y=-bounds.min.y;
+   }else if(magicSawmill){
     const bounds=new THREE.Box3().setFromObject(magicSawmill);
     const scale=.62;
     model.scale.setScalar(scale);
@@ -3864,7 +3882,7 @@ function ensureBuildingModel(id){
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)
+ const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)
   ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
@@ -4269,8 +4287,9 @@ function portWaterDirection(x,z){
  const lx=Math.round(x+15.5),lz=Math.round(z+15.5);
  return [[1,0],[0,1],[-1,0],[0,-1]].find(([dx,dz])=>chunk?.types?.[lz+dz]?.[lx+dx]==='water')||[1,0];
 }
-function structure(kind,x,y,z,own,race='human',level=1){
+function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
+ if(kind==='palisade'&&Number(rotation)===90)g.rotation.y=Math.PI/2;
  if(kind==='port'&&race==='fairy'&&blender3DPreview){
   const [dx,dz]=portWaterDirection(x,z);
   g.rotation.y=-Math.atan2(dz,dx);
@@ -4645,7 +4664,7 @@ for(const b of chunk.buildings){
  const h=terrain.pathSurface(lx+.5,ly+.5)+.013;
  const own=String(b.player_id)===String(player.id);
  const race=b.race||(own?player.race:'human');
- const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level);
+ const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level,b.rotation);
  const fairyTree=blender3DPreview&&race==='fairy'&&b.kind==='chief';
  if(discovered.has(b.x+','+b.y)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
   decorateRaceArchitecture(model,b.kind,race);
@@ -4667,7 +4686,7 @@ for(const b of chunk.buildings){
  // Cible de toucher invisible, épousant l'emprise du bâtiment 3D.
  // Séparée de la carte : elle n'intercepte jamais le placement des bâtiments.
  if(own&&discovered.has(b.x+','+b.y)){
-  const [fw,fd]=buildingFootprint(b.kind,b.race||player.race);
+  const [fw,fd]=buildingFootprint(b.kind,b.race||player.race,b.rotation);
   const target=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({
    transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:THREE.DoubleSide
   }));
@@ -4731,7 +4750,7 @@ for(const site of chunk.constructionSites||[]){
  const woodMaterial=new THREE.MeshStandardMaterial({color:0x9b713a,roughness:.95});
  const foundationMaterial=new THREE.MeshStandardMaterial({color:0x9a9076,roughness:1});
  const flagMaterial=new THREE.MeshStandardMaterial({color:0xe9c786,roughness:.9,emissive:0x4c310a});
- const [fw,fd]=buildingFootprint(site.kind,site.race||'human');
+ const [fw,fd]=buildingFootprint(site.kind,site.race||'human',site.rotation);
  const w=Math.min(3.1,Math.max(.85,fw*.75)),d=Math.min(3.1,Math.max(.85,fd*.75));
  const slab=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),foundationMaterial);
  slab.position.y=.07;group.add(slab);
@@ -4810,7 +4829,7 @@ async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
  const keepTrapMove=movingTrapId!==null&&!$('tileSelection').hidden;
  clearPreview();clearTileSelection(keepTrapMove);drawChunk();
  if(retained)inspectTile(retained.x,retained.y);
- if(retainedPreview)showBuildPreview(retainedPreview.x,retainedPreview.y,retainedPreview.kind);
+ if(retainedPreview)showBuildPreview(retainedPreview.x,retainedPreview.y,retainedPreview.kind,retainedPreview.rotation);
 }
 // Le toucher sur la carte ne lance AUCUNE exploration : il n'inspecte que le terrain.
 // Seuls les boutons dédiés peuvent appeler launchExpedition().
@@ -5639,6 +5658,9 @@ function openOwnedBuilding(building){
  $('buildingDetailProduction').textContent=effects.length?effects.join('\n'):'🏘️ Bâtiment actif et intégré à ta tribu.';
  $('buildingGoAnimals').hidden=!['pen','rabbit_trap'].includes(kind);
  $('buildingGoVillagers').hidden=!['hut','work','sawmill','quarry','port','farm','gather','chief','reservoir'].includes(kind);
+ const rotate=$('rotateBuiltPalisade');
+ rotate.hidden=kind!=='palisade'||!config?.palisadeRotation;
+ rotate.dataset.buildingId=String(building.id);
  renderSelectedBuildingUpgrade(building);
  $('buildingGoWorkshop').hidden=kind!=='work';
  showPanel('buildingDetailsPanel',true);
@@ -7880,9 +7902,10 @@ function updateConstructionOverview(){
  write('constructStores',Number(counts.store)||0);
 }
 /* V60.2 — niveau persistant et améliorations sécurisées via l'API du MMO. */
-const upgradeKinds=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
+const upgradeKinds=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
 let activeUpgradeBuildingId=null;
 const upgradeDescriptions={
+ palisade:'🌿 Palissade renforcée à chaque niveau',
  farm:'🌱 +1 emplacement indépendant à planter et récolter par niveau',
  port:'🌿 Ponton et barques des fées évoluent à chaque niveau',
  pen:'🐾 +4 places pour les animaux par niveau',
@@ -7929,6 +7952,18 @@ function attachSpecialDemolition(panelId,buttonId,selectedId){
   if(!building){status('⚠️ Sélectionne d’abord un bâtiment sur la carte.');return}
   demolishOwnedBuilding(building)};
 }
+$('rotateBuiltPalisade').onclick=async()=>{
+ const button=$('rotateBuiltPalisade');
+ const b=(chunk?.buildings||[]).find(item=>String(item.id)===button.dataset.buildingId);
+ if(!b||b.kind!=='palisade'||button.disabled)return;
+ button.disabled=true;
+ try{
+  await call('/api/buildings/rotate-palisade','POST',{id:Number(b.id),rotation:Number(b.rotation)===90?0:90});
+  await chunkAt(focus.cx,focus.cy);
+  status('↻ Palissade pivotée.');
+ }catch(e){status('⚠️ '+e.message)}
+ finally{button.disabled=false}
+};
 $('buildingDemolish').onclick=()=>{const building=(chunk?.buildings||[]).find(b=>String(b.id)===String(activeUpgradeBuildingId));if(building)demolishOwnedBuilding(building)};
 attachSpecialDemolition('farmPanel','farmDemolish',()=>selectedFarmId);
 attachSpecialDemolition('animalsPanel','penDemolish',()=>selectedPenId);
@@ -8045,7 +8080,7 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)){
+ if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
    glbLoader.loadAsync('./blender-staging/models/'+id+'.glb').then(gltf=>gltf.scene);
@@ -8188,9 +8223,9 @@ function updateConstructionPreviewRace(){
   const kind=tile.querySelector('.build-select')?.dataset.mode;
   if(!kind)continue;
   img.dataset.realModel='false';
-  if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)){
+  if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)){
    img.src='./art/fairy-'+kind+'-level-1.png';
-   if(kind==='store'||kind==='quarry'||kind==='pen'||kind==='port'||kind==='fire'||kind==='farm'||kind==='sawmill')img.dataset.realModel='true';
+   if(kind==='store'||kind==='quarry'||kind==='pen'||kind==='port'||kind==='fire'||kind==='farm'||kind==='sawmill'||kind==='palisade'||kind==='guard')img.dataset.realModel='true';
   }else if(window.MO_BUILD_ART)img.src=window.MO_BUILD_ART(kind);
   tile.dataset.previewKind=kind;
  }

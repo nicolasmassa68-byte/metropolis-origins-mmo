@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Blender procedural asset factory",
-  "count": 208,
+  "count": 218,
   "assets": {
     "models/human_citizen_male.glb": {
       "bytes": 366272,
@@ -1225,6 +1225,66 @@
       "bytes": 435632,
       "meshes": 2,
       "materials": 4,
+      "animations": 0
+    },
+    "models/fairy_palisade_level_1.glb": {
+      "bytes": 95524,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_palisade_level_2.glb": {
+      "bytes": 117256,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_palisade_level_3.glb": {
+      "bytes": 141568,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_palisade_level_4.glb": {
+      "bytes": 170840,
+      "meshes": 2,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/fairy_palisade_level_5.glb": {
+      "bytes": 248216,
+      "meshes": 2,
+      "materials": 3,
+      "animations": 0
+    },
+    "models/fairy_guard_level_1.glb": {
+      "bytes": 115504,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_guard_level_2.glb": {
+      "bytes": 90652,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_guard_level_3.glb": {
+      "bytes": 130496,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_guard_level_4.glb": {
+      "bytes": 152944,
+      "meshes": 2,
+      "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_guard_level_5.glb": {
+      "bytes": 170144,
+      "meshes": 2,
+      "materials": 2,
       "animations": 0
     },
     "models/fairy_citizen_v2_male.glb": {

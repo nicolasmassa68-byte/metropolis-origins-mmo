@@ -13,9 +13,9 @@ const path=require('node:path');
  page.on('pageerror',err=>runtimeErrors.push(String(err)));
  page.on('requestfailed',req=>failedRequests.push(req.url()+' '+(req.failure()?.errorText||'')));
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===208,{timeout:45000}).catch(()=>{});
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===218,{timeout:45000}).catch(()=>{});
  const total=await page.locator('#model option').count();
- if(total!==208)throw Error('Viewer catalog expected 208 assets, found '+total+' status '+await page.locator('#status').innerText());
+ if(total!==218)throw Error('Viewer catalog expected 218 assets, found '+total+' status '+await page.locator('#status').innerText());
  fs.mkdirSync('blender-browser-screenshots',{recursive:true});
  // Representative visual cases across all six civilizations, plus world assets.
  // Exercise drawChunk with the same sector and assets viewed by each civilization.
@@ -237,7 +237,7 @@ const path=require('node:path');
  await page.locator('#landscapeFixture').screenshot({path:'blender-browser-screenshots/shared-world-mist.png'});
  console.log('PASS: no unexplored sector edges at maximum zoom');
  await page.goto('http://127.0.0.1:8765/blender-viewer.html',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#model').options.length===208);
+ await page.waitForFunction(()=>document.querySelector('#model').options.length===218);
  const cases=[
   'models/human_citizen_male.glb','models/dwarf_citizen_male.glb',
   'models/elf_citizen_female.glb','models/dragon_citizen_male.glb',
@@ -245,7 +245,7 @@ const path=require('node:path');
   ...['male','female','child_male','child_female'].map(v=>'models/fairy_citizen_v2_'+v+'.glb'),
   'models/human_hut.glb','models/dwarf_hut.glb','models/elf_chief.glb',
   'models/dragon_work.glb','models/orc_sawmill.glb','models/fairy_reservoir.glb',
-  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb','models/fairy_reservoir_level_'+level+'.glb','models/fairy_gather_level_'+level+'.glb','models/fairy_work_level_'+level+'.glb','models/fairy_store_level_'+level+'.glb','models/fairy_quarry_level_'+level+'.glb','models/fairy_pen_level_'+level+'.glb','models/fairy_port_level_'+level+'.glb','models/fairy_boat_level_'+level+'.glb','models/fairy_fire_level_'+level+'.glb','models/fairy_farm_level_'+level+'.glb','models/fairy_sawmill_level_'+level+'.glb']),
+  ...[1,2,3,4,5].flatMap(level=>['models/fairy_hut_level_'+level+'.glb','models/fairy_chief_level_'+level+'.glb','models/fairy_reservoir_level_'+level+'.glb','models/fairy_gather_level_'+level+'.glb','models/fairy_work_level_'+level+'.glb','models/fairy_store_level_'+level+'.glb','models/fairy_quarry_level_'+level+'.glb','models/fairy_pen_level_'+level+'.glb','models/fairy_port_level_'+level+'.glb','models/fairy_boat_level_'+level+'.glb','models/fairy_fire_level_'+level+'.glb','models/fairy_farm_level_'+level+'.glb','models/fairy_sawmill_level_'+level+'.glb','models/fairy_palisade_level_'+level+'.glb','models/fairy_guard_level_'+level+'.glb']),
   'animals/horse.glb','animals/rabbit.glb',...['rabbit','pig','cow','bull','horse','unicorn'].map(kind=>'animals/village_'+kind+'.glb'),'environment/broadleaf.glb',
   'environment/conifer.glb','environment/water_tile.glb'
  ];

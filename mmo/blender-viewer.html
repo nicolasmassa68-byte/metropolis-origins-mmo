@@ -70,8 +70,9 @@ function updateList(){
   const fire=path.match(/^models\/fairy_fire_level_([1-5])\.glb$/);
   const farm=path.match(/^models\/fairy_farm_level_([1-5])\.glb$/);
   const sawmill=path.match(/^models\/fairy_sawmill_level_([1-5])\.glb$/);
+  const defense=path.match(/^models\/fairy_(palisade|guard)_level_([1-5])\.glb$/);
   const gather=path.match(/^models\/fairy_gather_level_([1-5])\.glb$/);
-  opt.textContent=hut?'Hutte fée — Niveau '+hut[1]:tree?'Arbre-habitat des fées — Niveau '+tree[1]:lily?'Réservoir-nénuphar — Niveau '+lily[1]:sawmill?'Scierie des fées — Niveau '+sawmill[1]:farm?'Champ des fées — Niveau '+farm[1]:fire?'Foyer des fées — Niveau '+fire[1]:ferry?(ferry[1]==='port'?'Port des fées':'Barque portée par les fées')+' — Niveau '+ferry[2]:pen?'Enclos des fées — Niveau '+pen[1]:quarry?'Carrière des fées — Niveau '+quarry[1]:store?'Réserve des fées — Niveau '+store[1]:work?'Atelier des fées — Niveau '+work[1]:gather?'Collecte des fées — Niveau '+gather[1]:path.replace(/^(models|animals|environment)\//,'').replace(/\.glb$/,'').replace(/_/g,' ');
+  opt.textContent=hut?'Hutte fée — Niveau '+hut[1]:tree?'Arbre-habitat des fées — Niveau '+tree[1]:lily?'Réservoir-nénuphar — Niveau '+lily[1]:defense?(defense[1]==='guard'?'Vigie des fées':'Palissade des fées')+' — Niveau '+defense[2]:sawmill?'Scierie des fées — Niveau '+sawmill[1]:farm?'Champ des fées — Niveau '+farm[1]:fire?'Foyer des fées — Niveau '+fire[1]:ferry?(ferry[1]==='port'?'Port des fées':'Barque portée par les fées')+' — Niveau '+ferry[2]:pen?'Enclos des fées — Niveau '+pen[1]:quarry?'Carrière des fées — Niveau '+quarry[1]:store?'Réserve des fées — Niveau '+store[1]:work?'Atelier des fées — Niveau '+work[1]:gather?'Collecte des fées — Niveau '+gather[1]:path.replace(/^(models|animals|environment)\//,'').replace(/\.glb$/,'').replace(/_/g,' ');
   $('model').append(opt);}
  if(result.length){
   const first=result.find(path=>path==='models/'+initialModel+'.glb')||result[0];
@@ -128,7 +129,7 @@ try{
  const response=await fetch('./blender-staging/assets-manifest.json',{cache:'no-store'});
  if(!response.ok)throw Error('La collection Blender n’est pas encore publiée');
  manifest=await response.json();catalog=Object.keys(manifest.assets||{}).sort();
- if(/^fairy_(?:hut|chief|reservoir|gather|work|store|quarry|pen|port|boat|fire|farm|sawmill)_level_[1-5]$/.test(initialModel||'')){
+ if(/^fairy_(?:hut|chief|reservoir|gather|work|store|quarry|pen|port|boat|fire|farm|sawmill|palisade|guard)_level_[1-5]$/.test(initialModel||'')){
   $('category').value='building';$('race').value='fairy';
  }
  $('status').textContent=catalog.length+' modèles disponibles';updateList();

@@ -3697,6 +3697,28 @@ app.post('/api/trade-routes/delete',auth,throttle('route-delete',30,60000),async
  res.json({ok:true});
 });
 
+// Local barter: fixed 3:1 exchange, no knowledge trading, atomic stock checks.
+app.post('/api/barter',auth,throttle('local-barter',20,60000),async(req,res)=>{
+ const allowed=new Set(['wood','stone','food','water']);
+ const from=req.body?.from,to=req.body?.to,amount=req.body?.amount;
+ if(!allowed.has(from)||!allowed.has(to)||from===to||!Number.isSafeInteger(amount)||amount<3||amount>3000||amount%3!==0)
+  return res.status(400).json({error:'Choisis deux ressources différentes et une quantité multiple de 3.'});
+ const received=amount/3;
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owner=(await client.query('SELECT id,wood,stone,food,water FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  if(!owner)throw Object.assign(Error('Village introuvable'),{status:404});
+  const caps=await playerStorageCaps(client,owner.id);
+  if(Number(owner[from])<amount)throw Object.assign(Error('Stock à échanger insuffisant'),{status:409});
+  if(!Number.isFinite(Number(caps[to]))||Number(owner[to])+received>Number(caps[to]))throw Object.assign(Error('Stockage de destination insuffisant'),{status:409});
+  await client.query('UPDATE origins_players SET '+from+'='+from+'-$2,'+to+'='+to+'+$3 WHERE id=$1',[owner.id,amount,received]);
+  await client.query('COMMIT');
+  res.json({ok:true,spent:amount,received,from,to});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Échange impossible'})}
+ finally{client.release()}
+});
 app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId);
  const requestedHorse=req.body?.horseId;

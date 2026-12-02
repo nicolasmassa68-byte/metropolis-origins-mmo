@@ -1749,7 +1749,7 @@ body{background:#0b1c16}
  </div><div id="familyPanel" class="card panel"><div class="panel-head"><h2>🌳 Familles et générations</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="guide">💞 Les couples se forment automatiquement entre adultes sans ascendant commun connu. Grossesses et naissances se produisent naturellement avec une hutte, de la nourriture et de la place. Des jumeaux sont possibles. Aucune naissance à déclencher.</div><div id="familySummary" class="quick-summary">Les familles évoluent au fil des jours…</div><div id="coupleList" class="family"></div><details class="drawer"><summary>🌳 Arbre généalogique de la tribu</summary><div id="family" class="family"></div></details></div><div id="tradePanel" class="card panel" aria-label="Commerce et dons entre joueurs">
  <div class="panel-head"><h2>📦 Commerce et dons</h2><button class="close-panel" type="button" aria-label="Fermer le commerce">✕</button></div>
  <p class="guide">Un habitant transporte tes ressources vers une tribu découverte. Le chargement est retiré dès son départ. Le destinataire peut accepter ou refuser le don ou l'échange à l'arrivée, puis le transporteur rentre.</p>
- <div id="tradeInfo" class="guide"></div>
+ <section class="guide" id="localBarter"><strong>⚖️ Troc de ressources</strong><p class="note">Échange immédiat de tes surplus · taux fixe 3 pour 1 · sans autre joueur.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px"><label>Je donne<select id="barterFrom"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="water">💧 Eau</option></select></label><label>Je reçois<select id="barterTo"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="water">💧 Eau</option></select></label></div><div style="display:flex;gap:7px;align-items:end;margin-top:8px"><label style="flex:1;min-width:0">Quantité à donner<input id="barterAmount" type="number" min="3" max="3000" step="3" value="15" inputmode="numeric" style="width:100%;box-sizing:border-box"></label><button type="button" id="barterMax">Maximum</button></div><p id="barterPreview" aria-live="polite"></p><button id="barterConfirm" class="primary" type="button" style="width:100%">Confirmer l’échange</button></section><div id="tradeInfo" class="guide"></div>
  <label for="tradeTarget">🏘️ Tribu destinataire</label>
  <select id="tradeTarget" aria-label="Choisir une tribu découverte"></select>
  <label for="tradeCitizen">🚶 Citoyen transporteur</label>
@@ -2343,8 +2343,34 @@ $('routeCreate').onclick=async()=>{
  finally{routeBusy=false;renderTradeRoutes()}
 };
 
+let barterBusy=false;
+const barterLabels={wood:'bois',stone:'pierre',food:'nourriture',water:'eau'};
+$('barterTo').value='stone';
+function barterLimit(){
+ const from=$('barterFrom').value,to=$('barterTo').value;
+ if(!village||from===to)return 0;
+ const stock=Number(village.resources?.[from]||0);
+ const room=Math.max(0,Number(village.buildingBonuses?.storageCaps?.[to]||0)-Number(village.resources?.[to]||0));
+ return Math.max(0,Math.min(3000,Math.floor(stock/3)*3,Math.floor(room)*3));
+}
+function renderBarter(){
+ const from=$('barterFrom').value,to=$('barterTo').value,amount=Number($('barterAmount').value),limit=barterLimit();
+ const valid=Number.isSafeInteger(amount)&&amount>=3&&amount%3===0&&amount<=limit;
+ $('barterConfirm').disabled=barterBusy||!valid;$('barterMax').disabled=barterBusy||limit<3;
+ $('barterPreview').textContent=from===to?'Choisis deux ressources différentes.':!valid?'Quantité disponible : '+limit+' (multiple de 3).':'−'+amount+' '+barterLabels[from]+' → +'+amount/3+' '+barterLabels[to]+' · taux 3:1';
+}
+for(const id of ['barterFrom','barterTo','barterAmount'])$(id).addEventListener('input',renderBarter);
+$('barterMax').onclick=()=>{$('barterAmount').value=barterLimit();renderBarter()};
+$('barterConfirm').onclick=async()=>{
+ if(barterBusy||$('barterConfirm').disabled)return;
+ barterBusy=true;renderBarter();
+ try{const r=await call('/api/barter','POST',{from:$('barterFrom').value,to:$('barterTo').value,amount:Number($('barterAmount').value)});status('⚖️ Échange réussi : +'+r.received+' '+barterLabels[r.to]);await loadVillage()}
+ catch(e){status('⚠️ '+e.message);$('barterPreview').textContent=e.message}
+ finally{barterBusy=false;renderBarter()}
+};
 function renderCommercePanel(){
  if(!village)return;
+ renderBarter();
  renderTradeRoutes();
  const known=village.knownTribes||[],oldTarget=$('tradeTarget').value;
  const targetSelect=$('tradeTarget');targetSelect.replaceChildren();

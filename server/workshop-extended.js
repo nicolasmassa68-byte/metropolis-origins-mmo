@@ -489,5 +489,225 @@ export const EXTENDED_TECHS=Object.freeze([
     ],
     "description": "Découverte avancée : comptoirs d’échanges.",
     "effect": "+80 bois, pierre, nourriture et +50 savoir stockables"
+  },
+  {
+    "id": "field_notebooks",
+    "category": "Savoir",
+    "tier": 2,
+    "icon": "📝",
+    "name": "Carnets de terrain",
+    "minutes": 5,
+    "cost": {
+      "knowledge": 18,
+      "wood": 8,
+      "stone": 4
+    },
+    "requires": [
+      "basketry"
+    ],
+    "description": "Développer les techniques de carnets de terrain dans la tribu.",
+    "effect": "+40 savoir stockable et +1 savoir/jour par savant"
+  },
+  {
+    "id": "water_jars",
+    "category": "Hydraulique",
+    "tier": 2,
+    "icon": "🏺",
+    "name": "Jarres de réserve",
+    "minutes": 5,
+    "cost": {
+      "knowledge": 20,
+      "wood": 8,
+      "stone": 4
+    },
+    "requires": [
+      "pottery"
+    ],
+    "description": "Développer les techniques de jarres de réserve dans la tribu.",
+    "effect": "+40 eau stockable"
+  },
+  {
+    "id": "wood_yards",
+    "category": "Outils",
+    "tier": 2,
+    "icon": "🪵",
+    "name": "Aires de séchage",
+    "minutes": 5,
+    "cost": {
+      "knowledge": 22,
+      "wood": 8,
+      "stone": 4
+    },
+    "requires": [
+      "stone_tools"
+    ],
+    "description": "Développer les techniques de aires de séchage dans la tribu.",
+    "effect": "+30 bois stockable"
+  },
+  {
+    "id": "stone_yards",
+    "category": "Outils",
+    "tier": 2,
+    "icon": "🪨",
+    "name": "Dépôts de pierre",
+    "minutes": 5,
+    "cost": {
+      "knowledge": 22,
+      "wood": 8,
+      "stone": 4
+    },
+    "requires": [
+      "stone_tools"
+    ],
+    "description": "Développer les techniques de dépôts de pierre dans la tribu.",
+    "effect": "+25 pierre stockable"
+  },
+  {
+    "id": "smokehouses",
+    "category": "Survie",
+    "tier": 3,
+    "icon": "🔥",
+    "name": "Fumage et séchage",
+    "minutes": 9,
+    "cost": {
+      "knowledge": 38,
+      "wood": 12,
+      "stone": 9
+    },
+    "requires": [
+      "food_preservation"
+    ],
+    "description": "Développer les techniques de fumage et séchage dans la tribu.",
+    "effect": "+40 nourriture stockable"
+  },
+  {
+    "id": "field_methods",
+    "category": "Savoir",
+    "tier": 3,
+    "icon": "🔬",
+    "name": "Méthodes expérimentales",
+    "minutes": 9,
+    "cost": {
+      "knowledge": 45,
+      "wood": 12,
+      "stone": 9
+    },
+    "requires": [
+      "field_notebooks"
+    ],
+    "description": "Développer les techniques de méthodes expérimentales dans la tribu.",
+    "effect": "+1 savoir par mission scientifique"
+  },
+  {
+    "id": "rest_shelters",
+    "category": "Santé",
+    "tier": 3,
+    "icon": "🛖",
+    "name": "Abris de repos",
+    "minutes": 8,
+    "cost": {
+      "knowledge": 38,
+      "wood": 12,
+      "stone": 9
+    },
+    "requires": [
+      "carpentry",
+      "herbalism"
+    ],
+    "description": "Développer les techniques de abris de repos dans la tribu.",
+    "effect": "+1 énergie par habitant et par jour"
+  },
+  {
+    "id": "orchard_tools",
+    "category": "Agriculture",
+    "tier": 3,
+    "icon": "🌱",
+    "name": "Outils de culture",
+    "minutes": 8,
+    "cost": {
+      "knowledge": 42,
+      "wood": 12,
+      "stone": 9
+    },
+    "requires": [
+      "seed_selection"
+    ],
+    "description": "Développer les techniques de outils de culture dans la tribu.",
+    "effect": "+2 nourriture par récolte de champ"
+  },
+  {
+    "id": "forest_management",
+    "category": "Outils",
+    "tier": 3,
+    "icon": "🌲",
+    "name": "Gestion forestière",
+    "minutes": 9,
+    "cost": {
+      "knowledge": 45,
+      "wood": 12,
+      "stone": 9
+    },
+    "requires": [
+      "carpentry"
+    ],
+    "description": "Développer les techniques de gestion forestière dans la tribu.",
+    "effect": "+1 bois/jour par bûcheron"
+  },
+  {
+    "id": "survey_methods",
+    "category": "Savoir",
+    "tier": 4,
+    "icon": "🧭",
+    "name": "Cartographie scientifique",
+    "minutes": 12,
+    "cost": {
+      "knowledge": 75,
+      "wood": 16,
+      "stone": 12
+    },
+    "requires": [
+      "field_methods",
+      "observations"
+    ],
+    "description": "Développer les techniques de cartographie scientifique dans la tribu.",
+    "effect": "+2 savoir supplémentaires par mission scientifique"
+  },
+  {
+    "id": "deep_reserves",
+    "category": "Hydraulique",
+    "tier": 4,
+    "icon": "💧",
+    "name": "Réserves profondes",
+    "minutes": 12,
+    "cost": {
+      "knowledge": 78,
+      "wood": 16,
+      "stone": 12
+    },
+    "requires": [
+      "water_jars",
+      "wells"
+    ],
+    "description": "Développer les techniques de réserves profondes dans la tribu.",
+    "effect": "+100 eau stockable"
+  },
+  {
+    "id": "great_library",
+    "category": "Savoir",
+    "tier": 5,
+    "icon": "🏛️",
+    "name": "Grande bibliothèque",
+    "minutes": 16,
+    "cost": {
+      "knowledge": 135,
+      "wood": 20,
+      "stone": 15
+    },
+    "requires": [
+      "scribal_schools",
+      "survey_methods"
+    ],
+    "description": "Développer les techniques de grande bibliothèque dans la tribu.",
+    "effect": "+100 savoir stockable et +2 savoir/jour par savant"
   }
 ]);

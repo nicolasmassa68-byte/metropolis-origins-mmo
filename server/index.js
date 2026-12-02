@@ -161,31 +161,31 @@ const BUILDING_EFFECTS=Object.freeze({
 // V58.23 : technologies réellement jouables dans l'Atelier.
 // Les coûts sont en ressources réelles ; la progression est persistée dans PostgreSQL.
 const WORKSHOP_TECHS=Object.freeze([
- {id:'stone_tools',category:'Outils',tier:1,icon:'🪓',name:'Outils de pierre taillée',minutes:3,cost:{knowledge:12,wood:4,stone:3},requires:[],
+ {id:'stone_tools',category:'Outils',tier:1,icon:'🪓',name:'Outils de pierre taillée',minutes:2,cost:{knowledge:8,wood:4,stone:3},requires:[],
   description:'Façonner de meilleurs outils pour la coupe du bois et l’extraction.',
   effect:'+1 bois/jour par bûcheron et +1 pierre/jour par tailleur de pierre actif.'},
- {id:'basketry',category:'Survie',tier:1,icon:'🧺',name:'Vannerie et paniers',minutes:3,cost:{knowledge:16,wood:5},requires:[],
+ {id:'basketry',category:'Survie',tier:1,icon:'🧺',name:'Vannerie et paniers',minutes:2,cost:{knowledge:10,wood:5},requires:[],
   description:'Améliorer le ramassage et le transport des plantes.',
   effect:'+1 nourriture/jour par zone de collecte (5 zones maximum).'},
- {id:'pottery',category:'Survie',tier:1,icon:'🏺',name:'Poterie et récipients',minutes:4,cost:{knowledge:20,stone:4},requires:[],
+ {id:'pottery',category:'Survie',tier:1,icon:'🏺',name:'Poterie et récipients',minutes:3,cost:{knowledge:12,stone:4},requires:[],
   description:'Créer des jarres pour transporter l’eau plus efficacement.',
   effect:'+2 eau/jour par porteur d’eau actif.'},
- {id:'herbalism',category:'Santé',tier:1,icon:'🌿',name:'Plantes médicinales',minutes:4,cost:{knowledge:24,food:4},requires:[],
+ {id:'herbalism',category:'Santé',tier:1,icon:'🌿',name:'Plantes médicinales',minutes:3,cost:{knowledge:16,food:4},requires:[],
   description:'Identifier les plantes médicinales pour soigner les blessures.',
   effect:'+1 santé par habitant et par jour de jeu.'},
- {id:'carpentry',category:'Outils',tier:2,icon:'🪚',name:'Charpenterie',minutes:5,cost:{knowledge:30,wood:12},requires:['stone_tools'],
+ {id:'carpentry',category:'Outils',tier:2,icon:'🪚',name:'Charpenterie',minutes:5,cost:{knowledge:22,wood:12},requires:['stone_tools'],
   description:'Construire des outils et des assemblages en bois plus précis.',
   effect:'+1 bois/jour par scierie (5 scieries maximum).'},
- {id:'masonry',category:'Outils',tier:2,icon:'🧱',name:'Maçonnerie',minutes:6,cost:{knowledge:34,stone:10},requires:['stone_tools'],
+ {id:'masonry',category:'Outils',tier:2,icon:'🧱',name:'Maçonnerie',minutes:5,cost:{knowledge:24,stone:10},requires:['stone_tools'],
   description:'Améliorer la découpe et le façonnage de la pierre.',
   effect:'+2 pierre/jour par tailleur de pierre ou mineur des profondeurs actif.'},
- {id:'irrigation',category:'Agriculture',tier:2,icon:'💧',name:'Irrigation des cultures',minutes:6,cost:{knowledge:35,wood:8,stone:5},requires:['pottery'],
+ {id:'irrigation',category:'Agriculture',tier:2,icon:'💧',name:'Irrigation des cultures',minutes:6,cost:{knowledge:26,wood:8,stone:5},requires:['pottery'],
   description:'Canaliser l’eau pour améliorer les récoltes des champs.',
   effect:'+3 nourriture à chaque récolte mûre des champs.'},
- {id:'animal_care',category:'Élevage',tier:2,icon:'🐄',name:'Soins des troupeaux',minutes:6,cost:{knowledge:38,food:8},requires:['herbalism'],
+ {id:'animal_care',category:'Élevage',tier:2,icon:'🐄',name:'Soins des troupeaux',minutes:6,cost:{knowledge:28,food:8},requires:['herbalism'],
   description:'Comprendre les besoins des vaches après la naissance de leurs veaux.',
   effect:'+1 lait par vache en lactation et par jour de jeu, si l’éleveur est actif.'},
- {id:'writing',category:'Savoir',tier:2,icon:'📜',name:'Écriture primitive',minutes:7,cost:{knowledge:40,wood:8},requires:['basketry'],
+ {id:'writing',category:'Savoir',tier:2,icon:'📜',name:'Écriture primitive',minutes:6,cost:{knowledge:26,wood:8},requires:['basketry'],
   description:'Conserver les découvertes pour accélérer les études.',
   effect:'+1 savoir/jour par savant actif.'},
  {id:'aqueducts',category:'Hydraulique',tier:3,icon:'🚰',name:'Canalisations et aqueducs',minutes:8,cost:{knowledge:50,wood:12,stone:16},requires:['irrigation'],
@@ -203,11 +203,11 @@ const WORKSHOP_TECHS=Object.freeze([
  {id:'healing',category:'Santé',tier:3,icon:'❤️',name:'Soins organisés',minutes:8,cost:{knowledge:55,food:10},requires:['herbalism'],
   description:'Organiser les soins des habitants dans toute la tribu.',
   effect:'+1 santé par habitant et par jour de jeu, en plus des plantes médicinales.'},
- {"id":"work_organization","category":"Organisation du travail","tier":1,"icon":"👥","name":"Organisation du travail","minutes":5,"cost":{"knowledge":30},"requires":[],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"5 missions de travail simultanées maximum."},
- {"id":"work_division","category":"Organisation du travail","tier":2,"icon":"👥","name":"Division du travail","minutes":8,"cost":{"knowledge":60},"requires":["work_organization"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"8 missions de travail simultanées maximum."},
- {"id":"team_management","category":"Organisation du travail","tier":3,"icon":"👥","name":"Gestion des équipes","minutes":12,"cost":{"knowledge":120},"requires":["work_division"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"12 missions de travail simultanées maximum."},
- {"id":"advanced_coordination","category":"Organisation du travail","tier":4,"icon":"👥","name":"Coordination avancée","minutes":20,"cost":{"knowledge":250},"requires":["team_management"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"20 missions de travail simultanées maximum."},
- {"id":"territorial_administration","category":"Organisation du travail","tier":5,"icon":"👥","name":"Administration territoriale","minutes":30,"cost":{"knowledge":500},"requires":["advanced_coordination"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"30 missions de travail simultanées maximum."},
+ {"id":"work_organization","category":"Organisation du travail","tier":1,"icon":"👥","name":"Organisation du travail","minutes":4,"cost":{"knowledge":22},"requires":[],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"5 missions de travail simultanées maximum."},
+ {"id":"work_division","category":"Organisation du travail","tier":2,"icon":"👥","name":"Division du travail","minutes":7,"cost":{"knowledge":45},"requires":["work_organization"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"8 missions de travail simultanées maximum."},
+ {"id":"team_management","category":"Organisation du travail","tier":3,"icon":"👥","name":"Gestion des équipes","minutes":11,"cost":{"knowledge":90},"requires":["work_division"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"12 missions de travail simultanées maximum."},
+ {"id":"advanced_coordination","category":"Organisation du travail","tier":4,"icon":"👥","name":"Coordination avancée","minutes":18,"cost":{"knowledge":180},"requires":["team_management"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"20 missions de travail simultanées maximum."},
+ {"id":"territorial_administration","category":"Organisation du travail","tier":5,"icon":"👥","name":"Administration territoriale","minutes":28,"cost":{"knowledge":320},"requires":["advanced_coordination"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"30 missions de travail simultanées maximum."},
  ...EXTENDED_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
@@ -261,19 +261,19 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
   workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
    food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
-  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)},
-  storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0), // compatibilité anciens clients
+  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('stone_yards')?25:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('smokehouses')?40:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)+(has('field_notebooks')?40:0)+(has('great_library')?100:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)+(has('water_jars')?40:0)+(has('deep_reserves')?100:0)},
+  storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0), // compatibilité anciens clients
 
-  dailyEnergy:2*Math.min(n('fire'),2)+extra('fire')+(has('weaving')?1:0)+(has('public_health')?1:0),
+  dailyEnergy:2*Math.min(n('fire'),2)+extra('fire')+(has('weaving')?1:0)+(has('public_health')?1:0)+(has('rest_shelters')?1:0),
   dailyHealth:Math.min(n('guard'),2)+extra('guard')+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0)+(has('water_filters')?1:0)+(has('herbal_remedies')?2:0)+(has('public_health')?2:0),
   workerBonus:{
-   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0)+(has('master_craftsmen')?2:0),
+   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0)+(has('master_craftsmen')?2:0)+(has('forest_management')?1:0),
    stonecutter:2*Math.min(3,n('quarry'))+extra('quarry')+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0)+(has('stone_cutting')?2:0)+(has('master_craftsmen')?2:0),
-   scholar:(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0)+(has('observations')?1:0)+(has('scribal_schools')?2:0)+(has('knowledge_centers')?3:0),
+   scholar:(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0)+(has('observations')?1:0)+(has('scribal_schools')?2:0)+(has('knowledge_centers')?3:0)+(has('field_notebooks')?1:0)+(has('great_library')?2:0),
    fisher:(n('port')>0?1:0)+(has('fishing_nets')?2:0)+(has('maritime_fishing')?3:0),
    watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)+(has('wells')?2:0)+(has('water_distribution')?3:0)+(has('water_engineering')?5:0)
   },
-  cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0)+(has('seed_selection')?2:0)+(has('field_terraces')?3:0)+(has('intensive_farming')?5:0),
+  cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0)+(has('seed_selection')?2:0)+(has('field_terraces')?3:0)+(has('intensive_farming')?5:0)+(has('orchard_tools')?2:0),
   milkYieldBonus:(has('animal_care')?1:0)+(has('herd_selection')?1:0)+(has('pasture_management')?1:0)+(has('organized_livestock')?2:0),
   animalCapacity:n('pen')*8
  };
@@ -2257,7 +2257,8 @@ async function completeWorkOrders(client,playerId,caps){
    const capacity=caps.knowledge;
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job='savant'`,[work.person_id,playerId])).rows[0]?.xp||0;
-   const potential=base+Math.floor((professionLevel(xp)-1)/3);
+   const studyTechs=await activeWorkshopTechs(client,playerId);
+   const potential=base+Math.floor((professionLevel(xp)-1)/3)+(studyTechs.has('field_methods')?1:0)+(studyTechs.has('survey_methods')?2:0);
    const gained=Math.min(potential,Math.max(0,capacity-Number(owner.knowledge||0)));
    if(gained>0)await client.query('UPDATE origins_players SET knowledge=knowledge+$2 WHERE id=$1',[playerId,gained]);
    const gainedXp=35+gained*5;

@@ -8,10 +8,10 @@ const base={
  irrigation:2,animal_care:2,writing:2,aqueducts:3,rotation:3,
  advanced_tools:3,archives:3,healing:3
 };
-test('26 additions keep the 14 historical technologies intact',()=>{
- assert.equal(EXTENDED_TECHS.length,26);
+test('38 additions keep the 14 historical technologies intact',()=>{
+ assert.equal(EXTENDED_TECHS.length,38);
  const ids=EXTENDED_TECHS.map(t=>t.id);
- assert.equal(new Set(ids).size,26);
+ assert.equal(new Set(ids).size,38);
  for(const id of ids)assert.equal(Object.hasOwn(base,id),false);
 });
 test('all unlocks have earlier and existing prerequisites',()=>{

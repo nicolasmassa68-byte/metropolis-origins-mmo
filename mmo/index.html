@@ -9191,6 +9191,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();els
 new MutationObserver(()=>{if(game.hidden)pause();else if(wanted)start()}).observe(game,{attributes:true,attributeFilter:['hidden']});
 render();
 })();
+</script><script>
+(()=>{const names={human:"Ada Léa Alma Nora Iris Lina Éva Rose|Noé Adam Élias Milo Hugo Arthur Léon Jules",dwarf:"Brynna Dagna Hilda Thora Helga Frida Ragna Sigrid|Thorin Durgan Brokk Balin Korgan Borum Dwalin Orik",elf:"Aelwen Lythiel Sylvara Elowen Naelia Aralyn Elaria Thalwen|Aelar Thalion Elion Faelar Sylvan Aerion Lorian Naeris",dragon:"Vysera Ashara Zyratha Kaelira Rhazna Saphyra Vyrna Thazira|Drakar Rhazek Valthor Zyrak Kaelthor Ashkar Tharok Vyrion",orc:"Grasha Urgala Morga Drakka Zogra Brakka Ghorza Rukha|Grom Thrakk Urgok Mograk Brugg Zargor Krag Durgok",fairy:"Luméa Rosélia Sylfée Nyméa Florine Auralie Élyra Méliane|Sylfin Lumiel Florin Aéris Nymel Orélian Brisel Féolan",troll:"Mogla Gruntha Zulka Rokka Bruma Thorga Vorga Zulna|Grum Roktar Zulmok Throg Bruggar Murgok Vark Grond",tree:"Sylva Écorcia Saulia Dryade Myrthe Lianea Aubépine Sève|Chêneroc Sylvar Racinor Ormeval Mossan Écorcin Lianor Arbrun",toad:"Croâlia Nénufée Rana Glouba Brumelle Croassia Maralia Bogrine|Croak Grôk Bogg Rano Glougar Krogar Marok Crapok"};
+for(const p of ['reg','restart']){
+const race=document.getElementById(p+'Race');if(!race)continue;
+const fields=['Female','Male'].map(x=>document.getElementById(p+x+'Name'));
+function roll(i){const f=fields[i];if(!f)return;const a=(names[race.value]||names.human).split('|')[i].split(' ').filter(x=>x!==f.value);f.value=a[Math.floor(Math.random()*a.length)];f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));}
+fields.forEach((f,i)=>{if(!f)return;const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;width:100%';f.before(row);row.append(f);f.style.cssText+=';flex:1;min-width:0;width:auto';const b=document.createElement('button');b.type='button';b.textContent='🎲';b.title='Générer un prénom aléatoire';b.setAttribute('aria-label',i?'Générer un prénom masculin':'Générer un prénom féminin');b.style.cssText='flex:0 0 46px;min-height:44px;padding:4px;margin:0;font-size:22px';b.addEventListener('click',()=>roll(i));row.append(b);});
+race.addEventListener('change',()=>{roll(0);roll(1)});
+}})();
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

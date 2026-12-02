@@ -10,7 +10,7 @@
       "animations": 4
     },
     "models/human_citizen_female.glb": {
-      "bytes": 379636,
+      "bytes": 377388,
       "meshes": 42,
       "materials": 11,
       "animations": 4
@@ -22,133 +22,133 @@
       "animations": 4
     },
     "models/human_citizen_child_female.glb": {
-      "bytes": 384220,
+      "bytes": 381968,
       "meshes": 42,
       "materials": 11,
       "animations": 4
     },
     "models/dwarf_citizen_male.glb": {
-      "bytes": 533792,
+      "bytes": 531544,
       "meshes": 60,
       "materials": 11,
       "animations": 4
     },
     "models/dwarf_citizen_female.glb": {
-      "bytes": 551796,
+      "bytes": 552752,
       "meshes": 62,
       "materials": 11,
       "animations": 4
     },
     "models/dwarf_citizen_child_male.glb": {
-      "bytes": 533908,
+      "bytes": 540988,
       "meshes": 60,
       "materials": 11,
       "animations": 4
     },
     "models/dwarf_citizen_child_female.glb": {
-      "bytes": 545792,
+      "bytes": 555104,
       "meshes": 62,
       "materials": 11,
       "animations": 4
     },
     "models/elf_citizen_male.glb": {
-      "bytes": 412520,
+      "bytes": 414768,
       "meshes": 46,
       "materials": 11,
       "animations": 4
     },
     "models/elf_citizen_female.glb": {
-      "bytes": 425896,
+      "bytes": 425888,
       "meshes": 48,
       "materials": 11,
       "animations": 4
     },
     "models/elf_citizen_child_male.glb": {
-      "bytes": 412612,
+      "bytes": 412608,
       "meshes": 46,
       "materials": 11,
       "animations": 4
     },
     "models/elf_citizen_child_female.glb": {
-      "bytes": 423724,
+      "bytes": 428220,
       "meshes": 48,
       "materials": 11,
       "animations": 4
     },
     "models/dragon_citizen_male.glb": {
-      "bytes": 423764,
+      "bytes": 428260,
       "meshes": 60,
       "materials": 11,
       "animations": 4
     },
     "models/dragon_citizen_female.glb": {
-      "bytes": 445924,
+      "bytes": 439180,
       "meshes": 62,
       "materials": 11,
       "animations": 4
     },
     "models/dragon_citizen_child_male.glb": {
-      "bytes": 429188,
+      "bytes": 425548,
       "meshes": 60,
       "materials": 11,
       "animations": 4
     },
     "models/dragon_citizen_child_female.glb": {
-      "bytes": 447400,
+      "bytes": 443756,
       "meshes": 62,
       "materials": 11,
       "animations": 4
     },
     "models/orc_citizen_male.glb": {
-      "bytes": 378200,
+      "bytes": 375956,
       "meshes": 44,
       "materials": 12,
       "animations": 4
     },
     "models/orc_citizen_female.glb": {
-      "bytes": 391368,
+      "bytes": 386872,
       "meshes": 46,
       "materials": 12,
       "animations": 4
     },
     "models/orc_citizen_child_male.glb": {
-      "bytes": 380528,
+      "bytes": 378280,
       "meshes": 44,
       "materials": 12,
       "animations": 4
     },
     "models/orc_citizen_child_female.glb": {
-      "bytes": 393696,
+      "bytes": 389196,
       "meshes": 46,
       "materials": 12,
       "animations": 4
     },
     "models/fairy_citizen_male.glb": {
-      "bytes": 413448,
+      "bytes": 417944,
       "meshes": 46,
       "materials": 13,
       "animations": 4
     },
     "models/fairy_citizen_female.glb": {
-      "bytes": 431112,
+      "bytes": 433364,
       "meshes": 48,
       "materials": 13,
       "animations": 4
     },
     "models/fairy_citizen_child_male.glb": {
-      "bytes": 413536,
+      "bytes": 418028,
       "meshes": 46,
       "materials": 13,
       "animations": 4
     },
     "models/fairy_citizen_child_female.glb": {
-      "bytes": 428964,
+      "bytes": 431204,
       "meshes": 48,
       "materials": 13,
       "animations": 4
     },
     "models/human_chief.glb": {
-      "bytes": 187712,
+      "bytes": 185464,
       "meshes": 25,
       "materials": 9,
       "animations": 0
@@ -166,7 +166,7 @@
       "animations": 0
     },
     "models/human_work.glb": {
-      "bytes": 205988,
+      "bytes": 208236,
       "meshes": 27,
       "materials": 9,
       "animations": 0
@@ -226,7 +226,7 @@
       "animations": 0
     },
     "models/human_quarry.glb": {
-      "bytes": 76528,
+      "bytes": 74824,
       "meshes": 14,
       "materials": 3,
       "animations": 0
@@ -238,25 +238,25 @@
       "animations": 0
     },
     "models/dwarf_chief.glb": {
-      "bytes": 339280,
+      "bytes": 337704,
       "meshes": 43,
       "materials": 10,
       "animations": 0
     },
     "models/dwarf_hut.glb": {
-      "bytes": 306424,
+      "bytes": 310924,
       "meshes": 39,
       "materials": 10,
       "animations": 0
     },
     "models/dwarf_store.glb": {
-      "bytes": 362804,
+      "bytes": 367612,
       "meshes": 47,
       "materials": 11,
       "animations": 0
     },
     "models/dwarf_work.glb": {
-      "bytes": 355868,
+      "bytes": 362308,
       "meshes": 45,
       "materials": 10,
       "animations": 0
@@ -286,7 +286,7 @@
       "animations": 0
     },
     "models/dwarf_fire.glb": {
-      "bytes": 124652,
+      "bytes": 122404,
       "meshes": 15,
       "materials": 3,
       "animations": 0
@@ -316,7 +316,7 @@
       "animations": 0
     },
     "models/dwarf_quarry.glb": {
-      "bytes": 74824,
+      "bytes": 75672,
       "meshes": 14,
       "materials": 3,
       "animations": 0
@@ -328,19 +328,19 @@
       "animations": 0
     },
     "models/elf_chief.glb": {
-      "bytes": 321084,
+      "bytes": 319980,
       "meshes": 37,
       "materials": 10,
       "animations": 0
     },
     "models/elf_hut.glb": {
-      "bytes": 286804,
+      "bytes": 285660,
       "meshes": 33,
       "materials": 10,
       "animations": 0
     },
     "models/elf_store.glb": {
-      "bytes": 345068,
+      "bytes": 347536,
       "meshes": 41,
       "materials": 11,
       "animations": 0
@@ -376,7 +376,7 @@
       "animations": 0
     },
     "models/elf_fire.glb": {
-      "bytes": 124648,
+      "bytes": 129140,
       "meshes": 15,
       "materials": 3,
       "animations": 0
@@ -406,7 +406,7 @@
       "animations": 0
     },
     "models/elf_quarry.glb": {
-      "bytes": 76520,
+      "bytes": 74816,
       "meshes": 14,
       "materials": 3,
       "animations": 0
@@ -418,25 +418,25 @@
       "animations": 0
     },
     "models/dragon_chief.glb": {
-      "bytes": 183464,
+      "bytes": 184932,
       "meshes": 36,
       "materials": 11,
       "animations": 0
     },
     "models/dragon_hut.glb": {
-      "bytes": 149284,
+      "bytes": 148500,
       "meshes": 32,
       "materials": 11,
       "animations": 0
     },
     "models/dragon_store.glb": {
-      "bytes": 214712,
+      "bytes": 213928,
       "meshes": 40,
       "materials": 12,
       "animations": 0
     },
     "models/dragon_work.glb": {
-      "bytes": 207724,
+      "bytes": 204008,
       "meshes": 38,
       "materials": 11,
       "animations": 0
@@ -466,7 +466,7 @@
       "animations": 0
     },
     "models/dragon_fire.glb": {
-      "bytes": 122404,
+      "bytes": 126896,
       "meshes": 15,
       "materials": 3,
       "animations": 0
@@ -520,13 +520,13 @@
       "animations": 0
     },
     "models/orc_store.glb": {
-      "bytes": 234304,
+      "bytes": 235592,
       "meshes": 39,
       "materials": 11,
       "animations": 0
     },
     "models/orc_work.glb": {
-      "bytes": 228592,
+      "bytes": 226344,
       "meshes": 37,
       "materials": 10,
       "animations": 0
@@ -556,7 +556,7 @@
       "animations": 0
     },
     "models/orc_fire.glb": {
-      "bytes": 124648,
+      "bytes": 126896,
       "meshes": 15,
       "materials": 3,
       "animations": 0
@@ -586,7 +586,7 @@
       "animations": 0
     },
     "models/orc_quarry.glb": {
-      "bytes": 74820,
+      "bytes": 77372,
       "meshes": 14,
       "materials": 3,
       "animations": 0
@@ -598,25 +598,25 @@
       "animations": 0
     },
     "models/fairy_chief.glb": {
-      "bytes": 269888,
+      "bytes": 273844,
       "meshes": 38,
       "materials": 13,
       "animations": 0
     },
     "models/fairy_hut.glb": {
-      "bytes": 237968,
+      "bytes": 238820,
       "meshes": 34,
       "materials": 13,
       "animations": 0
     },
     "models/fairy_store.glb": {
-      "bytes": 302276,
+      "bytes": 297032,
       "meshes": 42,
       "materials": 13,
       "animations": 0
     },
     "models/fairy_work.glb": {
-      "bytes": 291072,
+      "bytes": 288284,
       "meshes": 40,
       "materials": 13,
       "animations": 0
@@ -646,7 +646,7 @@
       "animations": 0
     },
     "models/fairy_fire.glb": {
-      "bytes": 124652,
+      "bytes": 122404,
       "meshes": 15,
       "materials": 3,
       "animations": 0
@@ -676,7 +676,7 @@
       "animations": 0
     },
     "models/fairy_quarry.glb": {
-      "bytes": 73972,
+      "bytes": 74820,
       "meshes": 14,
       "materials": 3,
       "animations": 0
@@ -688,7 +688,7 @@
       "animations": 0
     },
     "environment/broadleaf.glb": {
-      "bytes": 299280,
+      "bytes": 296704,
       "meshes": 38,
       "materials": 6,
       "animations": 0
@@ -700,13 +700,13 @@
       "animations": 0
     },
     "environment/sapling.glb": {
-      "bytes": 157564,
+      "bytes": 157560,
       "meshes": 17,
       "materials": 6,
       "animations": 0
     },
     "environment/boulder.glb": {
-      "bytes": 18304,
+      "bytes": 17452,
       "meshes": 4,
       "materials": 1,
       "animations": 0
@@ -736,61 +736,61 @@
       "animations": 0
     },
     "animals/rabbit.glb": {
-      "bytes": 136544,
+      "bytes": 129804,
       "meshes": 14,
       "materials": 4,
       "animations": 0
     },
     "animals/deer.glb": {
-      "bytes": 214880,
+      "bytes": 217128,
       "meshes": 20,
       "materials": 5,
       "animations": 0
     },
     "animals/boar.glb": {
-      "bytes": 186648,
+      "bytes": 182156,
       "meshes": 19,
       "materials": 5,
       "animations": 0
     },
     "animals/wolf.glb": {
-      "bytes": 194252,
+      "bytes": 196496,
       "meshes": 20,
       "materials": 4,
       "animations": 0
     },
     "animals/cow.glb": {
-      "bytes": 199236,
+      "bytes": 194744,
       "meshes": 19,
       "materials": 5,
       "animations": 0
     },
     "animals/bull.glb": {
-      "bytes": 216144,
+      "bytes": 211652,
       "meshes": 20,
       "materials": 5,
       "animations": 0
     },
     "animals/horse.glb": {
-      "bytes": 375888,
+      "bytes": 373640,
       "meshes": 33,
       "materials": 5,
       "animations": 0
     },
     "animals/sheep.glb": {
-      "bytes": 322284,
+      "bytes": 329028,
       "meshes": 34,
       "materials": 5,
       "animations": 0
     },
     "animals/goat.glb": {
-      "bytes": 214872,
+      "bytes": 217116,
       "meshes": 20,
       "materials": 5,
       "animations": 0
     },
     "animals/chicken.glb": {
-      "bytes": 135704,
+      "bytes": 137948,
       "meshes": 16,
       "materials": 6,
       "animations": 0

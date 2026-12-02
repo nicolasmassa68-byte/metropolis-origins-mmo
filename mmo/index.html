@@ -3994,6 +3994,10 @@ const raceDescriptions={human:'Villages en chaume et torchis.',dwarf:'Salles rob
 const cultureJobDescriptions={human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
 const raceIds=['human','dwarf','elf','dragon','orc','fairy'];
 const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor','sawmill','quarry','reservoir'];
+const dwarfBuildingKinds=new Set(raceModelTypes.filter(kind=>kind!=='decor'));
+const dwarfFallbackParts=new WeakMap();
+function buildingVisualLevel(level){return Math.min(5,Math.max(1,Math.trunc(Number(level))||1))}
+function usesDwarfBuilding(kind,race){return blender3DPreview&&race==='dwarf'&&dwarfBuildingKinds.has(kind)}
 const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
 const glbNames={hut:'roundhouse',chief:'chief_hall',store:'granary',work:'workshop',guard:'watchtower',pen:'pen',port:'port',rabbit_trap:'rabbit_trap',fire:'fire',palisade:'palisade',farm:'farm',gather:'gather'};
 const glbLoader=new GLTFLoader();
@@ -4169,7 +4173,7 @@ function animateBuildings(time){
 function attachBuildingClone(container,id,template){
  const model=template.clone(true);
  container.add(model);
- if(id.startsWith('fairy_boat_level_'))carriedBoats.set(container,model);
+ if(/^(fairy|dwarf)_boat_level_/.test(id))carriedBoats.set(container,model);
  if(id.startsWith('fairy_fire_level_')&&container.userData.fireActor)container.userData.fireActor.flame=model.getObjectByName('FairyHearthFlame');
  if(id.startsWith('fairy_reservoir_level_')){
   const water=model.getObjectByName('ReservoirWater');
@@ -4194,6 +4198,7 @@ function attachBuildingClone(container,id,template){
  mixer.setTime((performance.now()/1000+Math.abs(container.position.x*1.67+container.position.z*2.39))%duration);
 }
 function ensureBuildingModel(id){
+ const dwarfKind=id?.match(/^dwarf_(.+)_level_[1-5]$/)?.[1];
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
@@ -4212,7 +4217,7 @@ function ensureBuildingModel(id){
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
  const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':fairyFarmLevel?'fairy_farm':fairySawmillLevel?'fairy_sawmill':fairyPalisadeLevel?'fairy_palisade':fairyGuardLevel?'fairy_guard':id;
- loadWorldAsset('models',id,fairyBoatLevel?null:'./models/'+fallbackId+'.glb',gltf=>{
+ const ready=gltf=>{
    const model=gltf.scene;
    const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
    const lily=fairyReservoirLevel&&gltf.__blenderStaged?model.getObjectByName('LilyBasin'):null;
@@ -4223,7 +4228,15 @@ function ensureBuildingModel(id){
    const gardenPen=fairyPenLevel&&gltf.__blenderStaged?model.getObjectByName('FairyGardenPen'):null;
    const petalHearth=fairyFireLevel&&gltf.__blenderStaged?model.getObjectByName('FairyPetalHearth'):null;
    const magicSawmill=fairySawmillLevel&&gltf.__blenderStaged?model.getObjectByName('FairyMagicSawmill'):null;
-   if((fairyPalisadeLevel||fairyGuardLevel)&&gltf.__blenderStaged){
+   if(dwarfKind){
+    const bounds=new THREE.Box3().setFromObject(model);
+    const center=bounds.getCenter(new THREE.Vector3());
+    const size=bounds.getSize(new THREE.Vector3());
+    const [width,depth]=dwarfKind==='boat'?[.75,1.35]:buildingFootprint(dwarfKind,'dwarf');
+    const scale=Math.min(width/size.x,depth/size.z,1);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+   }else if((fairyPalisadeLevel||fairyGuardLevel)&&gltf.__blenderStaged){
     const bounds=new THREE.Box3().setFromObject(model);
     if(fairyPalisadeLevel){
      const size=bounds.getSize(new THREE.Vector3());
@@ -4297,7 +4310,7 @@ function ensureBuildingModel(id){
      o.castShadow=!liquid&&(!tree||o===tree||o.parent===tree);o.receiveShadow=false;
      for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
        if(!mat)continue;mat.side=THREE.DoubleSide;
-       if(mat.isMeshStandardMaterial&&!liquid){mat.metalness=Math.min(mat.metalness,.06);mat.roughness=Math.max(mat.roughness,.78);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.65)}
+       if(mat.isMeshStandardMaterial&&!liquid&&!dwarfKind){mat.metalness=Math.min(mat.metalness,.06);mat.roughness=Math.max(mat.roughness,.78);mat.envMapIntensity=Math.min(mat.envMapIntensity||1,.65)}
        if(mat.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}
        mat.needsUpdate=true;
      }
@@ -4308,15 +4321,27 @@ function ensureBuildingModel(id){
      const accents=container.children.filter(child=>child.name==='CivilizationArchitecturalDetails');
      const color=container.userData.previewColor;
      if(color!==undefined)disposeBuildPreviewMaterials(container);
-     container.clear();attachBuildingClone(container,id,model);if(accents.length)container.add(...accents);container.userData.glbFallback=false;
+     const fallbackParts=dwarfFallbackParts.get(container);
+     if(fallbackParts)container.remove(...fallbackParts);
+     else container.clear();
+     attachBuildingClone(container,id,model);if(accents.length)container.add(...accents);container.userData.glbFallback=false;
      if(color!==undefined)styleBuildPreview(container,color);
    }
    modelWaiters.delete(id);
- },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
+ };
+ const failed=error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)};
+ if(dwarfKind){
+  glbLoader.load('./models/'+id+'.glb',ready,undefined,error=>{
+   if(dwarfKind==='boat')failed(error);
+   else loadWorldAsset('models','dwarf_'+dwarfKind,'./models/dwarf_'+dwarfKind+'.glb',ready,failed);
+  });
+ }else loadWorldAsset('models',id,fairyBoatLevel?null:'./models/'+fallbackId+'.glb',ready,failed);
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)
-  ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
+ const id=usesDwarfBuilding(kind,race)
+  ?'dwarf_'+kind+'_level_'+buildingVisualLevel(level)
+  :blender3DPreview&&race==='fairy'&&dwarfBuildingKinds.has(kind)
+  ?'fairy_'+kind+'_level_'+buildingVisualLevel(level)
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
  const template=neolithicModels.get(id);
@@ -4723,10 +4748,10 @@ function portWaterDirection(x,z){
 function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  g.rotation.y=(Number(rotation)||0)*Math.PI/180;
- if(kind==='port'&&race==='fairy'&&blender3DPreview){
+ if(kind==='port'&&blender3DPreview&&(race==='fairy'||race==='dwarf')){
   const [dx,dz]=portWaterDirection(x,z);
   g.rotation.y-=Math.atan2(dz,dx);
-  g.position.x+=dx*.31;g.position.z+=dz*.31;
+  if(race==='fairy'){g.position.x+=dx*.31;g.position.z+=dz*.31;}
  }
  if(kind==='sawmill'){
   if(blender3DPreview){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
@@ -4742,7 +4767,7 @@ function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
   waterReservoirStructure(g,race);return g;
  }
  if(kind==='farm'){
-  if(blender3DPreview&&race==='fairy'){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
+  if(blender3DPreview&&(race==='fairy'||race==='dwarf')){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
   farmSoilStructure(g);return g;
  }
  if(kind==='store')g.userData.ownLeafStore=own;
@@ -5098,8 +5123,9 @@ for(const b of chunk.buildings){
  const own=String(b.player_id)===String(player.id);
  const race=b.race||(own?player.race:'human');
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level,b.rotation);
+ if(usesDwarfBuilding(b.kind,race)&&model.userData.glbFallback)dwarfFallbackParts.set(model,[...model.children]);
  const fairyTree=blender3DPreview&&race==='fairy'&&b.kind==='chief';
- if(discovered.has(b.x+','+b.y)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
+ if(discovered.has(b.x+','+b.y)&&!usesDwarfBuilding(b.kind,race)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
   decorateRaceArchitecture(model,b.kind,race);
  }
 
@@ -5142,7 +5168,7 @@ if(!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard
 if(b.kind==='fire'&&fireActors.length<3){
  const fairyFire=blender3DPreview&&race==='fairy';
  let flame=model.getObjectByName('FairyHearthFlame');
- if(!fairyFire){
+ if(!fairyFire&&!usesDwarfBuilding(b.kind,race)){
   flame=new THREE.Mesh(new THREE.ConeGeometry(.15,.43,7),new THREE.MeshBasicMaterial({color:0xff9b39,transparent:true,opacity:.8,depthWrite:false}));
   flame.position.set(lx-15.5,h+.27,ly-15.5);worldGroup.add(flame);
  }
@@ -5160,11 +5186,11 @@ addMesh(yard,cylinder,material(0x6e4d31),-.85,.14,.9,.10,.3,.10);
 addVillagePaths();
 // Pirogues visibles près du port du joueur (indication visuelle ; trajet maritime simulé côté serveur).
 if(village?.resources?.boats>0){const p=chunk.buildings.find(b=>b.kind==='port'&&String(b.player_id)===String(player.id));if(p){const bx=p.x-chunk.cx*32-15.5,bz=p.y-chunk.cy*32-15.5;for(let n=0;n<Math.min(3,Number(village.resources.boats));n++){const boat=new THREE.Group();boat.position.set(bx+.45+n*.32,.39,bz+1.05+n*.19);worldGroup.add(boat);
- if(blender3DPreview&&player.race==='fairy'){
+ if(blender3DPreview&&(player.race==='fairy'||player.race==='dwarf')){
   const [dx,dz]=portWaterDirection(bx,bz), offset=(n-(Math.min(3,Number(village.resources.boats))-1)/2)*1.18;
   boat.position.set(bx+dx*1.64-dz*offset,.39,bz+dz*1.64+dx*offset);
   boat.rotation.y=-Math.atan2(dz,dx)+Math.PI/2;
-  const id='fairy_boat_level_'+Math.min(5,Math.max(1,Math.trunc(Number(p.level))||1));
+  const id=player.race+'_boat_level_'+buildingVisualLevel(p.level);
   const template=neolithicModels.get(id);
   if(template){attachBuildingClone(boat,id,template);continue}
   boat.userData.glbFallback=true;
@@ -8645,6 +8671,9 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
+ if(race==='dwarf'&&dwarfBuildingKinds.has(kind)){
+  return glbLoader.loadAsync('./models/dwarf_'+kind+'_level_1.glb').then(gltf=>gltf.scene);
+ }
  if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
@@ -8762,11 +8791,14 @@ async function processConstructionPreviews(){
  }
 }
 function showRealBuildingImage(img,kind,race){
+ img.onload=null;img.onerror=null;
  img.removeAttribute('src');img.dataset.realModel='false';img.alt='Chargement du modèle 3D…';
- if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)){
-  img.src='./art/fairy-'+kind+'-level-1.png';
+ const dwarfArt=race==='dwarf'&&(dwarfBuildingKinds.has(kind)||kind==='rabbit_trap');
+ const fairyArt=blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind);
+ if(dwarfArt||fairyArt){
   img.onerror=()=>{img.onerror=null;img.removeAttribute('src');queueConstructionPreview(img,kind,race)};
-  img.onload=()=>{img.dataset.realModel='true';img.alt='Bâtiment des fées : '+(buildNames[kind]||kind)};
+  img.onload=()=>{img.dataset.realModel='true';img.alt=(dwarfArt?'Bâtiment nain : ':'Bâtiment des fées : ')+(buildNames[kind]||kind)};
+  img.src='./art/'+race+'-'+kind+'-level-1.png';
  }else queueConstructionPreview(img,kind,race);
 }
 function queueConstructionPreview(img,kind,race){
@@ -8858,7 +8890,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=88').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=89').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

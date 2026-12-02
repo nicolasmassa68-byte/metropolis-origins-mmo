@@ -398,7 +398,8 @@ async function placeStarterReservoir(client,playerId,x,y,race,kind='reservoir'){
   if(!validateCoord(a,b)||terrain(a,b)==='water')continue;
   candidates.push({x:a,y:b,kind,race,distance:dx*dx+dy*dy});
  }
- candidates.sort((a,b)=>a.distance-b.distance);
+ const sameSector=c=>Math.floor(c.x/CHUNK)===Math.floor(x/CHUNK)&&Math.floor(c.y/CHUNK)===Math.floor(y/CHUNK);
+ candidates.sort((a,b)=>Number(sameSector(b))-Number(sameSector(a))||a.distance-b.distance);
  for(const candidate of candidates){
   if(nearby.some(b=>buildingsOverlap(candidate,b)))continue;
   const inserted=await client.query("INSERT INTO origins_buildings(player_id,x,y,kind,level) VALUES($1,$2,$3,$4,1) ON CONFLICT (x,y) DO NOTHING RETURNING id",[playerId,candidate.x,candidate.y,kind]);

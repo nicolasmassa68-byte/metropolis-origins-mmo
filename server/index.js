@@ -79,10 +79,11 @@ const FOOTPRINTS=Object.freeze({
 function footprint(kind,race){
  return kind==='rabbit_trap'?[.96,.93]:kind==='reservoir'?[2.05,2.05]:kind==='quarry'?[2.80,2.60]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
 }
+const validBuildingRotation=rotation=>[0,90,180,270].includes(rotation);
 function buildingsOverlap(a,b){
  const oriented=({kind,race,rotation})=>{
   const size=footprint(kind,race);
-  return kind==='palisade'&&rotation===90?[size[1],size[0]]:size;
+  return Number(rotation)%180===90?[size[1],size[0]]:size;
  };
  const [aw,ad]=oriented(a),[bw,bd]=oriented(b);
  return Math.abs(a.x-b.x)<(aw+bw)/2+BUILDING_GAP &&
@@ -664,8 +665,20 @@ async function init(){
   // V62.6 : améliorations chronométrées dans la table existante des chantiers.
   // Une colonne nullable préserve chaque chantier ancien et toutes les sauvegardes.
   await pool.query('ALTER TABLE origins_construction_sites ADD COLUMN IF NOT EXISTS upgrade_to_level INTEGER');
-  await pool.query('ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS rotation SMALLINT NOT NULL DEFAULT 0 CHECK(rotation IN (0,90))');
-  await pool.query('ALTER TABLE origins_construction_sites ADD COLUMN IF NOT EXISTS rotation SMALLINT NOT NULL DEFAULT 0 CHECK(rotation IN (0,90))');
+  await pool.query(`DO $migration$
+  BEGIN
+    PERFORM pg_advisory_xact_lock(586105);
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='origins_buildings'::regclass
+      AND conname='origins_buildings_cardinal_rotation') THEN
+      ALTER TABLE origins_buildings ADD COLUMN IF NOT EXISTS rotation SMALLINT NOT NULL DEFAULT 0;
+      ALTER TABLE origins_construction_sites ADD COLUMN IF NOT EXISTS rotation SMALLINT NOT NULL DEFAULT 0;
+      ALTER TABLE origins_buildings DROP CONSTRAINT IF EXISTS origins_buildings_rotation_check,
+        ADD CONSTRAINT origins_buildings_cardinal_rotation CHECK (rotation IN (0,90,180,270));
+      ALTER TABLE origins_construction_sites DROP CONSTRAINT IF EXISTS origins_construction_sites_rotation_check,
+        ADD CONSTRAINT origins_construction_sites_cardinal_rotation CHECK (rotation IN (0,90,180,270));
+    END IF;
+  END;
+  $migration$`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_upgrade_per_building
     ON origins_construction_sites(building_id)
     WHERE completed_at IS NULL AND upgrade_to_level IS NOT NULL AND building_id IS NOT NULL`);
@@ -2420,7 +2433,7 @@ async function syncVillage(id){
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
     const bonuses=bonusForBuildings(buildingCounts,techs,buildingLevelExtras);
-     const buildingLevels=(await client.query('SELECT id,kind,x,y,level,custom_name FROM origins_buildings WHERE player_id=$1 ORDER BY kind,id',[id])).rows;
+     const buildingLevels=(await client.query('SELECT id,kind,x,y,level,custom_name,rotation FROM origins_buildings WHERE player_id=$1 ORDER BY kind,id',[id])).rows;
     const hasPort=Boolean(buildingCounts.port);
     const activeWorkRows=(await client.query(
       'SELECT person_id FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL',[id])).rows;
@@ -3241,7 +3254,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,palisadeRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -3779,7 +3792,7 @@ app.post('/api/trap/move',auth,throttle('trap-move',25,60*1000),async(req,res)=>
   await client.query('BEGIN');
   await client.query('SELECT pg_advisory_xact_lock(511303)');
   const player=(await client.query('SELECT id,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  const trap=(await client.query("SELECT id,x,y FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='rabbit_trap' FOR UPDATE",
+  const trap=(await client.query("SELECT id,x,y,rotation FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='rabbit_trap' FOR UPDATE",
     [id,req.player.id])).rows[0];
   if(!trap)throw Object.assign(Error('Ce piège ne t’appartient pas'),{status:404});
   if(Number(trap.x)===x&&Number(trap.y)===y)throw Object.assign(Error('Le piège est déjà sur cette parcelle'),{status:409});
@@ -3796,7 +3809,7 @@ app.post('/api/trap/move',auth,throttle('trap-move',25,60*1000),async(req,res)=>
     UNION ALL SELECT c.x,c.y,c.kind,p.race,c.rotation
     FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
     WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[x,y,id])).rows;
-  if(nearby.some(b=>buildingsOverlap({x,y,kind:'rabbit_trap',race:player.race},b)))
+  if(nearby.some(b=>buildingsOverlap({x,y,kind:'rabbit_trap',race:player.race,rotation:trap.rotation},b)))
    throw Object.assign(Error('Trop près d’un bâtiment : choisis une parcelle libre avec un espace suffisant'),{status:409});
   const moved=(await client.query('UPDATE origins_buildings SET x=$2,y=$3 WHERE id=$1 AND player_id=$4 RETURNING id,x,y,kind',
     [id,x,y,req.player.id])).rows[0];
@@ -4045,7 +4058,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
 app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const x=req.body?.x,y=req.body?.y,kind=req.body?.kind,cost=COSTS[kind];
   const rotation=req.body?.rotation??0;
-  if(rotation!==0&&(rotation!==90||kind!=='palisade'))return res.status(400).json({error:'Orientation invalide'});
+  if(!validBuildingRotation(rotation))return res.status(400).json({error:'Orientation invalide'});
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});
   if(terrain(x,y)==='water')return res.status(400).json({error:'Construction impossible sur eau : place le port sur la côte'});
   if(kind==='rabbit_trap' && !['forest','grass'].includes(terrain(x,y)))return res.status(400).json({error:'Le piège à lapin doit être posé dans une forêt ou une plaine'});
@@ -4113,10 +4126,11 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'Parcelle occupée'});if(e.status)return res.status(e.status).json({error:e.message});throw e}
   finally{client.release()}
 });
-app.post('/api/buildings/rotate-palisade',auth,throttle('palisade-rotate',40,60000),async(req,res)=>{
+app.post(['/api/buildings/rotate','/api/buildings/rotate-palisade'],auth,throttle('building-rotate',40,60000),async(req,res)=>{
+ const palisadeOnly=req.path.endsWith('/rotate-palisade');
  const id=Number(req.body?.id),rotation=req.body?.rotation;
- if(!Number.isSafeInteger(id)||id<1||(rotation!==0&&rotation!==90))
-  return res.status(400).json({error:'Palissade ou orientation invalide'});
+ if(!Number.isSafeInteger(id)||id<1||!validBuildingRotation(rotation)||(palisadeOnly&&rotation>90))
+  return res.status(400).json({error:'Bâtiment ou orientation invalide'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
@@ -4125,12 +4139,12 @@ app.post('/api/buildings/rotate-palisade',auth,throttle('palisade-rotate',40,600
   await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
   const b=(await client.query(`SELECT b.id,b.x,b.y,b.kind,b.rotation,p.race
    FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
-   WHERE b.id=$1 AND b.player_id=$2 AND b.kind='palisade' FOR UPDATE OF b`,[id,req.player.id])).rows[0];
-  if(!b)throw Object.assign(Error('Palissade introuvable dans ta tribu'),{status:404});
+   WHERE b.id=$1 AND b.player_id=$2 FOR UPDATE OF b`,[id,req.player.id])).rows[0];
+  if(!b||(palisadeOnly&&b.kind!=='palisade'))throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
   if(b.rotation!==rotation){
    const active=await client.query(`SELECT 1 FROM origins_construction_sites
      WHERE player_id=$1 AND building_id=$2 AND completed_at IS NULL`,[req.player.id,id]);
-   if(active.rowCount)throw Object.assign(Error('Attends la fin de l’amélioration pour pivoter la palissade'),{status:409});
+   if(active.rowCount)throw Object.assign(Error('Attends la fin de l’amélioration pour pivoter le bâtiment'),{status:409});
    const nearby=await client.query(`SELECT b.x,b.y,b.kind,p.race,b.rotation
      FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
      WHERE b.id<>$3 AND ABS(b.x-$1)<=8 AND ABS(b.y-$2)<=6
@@ -4138,7 +4152,7 @@ app.post('/api/buildings/rotate-palisade',auth,throttle('palisade-rotate',40,600
      FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
      WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[b.x,b.y,id]);
    if(nearby.rows.some(other=>buildingsOverlap({...b,rotation},other)))
-    throw Object.assign(Error('La palissade pivoterait sur une autre construction'),{status:409});
+    throw Object.assign(Error('Le bâtiment pivoterait sur une autre construction'),{status:409});
    await client.query('UPDATE origins_buildings SET rotation=$2 WHERE id=$1',[id,rotation]);
   }
   await client.query('COMMIT');

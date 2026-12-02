@@ -1985,7 +1985,7 @@ function codexOpen(category,key){
   const guide=buildingGuide[key];
   const race=raceIds.includes(player?.race)?player.race:'human';
   const canUpgrade=upgradeKinds.has(key)||(race==='fairy'&&((key==='pen'&&config?.fairyPenCapacity)||(key==='port'&&config?.fairyPortUpgrades)||(key==='farm'&&config?.fairyFarmLevels)));
-  const maxLevel=canUpgrade||(['dragon','orc','troll','tree'].includes(race)&&hasFactionBuildingLevels(key,race))?5:1;
+  const maxLevel=canUpgrade||(['dragon','orc','troll','tree','toad'].includes(race)&&hasFactionBuildingLevels(key,race))?5:1;
   let level=1;
   const render=()=>{
    body.replaceChildren();
@@ -2005,12 +2005,13 @@ function codexOpen(category,key){
      const cached=realBuildPreview.renderCache.get(cacheKey);
      if(cached){image.src=cached;return}
      const id=race+'_'+key+'_level_'+shown;
-     let model=race==='toad'?makeToadBuilding(key,shown):null;
+     let model=null;
      for(const folder of (hasFactionBuildingLevels(key,race)?['./models/','./blender-staging/models/']:['./blender-staging/models/','./models/'])){
       if(!image.isConnected)return;
       if(model)break;
       try{model=neolithicModels.has(id)?neolithicModels.get(id).clone(true):(await glbLoader.loadAsync(folder+id+'.glb')).scene;break}catch(e){}
      }
+     if(!model&&race==='toad')model=makeToadBuilding(key,shown);
      if(!model&&shown===1){try{model=await constructionPreviewModel(key,race)}catch(e){}}
      if(!image.isConnected)return;
      if(model){
@@ -3222,7 +3223,7 @@ function makeCitizenPortrait(p){
  if(citizenPortraitDisabled||!renderer)return null;
  const asset=citizenModels.get(race+'_'+variant);
  if(!asset&&race!=='dwarf'&&race!=='toad'){ensureCitizenModel(race,variant);return null;}
- if(!asset&&race==='dwarf'&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
+ if(!asset&&(race==='dwarf'||race==='toad')&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
  let subject,portraitMaterials=[],portraitMorphology=[],portraitHair=[];
  try{
   subject=asset?asset.template.clone(true):race==='toad'?makeToadCitizen(variant,role):makeDwarfCitizen(variant);
@@ -3820,7 +3821,7 @@ function spawnVillagers(){
    if(!patrols.has(key))patrols.set(key,fairyPatrol(cell,pass,i));
   }
   const asset=citizenModels.get(race+'_'+variant);
-  const model=race==='toad'?makeToadCitizen(variant,citizenProfession(person.job)):race==='dwarf'&&!asset?makeDwarfCitizen(variant):new THREE.Group();
+  const model=!asset&&race==='toad'?makeToadCitizen(variant,citizenProfession(person.job)):!asset&&race==='dwarf'?makeDwarfCitizen(variant):new THREE.Group();
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
@@ -4098,7 +4099,7 @@ const factionFallbackParts=new WeakMap();
 function buildingVisualLevel(level){return Math.min(5,Math.max(1,Math.trunc(Number(level))||1))}
 function hasFactionBuildingLevels(kind,race){
  return (race==='dwarf'&&factionBuildingKinds.has(kind))||
-  (['dragon','orc','troll','tree'].includes(race)&&(factionBuildingKinds.has(kind)||kind==='rabbit_trap'));
+  (['dragon','orc','troll','tree','toad'].includes(race)&&(factionBuildingKinds.has(kind)||kind==='rabbit_trap'));
 }
 function usesFactionBuilding(kind,race){return blender3DPreview&&hasFactionBuildingLevels(kind,race)}
 const raceModelIds=raceIds.flatMap(r=>raceModelTypes.map(k=>r+'_'+k));
@@ -4163,13 +4164,13 @@ function loadWorldAsset(folder,name,legacyPath,onSuccess,onFailure){
 const citizenModels=new Map(),citizenLoading=new Set(),citizenFailed=new Set();
 const citizenScaleNew={human:.88,dwarf:.88,elf:.86,dragon:.80,orc:.82,fairy:.92};
 function ensureCitizenModel(race,variant){
- if(race==='toad')return;
+ if(race==='toad'&&!blender3DPreview)return;
  const id=race+'_'+variant;
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
  citizenLoading.add(id);
- const assetName=['fairy','dwarf','dragon','orc','troll','tree'].includes(race)?race+'_citizen_v2_'+variant:id;
+ const assetName=['fairy','dwarf','dragon','orc','troll','tree','toad'].includes(race)?race+'_citizen_v2_'+variant:id;
  const fallbackRace=['troll','tree'].includes(race)?'human':race;
- loadWorldAsset('models',assetName,'./models/'+fallbackRace+'_citizen_'+variant+'.glb',gltf=>{
+ loadWorldAsset('models',assetName,race==='toad'?null:'./models/'+fallbackRace+'_citizen_'+variant+'.glb',gltf=>{
   citizenLoading.delete(id);
   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=!gltf.__blenderStaged||race!=='fairy'||!o.parent?.name.startsWith('Wings_');o.receiveShadow=false;
    for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat?.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
@@ -4278,7 +4279,7 @@ function animateBuildings(time){
 function attachBuildingClone(container,id,template){
  const model=template.clone(true);
  container.add(model);
- if(/^(fairy|dwarf|dragon|orc|troll|tree)_boat_level_/.test(id))carriedBoats.set(container,model);
+ if(/^(fairy|dwarf|dragon|orc|troll|tree|toad)_boat_level_/.test(id))carriedBoats.set(container,model);
  if(id.startsWith('fairy_fire_level_')&&container.userData.fireActor)container.userData.fireActor.flame=model.getObjectByName('FairyHearthFlame');
  if(id.startsWith('fairy_reservoir_level_')){
   const water=model.getObjectByName('ReservoirWater');
@@ -4303,7 +4304,7 @@ function attachBuildingClone(container,id,template){
  mixer.setTime((performance.now()/1000+Math.abs(container.position.x*1.67+container.position.z*2.39))%duration);
 }
 function ensureBuildingModel(id){
- const [,factionRace,factionKind]=id?.match(/^(dwarf|dragon|orc|troll|tree)_(.+)_level_[1-5]$/)||[];
+ const [,factionRace,factionKind]=id?.match(/^(dwarf|dragon|orc|troll|tree|toad)_(.+)_level_[1-5]$/)||[];
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
@@ -4437,7 +4438,7 @@ function ensureBuildingModel(id){
  const failed=error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)};
  if(factionKind){
   glbLoader.load('./models/'+id+'.glb',ready,undefined,error=>{
-   if(factionKind==='boat')failed(error);
+   if(factionKind==='boat'||factionRace==='toad')failed(error);
    else if(factionKind==='rabbit_trap')glbLoader.load('./models/rabbit_trap.glb',ready,undefined,failed);
    else{
     const legacy=(['troll','tree'].includes(factionRace)?'human':factionRace)+'_'+factionKind;
@@ -4927,11 +4928,17 @@ function makeToadBuilding(kind,level=1){
 function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  g.rotation.y=(Number(rotation)||0)*Math.PI/180;
- if(race==='toad'){g.add(makeToadBuilding(kind,level));return g;}
  if(kind==='port'&&blender3DPreview&&(race==='fairy'||hasFactionBuildingLevels(kind,race))){
   const [dx,dz]=portWaterDirection(x,z);
   g.rotation.y-=Math.atan2(dz,dx);
   if(race==='fairy'){g.position.x+=dx*.31;g.position.z+=dz*.31;}
+ }
+ if(race==='toad'){
+  if(usesFactionBuilding(kind,race)){
+   if(attachGlb(g,kind,race,level))return g;
+   g.userData.glbFallback=true;
+  }
+  g.add(makeToadBuilding(kind,level));return g;
  }
  if(kind==='sawmill'){
   if(blender3DPreview){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
@@ -8853,10 +8860,13 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(race==='toad')return Promise.resolve(makeToadBuilding(kind,1));
  if(hasFactionBuildingLevels(kind,race)){
-  return glbLoader.loadAsync('./models/'+race+'_'+kind+'_level_1.glb').then(gltf=>gltf.scene);
+  return glbLoader.loadAsync('./models/'+race+'_'+kind+'_level_1.glb').then(gltf=>gltf.scene).catch(error=>{
+   if(race==='toad')return makeToadBuilding(kind,1);
+   throw error;
+  });
  }
+ if(race==='toad')return Promise.resolve(makeToadBuilding(kind,1));
  if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
@@ -9076,7 +9086,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=94').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=95').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

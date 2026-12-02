@@ -1420,7 +1420,7 @@ body{background:#0b1c16}
 #game #villageCard .village-title-switch #quickVillageSwitch[hidden]{display:none!important}
 #game #villageCard .village-title-switch:focus-within{outline:2px solid #c9dcb6;outline-offset:3px;border-radius:4px}
 #game #villageCard #quickVillageSwitch option{background:#14232b;color:#f0f3e8}
-</style></head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.8</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+</style><style>#worldMapOverlay{position:fixed;inset:0;z-index:200;background:#101a22ed;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;color:#e5f4ed}#worldMapOverlay[hidden]{display:none!important}#worldMapCanvas{width:min(78dvh,94vw);height:auto;aspect-ratio:1;border:1px solid #728c83;border-radius:12px;cursor:crosshair;touch-action:manipulation}#worldMapOverlay button{padding:10px 18px}</style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="worldMapHint">Vert : exploré · Noir : inconnu · Doré : village · Clique pour te déplacer</div><button id="worldMapClose" type="button">Fermer la carte</button></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -1539,7 +1539,7 @@ body{background:#0b1c16}
  <div id="hudActivityList" class="hud-activities-list" aria-live="off"><p class="hud-activity-empty">Aucune action en cours.</p></div>
  <small class="hud-activities-hint">Touche une activité pour afficher les détails.</small>
 </section>
-</div></div><div class="actions"><button id="home" title="Recentrer le village" aria-label="Recentrer le village">⌂</button><button id="reload" title="Actualiser le monde" aria-label="Actualiser le monde">↻</button><button id="zoomIn" title="Zoom avant" aria-label="Zoom avant">＋</button><button id="zoomOut" title="Zoom arrière" aria-label="Zoom arrière">－</button></div></div><div class="coord">Glisser pour déplacer · Pincer pour zoomer · Toucher pour consulter</div><div id="tileSelection" class="tile-selection" role="region" aria-label="Parcelle sélectionnée" hidden><div class="tile-selection-head"><strong id="tileSelectionTitle">Parcelle</strong><button id="closeTileSelection" type="button" aria-label="Fermer les informations de la parcelle">✕</button></div><p id="tileSelectionInfo">Sélectionne une parcelle.</p><button id="exploreSelected" type="button">🧭 Explorer cette parcelle</button>
+</div></div><div class="actions"><button id="worldMapOpen" type="button" title="Carte du monde" aria-label="Carte du monde">🌐</button><button id="home" title="Recentrer le village" aria-label="Recentrer le village">⌂</button><button id="reload" title="Actualiser le monde" aria-label="Actualiser le monde">↻</button><button id="zoomIn" title="Zoom avant" aria-label="Zoom avant">＋</button><button id="zoomOut" title="Zoom arrière" aria-label="Zoom arrière">－</button></div></div><div class="coord">Glisser pour déplacer · Pincer pour zoomer · Toucher pour consulter</div><div id="tileSelection" class="tile-selection" role="region" aria-label="Parcelle sélectionnée" hidden><div class="tile-selection-head"><strong id="tileSelectionTitle">Parcelle</strong><button id="closeTileSelection" type="button" aria-label="Fermer les informations de la parcelle">✕</button></div><p id="tileSelectionInfo">Sélectionne une parcelle.</p><button id="exploreSelected" type="button">🧭 Explorer cette parcelle</button>
 <div id="trapActions" hidden aria-label="Actions du piège à lapins">
  <div class="trap-status" id="trapStatus" role="status">🐇 Vérification du piège…</div>
  <div class="trap-buttons">
@@ -2747,8 +2747,8 @@ scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THR
  function changeSectorAfterSwipe(){
   if(!chunk)return;
   const wx=focus.cx*32+15.5+anchor.x,wz=focus.cy*32+15.5+anchor.z;
-  const cx=clamp(Math.floor(wx/32),0,63),cy=clamp(Math.floor(wz/32),0,63);
-  if(cx!==focus.cx||cy!==focus.cy){
+  const cx=clamp(Math.round(wx-15.5)/32,0,63),cy=clamp(Math.round(wz-15.5)/32,0,63);
+  if((Math.abs(anchor.x)>7||Math.abs(anchor.z)>7)&&(cx!==focus.cx||cy!==focus.cy)){
    chunkAt(cx,cy,{keepWorld:true}).catch(e=>status('⚠️ Secteur indisponible : '+e.message));
   }
  }
@@ -4852,12 +4852,14 @@ spawnVillagers();spawnAnimals();syncCaravanVisuals();$('coords').textContent=`Se
  updateCam()}
 let chunkRequestId=0;
 async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
- const next={cx:clamp(cx,0,63),cy:clamp(cy,0,63)};
+ const centered=recenter&&player&&Math.floor(player.x/32)===cx&&Math.floor(player.y/32)===cy;
+ const next={cx:clamp(centered?(player.x-15)/32:cx,0,63),cy:clamp(centered?(player.y-15)/32:cy,0,63)};
+ next.cx=Math.round(next.cx*32)/32;next.cy=Math.round(next.cy*32)/32;
  const previous=focus,hadChunk=Boolean(chunk);
  const sameSector=hadChunk&&previous.cx===next.cx&&previous.cy===next.cy;
  const worldX=previous.cx*32+15.5+anchor.x,worldZ=previous.cy*32+15.5+anchor.z;
  const requestId=++chunkRequestId;
- const data=await call(`/api/chunk?cx=${next.cx}&cy=${next.cy}`);
+ const data=await call(`/api/chunk?cx=${Math.floor(next.cx)}&cy=${Math.floor(next.cy)}&ox=${Math.round(next.cx*32)}&oy=${Math.round(next.cy*32)}`);
  if(requestId!==chunkRequestId)return;
  focus=next;chunk=data;
  if(hadChunk&&keepWorld){
@@ -7380,6 +7382,22 @@ async function loadVillage(){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
  accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();await loadCities();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+$('worldMapClose').onclick=()=>$('worldMapOverlay').hidden=true;
+$('worldMapOpen').onclick=async()=>{
+ try{
+ const me=await call('/api/me'),cv=$('worldMapCanvas'),ctx=cv.getContext('2d');
+ ctx.fillStyle='#18252d';ctx.fillRect(0,0,1024,1024);
+ ctx.fillStyle='#82ad70';for(const p of me.explored||[])ctx.fillRect(Number(p.x)/2,Number(p.y)/2,1.5,1.5);
+ ctx.fillStyle='#f8c46d';for(const p of [player,...(citiesCache||[])])if(p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))){ctx.beginPath();ctx.arc(Number(p.x)/2,Number(p.y)/2,4,0,Math.PI*2);ctx.fill();}
+ ctx.strokeStyle='#9bd6ef';ctx.strokeRect(focus.cx*16,focus.cy*16,16,16);
+ $('worldMapOverlay').hidden=false;
+ }catch(e){status('⚠️ '+e.message)}
+};
+$('worldMapCanvas').onclick=async e=>{
+ const b=e.currentTarget.getBoundingClientRect(),x=clamp(Math.floor((e.clientX-b.left)/b.width*2048),0,2047),y=clamp(Math.floor((e.clientY-b.top)/b.height*2048),0,2047);
+ $('worldMapOverlay').hidden=true;
+ try{await chunkAt(clamp((x-15)/32,0,63),clamp((y-15)/32,0,63));anchor.set(x-focus.cx*32-15.5,.85,y-focus.cy*32-15.5);updateCam();}catch(err){status('⚠️ '+err.message)}
+};
 function rememberSession(newToken){activeVillageId=null;token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';

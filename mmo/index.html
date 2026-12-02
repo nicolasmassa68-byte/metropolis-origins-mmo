@@ -1451,6 +1451,7 @@ body{background:#0b1c16}
 <style>#game #people .citizen-nearby-mission{width:100%;min-height:44px;text-align:center;white-space:normal}#game #people .citizen-nearby-mission:disabled{opacity:.48}</style>
 <style>#game #people .citizen-vitals{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important;flex-wrap:nowrap!important;width:100%;margin:4px 0 8px}#game #people .citizen-vitals span{font-size:clamp(10px,2.9vw,13px)!important;padding:6px 2px!important;white-space:nowrap;text-align:center;min-width:0}#game #people .citizen-basic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#game #people .citizen-basic-mission{font-size:12px;padding:8px 4px;min-height:40px;white-space:nowrap}#game #people .citizen-basic-mission:disabled{opacity:.45}</style>
 <style>#game #people .citizen-change-job{margin-top:8px;border-top:1px solid #6c90735c;padding-top:10px}#game #people .citizen-change-job>summary{display:block;cursor:pointer;text-align:center;padding:11px 8px;border:1px solid #81977c;border-radius:10px;background:#284737;font-weight:650;list-style:none}#game #people .citizen-change-job>summary::-webkit-details-marker{display:none}#game #people .citizen-change-job>summary::after{content:' ▾'}#game #people .citizen-change-job[open]>summary::after{content:' ▴'}#game #people .citizen-change-job-body{display:grid;gap:8px;padding-top:10px}#game #people .citizen-change-job-body button:disabled{opacity:.5}</style>
+<style>#overviewActivityList{display:grid;gap:8px}#overviewActivityList .hud-activity-card{display:grid;gap:5px;text-align:left;width:100%;padding:11px 12px;border:1px solid #6b89715e;background:#20372c;border-radius:12px;white-space:normal}#overviewActivityList .hud-activity-card strong{font-size:14px;color:#f5e4bd}#overviewActivityList .hud-activity-sub{font-size:12px;color:#b9cbbd}#overviewActivityList .hud-activity-timer{font-size:12px;color:#e5c48d}#overviewActivityList progress{width:100%;height:7px;accent-color:#e2bf7d}#overview{overflow-y:auto;overscroll-behavior:contain}</style>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="worldMapHint">Vert : exploré · Noir : inconnu · Doré : village · Clique pour te déplacer</div><button id="worldMapClose" type="button">Fermer la carte</button></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -1593,7 +1594,7 @@ body{background:#0b1c16}
  <select id="studyWorker" aria-label="Choisir le savant pour la mission"></select>
  <button type="button" id="studySelected" class="primary">🔬 Étudier cette parcelle</button>
 </div></div></section>
-<button id="overviewLauncher" type="button" aria-controls="overview" aria-expanded="false">◫ <span>Tableau de bord</span></button><section id="overview" hidden aria-label="Tableau de bord du village"><header class="overview-top"><div><small>Vue d’ensemble</small><h2>Mon village</h2><p>Les informations utiles en un coup d’œil</p></div><button id="overviewClose" type="button" aria-label="Fermer le tableau de bord">✕</button></header><div class="overview-title">Ressources et population</div><div class="overview-grid"><button class="overview-tile" type="button" data-overview-target="villagers"><span class="ov-label"><span class="ov-icon">🍎</span> Nourriture</span><strong class="ov-number" id="ovFood">…</strong><span class="ov-detail" id="ovFoodRate">Chargement…</span></button><button class="overview-tile" type="button" data-overview-target="villagers"><span class="ov-label"><span class="ov-icon">💧</span> Eau</span><strong class="ov-number" id="ovWater">…</strong><span class="ov-detail" id="ovWaterRate">Chargement…</span></button><button class="overview-tile" type="button" data-overview-target="villagers"><span class="ov-label"><span class="ov-icon">👥</span> Habitants</span><strong class="ov-number" id="ovPop">…</strong><span class="ov-detail" id="ovPopDetail">Capacité du village</span></button><button class="overview-tile" type="button" data-overview-target="actions"><span class="ov-label"><span class="ov-icon">⏳</span> Actions en cours</span><strong class="ov-number" id="ovActivity">0</strong><span class="ov-detail">Ouvrir les explorations</span></button></div><div class="overview-title">À surveiller</div><div id="ovAlerts" aria-live="polite"></div><div class="overview-title">Suivi des activités</div><div class="overview-grid"><button class="overview-tile" type="button" data-overview-target="construction"><span class="ov-label">🔨 Constructions</span><span class="ov-detail" id="ovBuild">Voir les chantiers</span></button><button class="overview-tile" type="button" data-overview-target="actions"><span class="ov-label">🧭 Missions</span><span class="ov-detail" id="ovWork">Voir les activités</span></button></div><p class="overview-foot">Clique sur une carte pour ouvrir sa gestion. Les alertes utilisent les données disponibles de ta tribu.</p></section><nav class="dock" aria-label="Navigation du village"><button data-panel="actions" type="button" aria-label="Explorer la carte"><span class="dock-symbol" aria-hidden="true">🧭</span><span class="dock-label">Carte</span></button><button data-panel="construction" type="button" aria-label="Construire des bâtiments"><span class="dock-symbol" aria-hidden="true">🔨</span><span class="dock-label">Construire</span></button><button data-panel="villagers" type="button" aria-label="Gérer les habitants"><span class="dock-symbol" aria-hidden="true">👥</span><span class="dock-label">Habitants</span></button><button data-panel="familyPanel" type="button" aria-label="Consulter les familles"><span class="dock-symbol" aria-hidden="true">🌳</span><span class="dock-label">Familles</span></button><button data-panel="morePanel" type="button" aria-label="Plus de fonctions"><span class="dock-symbol" aria-hidden="true">☷</span><span class="dock-label">Plus</span></button></nav><section class="bottom"><div id="actions" class="card panel"><div class="panel-head"><h2>🧭 Exploration</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="quick-summary" id="quickSummary">Ton village se développe…</div>
+<button id="overviewLauncher" type="button" aria-controls="overview" aria-expanded="false">◫ <span>Tableau de bord</span></button><section id="overview" hidden aria-label="Tableau de bord du village"><header class="overview-top"><div><small>Vue d’ensemble</small><h2>Mon village</h2><p>Les informations utiles en un coup d’œil</p></div><button id="overviewClose" type="button" aria-label="Fermer le tableau de bord">✕</button></header><div class="overview-title">Ressources et population</div><div class="overview-grid"><button class="overview-tile" type="button" data-overview-target="villagers"><span class="ov-label"><span class="ov-icon">🍎</span> Nourriture</span><strong class="ov-number" id="ovFood">…</strong><span class="ov-detail" id="ovFoodRate">Chargement…</span></button><button class="overview-tile" type="button" data-overview-target="villagers"><span class="ov-label"><span class="ov-icon">💧</span> Eau</span><strong class="ov-number" id="ovWater">…</strong><span class="ov-detail" id="ovWaterRate">Chargement…</span></button><button class="overview-tile" type="button" data-overview-target="villagers"><span class="ov-label"><span class="ov-icon">👥</span> Habitants</span><strong class="ov-number" id="ovPop">…</strong><span class="ov-detail" id="ovPopDetail">Capacité du village</span></button><button class="overview-tile" type="button" data-overview-target="actions"><span class="ov-label"><span class="ov-icon">⏳</span> Actions en cours</span><strong class="ov-number" id="ovActivity">0</strong><span class="ov-detail">Ouvrir les explorations</span></button></div><div class="overview-title">À surveiller</div><div id="ovAlerts" aria-live="polite"></div><div class="overview-title">Suivi des activités</div><div id="overviewActivityList" class="overview-activity-list"></div><p class="overview-foot">Clique sur une carte pour ouvrir sa gestion. Les alertes utilisent les données disponibles de ta tribu.</p></section><nav class="dock" aria-label="Navigation du village"><button data-panel="actions" type="button" aria-label="Explorer la carte"><span class="dock-symbol" aria-hidden="true">🧭</span><span class="dock-label">Carte</span></button><button data-panel="construction" type="button" aria-label="Construire des bâtiments"><span class="dock-symbol" aria-hidden="true">🔨</span><span class="dock-label">Construire</span></button><button data-panel="villagers" type="button" aria-label="Gérer les habitants"><span class="dock-symbol" aria-hidden="true">👥</span><span class="dock-label">Habitants</span></button><button data-panel="familyPanel" type="button" aria-label="Consulter les familles"><span class="dock-symbol" aria-hidden="true">🌳</span><span class="dock-label">Familles</span></button><button data-panel="morePanel" type="button" aria-label="Plus de fonctions"><span class="dock-symbol" aria-hidden="true">☷</span><span class="dock-label">Plus</span></button></nav><section class="bottom"><div id="actions" class="card panel"><div class="panel-head"><h2>🧭 Exploration</h2><button class="close-panel" aria-label="Masquer le panneau">✕</button></div><div class="quick-summary" id="quickSummary">Ton village se développe…</div>
 <div class="guide" id="workOrdersSummary" aria-live="polite">⏳ Missions de travail : aucune en cours.</div><div id="expeditionBanner" class="guide" style="display:none" aria-live="polite"></div>
 <div class="field-choice"><label for="expeditionGuide">👣 Explorateur à envoyer</label>
 <select id="expeditionGuide" aria-label="Choisir le citoyen pour la prochaine expédition"></select>
@@ -5541,7 +5542,7 @@ function updateConstructionTimers(checkCompletion=true){
 function renderHudActivities(){
  const list=$('hudActivityList'),counter=$('hudActivityCount');
  if(!list||!counter||!village)return;
- list.replaceChildren();
+ list.replaceChildren();$('overviewActivityList')?.replaceChildren();
  const workCapacity=$('hudWorkCapacity');if(workCapacity)workCapacity.textContent='Missions de travail : '+(village.workOrders||[]).length+'/'+workMissionCapacity();
  let entries=0;
  const addActivity=(title,detail,panel,timedType=null,timedId=null)=>{
@@ -5561,7 +5562,7 @@ function renderHudActivities(){
   }
   card.setAttribute('aria-label',title+' · '+detail+' · ouvrir les détails');
   card.onclick=()=>showPanel(panel,true);
-  list.append(card);entries++;
+  list.append(card);const overviewList=$('overviewActivityList');if(overviewList){const clone=card.cloneNode(true);clone.onclick=()=>{const overview=$('overview');if(overview)overview.hidden=true;$('overviewLauncher')?.setAttribute('aria-expanded','false');showPanel(panel,true)};overviewList.append(clone)}entries++;
  };
  for(const expedition of activeExpeditions()){
   addActivity('🧭 Exploration en cours',
@@ -5590,6 +5591,8 @@ function renderHudActivities(){
    (site.worker_name?'👷 '+site.worker_name+' · ':'')+'Parcelle '+site.x+', '+site.y+' · niveau/bonus après les travaux',
    'construction','construction',site.id);
  }
+ const research=village.workshop?.active;
+ if(research){const tech=village.workshop.catalog?.find(t=>t.id===research.tech_id);const scholar=(village.people||[]).find(p=>String(p.id)===String(research.scholar_id));addActivity('🔬 '+(tech?.name||'Recherche technologique'),scholar?.name||'Atelier','workshopPanel','research',research.tech_id);}
  const day=Number(village.world?.day)||1;
  for(const person of village.people||[]){
   if(person.training_until_day===null||person.training_until_day===undefined||Number(person.training_until_day)<=day)continue;
@@ -5622,15 +5625,15 @@ function renderHudActivities(){
  if(!entries){
   const empty=document.createElement('p');empty.className='hud-activity-empty';
   empty.textContent='Aucune exploration, récolte, formation ou autre activité à suivre.';
-  list.append(empty);
+  list.append(empty);$('overviewActivityList')?.append(empty.cloneNode(true));
  }
  updateHudActivityTimers();
 }
 function updateHudActivityTimers(){
- if(!village||!$('villageCard').classList.contains('expanded'))return;
+ if(!village)return;
  const exps=activeExpeditions();
  const jobs=village.workOrders||[];
- for(const card of $('hudActivityList').querySelectorAll('[data-hud-timer-type]')){
+ for(const card of document.querySelectorAll('#hudActivityList [data-hud-timer-type],#overviewActivityList [data-hud-timer-type]')){
   let started=0,all=0,stage='',remaining=0;
   if(card.dataset.hudTimerType==='expedition'){
    const exp=exps.find(e=>String(e.id)===card.dataset.hudTimerId);
@@ -5665,6 +5668,9 @@ function updateHudActivityTimers(){
    all=Number(site.duration_ms)||1;
    remaining=all-(Date.now()-started);
    stage=remaining>0?'🏗️ Construction':'✅ Travaux achevés';
+  }else if(card.dataset.hudTimerType==='research'){
+   const research=village.workshop?.active;if(!research||String(research.tech_id)!==card.dataset.hudTimerId)continue;
+   started=new Date(research.started_at).getTime();all=Number(research.duration_ms)||1;remaining=all-(Date.now()-started);stage='📚 Recherche';
   }else if(card.dataset.hudTimerType==='work'){
    const work=jobs.find(w=>String(w.id)===card.dataset.hudTimerId);
    if(!work)continue;
@@ -8755,7 +8761,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=86').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=87').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

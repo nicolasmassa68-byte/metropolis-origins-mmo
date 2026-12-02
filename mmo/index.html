@@ -9200,6 +9200,12 @@ function roll(i){const f=fields[i];if(!f)return;const a=(names[race.value]||name
 fields.forEach((f,i)=>{if(!f)return;const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;width:100%';f.before(row);row.append(f);f.style.cssText+=';flex:1;min-width:0;width:auto';const b=document.createElement('button');b.type='button';b.textContent='🎲';b.title='Générer un prénom aléatoire';b.setAttribute('aria-label',i?'Générer un prénom masculin':'Générer un prénom féminin');b.style.cssText='flex:0 0 46px;min-height:44px;padding:4px;margin:0;font-size:22px';b.addEventListener('click',()=>roll(i));row.append(b);});
 race.addEventListener('change',()=>{roll(0);roll(1)});
 }})();
+</script><script>
+(()=>{const eye='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';const hiddenEye=eye.replace('</svg>','<path d="M3 3l18 18"/></svg>');
+function enhance(f){if(f.dataset.eyeReady)return;f.dataset.eyeReady='1';const row=document.createElement('div');row.style.cssText='position:relative;width:100%;min-width:0';f.before(row);row.append(f);f.style.boxSizing='border-box';f.style.width='100%';f.style.paddingRight='52px';const b=document.createElement('button');b.type='button';b.style.cssText='position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;min-height:44px;padding:0;margin:0;display:grid;place-items:center;background:transparent;border:0;color:inherit;cursor:pointer';row.append(b);
+function set(show){f.type=show?'text':'password';b.innerHTML=show?hiddenEye:eye;b.title=show?'Masquer':'Afficher le mot de passe';b.setAttribute('aria-label',show?'Masquer le contenu':'Afficher le contenu');b.setAttribute('aria-pressed',String(show));}
+set(false);b.addEventListener('click',()=>set(f.type==='password'));f.addEventListener('blur',()=>{if(!f.value)set(false)});}
+function scan(){document.querySelectorAll('input[type="password"]').forEach(enhance)}scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});})();
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

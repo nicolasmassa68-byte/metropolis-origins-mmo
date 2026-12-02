@@ -5332,14 +5332,14 @@ function updateNaturalSelection(node){
  ]);
  const specialJob=village?.culture?.resource===node.kind?village.culture.specialty:null;
  const eligible=(village?.people||[]).filter(p=>
-  p.age>=16&&Number(p.health)>20&&(p.job===workJobForKind[node.kind]||p.job===specialJob)
+  p.age>=16&&Number(p.health)>20&&(p.job===workJobForKind[node.kind]||p.job===specialJob||p.job==='sans métier')
   &&!p.training_until_day&&!working.has(String(p.id)));
  const select=$('harvestWorker'),previous=select.value;
  select.replaceChildren();
  for(const person of eligible){
   const option=document.createElement('option');
   option.value=String(person.id);
-  option.textContent=person.name+' · Niveau '+(person.skill?.level||1);
+  option.textContent=person.name+(person.job==='sans métier'?' · Récolte basique ('+(node.kind==='food'?4:5)+')':' · Niveau '+(person.skill?.level||1));
   select.append(option);
  }
  if(eligible.some(p=>String(p.id)===previous))select.value=previous;
@@ -5367,7 +5367,7 @@ function updateNaturalSelection(node){
   :full?'📦 Stockage plein'
   :requiresBoat?'🛶 Pirogue nécessaire'
   :requiresWood?'🪵 Bois insuffisant pour distiller'
-  :!eligible.length?'👷 Métier requis : '+workJobForKind[node.kind]
+  :!eligible.length?'👷 Aucun habitant adulte disponible'
   :(village?.workOrders||[]).length>=workMissionCapacity()?'⏳ '+workMissionCapacity()+' missions simultanées maximum'
   :ui.verb+' · Envoyer en mission';
 }
@@ -7422,10 +7422,10 @@ async function loadVillage(){
   const professionRow=document.createElement('div');professionRow.className='person-profession-row';
   professionRow.append(job,infoButton('job',p.job));
   const seniority=document.createElement('small');seniority.textContent='⌛ Ancienneté : '+citizenResidency(p);row.append(info,seniority,professionRow);
-  const missionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
-  if(missionKind){
+  const specializedMissionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
+  for(const missionKind of (p.job==='sans métier'?['wood','stone','food','water']:specializedMissionKind?[specializedMissionKind]:[])){
    const mission=document.createElement('button');mission.type='button';mission.className='primary citizen-nearby-mission';
-   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
+   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind]+(p.job==='sans métier'?' · '+(missionKind==='food'?4:5):'');
    mission.disabled=!citizenMatchesFilter(p,'available')||(missionKind!=='explore'&&(village.workOrders||[]).length>=workMissionCapacity());
    if(mission.disabled)mission.title='Habitant indisponible';
    mission.onclick=async()=>{
@@ -7438,7 +7438,7 @@ async function loadVillage(){
       status('🧭 '+(result.expedition?.person_name||p.name)+' part explorer la parcelle '+tile.x+', '+tile.y+'.');
      }else{
       let result;
-      try{result=await call('/api/harvest','POST',{workerId:Number(p.id),nearest:true});}
+      try{result=await call('/api/harvest','POST',{workerId:Number(p.id),nearest:true,kind:missionKind});}
       catch(e){
        if(!/Sélectionne une parcelle et un habitant/i.test(e.message))throw e;
        // Compatibility with a server still running the previous harvest API.
@@ -8733,7 +8733,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=82').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=83').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

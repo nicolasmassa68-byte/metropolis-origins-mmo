@@ -3634,7 +3634,9 @@ app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);
   if(!Number.isInteger(cx)||!Number.isInteger(cy)||cx<0||cy<0||cx>=WORLD/CHUNK||cy>=WORLD/CHUNK)return res.status(400).json({error:'Zone invalide'});
-  const x0=cx*CHUNK,y0=cy*CHUNK;
+  const ox=req.query.ox===undefined?cx*CHUNK:Number(req.query.ox),oy=req.query.oy===undefined?cy*CHUNK:Number(req.query.oy);
+  if(!Number.isInteger(ox)||!Number.isInteger(oy)||ox<0||oy<0||ox>WORLD-CHUNK||oy>WORLD-CHUNK)return res.status(400).json({error:'Fenêtre invalide'});
+  const x0=ox,y0=oy;
   // Ne jamais révéler les implantations des autres joueurs hors du brouillard de guerre.
   const discovered=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5',[req.player.id,x0,x0+31,y0,y0+31])).rows;
   const visible=new Set(discovered.map(d=>d.x+','+d.y));
@@ -3677,7 +3679,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
   const studied=(await pool.query(`SELECT x,y,last_day FROM origins_research_sites
     WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
     [req.player.id,x0,x0+31,y0,y0+31])).rows.filter(p=>visible.has(p.x+','+p.y));
-  res.json({cx,cy,types,heights,settlements,buildings,constructionSites,discovered,natural,studied});
+  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied});
 });
 // V58.23 : une recherche active par tribu ; prérequis, temps et coûts protégés par transaction.
 app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),async(req,res)=>{

@@ -724,10 +724,8 @@ async function init(){
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_upgrade_per_building
     ON origins_construction_sites(building_id)
     WHERE completed_at IS NULL AND upgrade_to_level IS NOT NULL AND building_id IS NOT NULL`);
-  // Les deux premiers habitants de chaque tribu sont les fondateurs, y compris pour les anciennes sauvegardes.
-  await pool.query(`WITH ranked AS (SELECT id, ROW_NUMBER() OVER(PARTITION BY player_id ORDER BY id) AS rn FROM origins_people) UPDATE origins_people p SET rename_allowed=TRUE FROM ranked r WHERE p.id=r.id AND r.rn<=2`);
-  // Les personnes nées de deux parents connus restent renommables ; les arrivants sans filiation restent verrouillés.
-  await pool.query(`UPDATE origins_people SET rename_allowed=TRUE WHERE mother_id IS NOT NULL AND father_id IS NOT NULL`);
+  // Les fondateurs sont nommés à la création; les enfants ne peuvent être nommés qu'une fois.
+  await pool.query(`UPDATE origins_people SET rename_allowed=FALSE WHERE mother_id IS NULL OR father_id IS NULL`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_expeditions (
     id BIGSERIAL PRIMARY KEY, player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     x INTEGER NOT NULL,y INTEGER NOT NULL, started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1113,6 +1111,8 @@ app.post('/api/accounts/logout',accountAuth,async(req,res)=>{const raw=(req.get(
 app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60*60*1000),async(req,res)=>{
  const name=typeof req.body?.name==='string'?req.body.name.trim():'';
  const race=req.body?.race;
+ const femaleName=String(req.body?.femaleName??'Ada').trim(),maleName=String(req.body?.maleName??'Noé').trim();
+ if(!nameOk(femaleName)||!nameOk(maleName))return res.status(400).json({error:'Prénoms des fondateurs : 2 à 24 caractères'});
  const password=req.body?.password;
  if(req.body?.confirmation!=='EFFACER')
   return res.status(400).json({error:'Saisis EFFACER pour confirmer la réinitialisation'});
@@ -1166,8 +1166,8 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
   await client.query('UPDATE origins_players SET stone=50,wood=50,food=70 WHERE id=$1',[player.id]);
   await client.query(`INSERT INTO origins_people
     (player_id,name,age,job,born_day,aged_at_day,sex,rename_allowed)
-    VALUES ($1,'Ada',24,'explorateur',$2,$2,'F',TRUE),
-           ($1,'Noé',26,'savant',$2,$2,'M',TRUE)`,[player.id,worldDay()]);
+    VALUES ($1,$3,24,'explorateur',$2,$2,'F',FALSE),
+           ($1,$4,26,'savant',$2,$2,'M',FALSE)`,[player.id,worldDay(),femaleName,maleName]);
   await client.query('UPDATE origins_accounts SET player_id=$2 WHERE id=$1',[account.id,player.id]);
   await client.query('COMMIT');
   res.json({ok:true,player,accountPreserved:true,message:'Nouvelle tribu créée avec deux fondateurs'});
@@ -1508,6 +1508,8 @@ function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:61.0,release:'61.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
+  const femaleName=String(req.body?.femaleName??'Ada').trim(),maleName=String(req.body?.maleName??'Noé').trim();
+  if(!nameOk(femaleName)||!nameOk(maleName))return res.status(400).json({error:'Prénoms des fondateurs : 2 à 24 caractères'});
   const race=String(req.body?.race||'human');
   if(!Object.hasOwn(RACES,race))return res.status(400).json({error:'Peuple inconnu'});
   const client=await pool.connect();
@@ -1536,7 +1538,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     await client.query('UPDATE origins_players SET stone=50,wood=50,food=70 WHERE id=$1',[p.id]);
     await client.query(`UPDATE origins_players SET last_day=$2 WHERE id=$1`,[p.id,worldDay()]);
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
-      ($1,'Ada',24,'explorateur',$2,$2,'F'),($1,'Noé',26,'savant',$2,$2,'M')`,[p.id,worldDay()]);
+      ($1,$3,24,'explorateur',$2,$2,'F'),($1,$4,26,'savant',$2,$2,'M')`,[p.id,worldDay(),femaleName,maleName]);
     await client.query('COMMIT');
     res.status(201).json({token,player:p,worldSize:WORLD});
   }catch(e){await client.query('ROLLBACK');console.error(e);res.status(500).json({error:'Erreur serveur'})}finally{client.release()}
@@ -3175,8 +3177,8 @@ app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.playe
 app.post('/api/rename',auth,throttle('rename',30,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),name=req.body?.name?.trim();
   if(!Number.isSafeInteger(id)||!nameOk(name))return res.status(400).json({error:'Nom invalide (2 à 24 caractères)'});
-  const r=await pool.query('UPDATE origins_people SET name=$1 WHERE id=$2 AND player_id=$3 AND rename_allowed=TRUE RETURNING id,name',[name,id,req.player.id]);
-  if(!r.rowCount)return res.status(403).json({error:'Seuls les deux fondateurs et les enfants nés dans ta tribu peuvent être renommés'});
+  const r=await pool.query('UPDATE origins_people SET name=$1,rename_allowed=FALSE WHERE id=$2 AND player_id=$3 AND rename_allowed=TRUE AND mother_id IS NOT NULL AND father_id IS NOT NULL RETURNING id,name',[name,id,req.player.id]);
+  if(!r.rowCount)return res.status(403).json({error:'Ce prénom est définitif ou a déjà été choisi'});
   res.json({person:r.rows[0]});
 });
 app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{

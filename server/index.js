@@ -231,8 +231,8 @@ async function finishWorkshopResearch(client,playerId){
 const RESOURCE_CAP_BASE=Object.freeze({wood:160,stone:120,food:100,knowledge:80});
 const RESOURCE_CAP_STORE=Object.freeze({wood:80,stone:60,food:50,knowledge:40});
 // Réserve commune initiale : assez pour démarrer, mais un réservoir reste utile.
-const STARTER_WATER=24;
 const BASE_WATER_CAP=24;
+const STARTER_WATER=BASE_WATER_CAP+120;
 function resourceCaps(stores){
  const count=Math.max(0,Math.min(5,Math.trunc(Number(stores)||0)));
  return Object.fromEntries(Object.keys(RESOURCE_CAP_BASE).map(key=>[
@@ -376,6 +376,27 @@ function hasNearbyFreshWater(x,y){
   if(source&&source.shore&&!source.saltwater)return true;
  }
  return false;
+}
+// Place the free starter reservoir on revealed land without overlapping existing buildings.
+async function placeStarterReservoir(client,playerId,x,y,race){
+ const nearby=(await client.query(`SELECT b.x,b.y,b.kind,b.rotation,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
+ WHERE ABS(b.x-$1)<=12 AND ABS(b.y-$2)<=12
+ UNION ALL SELECT c.x,c.y,c.kind,c.rotation,p.race FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
+ WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=12 AND ABS(c.y-$2)<=12`,[x,y])).rows;
+ const candidates=[];
+ for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++){
+  if(dx*dx+dy*dy>25||(!dx&&!dy))continue;
+  const a=x+dx,b=y+dy;
+  if(!validateCoord(a,b)||terrain(a,b)==='water')continue;
+  candidates.push({x:a,y:b,kind:'reservoir',race,distance:dx*dx+dy*dy});
+ }
+ candidates.sort((a,b)=>a.distance-b.distance);
+ for(const candidate of candidates){
+  if(nearby.some(b=>buildingsOverlap(candidate,b)))continue;
+  const inserted=await client.query("INSERT INTO origins_buildings(player_id,x,y,kind,level) VALUES($1,$2,$3,'reservoir',1) ON CONFLICT (x,y) DO NOTHING RETURNING id",[playerId,candidate.x,candidate.y]);
+  if(inserted.rowCount)return;
+ }
+ throw Object.assign(Error('Aucun emplacement disponible pour le réservoir initial'),{status:503});
 }
 const NATURAL_KIND_RULES=Object.freeze({
  wood:{max:9,yield:3,regenDays:2,label:'Arbres',icon:'🌳'},
@@ -1111,9 +1132,10 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
      [player.id,x+dx,y+dy]);
   await client.query("INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,'chief')",
     [player.id,x,y]);
+  await placeStarterReservoir(client,player.id,x,y,race);
   await client.query(`INSERT INTO origins_people
     (player_id,name,age,job,born_day,aged_at_day,sex,rename_allowed)
-    VALUES ($1,'Ada',24,'cueilleur',$2,$2,'F',TRUE),
+    VALUES ($1,'Ada',24,'explorateur',$2,$2,'F',TRUE),
            ($1,'Noé',26,'bûcheron',$2,$2,'M',TRUE)`,[player.id,worldDay()]);
   await client.query('UPDATE origins_accounts SET player_id=$2 WHERE id=$1',[account.id,player.id]);
   await client.query('COMMIT');
@@ -1479,9 +1501,10 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     const cells=[];for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25)cells.push([p.id,x+dx,y+dy]);
     for(const [id,a,b] of cells)await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,a,b]);
     await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4)',[p.id,x,y,'chief']);
+    await placeStarterReservoir(client,p.id,x,y,race);
     await client.query(`UPDATE origins_players SET last_day=$2 WHERE id=$1`,[p.id,worldDay()]);
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
-      ($1,'Ada',24,'cueilleur',$2,$2,'F'),($1,'Noé',26,'bûcheron',$2,$2,'M')`,[p.id,worldDay()]);
+      ($1,'Ada',24,'explorateur',$2,$2,'F'),($1,'Noé',26,'bûcheron',$2,$2,'M')`,[p.id,worldDay()]);
     await client.query('COMMIT');
     res.status(201).json({token,player:p,worldSize:WORLD});
   }catch(e){await client.query('ROLLBACK');console.error(e);res.status(500).json({error:'Erreur serveur'})}finally{client.release()}

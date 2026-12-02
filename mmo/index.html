@@ -1471,7 +1471,7 @@ body{background:#0b1c16}
  </div>
  <p id="resetPasswordStatus" role="status" aria-live="polite" class="note"></p>
 </details></div>
-<div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><label for="regRace">Peuple de départ (choix définitif)</label><select id="regRace" class="race-picker"><option value="human">🧑 Humains — villages de chaume et torchis</option><option value="dwarf">⛏️ Nains — pierres sculptées et forge</option><option value="elf">🌿 Elfes — bois vivant et toitures végétales</option><option value="dragon">🐉 Draconiens — salles d’écailles et pierre volcanique</option><option value="orc">🪓 Orcs — bastions de rondins et peaux</option><option value="fairy">🧚 Fées — maisons fleuries et champignons géants</option></select><p class="race-notice" id="raceDescription">Les Humains construisent des villages en chaume et torchis. Le choix est définitif pour cette tribu.</p><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
+<div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><label for="regFemaleName">Prénom de la fondatrice · Exploratrice</label><input id="regFemaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom féminin" value="Ada" required><label for="regMaleName">Prénom du fondateur · Savant</label><input id="regMaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom masculin" value="Noé" required><label for="regRace">Peuple de départ (choix définitif)</label><select id="regRace" class="race-picker"><option value="human">🧑 Humains — villages de chaume et torchis</option><option value="dwarf">⛏️ Nains — pierres sculptées et forge</option><option value="elf">🌿 Elfes — bois vivant et toitures végétales</option><option value="dragon">🐉 Draconiens — salles d’écailles et pierre volcanique</option><option value="orc">🪓 Orcs — bastions de rondins et peaux</option><option value="fairy">🧚 Fées — maisons fleuries et champignons géants</option></select><p class="race-notice" id="raceDescription">Les Humains construisent des villages en chaume et torchis. Le choix est définitif pour cette tribu.</p><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
 <details class="drawer"><summary>🔑 J'ai une ancienne clé de tribu</summary><label for="restoreKey">Clé privée de récupération (64 caractères)</label><input id="restoreKey" type="password" autocomplete="off" placeholder="Clé de tribu"><button id="restore" type="button">Retrouver mon village</button></details><p id="loginStatus" class="warning" aria-live="polite"></p></div></div></section>
 <section id="adminView" hidden aria-label="Centre d'administration Metropolis Origins">
  <div class="admin-heading">
@@ -1801,7 +1801,7 @@ body{background:#0b1c16}
  <p class="danger-warning"><strong>Attention : action irréversible.</strong> Tous tes citoyens, bâtiments, ressources, animaux, métiers, missions, découvertes et progrès seront supprimés définitivement. Ton compte et son adresse e-mail seront conservés. Une nouvelle tribu repartira de zéro dans le même monde, avec deux fondateurs.</p>
  <label for="restartName">Nom de ta nouvelle tribu</label>
  <input id="restartName" type="text" minlength="2" maxlength="24" autocomplete="off" placeholder="Nom de la nouvelle tribu"/>
- <label for="restartRace">Peuple pour ta nouvelle partie</label>
+ <label for="restartFemaleName">Prénom de la fondatrice · Exploratrice</label><input id="restartFemaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom féminin" value="Ada" required><label for="restartMaleName">Prénom du fondateur · Savant</label><input id="restartMaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom masculin" value="Noé" required><label for="restartRace">Peuple pour ta nouvelle partie</label>
  <select id="restartRace" class="race-picker" aria-label="Choisir le peuple de la nouvelle tribu">
   <option value="human">🧑 Humains</option><option value="dwarf">⛏️ Nains</option>
   <option value="elf">🌿 Elfes</option><option value="dragon">🐉 Draconiens</option>
@@ -2858,7 +2858,7 @@ function openCitizenRename(person){
  const error=document.createElement('div');error.setAttribute('role','alert');
  actions.append(cancel,save);form.append(title,label,input,random,error,actions);dialog.append(form);document.body.append(dialog);
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- form.onsubmit=async event=>{event.preventDefault();const name=input.value.trim();if(name.length<2||name.length>24){error.textContent='Le prénom doit contenir 2 à 24 caractères.';return}if(name===person.name){dialog.close();return}save.disabled=true;random.disabled=true;cancel.disabled=true;input.disabled=true;try{await call('/api/rename','POST',{id:Number(person.id),name});dialog.close();status('Prénom enregistré');await loadVillage()}catch(e){error.textContent=e.message;save.disabled=false;random.disabled=false;cancel.disabled=false;input.disabled=false}};
+ form.onsubmit=async event=>{event.preventDefault();const name=input.value.trim();if(name.length<2||name.length>24){error.textContent='Le prénom doit contenir 2 à 24 caractères.';return}save.disabled=true;random.disabled=true;cancel.disabled=true;input.disabled=true;try{await call('/api/rename','POST',{id:Number(person.id),name});dialog.close();status('Prénom enregistré');await loadVillage()}catch(e){error.textContent=e.message;save.disabled=false;random.disabled=false;cancel.disabled=false;input.disabled=false}};
  dialog.showModal();
 }
 function citizenActionCountdown(p){
@@ -7414,8 +7414,8 @@ async function loadVillage(){
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
   job.onchange=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const info=document.createElement('div');info.className='person-personal-row';info.append(citizenPortraitNode(p),name);
-  if(p.rename_allowed){
-    const edit=document.createElement('button');edit.textContent='✎ Renommer';edit.title='Renommer '+p.name;edit.style.cssText='font-size:11px;padding:5px 7px;margin-left:6px';
+  if(p.rename_allowed&&p.mother_id&&p.father_id){
+    const edit=document.createElement('button');edit.textContent='Choisir le prénom';edit.title='Choix définitif du prénom';edit.style.cssText='font-size:11px;padding:5px 7px;margin-left:6px';
     edit.onclick=()=>openCitizenRename(p);
     info.append(edit);
   }
@@ -8025,7 +8025,9 @@ $('confirmResetPassword').onclick=async()=>{
 $('accountLogin').onclick=async()=>{try{api=endpoint();const data=await call('/api/accounts/login','POST',{email:$('accountEmail').value.trim(),password:$('accountPassword').value});$('accountPassword').value='';await enterAccount(data)}catch(e){status('⚠️ '+e.message)}};
 $('accountRegister').onclick=async()=>{let oldToken=token;try{
  api=endpoint();if($('regPassword').value.length<12)throw Error('Mot de passe : 12 caractères minimum');
- const tribe=await call('/api/join','POST',{name:$('regTribe').value.trim(),race:$('regRace').value});
+ const femaleName=$('regFemaleName').value.trim(),maleName=$('regMaleName').value.trim();
+ if([femaleName,maleName].some(n=>n.length<2||n.length>24))throw Error('Prénoms : 2 à 24 caractères');
+ const tribe=await call('/api/join','POST',{name:$('regTribe').value.trim(),race:$('regRace').value,femaleName,maleName});
  const key=tribe.token;const registered=await call('/api/accounts/register','POST',{email:$('regEmail').value.trim(),password:$('regPassword').value,tribeKey:key});
  $('regPassword').value='';await enterAccount(registered);
  }catch(e){token=oldToken;status('⚠️ '+e.message+' — Si la tribu a été créée, contacte le support pour rattacher sa clé.')}
@@ -8041,7 +8043,7 @@ let restartInProgress=false;
 function refreshRestartConfirmation(){
  const name=$('restartName').value.trim(),pwd=$('restartPassword').value,phrase=$('restartConfirmation').value.trim();
  const valid=Boolean(accountInfo?.player_id)&&name.length>=2&&name.length<=24&&pwd.length>=12
-  &&phrase==='EFFACER'&&$('restartAcknowledge').checked&&!restartInProgress;
+  &&[$('restartFemaleName').value.trim(),$('restartMaleName').value.trim()].every(n=>n.length>=2&&n.length<=24)&&phrase==='EFFACER'&&$('restartAcknowledge').checked&&!restartInProgress;
  $('restartSubmit').disabled=!valid;
 }
 $('restartSection').addEventListener('toggle',()=>{
@@ -8054,7 +8056,7 @@ $('restartSection').addEventListener('toggle',()=>{
  $('restartFeedback').textContent='';
  refreshRestartConfirmation();
 });
-for(const id of ['restartName','restartRace','restartPassword','restartConfirmation','restartAcknowledge']){
+for(const id of ['restartName','restartRace','restartFemaleName','restartMaleName','restartPassword','restartConfirmation','restartAcknowledge']){
  $(id).addEventListener('input',refreshRestartConfirmation);
  $(id).addEventListener('change',refreshRestartConfirmation);
 }
@@ -8068,7 +8070,7 @@ $('restartSubmit').onclick=async()=>{
  $('restartFeedback').textContent='Réinitialisation en cours…';
  try{
   const result=await call('/api/accounts/restart-tribe','POST',{
-   name,race,password:$('restartPassword').value,
+   name,race,femaleName:$('restartFemaleName').value.trim(),maleName:$('restartMaleName').value.trim(),password:$('restartPassword').value,
    confirmation:$('restartConfirmation').value.trim()
   });
   $('restartPassword').value='';$('restartConfirmation').value='';
@@ -8733,7 +8735,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=83').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=84').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

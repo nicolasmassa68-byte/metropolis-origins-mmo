@@ -1564,7 +1564,7 @@ body{background:#0b1c16}
  <small id="populationFree">Places disponibles : —</small>
 </button></div><div class="hud-extra"><div id="weatherInfo" class="weather-line">Météo du monde</div><div id="dayNight" class="weather-line">Cycle du jour</div><div id="coords">Zone inconnue</div><div id="currentAction" class="weather-line" hidden></div>
 <section id="hudActivities" class="hud-activities" aria-label="Actions en cours dans la tribu">
- <div class="hud-activities-head"><strong>⏳ Actions en cours</strong><span id="hudActivityCount">0</span></div>
+ <div class="hud-activities-head"><strong>⏳ Actions en cours</strong><span id="hudActivityCount">0</span></div><div id="hudWorkCapacity" class="micro"></div>
  <div id="hudActivityList" class="hud-activities-list" aria-live="off"><p class="hud-activity-empty">Aucune action en cours.</p></div>
  <small class="hud-activities-hint">Touche une activité pour afficher les détails.</small>
 </section>
@@ -5360,7 +5360,7 @@ function updateNaturalSelection(node){
       +(full?' 📦 Stockage plein.':'')
       +(!eligible.length?' 👷 Aucun '+workJobForKind[node.kind]+' disponible : forme un habitant ou attends son retour.':'');
  $('harvestSelected').disabled=harvestBusy||Boolean(mission)||!eligible.length
-  ||(village?.workOrders||[]).length>=3||amount<=0||full||requiresBoat||requiresWood;
+  ||(village?.workOrders||[]).length>=workMissionCapacity()||amount<=0||full||requiresBoat||requiresWood;
  $('harvestSelected').textContent=mission?'⏳ Travail en cours'
   :node.kind==='water'&&cap<=0?'🏗️ Construire un réservoir d’eau'
   :amount<=0?'🌱 En cours de repousse'
@@ -5368,7 +5368,7 @@ function updateNaturalSelection(node){
   :requiresBoat?'🛶 Pirogue nécessaire'
   :requiresWood?'🪵 Bois insuffisant pour distiller'
   :!eligible.length?'👷 Métier requis : '+workJobForKind[node.kind]
-  :(village?.workOrders||[]).length>=3?'⏳ 3 missions simultanées maximum'
+  :(village?.workOrders||[]).length>=workMissionCapacity()?'⏳ '+workMissionCapacity()+' missions simultanées maximum'
   :ui.verb+' · Envoyer en mission';
 }
 $('harvestWorker').onchange=()=>{
@@ -5437,11 +5437,11 @@ function updateStudySelection(tile){
    +(cooldown?' ⏳ Parcelle déjà étudiée : disponible au jour '+nextDay+'.':'')
    +(full?' 📚 Réserves de savoir pleines.':'')
    +(!scientists.length?' 👨‍🔬 Aucun savant formé et libre : attribue-lui ce métier dans Habitants.':'');
- const tooMany=(village?.workOrders||[]).length>=3;
+ const tooMany=(village?.workOrders||[]).length>=workMissionCapacity();
  button.disabled=Boolean(current)||cooldown||full||!scientists.length||tooMany||studyMissionBusy;
  button.textContent=current?'⏳ Recherche en cours':cooldown?'⏳ Repos jusqu’au jour '+nextDay:
   full?'📚 Réserve de savoir pleine':!scientists.length?'👨‍🔬 Savant requis':
-  tooMany?'⏳ Trois missions simultanées maximum':'🔬 Envoyer étudier cette parcelle';
+  tooMany?'⏳ '+workMissionCapacity()+' missions simultanées maximum':'🔬 Envoyer étudier cette parcelle';
 }
 $('studyWorker').onchange=()=>{
  if(selectedTile)updateStudySelection(selectedTile);
@@ -5540,6 +5540,7 @@ function renderHudActivities(){
  const list=$('hudActivityList'),counter=$('hudActivityCount');
  if(!list||!counter||!village)return;
  list.replaceChildren();
+ const workCapacity=$('hudWorkCapacity');if(workCapacity)workCapacity.textContent='Missions de travail : '+(village.workOrders||[]).length+'/'+workMissionCapacity();
  let entries=0;
  const addActivity=(title,detail,panel,timedType=null,timedId=null)=>{
   const card=document.createElement('button');
@@ -5678,11 +5679,12 @@ function updateHudActivityTimers(){
  }
 }
 
+function workMissionCapacity(){return Number(village?.buildingBonuses?.workMissionCapacity)||3;}
 function renderWorkOrders(){
  const box=$('workOrdersSummary');box.replaceChildren();
  const current=village?.workOrders||[];
  const title=document.createElement('strong');
- title.textContent='⏳ Missions de travail · '+current.length+'/3 en cours';box.append(title);
+ title.textContent='⏳ Missions de travail · '+current.length+'/'+workMissionCapacity()+' en cours';box.append(title);
  if(!current.length){const empty=document.createElement('p');empty.className='note';empty.textContent='Aucun habitant en mission. Touche un arbre, un rocher ou des plantes sur la carte.';box.append(empty)}
  for(const work of current){
   const item=document.createElement('div');item.className='job-mission';
@@ -6868,7 +6870,7 @@ function renderCitizenStockGoals(){
    assignment.textContent='— Aucune mission nécessaire pour cet objectif';
   }else if(forecast?.candidateName){
    const reason=forecast.autoMissionAlreadyRunning?'Une autre initiative est déjà en cours':
-     forecast.workSlotsFull?'Trois missions de travail déjà actives':
+     forecast.workSlotsFull?workMissionCapacity()+' missions de travail déjà actives':
      !forecast.dispatchTodayAvailable?'Limite quotidienne atteinte':
      'Peut être envoyé si une parcelle exploitable convient';
    assignment.textContent='🙋 '+forecast.candidateName+' disponible · '+reason;
@@ -7424,7 +7426,7 @@ async function loadVillage(){
   if(missionKind){
    const mission=document.createElement('button');mission.type='button';mission.className='primary citizen-nearby-mission';
    mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
-   mission.disabled=!citizenMatchesFilter(p,'available');
+   mission.disabled=!citizenMatchesFilter(p,'available')||(missionKind!=='explore'&&(village.workOrders||[]).length>=workMissionCapacity());
    if(mission.disabled)mission.title='Habitant indisponible';
    mission.onclick=async()=>{
     mission.disabled=true;
@@ -8731,7 +8733,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=81').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=82').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

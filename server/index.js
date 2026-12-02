@@ -14,6 +14,7 @@ import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockT
 import {installAsyncRouteSafety} from './async-route.js';
 import {initializeCities,syncColony,installCityEconomyRoutes} from './city-economy.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
+import {RACIAL_TECHS,racialCatalog,canResearchRacial,applyRacialBonuses} from './racial-techs.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
 const scrypt=promisify(crypto.scrypt);
 
@@ -214,7 +215,8 @@ const WORKSHOP_TECHS=Object.freeze([
  {"id":"team_management","category":"Organisation du travail","tier":3,"icon":"👥","name":"Gestion des équipes","minutes":11,"cost":{"knowledge":90},"requires":["work_division"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"12 missions de travail simultanées maximum."},
  {"id":"advanced_coordination","category":"Organisation du travail","tier":4,"icon":"👥","name":"Coordination avancée","minutes":18,"cost":{"knowledge":180},"requires":["team_management"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"20 missions de travail simultanées maximum."},
  {"id":"territorial_administration","category":"Organisation du travail","tier":5,"icon":"👥","name":"Administration territoriale","minutes":28,"cost":{"knowledge":320},"requires":["advanced_coordination"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"30 missions de travail simultanées maximum."},
- ...EXTENDED_TECHS
+ ...EXTENDED_TECHS,
+ ...RACIAL_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
 const WORKSHOP_CATALOG=Object.freeze(WORKSHOP_TECHS.map(t=>({...t,unlocks:describeUnlocks(t.id)})));
@@ -263,7 +265,7 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  const extra=k=>Math.max(0,Number(levelExtra[k]||0));
  const n=k=>Math.max(0,Number(counts[k]||0));
  const has=id=>techs.has(id);
- return {
+ return applyRacialBonuses({
   workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
    food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
@@ -282,7 +284,7 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
   cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0)+(has('seed_selection')?2:0)+(has('field_terraces')?3:0)+(has('intensive_farming')?5:0)+(has('orchard_tools')?2:0),
   milkYieldBonus:(has('animal_care')?1:0)+(has('herd_selection')?1:0)+(has('pasture_management')?1:0)+(has('organized_livestock')?2:0),
   animalCapacity:n('pen')*8
- };
+ },techs);
 }
 
 async function playerStorageCaps(client,playerId){
@@ -1597,6 +1599,9 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(!key||(job==='pêcheur'&&!buildingCounts.port)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
   if(job===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
+  if(job===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
+  if(job==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
+  if(job==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
   if(job==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
   if(job==='tailleur de pierre'||job==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
   if(job==='savant')amount+=bonuses.workerBonus.scholar;
@@ -2821,6 +2826,9 @@ async function syncVillage(id){
         if(active && key && (effectiveJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
           if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
+          if(effectiveJob===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
+          if(effectiveJob==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
+          if(effectiveJob==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
           if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
           if(effectiveJob==='tailleur de pierre'||effectiveJob==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
           if(effectiveJob==='savant')amount+=bonuses.workerBonus.scholar;
@@ -3174,7 +3182,7 @@ async function syncVillage(id){
       capacities:bonuses.storageCaps
     },workshop:{
       hasAtelier:Boolean(buildingCounts.work),
-      catalog:WORKSHOP_CATALOG,
+      catalog:racialCatalog(WORKSHOP_CATALOG,player.race||'human'),
        eras:ERAS,
        progression:civilizationProgress(researchRows.filter(r=>r.completed_at).map(r=>r.tech_id)),
        unlocks:{buildings:BUILDING_RESEARCH,jobs:JOB_RESEARCH},
@@ -4044,9 +4052,10 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
  try{
   await client.query('BEGIN');
   const owner=(await client.query(
-   'SELECT wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',
+   'SELECT wood,stone,food,knowledge,race FROM origins_players WHERE id=$1 FOR UPDATE',
    [req.player.id])).rows[0];
   if(!owner)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  if(!canResearchRacial(tech,owner.race))throw Object.assign(Error('Recherche réservée à un autre peuple'),{status:403});
   const workshop=(await client.query(
    "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='work'",
    [req.player.id])).rows[0];

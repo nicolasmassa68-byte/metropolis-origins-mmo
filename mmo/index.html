@@ -1919,7 +1919,7 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)?player?.race:'human');
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)?player?.race:'human');
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild){
    ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
@@ -3756,6 +3756,7 @@ function ensureBuildingModel(id){
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
+ const fairySawmillLevel=id?.startsWith('fairy_sawmill_level_');
  const fairyFarmLevel=id?.startsWith('fairy_farm_level_');
  const fairyFireLevel=id?.startsWith('fairy_fire_level_');
  const fairyPortLevel=id?.startsWith('fairy_port_level_');
@@ -3767,7 +3768,7 @@ function ensureBuildingModel(id){
  const fairyGatherLevel=id?.startsWith('fairy_gather_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':fairyFarmLevel?'fairy_farm':id;
+ const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':fairyFarmLevel?'fairy_farm':fairySawmillLevel?'fairy_sawmill':id;
  loadWorldAsset('models',id,fairyBoatLevel?null:'./models/'+fallbackId+'.glb',gltf=>{
    const model=gltf.scene;
    const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
@@ -3778,7 +3779,13 @@ function ensureBuildingModel(id){
    const crystalQuarry=fairyQuarryLevel&&gltf.__blenderStaged?model.getObjectByName('FairyCrystalQuarry'):null;
    const gardenPen=fairyPenLevel&&gltf.__blenderStaged?model.getObjectByName('FairyGardenPen'):null;
    const petalHearth=fairyFireLevel&&gltf.__blenderStaged?model.getObjectByName('FairyPetalHearth'):null;
-   if(fairyFarmLevel&&gltf.__blenderStaged){
+   const magicSawmill=fairySawmillLevel&&gltf.__blenderStaged?model.getObjectByName('FairyMagicSawmill'):null;
+   if(magicSawmill){
+    const bounds=new THREE.Box3().setFromObject(magicSawmill);
+    const scale=.62;
+    model.scale.setScalar(scale);
+    model.position.y=-bounds.min.y*scale;
+   }else if(fairyFarmLevel&&gltf.__blenderStaged){
     const bounds=new THREE.Box3().setFromObject(model);
     model.position.y=-bounds.min.y;
    }else if(petalHearth){
@@ -3857,7 +3864,7 @@ function ensureBuildingModel(id){
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)
+ const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)
   ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
@@ -4270,7 +4277,7 @@ function structure(kind,x,y,z,own,race='human',level=1){
   g.position.x+=dx*.31;g.position.z+=dz*.31;
  }
  if(kind==='sawmill'){
-  if(blender3DPreview){if(attachGlb(g,kind,race))return g;g.userData.glbFallback=true;}
+  if(blender3DPreview){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
   sawmillStructure(g,race);return g;
  }
  if(kind==='quarry'){
@@ -8038,7 +8045,7 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)){
+ if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
    glbLoader.loadAsync('./blender-staging/models/'+id+'.glb').then(gltf=>gltf.scene);
@@ -8181,9 +8188,9 @@ function updateConstructionPreviewRace(){
   const kind=tile.querySelector('.build-select')?.dataset.mode;
   if(!kind)continue;
   img.dataset.realModel='false';
-  if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)){
+  if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm','sawmill'].includes(kind)){
    img.src='./art/fairy-'+kind+'-level-1.png';
-   if(kind==='store'||kind==='quarry'||kind==='pen'||kind==='port'||kind==='fire'||kind==='farm')img.dataset.realModel='true';
+   if(kind==='store'||kind==='quarry'||kind==='pen'||kind==='port'||kind==='fire'||kind==='farm'||kind==='sawmill')img.dataset.realModel='true';
   }else if(window.MO_BUILD_ART)img.src=window.MO_BUILD_ART(kind);
   tile.dataset.previewKind=kind;
  }

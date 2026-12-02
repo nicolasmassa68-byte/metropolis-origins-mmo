@@ -17,7 +17,7 @@ def expected():
   +[f'animals/{a}.glb' for a in ANIMALS]
   +[f'animals/village_{a}.glb' for a in VILLAGE_ANIMALS]
   +['environment/water_tile.glb']
-  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry','pen','port','boat','fire','farm') for n in range(1,6)]
+  +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry','pen','port','boat','fire','farm','sawmill') for n in range(1,6)]
   +[f'models/fairy_citizen_v2_{v}.glb' for v in VARIANTS])
 def validate(path):
  content=path.read_bytes()
@@ -33,6 +33,10 @@ def validate(path):
  if not model.get('materials'):return False,'no materials'
  if path.name.startswith('fairy_work_level_') and not any(n.get('name')=='FairyAlchemyWorkshop' for n in model.get('nodes',[])):
   return False,'missing fairy alchemy workshop mesh'
+ if path.name.startswith('fairy_sawmill_level_'):
+  nodes={n.get('name') for n in model.get('nodes',[]) if 'mesh' in n}
+  if not {'FairyMagicSawmill','MagicLumberGlow'} <= nodes or not any(any(m.get('emissiveFactor',[])) for m in model['materials']):
+   return False,'missing magical sawmill or glowing timber'
  if path.name.startswith('fairy_farm_level_') and not any(n.get('name')=='FairyCultivationBeds' for n in model.get('nodes',[])):
   return False,'missing fairy cultivation bed geometry'
  if path.name.startswith('fairy_fire_level_'):

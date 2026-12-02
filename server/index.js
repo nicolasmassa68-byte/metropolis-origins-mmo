@@ -203,6 +203,11 @@ const WORKSHOP_TECHS=Object.freeze([
  {id:'healing',category:'Santé',tier:3,icon:'❤️',name:'Soins organisés',minutes:8,cost:{knowledge:55,food:10},requires:['herbalism'],
   description:'Organiser les soins des habitants dans toute la tribu.',
   effect:'+1 santé par habitant et par jour de jeu, en plus des plantes médicinales.'},
+ {"id":"work_organization","category":"Organisation du travail","tier":1,"icon":"👥","name":"Organisation du travail","minutes":5,"cost":{"knowledge":30},"requires":[],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"5 missions de travail simultanées maximum."},
+ {"id":"work_division","category":"Organisation du travail","tier":2,"icon":"👥","name":"Division du travail","minutes":8,"cost":{"knowledge":60},"requires":["work_organization"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"8 missions de travail simultanées maximum."},
+ {"id":"team_management","category":"Organisation du travail","tier":3,"icon":"👥","name":"Gestion des équipes","minutes":12,"cost":{"knowledge":120},"requires":["work_division"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"12 missions de travail simultanées maximum."},
+ {"id":"advanced_coordination","category":"Organisation du travail","tier":4,"icon":"👥","name":"Coordination avancée","minutes":20,"cost":{"knowledge":250},"requires":["team_management"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"20 missions de travail simultanées maximum."},
+ {"id":"territorial_administration","category":"Organisation du travail","tier":5,"icon":"👥","name":"Administration territoriale","minutes":30,"cost":{"knowledge":500},"requires":["advanced_coordination"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"30 missions de travail simultanées maximum."},
  ...EXTENDED_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
@@ -247,11 +252,13 @@ function resourceCaps(stores){
   key,RESOURCE_CAP_BASE[key]+RESOURCE_CAP_STORE[key]*count
  ]));
 }
+function workMissionCapacity(techs){return techs.has('territorial_administration')?30:techs.has('advanced_coordination')?20:techs.has('team_management')?12:techs.has('work_division')?8:techs.has('work_organization')?5:3;}
 function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  const extra=k=>Math.max(0,Number(levelExtra[k]||0));
  const n=k=>Math.max(0,Number(counts[k]||0));
  const has=id=>techs.has(id);
  return {
+  workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
    food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
   storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)},
@@ -2494,7 +2501,7 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
  if(!player.auto_initiatives_enabled||Number(player.auto_initiative_day)>=worldDay())return null;
  const active=(await client.query(`SELECT person_id,x,y,initiative_auto FROM origins_work_orders
    WHERE player_id=$1 AND completed_at IS NULL`,[playerId])).rows;
- if(active.length>=3||active.filter(w=>w.initiative_auto).length>=1)return null;
+ if(active.length>=(bonuses?.workMissionCapacity||3)||active.filter(w=>w.initiative_auto).length>=1)return null;
  const stores=bonuses?.storageCaps||{};
  const resources=(await client.query('SELECT food,water,wood,stone FROM origins_players WHERE id=$1',[playerId])).rows[0];
  const shortages=initiativeShortages(resources,stores,{targets:player.auto_stock_targets,netPerHour,horizonHours:2});
@@ -3134,7 +3141,7 @@ async function syncVillage(id){
         availableWorkers:eligible.length,
         candidateName:eligible[0]?.name||null,
         autoMissionAlreadyRunning:workOrders.some(w=>w.initiative_auto),
-        workSlotsFull:workOrders.length>=3,
+        workSlotsFull:workOrders.length>=bonuses.workMissionCapacity,
         dispatchTodayAvailable:Boolean(updated.auto_initiatives_enabled)&&
           Number(updated.auto_initiative_day||0)<worldDay()
       };
@@ -4316,7 +4323,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
    throw Object.assign(Error('Cet habitant transporte des marchandises'),{status:409});
   if(orders.some(w=>Number(w.x)===x&&Number(w.y)===y))
    throw Object.assign(Error('Un autre habitant travaille déjà sur cette parcelle'),{status:409});
-  if(orders.length>=3)throw Object.assign(Error('Maximum trois missions de travail simultanées'),{status:409});
+  const missionCapacity=workMissionCapacity(await activeWorkshopTechs(client,req.player.id));
+  if(orders.length>=missionCapacity)throw Object.assign(Error('Maximum '+missionCapacity+' missions de travail simultanées'),{status:409});
   const resourceKey=kind==='study'?'knowledge':kind;
   const cap=(await playerStorageCaps(client,req.player.id))[resourceKey];
   const stock=Number((await client.query(`SELECT ${resourceKey} AS stock FROM origins_players WHERE id=$1`,

@@ -1423,6 +1423,7 @@ body{background:#0b1c16}
 </style><style>#worldMapOverlay{position:fixed;inset:0;z-index:200;background:#101a22ed;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;color:#e5f4ed}#worldMapOverlay[hidden]{display:none!important}#worldMapCanvas{width:min(78dvh,94vw);height:auto;aspect-ratio:1;border:1px solid #728c83;border-radius:12px;cursor:crosshair;touch-action:manipulation}#worldMapOverlay button{padding:10px 18px}</style><style>#currentAction[hidden]{display:none!important}</style>
 <style>#citizenRenameDialog{box-sizing:border-box;width:min(92vw,400px);max-width:92vw;color:#f5ecd8;background:#20372b;border:1px solid #87986d;border-radius:16px;padding:20px;z-index:99999}#citizenRenameDialog::backdrop{background:rgba(0,0,0,.65)}#citizenRenameDialog .citizen-rename-form{display:grid;gap:12px}#citizenRenameDialog h3{margin:0}#citizenRenameDialog input,#citizenRenameDialog button{box-sizing:border-box;min-height:44px;font-size:16px;border-radius:8px;padding:8px 12px}#citizenRenameDialog input{width:100%;background:#13291f;color:#fff;border:1px solid #87986d}#citizenRenameDialog button{background:#36563e;color:#fff;border:1px solid #87986d}#citizenRenameDialog .citizen-rename-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#citizenRenameDialog [role=alert]{color:#ffb5a5;font-size:13px}#citizenRenameDialog [role=alert]:empty{display:none}</style>
 <style>[data-citizen-countdown]{font-variant-numeric:tabular-nums;color:#eacb8c!important}[data-citizen-countdown][hidden]{display:none!important}</style>
+<style>.citizen-portrait{display:inline-flex;flex:0 0 42px;width:42px;height:42px;align-items:center;justify-content:center;overflow:hidden;border:1px solid #79916b;border-radius:10px;background:radial-gradient(circle at 50% 30%,#52694b,#182f25);font-size:25px}.citizen-portrait img{display:block;width:100%;height:100%;object-fit:contain}.person-personal-row .citizen-portrait{margin-right:5px}@media(max-width:550px){.citizen-portrait{flex-basis:36px;width:36px;height:36px}}</style>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="worldMapHint">Vert : exploré · Noir : inconnu · Doré : village · Clique pour te déplacer</div><button id="worldMapClose" type="button">Fermer la carte</button></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -2865,6 +2866,48 @@ function citizenResidency(person){
  if(!Number.isFinite(joined)||joined<1||!Number.isFinite(today))return 'Ancienneté inconnue';
  const days=Math.max(0,Math.floor(today-joined)),years=Math.floor(days/30),rest=days%30;
  return days===0?'Arrivé aujourd’hui':years?years+' an'+(years>1?'s':'')+(rest?' et '+rest+' j':'')+' dans la ville':days+' jour'+(days>1?'s':'')+' dans la ville';
+}
+const citizenPortraitCache=new Map();
+let citizenPortraitRenderer=null,citizenPortraitDisabled=false;
+function citizenPortraitKey(p){return (village?.race||'human')+'|'+visualCitizenVariant(p)+'|'+(Number(p.age)<16?'idle':citizenProfession(p.job));}
+function makeCitizenPortrait(p){
+ const race=village?.race||'human',variant=visualCitizenVariant(p),role=Number(p.age)<16?'idle':citizenProfession(p.job),key=citizenPortraitKey(p);
+ if(citizenPortraitCache.has(key))return citizenPortraitCache.get(key);
+ if(citizenPortraitDisabled||!renderer)return null;
+ const asset=citizenModels.get(race+'_'+variant);
+ if(!asset&&race!=='dwarf'){ensureCitizenModel(race,variant);return null;}
+ if(!asset&&race==='dwarf'&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
+ let subject;
+ try{
+  subject=asset?asset.template.clone(true):makeDwarfCitizen(variant);
+  if(asset)applyCitizenOutfit(subject,role);
+  const scene=new THREE.Scene();scene.add(subject);
+  scene.add(new THREE.HemisphereLight(0xffefd9,0x61746a,2.1));
+  const light=new THREE.DirectionalLight(0xffe6c6,2.5);light.position.set(3,5,4);scene.add(light);
+  const fill=new THREE.DirectionalLight(0xc0e1ff,1.1);fill.position.set(-3,2,-2);scene.add(fill);
+  const bounds=new THREE.Box3().setFromObject(subject),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+  if(!Number.isFinite(size.y)||size.y<.001)return null;
+  const target=new THREE.Vector3(center.x,bounds.min.y+size.y*.73,center.z);
+  const span=Math.max(size.y*.64,size.x*.60,.05);
+  const camera=new THREE.OrthographicCamera(-span/2,span/2,span/2,-span/2,.001,Math.max(100,size.length()*10));
+  camera.position.copy(target).add(new THREE.Vector3(size.y*.22,size.y*.08,size.y*2.7));camera.lookAt(target);
+  if(!citizenPortraitRenderer){citizenPortraitRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});citizenPortraitRenderer.setSize(128,128,false);citizenPortraitRenderer.setClearColor(0x000000,0);citizenPortraitRenderer.outputColorSpace=THREE.SRGBColorSpace;}
+  citizenPortraitRenderer.render(scene,camera);
+  const url=citizenPortraitRenderer.domElement.toDataURL('image/png');citizenPortraitCache.set(key,url);return url;
+ }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}
+}
+function citizenPortraitNode(p){
+ const node=document.createElement('span');node.className='citizen-portrait';node.dataset.citizenPortrait=String(p.id);node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];return node;
+}
+function updateCitizenPortraits(){
+ if(!village||citizenPortraitDisabled)return;
+ const people=new Map((village.people||[]).map(p=>[String(p.id),p]));
+ for(const node of document.querySelectorAll('[data-citizen-portrait]')){
+  const p=people.get(node.dataset.citizenPortrait);if(!p)continue;
+  const key=citizenPortraitKey(p);if(node.dataset.portraitReady===key)continue;
+  const url=makeCitizenPortrait(p);if(!url)continue;
+  const img=document.createElement('img');img.src=url;img.alt='';node.replaceChildren(img);node.dataset.portraitReady=key;
+ }
 }
 function citizenLabel(person){
  const sex=citizenSex(person),child=Number(person.age)<16;
@@ -7157,7 +7200,7 @@ async function loadVillage(){
   else if(onCaravan)job.title='En transport : changement de métier disponible au retour';
   for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
   job.onchange=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
-  const info=document.createElement('div');info.className='person-personal-row';info.append(name);
+  const info=document.createElement('div');info.className='person-personal-row';info.append(citizenPortraitNode(p),name);
   if(p.rename_allowed){
     const edit=document.createElement('button');edit.textContent='✎ Renommer';edit.title='Renommer '+p.name;edit.style.cssText='font-size:11px;padding:5px 7px;margin-left:6px';
     edit.onclick=()=>openCitizenRename(p);
@@ -7271,7 +7314,7 @@ async function loadVillage(){
   details.open=expandedCitizenIds.has(String(p.id));
   const summary=document.createElement('summary');summary.className='citizen-card-summary';
   const compact=document.createElement('span');compact.className='citizen-card-identity';
-  const title=document.createElement('strong');title.textContent=citizenLabel(p)+' · '+p.name;
+  const title=document.createElement('strong');title.textContent=citizenLabel(p).split(' ').slice(1).join(' ')+' · '+p.name;
   const subtitle=document.createElement('small');subtitle.textContent=p.age+' ans · '+p.job+
     (p.skill&&p.job!=='sans métier'?' · Nv. '+(Number(p.skill.level)||1):'');
   const countdown=document.createElement('small');countdown.dataset.citizenCountdown=String(p.id);countdown.textContent=citizenActionCountdown(p);countdown.hidden=!countdown.textContent;compact.append(title,subtitle,countdown);
@@ -7280,7 +7323,7 @@ async function loadVillage(){
   state.textContent=currentSite?'🏗️ Chantier':onExploration?'🧭 Exploration':
     onScout?'🔭 Repérage':onCaravan?'📦 Transport':activeOrder?'🧺 Mission':
     inTraining?'📚 Formation':!p.home_building_id?'⛺ Sans logement':'✓ Au village';
-  summary.append(compact,state);
+  summary.append(citizenPortraitNode(p),compact,state);
   details.append(summary,body);
   details.addEventListener('toggle',()=>{if(details.open)expandedCitizenIds.add(String(p.id));else expandedCitizenIds.delete(String(p.id))});
   row.append(details);
@@ -8465,7 +8508,7 @@ if(token&&api)(async()=>{
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
 })();setInterval(()=>{if(player&&!document.hidden){
- renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();updateWorkshopTimer();updateCitizenActionCountdowns();
+ renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();updateWorkshopTimer();updateCitizenActionCountdowns();updateCitizenPortraits();
  if(activeExpeditions().length)tripView(activeExpeditions());
  if(village?.scouting){
   updateScoutTimer();

@@ -8346,14 +8346,14 @@ $('confirmResetPassword').onclick=async()=>{
   $('requestResetCode').disabled=false;$('confirmResetPassword').disabled=false;
  }
 };
-$('accountLogin').onclick=async()=>{try{api=endpoint();const data=await call('/api/accounts/login','POST',{email:$('accountEmail').value.trim(),password:$('accountPassword').value});$('accountPassword').value='';await enterAccount(data)}catch(e){status('⚠️ '+e.message)}};
+$('accountLogin').onclick=async()=>{try{api=endpoint();const data=await call('/api/accounts/login','POST',{email:$('accountEmail').value.trim(),password:$('accountPassword').value});$('accountPassword').value='';await enterAccount(data);window.moRememberLoginEmail?.()}catch(e){status('⚠️ '+e.message)}};
 $('accountRegister').onclick=async()=>{let oldToken=token;try{
  api=endpoint();if($('regPassword').value.length<12)throw Error('Mot de passe : 12 caractères minimum');
  const femaleName=$('regFemaleName').value.trim(),maleName=$('regMaleName').value.trim();
  if([femaleName,maleName].some(n=>n.length<2||n.length>24))throw Error('Prénoms : 2 à 24 caractères');
  const tribe=await call('/api/join','POST',{name:$('regTribe').value.trim(),race:$('regRace').value,femaleName,maleName});
  const key=tribe.token;const registered=await call('/api/accounts/register','POST',{email:$('regEmail').value.trim(),password:$('regPassword').value,tribeKey:key});
- $('regPassword').value='';await enterAccount(registered);
+ $('regPassword').value='';await enterAccount(registered);window.moRememberRegistrationEmail?.();
  }catch(e){token=oldToken;status('⚠️ '+e.message+' — Si la tribu a été créée, contacte le support pour rattacher sa clé.')}
 };
 $('linkAccount').onclick=async()=>{try{
@@ -9206,6 +9206,26 @@ function enhance(f){if(f.dataset.eyeReady)return;f.dataset.eyeReady='1';const ro
 function set(show){f.type=show?'text':'password';b.innerHTML=show?hiddenEye:eye;b.title=show?'Masquer':'Afficher le mot de passe';b.setAttribute('aria-label',show?'Masquer le contenu':'Afficher le contenu');b.setAttribute('aria-pressed',String(show));}
 set(false);b.addEventListener('click',()=>set(f.type==='password'));f.addEventListener('blur',()=>{if(!f.value)set(false)});}
 function scan(){document.querySelectorAll('input[type="password"]').forEach(enhance)}scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});})();
+</script><script>
+(()=>{const email=document.getElementById('accountEmail'), login=document.getElementById('accountLogin');if(!email||!login)return;
+const key='mo_remembered_accounts_v1';function read(){try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'&&x.length<=254).slice(0,10):[]}catch{return []}}
+function write(a){try{localStorage.setItem(key,JSON.stringify(a))}catch{}}
+const panel=document.createElement('div');panel.style.cssText='margin:8px 0;display:grid;gap:6px';email.before(panel);
+const label=document.createElement('label');label.textContent='Comptes mémorisés sur cet appareil';label.htmlFor='rememberedAccount';panel.append(label);
+const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center';panel.append(row);
+const select=document.createElement('select');select.id='rememberedAccount';select.style.cssText='flex:1;min-width:0';row.append(select);
+const remove=document.createElement('button');remove.type='button';remove.textContent='Oublier';remove.style.cssText='flex:0 0 auto;margin:0';row.append(remove);
+const remember=document.createElement('label');remember.style.cssText='display:flex;align-items:center;gap:8px;margin:10px 0';const check=document.createElement('input');check.type='checkbox';check.checked=false;check.style.cssText='width:18px;height:18px;margin:0;flex:none';remember.append(check,document.createTextNode('Mémoriser ce compte sur cet appareil'));login.before(remember);
+function render(){const a=read();panel.hidden=!a.length;panel.style.display=a.length?'grid':'none';select.replaceChildren();const blank=new Option('Choisir un compte','');select.add(blank);a.forEach(x=>select.add(new Option(x,x)));select.value=a.includes(email.value)?email.value:'';remove.disabled=!select.value;}
+function save(value){value=value.trim().toLowerCase();if(!value||value.length>254)return;write([value,...read().filter(x=>x!==value)].slice(0,10));render();}
+select.addEventListener('change',()=>{if(select.value){email.value=select.value;check.checked=true;document.getElementById('accountPassword').value='';document.getElementById('accountPassword').focus()}remove.disabled=!select.value});
+remove.addEventListener('click',()=>{const v=select.value;if(!v)return;write(read().filter(x=>x!==v));if(email.value===v){email.value='';document.getElementById('accountPassword').value='';check.checked=false}render()});
+email.addEventListener('input',()=>{check.checked=read().includes(email.value.trim().toLowerCase());render()});
+const original=login.onclick; if(typeof original==='function'){/* Existing handler handles authentication; save only in its successful branch below. */}
+window.moRememberLoginEmail=()=>{if(check.checked)save(email.value)};
+const reg=document.getElementById('accountRegister'),regEmail=document.getElementById('regEmail');if(reg&&regEmail){const l=remember.cloneNode(true),c=l.querySelector('input');c.checked=false;reg.before(l);window.moRememberRegistrationEmail=()=>{if(c.checked)save(regEmail.value)};}
+const first=read()[0];if(first&&!email.value){email.value=first;check.checked=true}render();
+})();
 </script></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

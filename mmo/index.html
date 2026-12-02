@@ -4135,7 +4135,8 @@ function ensureCitizenModel(race,variant){
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
  citizenLoading.add(id);
  const assetName=['fairy','dwarf','dragon','orc','troll'].includes(race)?race+'_citizen_v2_'+variant:id;
- loadWorldAsset('models',assetName,'./models/'+race+'_citizen_'+variant+'.glb',gltf=>{
+ const fallbackRace=race==='troll'?'human':race;
+ loadWorldAsset('models',assetName,'./models/'+fallbackRace+'_citizen_'+variant+'.glb',gltf=>{
   citizenLoading.delete(id);
   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=!gltf.__blenderStaged||race!=='fairy'||!o.parent?.name.startsWith('Wings_');o.receiveShadow=false;
    for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat?.map){mat.map.colorSpace=THREE.SRGBColorSpace;mat.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
@@ -4406,7 +4407,7 @@ function ensureBuildingModel(id){
    if(factionKind==='boat')failed(error);
    else if(factionKind==='rabbit_trap')glbLoader.load('./models/rabbit_trap.glb',ready,undefined,failed);
    else{
-    const legacy=factionRace+'_'+factionKind;
+    const legacy=(factionRace==='troll'?'human':factionRace)+'_'+factionKind;
     loadWorldAsset('models',legacy,'./models/'+legacy+'.glb',ready,failed);
    }
   });
@@ -4417,7 +4418,7 @@ function attachGlb(group,kind,race='human',level=1){
   ?race+'_'+kind+'_level_'+buildingVisualLevel(level)
   :blender3DPreview&&race==='fairy'&&factionBuildingKinds.has(kind)
   ?'fairy_'+kind+'_level_'+buildingVisualLevel(level)
-  :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
+  :raceModelTypes.includes(kind)?((race!=='troll'&&raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
  const template=neolithicModels.get(id);
  if(template){attachBuildingClone(group,id,template);return true}
@@ -5231,7 +5232,7 @@ for(const b of chunk.buildings){
  }
 if(!fairyTree&&!(blender3DPreview&&race==='fairy'&&b.kind==='reservoir')&&own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
 // V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
-if(!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
+if(race!=='troll'&&!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
    (activeGraphics!=='mobile'||b.kind==='chief')&&raceDecorCount<(activeGraphics==='mobile'?3:16)){
  const decor=new THREE.Group();decor.position.set(lx-15.5+.96,h,ly-15.5+.82);
  decor.rotation.y=rng(b.x*13,b.y*7)*Math.PI*2;

@@ -7314,8 +7314,8 @@ async function loadVillage(){
   details.open=expandedCitizenIds.has(String(p.id));
   const summary=document.createElement('summary');summary.className='citizen-card-summary';
   const compact=document.createElement('span');compact.className='citizen-card-identity';
-  const title=document.createElement('strong');title.textContent=citizenLabel(p).split(' ').slice(1).join(' ')+' · '+p.name;
-  const subtitle=document.createElement('small');subtitle.textContent=p.age+' ans · '+p.job+
+  const title=document.createElement('strong');title.textContent=p.name;
+  const subtitle=document.createElement('small');subtitle.textContent=citizenLabel(p).split(' ').slice(1).join(' ')+' · '+p.age+' ans · '+p.job+
     (p.skill&&p.job!=='sans métier'?' · Nv. '+(Number(p.skill.level)||1):'');
   const countdown=document.createElement('small');countdown.dataset.citizenCountdown=String(p.id);countdown.textContent=citizenActionCountdown(p);countdown.hidden=!countdown.textContent;compact.append(title,subtitle,countdown);
   const state=document.createElement('span');state.className='citizen-card-state';

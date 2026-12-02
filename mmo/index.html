@@ -1961,17 +1961,52 @@ function codexOpen(category,key){
  }else if(category==='building'){
   title.textContent='🔨 '+(buildNames[key]||key);
   const guide=buildingGuide[key];
-  if(guide){
-   const image=document.createElement('img');image.className='building-guide-art';image.alt='Illustration : '+(buildNames[key]||key);body.append(image);const race=raceIds.includes(player?.race)?player.race:'human';showRealBuildingImage(image,key,race);
-   const heading=document.createElement('h3');heading.className='building-guide-heading';heading.textContent=guide[0];body.append(heading);p(guide[1]);
-   fact('✨ Bonus de base',guide[2]);fact('💡 Conseil',guide[3]);
-  }else p(config?.buildingEffects?.[key]||codexBuildings[key]||'Bâtiment du village');
-  const required=buildingGuideResearch[key];
-  if(required)fact('Recherche préalable',((village?.workshop?.researched||[]).includes(required)?'✅ ':'🔒 ')+buildingGuideResearchNames[required]);
-  const minutes=config?.constructionMinutes?.[key];if(Number.isFinite(Number(minutes))&&minutes!=null)fact('Durée de base',minutes+' min');
-  const cost=config?.costs?.[key];if(cost)fact('Coût',`${cost.wood} bois · ${cost.stone} pierre · ${cost.food} nourriture`);
-  fact('Construction','Choisir ce bâtiment, toucher une parcelle, vérifier son aperçu puis confirmer. Aucun coût avant confirmation.');
-  codexSelect=key; $('codexSelect').hidden=false; $('codexSelect').textContent='🔨 Choisir '+(buildNames[key]||key)+' et placer';
+  const race=raceIds.includes(player?.race)?player.race:'human';
+  const maxLevel=upgradeKinds.has(key)||(race==='fairy'&&((key==='pen'&&config?.fairyPenCapacity)||(key==='port'&&config?.fairyPortUpgrades)||(key==='farm'&&config?.fairyFarmLevels)))?5:1;
+  let level=1;
+  const render=()=>{
+   body.replaceChildren();
+   const nav=document.createElement('div');nav.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 10px';
+   const prev=document.createElement('button'),next=document.createElement('button'),label=document.createElement('strong');
+   prev.textContent='❮';next.textContent='❯';label.textContent='Niveau '+level+' / '+maxLevel;label.style.color='#f5dca0';
+   for(const btn of [prev,next]){btn.type='button';btn.style.cssText='min-width:44px;min-height:44px;font-size:20px'}
+   prev.setAttribute('aria-label','Niveau précédent');next.setAttribute('aria-label','Niveau suivant');
+   prev.disabled=level===1;next.disabled=level===maxLevel;
+   prev.onclick=()=>{if(level>1){level--;render()}};next.onclick=()=>{if(level<maxLevel){level++;render()}};
+   nav.append(prev,label,next);body.append(nav);
+   if(guide){
+    const image=document.createElement('img');image.className='building-guide-art';image.alt='Aperçu du niveau '+level;body.append(image);
+    const shown=level;
+    if(shown===1)showRealBuildingImage(image,key,race);
+    else {
+     image.onerror=async()=>{
+      image.onerror=null;image.removeAttribute('src');
+      try{
+       const folder=race==='dwarf'?'./models/':'./blender-staging/models/';
+       const gltf=await glbLoader.loadAsync(folder+race+'_'+key+'_level_'+shown+'.glb');
+       if(!image.isConnected)return;
+       try{image.src=drawConstructionModel(gltf.scene)}finally{if(!realBuildPreview.busy)releaseConstructionPreviewRenderer()}
+      }catch(e){if(image.isConnected){image.hidden=true;const note=document.createElement('p');note.textContent='Aperçu graphique du niveau '+shown+' indisponible.';image.after(note)}}
+     };
+     image.src='./art/'+race+'-'+key+'-level-'+shown+'.png';
+    }
+    const dots=document.createElement('div');dots.style.cssText='display:flex;justify-content:center;gap:8px;margin:6px 0 12px';
+    for(let n=1;n<=maxLevel;n++){const btn=document.createElement('button');btn.type='button';btn.textContent=n;btn.setAttribute('aria-pressed',String(n===level));btn.style.cssText='min-width:36px;min-height:36px;border-radius:50%;'+(n===level?'border:2px solid #f5dca0;color:#f5dca0;':'');btn.onclick=()=>{level=n;render()};dots.append(btn)}body.append(dots);
+    const heading=document.createElement('h3');heading.className='building-guide-heading';heading.textContent=guide[0];body.append(heading);p(guide[1]);
+    const d=level-1;
+    const bonus={hut:(3+d)+' places de logement',fire:'+'+(2+d)+' énergie par habitant et par jour (base limitée aux deux premiers foyers)',reservoir:'+'+(120*level)+' eau de capacité (base limitée à dix réservoirs)',work:'+'+level+' savoir par savant actif et par jour',sawmill:'+'+(2+d)+' bois/jour (base limitée aux cinq premières scieries) ; +1 par bûcheron actif si scierie présente',quarry:'+'+(2+d)+' pierre/jour par tailleur actif (base limitée à trois carrières)',gather:'+'+level+' nourriture/jour (base limitée aux cinq premières zones)',guard:'+'+level+' santé par habitant et par jour (base limitée aux deux premières tours)',pen:(8+4*d)+' places pour animaux',farm:level+' emplacement(s) de culture indépendant(s)'}; 
+    fact('✨ Bonus du niveau '+level,level===1?guide[2]:(bonus[key]||guide[2]+' '+(upgradeDescriptions[key]||'')));fact('💡 Conseil',guide[3]);
+   }else p(config?.buildingEffects?.[key]||codexBuildings[key]||'Bâtiment du village');
+   const required=buildingGuideResearch[key];
+   if(required)fact('Recherche préalable',((village?.workshop?.researched||[]).includes(required)?'✅ ':'🔒 ')+buildingGuideResearchNames[required]);
+   const minutes=config?.constructionMinutes?.[key];
+   if(minutes!=null&&Number.isFinite(Number(minutes)))fact(level===1?'Durée de construction':'Durée de l’amélioration', (level===1?minutes:Math.max(3,Math.round(Number(minutes)*(0.7+0.45*(level-1))*10)/10))+' min');
+   const cost=level===1?config?.costs?.[key]:upgradePrice(key,level-1);
+   if(cost)fact(level===1?'Coût de construction':'Coût pour atteindre le niveau '+level,['wood','stone','food','knowledge','water'].filter(k=>k in cost).map(k=>cost[k]+' '+({wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir',water:'eau'}[k])).join(' · '));
+   fact('Construction',level===1?'Choisir ce bâtiment, toucher une parcelle, vérifier son aperçu puis confirmer. Aucun coût avant confirmation.':'Aperçu uniquement : sélectionne un bâtiment existant sur la carte pour l’améliorer. Les coûts affichés correspondent au passage depuis le niveau précédent.');
+   codexSelect=key;$('codexSelect').hidden=level!==1;$('codexSelect').textContent='🔨 Choisir '+(buildNames[key]||key)+' et placer';
+  };
+  render();
  }else if(category==='resource'){
   const [name,desc]=codexResources[key]||[key,'Ressource du village'];title.textContent='📦 '+name;p(desc);
   fact('Réserve actuelle',String(village?.resources?.[key]??'–'));fact('Simulation','Calculée et sauvegardée sur le serveur');

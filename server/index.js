@@ -4262,7 +4262,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if(!worker||worker.age<16||worker.health<=20)
    throw Object.assign(Error('Cet habitant ne peut pas effectuer la mission'),{status:409});
   if(nearest){
-   const desired=worker.job==='sans métier'?(['wood','stone','food','water'].includes(req.body?.kind)?req.body.kind:null):Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
+   const desired=['wood','stone','food','water'].includes(req.body?.kind)?req.body.kind:Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
    if(!desired)throw Object.assign(Error('Ce métier ne dispose pas de mission de terrain'),{status:409});
    const candidates=(await client.query(`SELECT d.x,d.y,h.kind AS saved_kind,h.remaining,h.updated_day,r.last_day
     FROM origins_discoveries d
@@ -4289,7 +4289,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if((await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND scholar_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
    throw Object.assign(Error('Cet habitant effectue déjà une recherche à l’atelier'),{status:409});
   const required=WORK_REQUIRED_JOB[kind];
-  if(!(qualifiedHarvestJob(kind,worker.job,player.race)||(worker.job==='sans métier'&&['wood','stone','food','water'].includes(kind)))||worker.training_until_day)
+  const basic=['wood','stone','food','water'].includes(kind)&&(req.body?.basic===true||!qualifiedHarvestJob(kind,worker.job,player.race));
+  if(!(qualifiedHarvestJob(kind,worker.job,player.race)||basic)||worker.training_until_day)
    throw Object.assign(Error('Il faut un '+required+' ou un spécialiste de ton peuple ayant terminé sa formation'),{status:409});
   const known=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
     [req.player.id,x,y]);
@@ -4340,12 +4341,12 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const level=professionLevel(xp);
   const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
   const duration=workDuration(kind,level,distance);
-  if(worker.job==='sans métier')duration.work_ms=Math.round(duration.work_ms*1.35);
+  if(basic)duration.work_ms=Math.round(duration.work_ms*1.35);
   const work=(await client.query(`INSERT INTO origins_work_orders
     (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
     RETURNING id,player_id,person_id,x,y,kind,job,started_at,outward_ms,work_ms,return_ms`,
-    [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms,worker.job])).rows[0];
+    [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms,basic?'sans métier':worker.job])).rows[0];
   if(kind==='water'&&source.saltwater)
    await client.query('UPDATE origins_players SET wood=wood-$2 WHERE id=$1',[req.player.id,source.woodCost]);
   await client.query('COMMIT');

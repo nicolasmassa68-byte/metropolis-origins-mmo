@@ -74,7 +74,7 @@ const fairyPenFootprint=[6,4];
 const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
-const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62]};
+const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65]};
 const FOOTPRINTS=Object.freeze({
  human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
  dwarf:{chief:[3.10,3.42],hut:[2.54,3.14],store:[2.39,2.22],work:[2.39,2.19],guard:[2.21,2.21],pen:[2.31,2.31],fire:[1.87,1.66],port:[2.09,2.72],palisade:[2.55,.63],farm:[2.04,1.94],gather:[2.02,1.52]},
@@ -82,6 +82,7 @@ const FOOTPRINTS=Object.freeze({
  dragon:{chief:[3.70,3.91],hut:[2.99,3.25],store:[2.31,2.61],work:[2.28,2.61],guard:[2.21,2.21],pen:[2.37,2.27],fire:[1.72,1.72],port:[2.11,2.77],palisade:[2.61,.77],farm:[2.20,1.94],gather:[1.65,1.55]},
  orc:{chief:[3.58,3.70],hut:[2.80,3.01],store:[2.41,2.61],work:[2.41,2.69],guard:[2.31,2.69],pen:[2.27,2.25],fire:[1.99,1.79],port:[2.12,2.70],palisade:[2.65,.62],farm:[2.04,1.79],gather:[2.09,1.51]},
  tree:{chief:[3.28,3.13],hut:[2.70,2.62],store:[2.43,2.29],work:[2.72,2.46],guard:[2.29,2.19],pen:[2.65,2.44],fire:[1.98,1.88],port:[2.61,2.58],palisade:[2.75,.71],farm:[2.47,2.23],gather:[2.33,2.19]},
+ toad:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  troll:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:fairyPenFootprint,fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
@@ -138,6 +139,7 @@ const CULTURES=Object.freeze({
  dragon:{label:'Draconiens',specialty:'érudit des flammes',resource:'knowledge',specialtyOutput:3,passiveJob:'savant',passiveResource:'knowledge'},
  orc:{label:'Orcs',specialty:'traqueur de guerre',resource:'food',specialtyOutput:4,passiveJob:'chasseur',passiveResource:'food'},
  tree:{label:'Peuple-arbre',specialty:'gardien des vergers',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'},
+ toad:{label:'Hommes-crapauds',specialty:'pêcheur des marais',resource:'food',specialtyOutput:3,passiveJob:'pêcheur',passiveResource:'food'},
  troll:{label:'Trolls',specialty:'cueilleur des marais',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'},
  fairy:{label:'Fées',specialty:'herboriste féerique',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'}
 });
@@ -455,7 +457,7 @@ function elevation(x,y){
   const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55;
   return Math.round(Math.max(0,Math.min(3,1.2+h))*10)/10;
 }
-const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre'});
+const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre',toad:'Hommes-crapauds'});
 async function init(){
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_players (
     id BIGSERIAL PRIMARY KEY, name VARCHAR(25) NOT NULL, token_hash CHAR(64) UNIQUE NOT NULL,
@@ -1151,6 +1153,7 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
    x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
    y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
    if(terrain(x,y)==='water')continue;
+   if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
    if(!hasNearbyFreshWater(x,y))continue;
    const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
    if(!near.rowCount){found=true;break;}
@@ -1528,6 +1531,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
       x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
       y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
       if(terrain(x,y)==='water')continue;
+   if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
    if(!hasNearbyFreshWater(x,y))continue;
       const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
       if(!near.rowCount){found=true;break}
@@ -1738,6 +1742,7 @@ const WILDLIFE_BY_BIOME=Object.freeze({
 
 const RACIAL_NAMES={
  tree:{M:['Aulne','Cèdre','Hêtre','Orme','Sureau','Sycomore','Tilleul','Yves'],F:['Aubépine','Bruyère','Églantine','Fougère','Iris','Prunelle','Sauge','Viorne']},
+ toad:{M:['Grok','Brog','Kroak','Bram','Grul','Rôk','Mog','Torgal'],F:['Nyméa','Bruma','Luma','Oona','Kréa','Morga','Sélka','Rana']},
  troll:{M:['Brum','Dorg','Gromel','Huld','Marn','Torg','Varg','Zurn'],F:['Bruma','Dorga','Grisel','Hulda','Marna','Torga','Vella','Zurna']},
  "human": {
   "M": [

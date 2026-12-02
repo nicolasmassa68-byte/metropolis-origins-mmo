@@ -1518,7 +1518,7 @@ body{background:#0b1c16}
  </div>
  <p id="resetPasswordStatus" role="status" aria-live="polite" class="note"></p>
 </details></div>
-<div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><label for="regFemaleName">Prénom de la fondatrice · Exploratrice</label><input id="regFemaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom féminin" value="Ada" required><label for="regMaleName">Prénom du fondateur · Savant</label><input id="regMaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom masculin" value="Noé" required><label for="regRace">Peuple de départ (choix définitif)</label><select id="regRace" class="race-picker"><option value="human">🧑 Humains — villages de chaume et torchis</option><option value="dwarf">⛏️ Nains — pierres sculptées et forge</option><option value="elf">🌿 Elfes — bois vivant et toitures végétales</option><option value="dragon">🐉 Draconiens — salles d’écailles et pierre volcanique</option><option value="orc">🪓 Orcs — bastions de rondins et peaux</option><option value="fairy">🧚 Fées — maisons fleuries et champignons géants</option><option value="troll">🪨 Trolls — mégalithes moussus et villages de marais</option><option value="tree">🌳 Peuple-arbre — troncs vivants et barques-graines</option></select><p class="race-notice" id="raceDescription">Les Humains construisent des villages en chaume et torchis. Le choix est définitif pour cette tribu.</p><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
+<div id="registerFields" hidden><label for="regEmail">Adresse e-mail</label><input id="regEmail" type="email" autocomplete="email" placeholder="ton@email.fr"><label for="regPassword">Mot de passe (12 caractères minimum)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="12"><label for="regTribe">Nom de ta nouvelle tribu</label><input id="regTribe" maxlength="24" value="Tribu des premiers feux"><label for="regFemaleName">Prénom de la fondatrice · Exploratrice</label><input id="regFemaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom féminin" value="Ada" required><label for="regMaleName">Prénom du fondateur · Savant</label><input id="regMaleName" minlength="2" maxlength="24" autocomplete="off" placeholder="Prénom masculin" value="Noé" required><label for="regRace">Peuple de départ (choix définitif)</label><select id="regRace" class="race-picker"><option value="human">🧑 Humains — villages de chaume et torchis</option><option value="dwarf">⛏️ Nains — pierres sculptées et forge</option><option value="elf">🌿 Elfes — bois vivant et toitures végétales</option><option value="dragon">🐉 Draconiens — salles d’écailles et pierre volcanique</option><option value="orc">🪓 Orcs — bastions de rondins et peaux</option><option value="fairy">🧚 Fées — maisons fleuries et champignons géants</option><option value="troll">🪨 Trolls — mégalithes moussus et villages de marais</option><option value="tree">🌳 Peuple-arbre — troncs vivants et barques-graines</option><option value="toad">🐸 Hommes-crapauds — villages sur pilotis dans les marais</option></select><p class="race-notice" id="raceDescription">Les Humains construisent des villages en chaume et torchis. Le choix est définitif pour cette tribu.</p><button id="accountRegister" class="primary">Créer mon compte et mon village</button><p class="account-help">Pour conserver une ancienne tribu, restaure d'abord sa clé ci-dessous, puis associe un compte dans Options.</p></div>
 <details class="drawer"><summary>🔑 J'ai une ancienne clé de tribu</summary><label for="restoreKey">Clé privée de récupération (64 caractères)</label><input id="restoreKey" type="password" autocomplete="off" placeholder="Clé de tribu"><button id="restore" type="button">Retrouver mon village</button></details><p id="loginStatus" class="warning" aria-live="polite"></p></div></div></section>
 <section id="adminView" hidden aria-label="Centre d'administration Metropolis Origins">
  <div class="admin-heading">
@@ -1852,7 +1852,7 @@ body{background:#0b1c16}
  <select id="restartRace" class="race-picker" aria-label="Choisir le peuple de la nouvelle tribu">
   <option value="human">🧑 Humains</option><option value="dwarf">⛏️ Nains</option>
   <option value="elf">🌿 Elfes</option><option value="dragon">🐉 Draconiens</option>
-  <option value="orc">🪓 Orcs</option><option value="fairy">🧚 Fées</option><option value="troll">🪨 Trolls</option><option value="tree">🌳 Peuple-arbre</option>
+  <option value="orc">🪓 Orcs</option><option value="fairy">🧚 Fées</option><option value="troll">🪨 Trolls</option><option value="tree">🌳 Peuple-arbre</option><option value="toad">🐸 Hommes-crapauds</option>
  </select>
  <label for="restartPassword">Mot de passe actuel du compte</label>
  <input id="restartPassword" type="password" minlength="12" maxlength="128" autocomplete="current-password" placeholder="Ton mot de passe" />
@@ -2005,9 +2005,10 @@ function codexOpen(category,key){
      const cached=realBuildPreview.renderCache.get(cacheKey);
      if(cached){image.src=cached;return}
      const id=race+'_'+key+'_level_'+shown;
-     let model;
+     let model=race==='toad'?makeToadBuilding(key,shown):null;
      for(const folder of (hasFactionBuildingLevels(key,race)?['./models/','./blender-staging/models/']:['./blender-staging/models/','./models/'])){
       if(!image.isConnected)return;
+      if(model)break;
       try{model=neolithicModels.has(id)?neolithicModels.get(id).clone(true):(await glbLoader.loadAsync(folder+id+'.glb')).scene;break}catch(e){}
      }
      if(!model&&shown===1){try{model=await constructionPreviewModel(key,race)}catch(e){}}
@@ -3220,11 +3221,11 @@ function makeCitizenPortrait(p){
  if(citizenPortraitCache.has(key))return citizenPortraitCache.get(key);
  if(citizenPortraitDisabled||!renderer)return null;
  const asset=citizenModels.get(race+'_'+variant);
- if(!asset&&race!=='dwarf'){ensureCitizenModel(race,variant);return null;}
+ if(!asset&&race!=='dwarf'&&race!=='toad'){ensureCitizenModel(race,variant);return null;}
  if(!asset&&race==='dwarf'&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
  let subject,portraitMaterials=[],portraitMorphology=[],portraitHair=[];
  try{
-  subject=asset?asset.template.clone(true):makeDwarfCitizen(variant);
+  subject=asset?asset.template.clone(true):race==='toad'?makeToadCitizen(variant,role):makeDwarfCitizen(variant);
   if(asset)applyCitizenOutfit(subject,role);
   portraitMaterials=personalizeCitizenPortrait(subject,p,race);
   portraitMorphology=varyCitizenPortraitMorphology(subject,p,race);
@@ -3307,6 +3308,37 @@ function addFairyWings(group,child){
   }
  }
  group.add(wings);return wings;
+}
+// Toadfolk — native procedural models for all four citizen variants.
+const toadCitizenTemplates=new Map();
+function makeToadCitizen(variant,role='idle'){
+ const key=variant+':'+role;
+ if(toadCitizenTemplates.has(key))return toadCitizenTemplates.get(key).clone(true);
+ const g=new THREE.Group(),child=variant.startsWith('child_'),female=variant.endsWith('female');
+ const skin=material(female?0x739650:0x587b3b,.85),belly=material(0xc9bd83),dark=material(0x263e2c),eye=material(0xe4b953,.3),pupil=material(0x1b251e,.4);
+ const clothes=material(({fisher:0x397d81,miner:0x756b62,woodcutter:0x96784f,hunter:0x52654b,breeder:0xb28e58,scholar:0x546797,farmer:0x8c8549})[role]||0x806044);
+ const sphere=new THREE.SphereGeometry(1,12,8),cyl=new THREE.CylinderGeometry(1,1,1,8);
+ const ell=(name,mat,x,y,z,a,b,c)=>{const m=addMesh(g,sphere,mat,x,y,z,a,b,c);m.name=name;return m;};
+ ell('body',skin,0,.49,0,.28,.35,.21);ell('belly',belly,0,.49,.15,.20,.27,.12);
+ ell('tunic',clothes,0,.29,0,.28,.15,.22);ell('head',skin,0,.86,.025,.32,.21,.23);
+ ell('mouth',dark,0,.79,.224,.24,.018,.032);
+ for(const side of [-1,1]){
+  ell('brow',skin,side*.205,1.015,.035,.126,.117,.13);
+  ell('eye',eye,side*.205,1.022,.119,.084,.085,.065);
+  ell('pupil',pupil,side*.205,1.024,.173,.038,.057,.022);
+  ell('thigh',skin,side*.20,.22,-.035,.13,.20,.15);
+  ell('webbed foot',skin,side*.21,.085,.10,.15,.075,.22);
+  for(let n=-1;n<=1;n++)ell('toe',belly,side*.21+n*.065,.075,.25,.041,.045,.085);
+  const arm=ell('arm',skin,side*.29,.49,0,.09,.19,.09);arm.rotation.z=side*.28;
+  ell('hand',skin,side*.34,.34,.06,.085,.073,.10);
+  for(let n=0;n<3;n++)ell('skin wart',dark,side*(.21+n*.023),.88+n*.035,-.09,.025,.027,.023);
+ }
+ if(female){ell('necklace',belly,0,.69,.19,.10,.04,.03);ell('bead',clothes,0,.65,.225,.04,.06,.025);}
+ if(role==='fisher'){const rod=addMesh(g,cyl,material(0x826748),.39,.56,.05,.024,.88,.024);rod.rotation.z=-.16;}
+ if(role==='scholar')ell('satchel',material(0x98724a),.26,.36,-.10,.10,.14,.12);
+ if(role==='miner'||role==='woodcutter'){const tool=addMesh(g,cyl,material(0x88613b),.38,.49,.07,.025,.53,.025);tool.rotation.z=-.22;ell('tool head',material(0x9ca8a0),.43,.73,.07,.11,.045,.045);}
+ if(child)g.scale.setScalar(.64);else if(female)g.scale.setScalar(.94);
+ toadCitizenTemplates.set(key,g);return g.clone(true);
 }
 function citizenFallback(model,race,child){
  const cloth=new THREE.Mesh(bodyGeo,material({human:0x9c897a,dwarf:0x626878,elf:0x6a9375,dragon:0x76575b,orc:0x805646,fairy:0x9e80b1,troll:0x476c55,tree:0x61863c}[race]));cloth.position.y=.42;model.add(cloth);
@@ -3733,7 +3765,7 @@ function spawnVillagers(){
   'tailleur de pierre':['quarry','work'],'mineur des profondeurs':['quarry','work'],
   'savant':['work','chief'],'érudit des flammes':['work','chief'],
   'herboriste féerique':['gather','farm'],'éleveur':['pen'],
-  'pêcheur':['port'],'porteur d’eau':['reservoir'],
+  'pêcheur':['port'],'pêcheur des marais':['port','gather'],'porteur d’eau':['reservoir'],
   'explorateur':['guard','chief']
  };
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
@@ -3788,7 +3820,7 @@ function spawnVillagers(){
    if(!patrols.has(key))patrols.set(key,fairyPatrol(cell,pass,i));
   }
   const asset=citizenModels.get(race+'_'+variant);
-  const model=race==='dwarf'&&!asset?makeDwarfCitizen(variant):new THREE.Group();
+  const model=race==='toad'?makeToadCitizen(variant,citizenProfession(person.job)):race==='dwarf'&&!asset?makeDwarfCitizen(variant):new THREE.Group();
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
@@ -3807,7 +3839,7 @@ function spawnVillagers(){
     actions[normalized]=mixer.clipAction(clip);
    }
    if(actions.Idle)actions.Idle.play();
-  }else if(race!=='dwarf')citizenFallback(model,race,child);
+  }else if(race!=='dwarf'&&race!=='toad')citizenFallback(model,race,child);
   // V62.18 : silhouette 3D de sécurité, même si un modèle GLB n'affiche aucun pixel.
   // Position et animation restent pilotées par les vraies données du citoyen.
   const bodyBackup=new THREE.Group();
@@ -3831,8 +3863,8 @@ function spawnVillagers(){
   // Pour la lisibilité à distance, la silhouette de secours se trouve devant
   // les arbres (depthTest désactivé), sans affecter le raycasting de la carte.
   bodyBackup.scale.setScalar(child?.82:1.08);
-  bodyBackup.userData.citizenFallbackVisible=!asset;
-  bodyBackup.visible=!asset&&race!=='dwarf'; // Ne pas masquer le nouveau nain 3D.
+  bodyBackup.userData.citizenFallbackVisible=!asset&&race!=='toad';
+  bodyBackup.visible=!asset&&race!=='dwarf'&&race!=='toad'; // Ne pas masquer le nouveau nain 3D.
   model.add(bodyBackup);
   if(race==='fairy'){
    // Retain original GLB wings when present, add wings when the asset lacks them.
@@ -4056,10 +4088,10 @@ function animateAnimals(){
 // les modèles procéduraux V39 restent visibles et les sauvegardes ne sont jamais touchées.
 const neolithicModels=new Map();
 const modelWaiters=new Map();
-const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dragon:'🐉 Draconiens',orc:'🪓 Orcs',fairy:'🧚 Fées',troll:'🪨 Trolls',tree:'🌳 Peuple-arbre'};
-const raceDescriptions={human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',troll:'Mégalithes moussus, passerelles de racines et lichen lumineux.',tree:'Maisons dans des troncs vivants, passerelles de branches et lanternes de sève.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
-const cultureJobDescriptions={human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',troll:'Cueilleur des marais : +3 nourritures/jour',tree:'Gardien des vergers : +3 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
-const raceIds=['human','dwarf','elf','dragon','orc','fairy','troll','tree'];
+const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dragon:'🐉 Draconiens',orc:'🪓 Orcs',fairy:'🧚 Fées',troll:'🪨 Trolls',tree:'🌳 Peuple-arbre',toad:'🐸 Hommes-crapauds'};
+const raceDescriptions={toad:'Amphibiens des marais : maisons sur pilotis, toits de roseaux et pêche en eau douce.',human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',troll:'Mégalithes moussus, passerelles de racines et lichen lumineux.',tree:'Maisons dans des troncs vivants, passerelles de branches et lanternes de sève.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
+const cultureJobDescriptions={toad:'Pêcheur des marais : +3 nourritures/jour ; +1 nourriture/jour par pêcheur actif.',human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',troll:'Cueilleur des marais : +3 nourritures/jour',tree:'Gardien des vergers : +3 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
+const raceIds=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad'];
 const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor','sawmill','quarry','reservoir'];
 const factionBuildingKinds=new Set(raceModelTypes.filter(kind=>kind!=='decor'));
 const factionFallbackParts=new WeakMap();
@@ -4131,6 +4163,7 @@ function loadWorldAsset(folder,name,legacyPath,onSuccess,onFailure){
 const citizenModels=new Map(),citizenLoading=new Set(),citizenFailed=new Set();
 const citizenScaleNew={human:.88,dwarf:.88,elf:.86,dragon:.80,orc:.82,fairy:.92};
 function ensureCitizenModel(race,variant){
+ if(race==='toad')return;
  const id=race+'_'+variant;
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
  citizenLoading.add(id);
@@ -4821,9 +4854,80 @@ function portWaterDirection(x,z){
  const lx=Math.round(x+15.5),lz=Math.round(z+15.5);
  return [[1,0],[0,1],[-1,0],[0,-1]].find(([dx,dz])=>chunk?.types?.[lz+dz]?.[lx+dx]==='water')||[1,0];
 }
+// Marsh-style buildings — common cached templates for map and construction preview.
+const toadBuildingTemplates=new Map();
+function makeToadBuilding(kind,level=1){
+ level=Math.max(1,Math.min(5,Math.trunc(Number(level))||1));
+ const key=kind+':'+level;
+ if(toadBuildingTemplates.has(key))return toadBuildingTemplates.get(key).clone(true);
+ const g=new THREE.Group(),wood=material(0x66513b),reed=material(0x9a9a54),moss=material(0x527345),stone=material(0x79867b),water=material(0x43888a,.36),gold=material(0xc9ad68),dark=material(0x403e2d);
+ const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,10),cone=new THREE.ConeGeometry(1,1,12),ball=new THREE.SphereGeometry(1,10,7);
+ const plank=(x,y,z,a,b,c,mat=wood)=>addMesh(g,box,mat,x,y,z,a,b,c);
+ const post=(x,z,height=.7)=>addMesh(g,cyl,wood,x,height/2,z,.085,height,.085);
+ const leaf=(x,y,z,a=.25)=>addMesh(g,ball,moss,x,y,z,a,.045,a*.7);
+ const platform=(w=1.7,d=1.5,y=.33)=>{
+  for(const x of [-w*.40,w*.40])for(const z of [-d*.40,d*.40])post(x,z,y+.05);
+  for(let i=0;i<8;i++)plank(-w/2+(i+.5)*w/8,y,0,w/8-.012,.12,d);
+ };
+ const cabin=(w,d,y=.35)=>{
+  platform(w,d,y);plank(0,y+.38,0,w*.78,.68,d*.72,reed);
+  for(const x of [-w*.39,w*.39])for(const z of [-d*.36,d*.36])post(x,z,y+.75);
+  addMesh(g,cone,moss,0,y+.88,0,w*.60,.66,d*.64);
+  for(let i=0;i<10;i++){const a=i*Math.PI/5;leaf(Math.sin(a)*w*.45,y+.72,Math.cos(a)*d*.43,.18);}
+  plank(0,y+.29,d*.365,.30,.48,.045,dark);
+  plank(-w*.24,y+.43,d*.37,.20,.18,.05,gold);
+  for(let i=0;i<3;i++)plank(0,.08+i*.08,d*.5+.20-i*.09,.48,.07,.20);
+ };
+ if(['chief','hut','store','work'].includes(kind)){
+  const w=kind==='chief'?2.15:kind==='hut'?1.65:1.75,d=kind==='chief'?1.9:1.55;cabin(w,d);
+  if(kind==='chief'){post(-.85,.85,1.75);post(.85,.85,1.75);plank(0,1.54,.85,1.55,.14,.08,gold);}
+  if(kind==='store')for(let i=0;i<3;i++)plank(-.60+i*.6,.48,.63,.24,.24,.24,wood);
+  if(kind==='work'){plank(.53,.46,.91,.57,.10,.36);plank(.53,.37,.91,.08,.2,.08);}
+ }else if(kind==='port'){
+  platform(1.7,2.15,.28);
+  for(const x of [-.78,.78]){post(x,-.75,1.15);post(x,.75,1.15);plank(x,.77,0,.08,.08,1.55);}
+  addMesh(g,ball,reed,.75,.14,.45,.25,.14,.69);plank(-.6,.6,-.65,.4,.4,.4);
+ }else if(kind==='reservoir'){
+  platform(1.65,1.65,.20);addMesh(g,cyl,wood,0,.54,0,.69,.66,.69);
+  addMesh(g,cyl,water,0,.88,0,.59,.035,.59).name='ReservoirWater';
+  for(let i=0;i<10;i++){const a=i*Math.PI/5;plank(Math.cos(a)*.67,.53,Math.sin(a)*.67,.10,.66,.10,reed);}
+ }else if(kind==='guard'){
+  platform(1.5,1.5,1.25);for(const x of [-.62,.62])for(const z of [-.62,.62])post(x,z,2.05);
+  addMesh(g,cone,moss,0,2.08,0,1,.65,1);for(let i=0;i<6;i++)plank(0,.18+i*.18,.83,.44,.07,.12);
+ }else if(kind==='sawmill'){
+  platform(1.95,1.6);plank(0,.62,0,1.55,.15,.45);
+  for(let i=0;i<3;i++){const log=addMesh(g,cyl,reed,-.55+i*.35,.72,.10,.13,1.1,.13);log.rotation.x=Math.PI/2;}
+  const saw=addMesh(g,cyl,stone,.48,.83,-.12,.28,.06,.28);saw.rotation.z=Math.PI/2;
+  for(const x of [-.8,.8])post(x,-.62,1.4);plank(0,1.41,-.43,1.8,.10,.85,moss);
+ }else if(kind==='quarry'){
+  for(let i=0;i<7;i++)addMesh(g,new THREE.DodecahedronGeometry(1,0),stone,Math.sin(i*2.2)*.65,.25+(i%3)*.10,Math.cos(i*2.2)*.63,.37,.36,.33);
+  platform(1.5,.65,.18);plank(.6,.32,.4,.35,.21,.30,reed);
+ }else if(kind==='farm'||kind==='gather'){
+  plank(0,.10,0,1.85,.18,1.65,dark);
+  for(const x of [-.55,0,.55])for(const z of [-.5,0,.5]){leaf(x,.23,z,.19);addMesh(g,cone,reed,x,.32,z,.09,.32,.09);}
+  for(const x of [-.87,.87])plank(x,.19,0,.09,.18,1.65,wood);
+ }else if(kind==='pen'){
+  platform(1.75,1.65,.16);for(const x of [-.78,.78])for(const z of [-.70,.70])post(x,z,.85);
+  for(const x of [-.78,.78])plank(x,.55,0,.08,.10,1.45);for(const z of [-.70,.70])plank(0,.55,z,1.6,.10,.08);
+ }else if(kind==='palisade'){
+  for(let i=-3;i<=3;i++)post(i*.28,0,1.03+(i%2)*.08);plank(0,.54,.04,1.9,.13,.09,reed);
+ }else if(kind==='fire'){
+  platform(1.25,1.25,.12);for(let i=0;i<9;i++)addMesh(g,ball,stone,Math.sin(i*.7)*.4,.23,Math.cos(i*.7)*.4,.12,.12,.12);
+  addMesh(g,cone,material(0xe7a34e),0,.49,0,.23,.55,.23);addMesh(g,cone,material(0xffdf83),0,.42,0,.13,.32,.13);
+ }else if(kind==='rabbit_trap'){
+  plank(0,.1,0,.82,.1,.79);for(let i=-2;i<=2;i++){post(i*.15,-.34,.57);post(i*.15,.34,.57);}plank(0,.60,0,.82,.08,.79,reed);
+ }else{platform(1.1,1.1);leaf(0,.45,0,.5);}
+ if(level>1)for(let i=0;i<level-1;i++){
+  const x=(i%2?1:-1)*.52,z=-.62+Math.floor(i/2)*.37;plank(x,.18,z,.13,.28,.13,stone);
+  if(!['palisade','farm','gather'].includes(kind)){post(x,z,.67+i*.13);addMesh(g,ball,gold,x,.69+i*.13,z,.075,.09,.075);}
+ }
+ if(level>=3&&['chief','hut','store','work','guard'].includes(kind))plank(0,level===5?1.32:1.23,.72,.60,.09,.08,gold);
+ toadBuildingTemplates.set(key,g);return g.clone(true);
+}
 function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  g.rotation.y=(Number(rotation)||0)*Math.PI/180;
+ if(race==='toad'){g.add(makeToadBuilding(kind,level));return g;}
  if(kind==='port'&&blender3DPreview&&(race==='fairy'||hasFactionBuildingLevels(kind,race))){
   const [dx,dz]=portWaterDirection(x,z);
   g.rotation.y-=Math.atan2(dz,dx);
@@ -5201,7 +5305,7 @@ for(const b of chunk.buildings){
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level,b.rotation);
  if(usesFactionBuilding(b.kind,race)&&model.userData.glbFallback)factionFallbackParts.set(model,[...model.children]);
  const fairyTree=blender3DPreview&&race==='fairy'&&b.kind==='chief';
- if(discovered.has(b.x+','+b.y)&&!usesFactionBuilding(b.kind,race)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
+ if(race!=='toad'&&discovered.has(b.x+','+b.y)&&!usesFactionBuilding(b.kind,race)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
   decorateRaceArchitecture(model,b.kind,race);
  }
 
@@ -5232,7 +5336,7 @@ for(const b of chunk.buildings){
  }
 if(!fairyTree&&!(blender3DPreview&&race==='fairy'&&b.kind==='reservoir')&&own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
 // V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
-if(!['troll','tree'].includes(race)&&!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
+if(!['troll','tree','toad'].includes(race)&&!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
    (activeGraphics!=='mobile'||b.kind==='chief')&&raceDecorCount<(activeGraphics==='mobile'?3:16)){
  const decor=new THREE.Group();decor.position.set(lx-15.5+.96,h,ly-15.5+.82);
  decor.rotation.y=rng(b.x*13,b.y*7)*Math.PI*2;
@@ -8447,7 +8551,7 @@ $('adminBackGame').onclick=async()=>{
 $('adminRefresh').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminOpen').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminQuickOpen').onclick=()=>showAdmin().catch(e=>adminFlash(e.message,true));
-$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy, troll, tree','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
+$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy, troll, tree, toad','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
 $('restore').onclick=async()=>{try{api=endpoint();const key=$('restoreKey').value.trim().toLowerCase();if(!/^[a-f0-9]{64}$/.test(key))throw Error('Clé invalide (64 caractères)');token=key;await refresh(true);localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token);$('restoreKey').value=''}catch(e){token='';status('⚠️ '+e.message)}};
 $('reload').onclick=()=>refresh().catch(e=>status('⚠️ '+e.message));$('home').onclick=()=>chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true}).catch(e=>status('⚠️ '+e.message));$('north').onclick=()=>chunkAt(focus.cx,focus.cy-1).catch(e=>status('⚠️ '+e.message));$('south').onclick=()=>chunkAt(focus.cx,focus.cy+1).catch(e=>status('⚠️ '+e.message));$('west').onclick=()=>chunkAt(focus.cx-1,focus.cy).catch(e=>status('⚠️ '+e.message));$('east').onclick=()=>chunkAt(focus.cx+1,focus.cy).catch(e=>status('⚠️ '+e.message));$('zoomIn').onclick=()=>{camDist=clamp(camDist-3,9,40);updateCam()};$('zoomOut').onclick=()=>{camDist=clamp(camDist+3,9,40);updateCam()};$('refreshPeople').onclick=()=>loadVillage().catch(e=>status('⚠️ '+e.message));
 $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigation','POST',{});status('📜 Navigation primitive recherchée ! Construis une pirogue depuis le port.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
@@ -8747,6 +8851,7 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
+ if(race==='toad')return Promise.resolve(makeToadBuilding(kind,1));
  if(hasFactionBuildingLevels(kind,race)){
   return glbLoader.loadAsync('./models/'+race+'_'+kind+'_level_1.glb').then(gltf=>gltf.scene);
  }

@@ -2714,6 +2714,26 @@ async function syncVillage(id){
       }
       const finishes=new Date(trip.started_at).getTime()+Number(trip.outward_ms)+
         Number(trip.stay_ms)+Number(trip.return_ms);
+      // Révéler uniquement le chemin effectivement parcouru, même avant le retour.
+      const progress=Math.max(0,Math.min(1,(Date.now()-new Date(trip.started_at).getTime())/Math.max(1,Number(trip.outward_ms))));
+      const ox=Number(player.x),oy=Number(player.y),tx=Number(trip.x),ty=Number(trip.y);
+      const steps=Math.max(1,Math.abs(tx-ox),Math.abs(ty-oy));
+      const cells=new Map();
+      const maritime=waterSourceInfo(tx,ty)?.shore===false;
+      for(let step=0;step<=Math.floor(steps*progress);step++){
+        const x=Math.round(ox+(tx-ox)*step/steps),y=Math.round(oy+(ty-oy)*step/steps);
+        for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+          const a=x+dx,b=y+dy;
+          if(!validateCoord(a,b)||(!maritime&&waterSourceInfo(a,b)?.shore===false))continue;
+          cells.set(a+','+b,[a,b]);
+        }
+      }
+      if(cells.size){
+        const points=[...cells.values()];
+        await client.query(`INSERT INTO origins_discoveries(player_id,x,y)
+          SELECT $1,u.x,u.y FROM unnest($2::int[],$3::int[]) AS u(x,y) ON CONFLICT DO NOTHING`,
+          [id,points.map(p=>p[0]),points.map(p=>p[1])]);
+      }
       if(Date.now()<finishes)continue;
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
         if(validateCoord(Number(trip.x)+dx,Number(trip.y)+dy)&&dx*dx+dy*dy<=5)
@@ -3796,7 +3816,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       if(!reachable)throw Object.assign(Error('La destination maritime doit être proche d’une côte ou mer déjà explorée (8 cases)'),{status:403});
     }else{
       // Reconnaissance à distance : une destination terrestre peut être isolée du territoire connu.
-      // Le trajet reste calculé depuis le village et le brouillard n'est levé qu'au retour.
+      // Le trajet reste calculé depuis le village et dévoile progressivement les parcelles.
       if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination terrestre trop éloignée : portée de 128 parcelles depuis le village'),{status:403});
     }
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);

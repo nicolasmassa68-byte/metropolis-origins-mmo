@@ -1,8 +1,38 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metropolis"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
-#weatherFx.rain{background-image:repeating-linear-gradient(110deg, transparent 0px,transparent 22px,#cfe9fa88 23px,transparent 25px);background-size:130px 90px;animation:rainfall .5s linear infinite}
+#weatherFx.rain{overflow:hidden;opacity:.72}
+#weatherFx.rain::before,#weatherFx.rain::after{
+ content:"";position:absolute;inset:-38% -22%;transform:rotate(11deg);
+ background-repeat:repeat;animation:rainfall var(--fall-time) linear infinite
+}
+#weatherFx.rain::before{
+ --fall-time:1.04s;--fall-distance:218px;background-size:287px 218px;
+ background-image:
+ radial-gradient(1px 5px at 23px 34px,#e6f4ff4d,transparent),
+ radial-gradient(1px 6px at 68px 127px,#e6f4ff55,transparent),
+ radial-gradient(1px 4px at 111px 191px,#e6f4ff3d,transparent),
+ radial-gradient(1px 7px at 145px 63px,#e6f4ff52,transparent),
+ radial-gradient(1px 5px at 184px 146px,#e6f4ff40,transparent),
+ radial-gradient(1px 4px at 211px 19px,#e6f4ff4a,transparent),
+ radial-gradient(1px 6px at 251px 102px,#e6f4ff50,transparent),
+ radial-gradient(1px 5px at 273px 184px,#e6f4ff46,transparent)
+}
+#weatherFx.rain::after{
+ --fall-time:.86s;--fall-distance:296px;background-size:373px 296px;
+ background-image:
+ radial-gradient(1px 8px at 32px 164px,#d8eeff62,transparent),
+ radial-gradient(1px 5px at 92px 73px,#d8eeff45,transparent),
+ radial-gradient(1px 7px at 149px 249px,#d8eeff58,transparent),
+ radial-gradient(1px 9px at 218px 32px,#d8eeff66,transparent),
+ radial-gradient(1px 6px at 274px 189px,#d8eeff4d,transparent),
+ radial-gradient(1px 8px at 332px 115px,#d8eeff5a,transparent)
+}
+#weatherFx.storm{opacity:.94}
+#weatherFx.storm::before{--fall-time:.83s;transform:rotate(16deg)}
+#weatherFx.storm::after{--fall-time:.67s;transform:rotate(16deg)}
+@media(prefers-reduced-motion:reduce){#weatherFx.rain::before,#weatherFx.rain::after{animation:none}}
 #weatherFx.snow{background-image:radial-gradient(2px 2px at 20px 30px,#fff 90%,transparent),radial-gradient(3px 3px at 80px 60px,#fff 90%,transparent),radial-gradient(2px 2px at 130px 10px,#fff 90%,transparent);background-size:170px 140px;animation:snowfall 8s linear infinite}
-@keyframes rainfall{from{background-position:0 0}to{background-position:-40px 90px}}@keyframes snowfall{from{background-position:0 0}to{background-position:60px 140px}}
+@keyframes rainfall{to{background-position:0 var(--fall-distance)}}@keyframes snowfall{from{background-position:0 0}to{background-position:60px 140px}}
 
 :root{color-scheme:dark;--gold:#e5bd79;--muted:#b1c2b5;--panel:#14231eea}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#0b1511;color:#f1f4ea;font:14px system-ui,-apple-system,sans-serif}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #8d9778;background:#263c31;color:#f5f3e5;padding:10px 12px;border-radius:11px;font-weight:650}button.primary,.selected{background:var(--gold)!important;color:#281a0d!important;border-color:#eacb9c!important}button:disabled{opacity:.45}input,select{background:#14261e;border:1px solid #66806b;border-radius:9px;padding:10px;color:#fff;min-width:0}h1,h2,h3,p{margin:0}h1{font-size:17px;letter-spacing:.03em;color:#f0d39f}h2{font-size:15px;color:#f3d5a2}small,.muted{color:var(--muted)}.shell{min-height:100dvh;display:flex;flex-direction:column}.top{padding:12px max(13px,env(safe-area-inset-right)) 11px max(13px,env(safe-area-inset-left));background:#12231b;display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #53694e}.top small{display:block;font-size:11px;margin-top:3px}.tag{font-size:11px;border:1px solid #65785e;border-radius:30px;padding:6px 9px;white-space:nowrap}.login{max-width:520px;margin:35px auto;padding:22px;background:#1b3026;border:1px solid #66806b;border-radius:18px;width:calc(100% - 22px)}.login label{display:block;margin:14px 0 6px;color:#d3dfcc}.login input{width:100%}.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.login .flex{margin-top:9px}.game{display:flex;flex:1;min-height:0;flex-direction:column}.viewport{position:relative;flex:1;min-height:350px;height:56dvh;overflow:hidden;background:linear-gradient(#8ca8b1,#3e624b)}#canvas{width:100%;height:100%;display:block;touch-action:none}.hud{position:absolute;z-index:2;pointer-events:none;left:10px;right:10px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.hud .pill{background:#101f1bd9;border:1px solid #78917d;border-radius:12px;padding:8px 10px;font-size:12px;box-shadow:0 5px 20px #0005;max-width:62%}.hud .pill strong{color:#f1ce90}.hud .actions{display:flex;gap:5px;pointer-events:auto}.hud button{padding:9px;min-width:36px;background:#172c25d9}.coord{position:absolute;bottom:9px;left:9px;right:9px;pointer-events:none;text-align:center;font-size:11px;text-shadow:0 2px 4px #000;background:#101c16a8;border-radius:8px;padding:6px}.overlay{position:absolute;inset:0;background:#132017bf;display:flex;align-items:center;justify-content:center;z-index:3;text-align:center;padding:25px}.bottom{background:#13241b;border-top:1px solid #627657;padding:10px max(10px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;grid-template-columns:minmax(250px,1fr) minmax(240px,1fr);gap:11px}.card{background:#1a3125;border:1px solid #556d52;border-radius:13px;padding:10px}.bar{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}.bar button{padding:8px;font-size:12px}.jobs{max-height:130px;overflow:auto}.person{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #4a614a;padding:5px 0;gap:5px}.person select{max-width:56%;padding:6px;font-size:12px}.stat{font-size:12px;color:#d6e3d3;display:flex;flex-wrap:wrap;gap:9px;margin:7px 0}.note{font-size:11px;color:#b0c2b5;line-height:1.4;margin-top:5px}#status{font-size:12px;color:#ffd493;min-height:18px;margin-top:5px}#modeTools button{font-size:12px;padding:8px 9px}#modeTools{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.drawer{margin-top:7px}.drawer summary{cursor:pointer;color:#eed19c}.drawer input{width:100%;margin:4px 0}#costs{font-size:11px;color:#bccaba}.warning{color:#f4cc93}.family{max-height:210px;overflow:auto;border-top:1px solid #52694f;margin-top:8px;padding-top:6px}.familyline{font-size:12px;padding:6px;border-bottom:1px solid #385241;color:#d9e6d5}.familyline small{display:block}.person .person-name{min-width:0;flex:1}.birth-parents{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.birth-parents select{flex:1;min-width:110px;max-width:100%}@media(max-width:650px){.dock button{font-size:17px}.dock button span{font-size:9px}.top{padding-top:max(12px,env(safe-area-inset-top))}.bottom{grid-template-columns:1fr}.viewport{min-height:330px;height:49dvh}.hud .pill{max-width:68%;font-size:11px}.game{min-height:0}}
 
@@ -6365,7 +6395,7 @@ async function loadVillage(){
   const shown=(village.buildingLevels||[]).find(b=>String(b.id)===String(activeUpgradeBuildingId));
   if(shown)renderSelectedBuildingUpgrade(shown);
  }
- const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':['Pluie','Orage'].includes(meteo.kind)?'rain':'';renderWorldClock();$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
+ const meteo=village.world.weather||{kind:'Clair',temperature:15};const fx=$('weatherFx');fx.className=meteo.kind==='Neige'?'snow':meteo.kind==='Orage'?'rain storm':meteo.kind==='Pluie'?'rain':'';renderWorldClock();$('weatherInfo').textContent=`${meteo.kind==='Neige'?'❄️':meteo.kind==='Pluie'?'🌧️':meteo.kind==='Orage'?'⛈️':meteo.kind==='Vent'?'🌬️':'☀️'} ${meteo.kind} · ${meteo.temperature} °C`;
  const c=village.culture||{};const rs=village.resources||{};
  $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
  $('cultureDetails').textContent=`Bonus permanent : +1 ${c.passiveResource||'nourriture'}/jour pour chaque ${c.passiveJob||'cueilleur'} actif. Métier culturel : +${c.specialtyOutput||2} ${c.resource||'bois'}/jour. ${rs.heritage_researched?'✅ Tradition maîtrisée : +1 production/jour des spécialistes.':'📜 Recherche culturelle : 30 savoir pour +1 production/jour des spécialistes.'}`;

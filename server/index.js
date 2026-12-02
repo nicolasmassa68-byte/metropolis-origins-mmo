@@ -131,6 +131,7 @@ const CULTURES=Object.freeze({
  fairy:{label:'Fées',specialty:'herboriste féerique',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'}
 });
 const CULTURE_RESEARCH_COST=30;
+const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
@@ -645,6 +646,7 @@ async function init(){
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_workshop_research ON origins_workshop_research(player_id) WHERE completed_at IS NULL');
 
   // Migration V27 non destructive : âge actualisé au serveur, sans vieillir rétroactivement les tribus V26.
+  await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS city_joined_day INTEGER`);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS aged_at_day INTEGER`);
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
   // V28 : migrations additives, sauvegardes V27 préservées.

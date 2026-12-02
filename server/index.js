@@ -380,7 +380,7 @@ function waterSourceInfo(x,y){
  const label=type==='sea'?'mer':type==='river'?'rivière':'plan d’eau';
  const shore=[[1,0],[-1,0],[0,1],[0,-1]]
   .some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)!=='water');
- return {type,label,saltwater:type==='sea',shore,yield:type==='sea'?8:12,woodCost:type==='sea'?2:0};
+ return {type,label,saltwater:type==='sea',shore,yield:15,woodCost:type==='sea'?2:0};
 }
 // Tous les nouveaux villages apparaissent à portée d'une berge d'eau douce déjà révélée.
 // Les cases à quatre pas du centre sont comprises dans les découvertes de départ (rayon 5).
@@ -415,9 +415,9 @@ async function placeStarterReservoir(client,playerId,x,y,race,kind='reservoir'){
  throw Object.assign(Error('Aucun emplacement disponible pour le réservoir initial'),{status:503});
 }
 const NATURAL_KIND_RULES=Object.freeze({
- wood:{max:9,yield:3,regenDays:2,label:'Arbres',icon:'🌳'},
- stone:{max:7,yield:2,regenDays:3,label:'Rochers',icon:'🪨'},
- food:{max:10,yield:4,regenDays:1,label:'Plantes sauvages',icon:'🌿'}
+ wood:{max:45,yield:15,regenDays:2,label:'Arbres',icon:'🌳'},
+ stone:{max:45,yield:15,regenDays:3,label:'Rochers',icon:'🪨'},
+ food:{max:36,yield:12,regenDays:1,label:'Plantes sauvages',icon:'🌿'}
 });
 function naturalNoise(x,y){const n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
 // S'appuie sur le même placement que les modèles visuels du client.
@@ -1163,6 +1163,7 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
   await client.query("INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,'chief')",
     [player.id,x,y]);
   await placeStarterReservoir(client,player.id,x,y,race);
+  await client.query('UPDATE origins_players SET stone=50,wood=50,food=70 WHERE id=$1',[player.id]);
   await client.query(`INSERT INTO origins_people
     (player_id,name,age,job,born_day,aged_at_day,sex,rename_allowed)
     VALUES ($1,'Ada',24,'explorateur',$2,$2,'F',TRUE),
@@ -1532,6 +1533,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     for(const [id,a,b] of cells)await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,a,b]);
     await client.query('INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,$4)',[p.id,x,y,'chief']);
     await placeStarterReservoir(client,p.id,x,y,race);
+    await client.query('UPDATE origins_players SET stone=50,wood=50,food=70 WHERE id=$1',[p.id]);
     await client.query(`UPDATE origins_players SET last_day=$2 WHERE id=$1`,[p.id,worldDay()]);
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
       ($1,'Ada',24,'explorateur',$2,$2,'F'),($1,'Noé',26,'bûcheron',$2,$2,'M')`,[p.id,worldDay()]);
@@ -2018,7 +2020,7 @@ const ARRIVAL_JOBS=['sans métier','bûcheron','cueilleur','chasseur','tailleur 
 function strangerChance(population){
  if(population>=30)return 0;
  if(population<=2)return 1;    // Première rencontre garantie avec les 2 fondateurs.
- if(population<=4)return .85;
+ if(population<6)return 1;
  if(population<=6)return .70;
  if(population<=9)return .55;
  if(population<=14)return .35;
@@ -2275,11 +2277,11 @@ async function completeWorkOrders(client,playerId,caps){
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
      WHERE person_id=$1 AND player_id=$2 AND job='porteur d’eau'`,[work.person_id,playerId])).rows[0]?.xp||0;
    const skillBonus=Math.floor((professionLevel(xp)-1)/3);
-   const potential=Math.max(0,Number(source?.yield||0))+skillBonus;
+   const potential=source?(work.job==='sans métier'?5:Number(source.yield)+skillBonus):0;
    const gained=Math.min(potential,Math.max(0,capacity-Number(waterStock.water||0)));
    if(gained>0){
     await client.query('UPDATE origins_players SET water=water+$2 WHERE id=$1',[playerId,gained]);
-    await grantProfessionXp(client,playerId,work.person_id,'porteur d’eau',25+gained*3,work.name);
+    if(work.job!=='sans métier')await grantProfessionXp(client,playerId,work.person_id,'porteur d’eau',25+gained*3,work.name);
    }
    await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
    const message=gained>0
@@ -2302,7 +2304,8 @@ async function completeWorkOrders(client,playerId,caps){
   const owner=(await client.query('SELECT wood,stone,food FROM origins_players WHERE id=$1',[playerId])).rows[0];
   const storageCap=caps[kind];
   const free=Math.max(0,storageCap-Number(owner[kind]||0));
-  const gained=Math.min(current.remaining,rule.yield+bonus,free);
+  const beginner=work.job==='sans métier';
+  const gained=Math.min(current.remaining,beginner?(kind==='food'?4:5):rule.yield+bonus,free);
   if(gained>0){
    await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
      VALUES($1,$2,$3,$4,$5,$6)
@@ -2310,12 +2313,12 @@ async function completeWorkOrders(client,playerId,caps){
      SET kind=EXCLUDED.kind,remaining=EXCLUDED.remaining,updated_day=EXCLUDED.updated_day`,
      [playerId,work.x,work.y,kind,current.remaining-gained,worldDay()]);
    await client.query(`UPDATE origins_players SET ${kind}=${kind}+$2 WHERE id=$1`,[playerId,gained]);
-   await grantProfessionXp(client,playerId,work.person_id,work.job||WORK_REQUIRED_JOB[kind],25+gained*3,work.name);
+   if(!beginner)await grantProfessionXp(client,playerId,work.person_id,work.job||WORK_REQUIRED_JOB[kind],25+gained*3,work.name);
   }
   await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
    playerId,'work',gained>0
-    ?'✅ '+work.name+' revient du travail avec +'+gained+' '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+' et gagne de l’expérience.'
+    ?'✅ '+work.name+' revient du travail avec +'+gained+' '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+(beginner?'.':' et gagne de l’expérience.')
     :'📦 '+work.name+' est revenu sans récolte (stock plein ou parcelle épuisée).',worldDay()]);
  }
 }
@@ -4257,7 +4260,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if(!worker||worker.age<16||worker.health<=20)
    throw Object.assign(Error('Cet habitant ne peut pas effectuer la mission'),{status:409});
   if(nearest){
-   const desired=Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
+   const desired=worker.job==='sans métier'?(['wood','stone','food','water'].includes(req.body?.kind)?req.body.kind:null):Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
    if(!desired)throw Object.assign(Error('Ce métier ne dispose pas de mission de terrain'),{status:409});
    const candidates=(await client.query(`SELECT d.x,d.y,h.kind AS saved_kind,h.remaining,h.updated_day,r.last_day
     FROM origins_discoveries d
@@ -4284,7 +4287,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if((await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND scholar_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
    throw Object.assign(Error('Cet habitant effectue déjà une recherche à l’atelier'),{status:409});
   const required=WORK_REQUIRED_JOB[kind];
-  if(!qualifiedHarvestJob(kind,worker.job,player.race)||worker.training_until_day)
+  if(!(qualifiedHarvestJob(kind,worker.job,player.race)||(worker.job==='sans métier'&&['wood','stone','food','water'].includes(kind)))||worker.training_until_day)
    throw Object.assign(Error('Il faut un '+required+' ou un spécialiste de ton peuple ayant terminé sa formation'),{status:409});
   const known=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',
     [req.player.id,x,y]);
@@ -4335,6 +4338,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const level=professionLevel(xp);
   const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
   const duration=workDuration(kind,level,distance);
+  if(worker.job==='sans métier')duration.work_ms=Math.round(duration.work_ms*1.35);
   const work=(await client.query(`INSERT INTO origins_work_orders
     (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)

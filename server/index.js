@@ -1718,6 +1718,285 @@ const WILDLIFE_BY_BIOME=Object.freeze({
   desert:['lapin']
 });
 
+const RACIAL_NAMES={
+ "human": {
+  "M": [
+   "Arthur",
+   "Gabriel",
+   "Hugo",
+   "Louis",
+   "Émile",
+   "Victor",
+   "Jules",
+   "Oscar",
+   "Robin",
+   "Adrien",
+   "Martin",
+   "Lucien",
+   "Gaspard",
+   "Augustin",
+   "Félix",
+   "Raphaël",
+   "Simon",
+   "Abel",
+   "Théodore",
+   "Clément"
+  ],
+  "F": [
+   "Alice",
+   "Adèle",
+   "Louise",
+   "Jeanne",
+   "Ambre",
+   "Margot",
+   "Lucie",
+   "Agathe",
+   "Camille",
+   "Céleste",
+   "Juliette",
+   "Anna",
+   "Clara",
+   "Éva",
+   "Diane",
+   "Héloïse",
+   "Émilie",
+   "Flore",
+   "Manon",
+   "Romane"
+  ]
+ },
+ "dwarf": {
+  "M": [
+   "Borin",
+   "Dagrim",
+   "Thorven",
+   "Keldor",
+   "Brokk",
+   "Durnak",
+   "Ogrim",
+   "Haldor",
+   "Grumir",
+   "Baldrik",
+   "Stenvar",
+   "Rurik",
+   "Dvalin",
+   "Branik",
+   "Kharim",
+   "Torbek",
+   "Ulgrim",
+   "Gromdal",
+   "Dorrin",
+   "Norvik"
+  ],
+  "F": [
+   "Brynna",
+   "Hilda",
+   "Dagna",
+   "Frida",
+   "Sigrun",
+   "Helga",
+   "Thora",
+   "Borna",
+   "Kilda",
+   "Durnia",
+   "Ragna",
+   "Astrid",
+   "Solveig",
+   "Ylva",
+   "Gerta",
+   "Hildra",
+   "Brunna",
+   "Dovra",
+   "Katra",
+   "Orna"
+  ]
+ },
+ "elf": {
+  "M": [
+   "Aelion",
+   "Thalion",
+   "Eryndor",
+   "Lethar",
+   "Sylvar",
+   "Caelion",
+   "Faelar",
+   "Nymor",
+   "Elvar",
+   "Aredhel",
+   "Vaelor",
+   "Elandor",
+   "Ilyr",
+   "Aerion",
+   "Lorien",
+   "Saelor",
+   "Theren",
+   "Neralion",
+   "Oryn",
+   "Caladren"
+  ],
+  "F": [
+   "Aelira",
+   "Sylwen",
+   "Lethiel",
+   "Elaria",
+   "Naevia",
+   "Faelwen",
+   "Althéa",
+   "Yllara",
+   "Miriel",
+   "Aerith",
+   "Elenya",
+   "Lyriel",
+   "Selyra",
+   "Vaelina",
+   "Nyméria",
+   "Illyra",
+   "Caelwen",
+   "Thalira",
+   "Orelia",
+   "Luneth"
+  ]
+ },
+ "dragon": {
+  "M": [
+   "Dravok",
+   "Vyrak",
+   "Ignar",
+   "Kaedros",
+   "Zharok",
+   "Rhazek",
+   "Tharvok",
+   "Azrath",
+   "Kryndor",
+   "Vaargor",
+   "Pyrax",
+   "Sarthok",
+   "Nharos",
+   "Varkesh",
+   "Drekan",
+   "Zorath",
+   "Kharax",
+   "Azhur",
+   "Rhaedor",
+   "Vorak"
+  ],
+  "F": [
+   "Vyrasha",
+   "Ignara",
+   "Azrya",
+   "Zharina",
+   "Drakara",
+   "Rhazira",
+   "Kaedra",
+   "Pyralis",
+   "Sarthia",
+   "Varkyra",
+   "Nharaya",
+   "Tharissa",
+   "Kryssa",
+   "Zorya",
+   "Azhara",
+   "Rhaella",
+   "Vorasha",
+   "Kharina",
+   "Sylthra",
+   "Dreka"
+  ]
+ },
+ "orc": {
+  "M": [
+   "Grakk",
+   "Urok",
+   "Thorg",
+   "Gromak",
+   "Durok",
+   "Bragor",
+   "Kurgash",
+   "Mogruk",
+   "Zogran",
+   "Urgath",
+   "Roktar",
+   "Gharok",
+   "Krug",
+   "Vargash",
+   "Drogun",
+   "Narkul",
+   "Grosh",
+   "Thrak",
+   "Borgul",
+   "Moktar"
+  ],
+  "F": [
+   "Grasha",
+   "Urgala",
+   "Zorga",
+   "Mogra",
+   "Kargra",
+   "Thorga",
+   "Brakka",
+   "Durgra",
+   "Roksha",
+   "Gharna",
+   "Krusha",
+   "Varga",
+   "Narka",
+   "Grosha",
+   "Thrakha",
+   "Borgra",
+   "Moksha",
+   "Zagra",
+   "Usha",
+   "Drakka"
+  ]
+ },
+ "fairy": {
+  "M": [
+   "Aélin",
+   "Florin",
+   "Sylphéon",
+   "Nyméo",
+   "Liorin",
+   "Pollen",
+   "Aster",
+   "Brindil",
+   "Roselin",
+   "Éolys",
+   "Lutin",
+   "Féanor",
+   "Saphiel",
+   "Luméo",
+   "Florial",
+   "Nacrel",
+   "Élaris",
+   "Mistral",
+   "Luciole",
+   "Aubélin"
+  ],
+  "F": [
+   "Féline",
+   "Rosélia",
+   "Pétalia",
+   "Luminelle",
+   "Sylphina",
+   "Auralie",
+   "Nacréa",
+   "Floréa",
+   "Mélusine",
+   "Lilirose",
+   "Brumelle",
+   "Étoilia",
+   "Féerine",
+   "Avelune",
+   "Myrtille",
+   "Opaline",
+   "Églantine",
+   "Rosée",
+   "Nymphéa",
+   "Clochette"
+  ]
+ }
+};
+function citizenNames(race,sex,fallback){return race==='human'||!RACIAL_NAMES[race]?[...fallback[sex],...RACIAL_NAMES.human[sex]]:RACIAL_NAMES[race][sex];}
 const ARRIVAL_NAMES={
  M:['Eldric','Milo','Nohan','Soren','Tarek','Ilan','Bastien','Dorian','Léandre','Kaël','Yanis','Orion'],
  F:['Lina','Mira','Elyna','Soraya','Maëlys','Nora','Aïna','Elora','Alyss','Sélène','Naïa','Ysé']
@@ -1735,12 +2014,14 @@ function strangerChance(population){
  if(population<=14)return .35;
  return .22;                   // Chance historique pour les grandes tribus.
 }
-function strangerForTrip(trip,population){
+function strangerForTrip(trip,population,race,usedNames=[]){
  if(terrain(Number(trip.x),Number(trip.y))==='water')return null;
  const v=crypto.createHash('sha256').update('stranger:'+trip.id+':'+trip.x+':'+trip.y).digest();
  if(v[0]/256>=strangerChance(population))return null;
  const sex=v[1]%2===0?'F':'M';
- const names=ARRIVAL_NAMES[sex];
+ const pool=citizenNames(race,sex,ARRIVAL_NAMES);
+ const available=pool.filter(name=>!usedNames.includes(name));
+ const names=available.length?available:pool;
  return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length],biome:biome(Number(trip.x),Number(trip.y))};
 }
 // On bloque toute parenté enregistrée : parent/enfant, fratrie, cousins,
@@ -1797,7 +2078,8 @@ async function autoHouseCitizens(client,playerId){
 
 // La synchronisation est transactionnelle et verrouille déjà le joueur.
 // L'état des couples, conceptions et naissances est durable en base de données.
-async function simulateFamilies(client,playerId,day){
+async function simulateFamilies(client,playerId,day,race){
+ const usedNames=new Set();
  const rows=(await client.query(
   'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
  )).rows;
@@ -1857,14 +2139,15 @@ async function simulateFamilies(client,playerId,day){
    await client.query('UPDATE origins_players SET food=food-$2 WHERE id=$1',[playerId,price]);
    const names=[],ids=[];
    for(let n=0;n<babies;n++){
-    const sex=crypto.randomInt(2)===0?'F':'M',options=BABY_NAMES[sex];
-    let name=options[crypto.randomInt(options.length)];
+    const sex=crypto.randomInt(2)===0?'F':'M',options=citizenNames(race,sex,BABY_NAMES).filter(name=>!usedNames.has(name)&&!rows.some(p=>p.name===name));
+    const pool=options.length?options:citizenNames(race,sex,BABY_NAMES);
+    let name=pool[crypto.randomInt(pool.length)];
     if(rows.some(p=>p.name===name)||names.includes(name))name=name+' '+String(population+n+1);
     const baby=(await client.query(`INSERT INTO origins_people
       (player_id,name,age,sex,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
       VALUES($1,$2,0,$3,$4,$5,$6,$6,TRUE,$7) RETURNING id`,
       [playerId,name,sex,m.id,f.id,day,home.id])).rows[0];
-    names.push(name);ids.push(baby.id);
+    usedNames.add(name);names.push(name);ids.push(baby.id);
    }
    if(babies===2)await client.query('UPDATE origins_people SET twin_group_id=$1 WHERE id=ANY($2::bigint[]) AND player_id=$3',
     [ids[0],ids,playerId]);
@@ -2623,7 +2906,7 @@ async function syncVillage(id){
     // Récupère les places libres dès qu'une hutte vient d'être construite ou améliorée.
     // Deux passages légers permettent aussi aux nouveau-nés de rejoindre un parent.
     await autoHouseCitizens(client,id);
-    await simulateFamilies(client,id,worldDay());
+    await simulateFamilies(client,id,worldDay(),player.race);
     await autoHouseCitizens(client,id);
     await completeWorkOrders(client,id,bonuses.storageCaps);
     // Mêmes taux de production et de consommation que les statistiques du village :
@@ -2747,7 +3030,7 @@ async function syncVillage(id){
       const pending=Number((await client.query(
         'SELECT COUNT(*)::int AS n FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL',[id]
       )).rows[0].n);
-      const newcomer=strangerForTrip(trip,currentPeople.length+pending);
+      const newcomer=strangerForTrip(trip,currentPeople.length+pending,player.race,currentPeople.map(p=>p.name));
       if(newcomer){
         const added=await client.query(`INSERT INTO origins_stranger_encounters
           (player_id,expedition_id,name,age,sex,job,biome)

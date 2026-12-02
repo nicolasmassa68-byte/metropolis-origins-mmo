@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metropolis"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metropolis"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
 #weatherFx.rain{overflow:hidden;opacity:.88}
 #weatherFx.rain::before,#weatherFx.rain::after{
@@ -1437,6 +1437,17 @@ body{background:#0b1c16}
 #game #villagers #people .person.citizen-available .citizen-card-state{color:#bce5a9!important}
 #game #villagers #people .person.citizen-available .citizen-portrait{border-color:#b4d99c!important;box-shadow:0 0 8px #9bdd8b38!important}
 </style>
+<style>html,body{touch-action:pan-x pan-y;overscroll-behavior:none}#game #canvas,.viewport canvas{touch-action:none!important}input,select,textarea{font-size:16px!important}button,a{touch-action:manipulation}</style>
+<script>
+(function(){
+ // iOS Safari can ignore the viewport zoom restrictions. Cancel only native
+ // multi-touch gestures, leaving pointer events and one-finger scrolling intact.
+ const preventNativeZoom=e=>{if(e.cancelable)e.preventDefault()};
+ ['gesturestart','gesturechange','gestureend'].forEach(type=>document.addEventListener(type,preventNativeZoom,{capture:true,passive:false}));
+ document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
+ document.addEventListener('wheel',e=>{if((e.ctrlKey||e.metaKey)&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
+})();
+</script>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="worldMapHint">Vert : exploré · Noir : inconnu · Doré : village · Clique pour te déplacer</div><button id="worldMapClose" type="button">Fermer la carte</button></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -8679,7 +8690,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=78').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=79').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

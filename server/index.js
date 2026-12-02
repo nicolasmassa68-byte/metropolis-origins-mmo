@@ -65,7 +65,7 @@ const COSTS=Object.freeze({
 const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
 const fairyPenFootprint=[6,4];
 const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
-function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
+function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60]};
 const FOOTPRINTS=Object.freeze({
@@ -269,22 +269,46 @@ async function playerStorageCaps(client,playerId){
 }
 
 // V58.9 : une journée de jeu dure 30 minutes réelles ; la saison change tous les 30 jours.
-const CROPS=Object.freeze({
+const BASIC_CROPS=Object.freeze({
  wheat:{name:'Blé',icon:'🌾',seasons:['Printemps','Été'],days:3,seedCost:2,yield:17},
  carrot:{name:'Carottes',icon:'🥕',seasons:['Printemps','Automne'],days:2,seedCost:2,yield:11},
  potato:{name:'Pommes de terre',icon:'🥔',seasons:['Printemps','Été','Automne'],days:4,seedCost:3,yield:23},
  cabbage:{name:'Choux',icon:'🥬',seasons:['Automne','Hiver'],days:3,seedCost:2,yield:15}
 });
+const FAIRY_CROPS=Object.freeze({
+ ...BASIC_CROPS,
+ lettuce:{name:'Laitue',icon:'🥬',seasons:['Printemps','Automne'],days:2,seedCost:2,yield:10},
+ radish:{name:'Radis',icon:'🌱',seasons:['Printemps','Automne'],days:2,seedCost:2,yield:12},
+ beet:{name:'Betterave',icon:'🌱',seasons:['Été','Automne'],days:3,seedCost:2,yield:16},
+ turnip:{name:'Navet',icon:'🌱',seasons:['Automne','Hiver'],days:3,seedCost:2,yield:15},
+ onion:{name:'Oignon',icon:'🧅',seasons:['Printemps','Été'],days:3,seedCost:2,yield:16},
+ corn:{name:'Maïs',icon:'🌽',seasons:['Été','Automne'],days:4,seedCost:3,yield:25},
+ strawberry:{name:'Fraise',icon:'🍓',seasons:['Printemps','Été'],days:3,seedCost:3,yield:17},
+ blueberry:{name:'Myrtille',icon:'🫐',seasons:['Été','Automne'],days:3,seedCost:3,yield:18},
+ raspberry:{name:'Framboise',icon:'🍓',seasons:['Printemps','Été'],days:3,seedCost:3,yield:18},
+ blackberry:{name:'Mûre',icon:'🫐',seasons:['Été','Automne'],days:3,seedCost:3,yield:19},
+ apple:{name:'Pomme',icon:'🍎',seasons:['Été','Automne'],days:4,seedCost:3,yield:23},
+ pear:{name:'Poire',icon:'🍐',seasons:['Été','Automne'],days:4,seedCost:3,yield:22},
+ cherry:{name:'Cerise',icon:'🍒',seasons:['Printemps','Été'],days:3,seedCost:3,yield:19},
+ plum:{name:'Prune',icon:'🍑',seasons:['Été','Automne'],days:4,seedCost:3,yield:22},
+ peach:{name:'Pêche',icon:'🍑',seasons:['Printemps','Été'],days:4,seedCost:3,yield:24},
+ grape:{name:'Raisin',icon:'🍇',seasons:['Été','Automne'],days:4,seedCost:3,yield:24}
+});
+const CROPS=FAIRY_CROPS;
+const farmSlotCount=(race,level)=>race==='fairy'?Math.max(1,Math.min(5,Math.trunc(Number(level))||1)):1;
+const validFarmSlot=slot=>Number.isSafeInteger(slot)&&slot>=1&&slot<=5;
 const seasonOfDay=day=>seasons[Math.floor((Math.max(1,day)-1)/30)%4];
 const irrigatedOn=(day,wateredDay)=>Number(wateredDay)===day||['Pluie','Orage'].includes(weather(day).kind);
-async function advanceFarmPlots(client,playerId){
- const today=worldDay();
- await client.query(`INSERT INTO origins_farm_plots(building_id,player_id,last_tick_day)
-   SELECT id,player_id,$2 FROM origins_buildings
-   WHERE player_id=$1 AND kind='farm' ON CONFLICT(building_id) DO NOTHING`,[playerId,today]);
- const rows=(await client.query(`SELECT f.*,b.x,b.y,b.custom_name FROM origins_farm_plots f
+async function advanceFarmPlots(client,playerId,race){
+ const today=worldDay(),maxSlots=farmSlotCount(race,5);
+ await client.query(`INSERT INTO origins_farm_plots(building_id,player_id,last_tick_day,slot)
+   SELECT b.id,b.player_id,$2,slots.slot FROM origins_buildings b
+   CROSS JOIN LATERAL generate_series(1,LEAST($3,GREATEST(1,b.level))) AS slots(slot)
+   WHERE b.player_id=$1 AND b.kind='farm' ON CONFLICT(building_id,slot) DO NOTHING`,[playerId,today,maxSlots]);
+ const rows=(await client.query(`SELECT f.*,b.x,b.y,b.custom_name,b.level FROM origins_farm_plots f
    JOIN origins_buildings b ON b.id=f.building_id
-   WHERE f.player_id=$1 ORDER BY f.building_id FOR UPDATE OF f`,[playerId])).rows;
+   WHERE f.player_id=$1 AND f.slot<=LEAST($2,GREATEST(1,b.level))
+   ORDER BY f.building_id,f.slot FOR UPDATE OF f`,[playerId,maxSlots])).rows;
  for(const p of rows){
   if(!p.crop||!CROPS[p.crop])continue;
   const crop=CROPS[p.crop];
@@ -298,7 +322,7 @@ async function advanceFarmPlots(client,playerId){
    }
   }
   if(progress!==Number(p.progress)||last!==today)
-   await client.query('UPDATE origins_farm_plots SET progress=$2,last_tick_day=$3 WHERE building_id=$1',[p.building_id,progress,today]);
+   await client.query('UPDATE origins_farm_plots SET progress=$2,last_tick_day=$3 WHERE building_id=$1 AND slot=$4',[p.building_id,progress,today,p.slot]);
   p.progress=progress;p.last_tick_day=today;
  }
  return rows.map(p=>({...p,ready:Number(p.progress)>=CROPS[p.crop]?.days&&Boolean(p.crop)}));
@@ -421,6 +445,17 @@ async function init(){
     watered_day INTEGER,
     CHECK(progress>=0)
   )`);
+  await pool.query(`DO $migration$
+  BEGIN
+    PERFORM pg_advisory_xact_lock(586104);
+    IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='origins_farm_plots'::regclass
+      AND attname='slot' AND NOT attisdropped) THEN
+      ALTER TABLE origins_farm_plots ADD COLUMN slot INTEGER NOT NULL DEFAULT 1 CHECK(slot BETWEEN 1 AND 5);
+      ALTER TABLE origins_farm_plots DROP CONSTRAINT origins_farm_plots_pkey,
+        ADD PRIMARY KEY(building_id,slot);
+    END IF;
+  END;
+  $migration$`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_farm_plots_owner ON origins_farm_plots(player_id)`);
   // V57 : migration additive. Les bâtiments existants restent terminés.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_construction_sites(
@@ -1583,7 +1618,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
    byType:buildings,inProgress:constructions,
    caps:bonuses.storageCaps,workerBonus:bonuses.workerBonus,
    energyBonus:bonuses.dailyEnergy,healthBonus:bonuses.dailyHealth},
-  farms:{total:farmPlots.length,planted:crops.filter(c=>c.crop).length,
+  farms:{total:new Set(farmPlots.map(p=>String(p.building_id))).size,planted:crops.filter(c=>c.crop).length,
    ready:crops.filter(c=>c.ready).length,crops},
   exploration:{discoveredTiles:Number(discoveryCount||0),
    expeditionActive:expeditions.length>0,expeditionCount:expeditions.length,
@@ -2205,7 +2240,7 @@ async function syncVillage(id){
       'SELECT tech_id,started_at,duration_ms,completed_at,scholar_id FROM origins_workshop_research WHERE player_id=$1 ORDER BY started_at',
       [id])).rows;
     const techs=new Set(researchRows.filter(r=>r.completed_at).map(r=>r.tech_id));
-    const farmPlots=await advanceFarmPlots(client,id);
+    const farmPlots=await advanceFarmPlots(client,id,player.race);
     // Chaque piège se remplit indépendamment : rien n'est transféré automatiquement.
     // Les pièges déjà construits sont adoptés sans modifier les lapins déjà en enclos.
     await client.query(`INSERT INTO origins_rabbit_trap_states(building_id,player_id,checked_day)
@@ -3100,64 +3135,68 @@ app.post('/api/farms/rename',auth,throttle('farm-rename',24,60*1000),async(req,r
  if(!found.rowCount)return res.status(404).json({error:'Champ introuvable'});
  res.json({ok:true,farm:found.rows[0]});
 });
-async function lockedFarm(client,playerId,buildingId){
+async function lockedFarm(client,playerId,buildingId,slot){
  const farm=(await client.query(`SELECT f.* FROM origins_farm_plots f
    JOIN origins_buildings b ON b.id=f.building_id
    WHERE f.building_id=$1 AND f.player_id=$2 AND b.player_id=$2 AND b.kind='farm'
-   FOR UPDATE OF f`,[buildingId,playerId])).rows[0];
+   AND f.slot=$3 AND f.slot<=LEAST(GREATEST(1,b.level),
+     CASE WHEN (SELECT race FROM origins_players WHERE id=$2)='fairy' THEN 5 ELSE 1 END)
+   FOR UPDATE OF f`,[buildingId,playerId,slot])).rows[0];
  if(!farm)throw Object.assign(Error('Champ introuvable ou non terminé'),{status:404});
  return farm;
 }
 app.post('/api/farms/plant',auth,throttle('farm-plant',30,60*1000),async(req,res)=>{
- const buildingId=Number(req.body?.buildingId),crop=String(req.body?.crop||'');
- if(!Number.isSafeInteger(buildingId)||buildingId<1||!Object.hasOwn(CROPS,crop))
+ const buildingId=Number(req.body?.buildingId),slot=req.body?.slot??1,crop=String(req.body?.crop||'');
+ if(!Number.isSafeInteger(buildingId)||buildingId<1||!validFarmSlot(slot)||!Object.hasOwn(CROPS,crop))
   return res.status(400).json({error:'Choisis un champ et une culture valide'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  const plot=await lockedFarm(client,player.id,buildingId);
+  const player=(await client.query('SELECT id,food,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const plot=await lockedFarm(client,player.id,buildingId,slot);
   if(plot.crop)throw Object.assign(Error('Ce champ possède déjà une culture. Récolte ou arrache-la avant de replanter.'),{status:409});
+  if(player.race!=='fairy'&&!Object.hasOwn(BASIC_CROPS,crop))
+   throw Object.assign(Error('Cette culture est réservée aux fées'),{status:403});
   const seedCost=CROPS[crop].seedCost;
   if(Number(player.food)<seedCost)throw Object.assign(Error('Réserves de nourriture insuffisantes pour les semences'),{status:409});
   await client.query('UPDATE origins_players SET food=food-$2 WHERE id=$1',[player.id,seedCost]);
   await client.query(`UPDATE origins_farm_plots
     SET crop=$2,planted_day=$3,progress=0,last_tick_day=$3,watered_day=NULL
-    WHERE building_id=$1`,[buildingId,crop,worldDay()]);
+    WHERE building_id=$1 AND slot=$4`,[buildingId,crop,worldDay(),slot]);
   await client.query('COMMIT');
   res.json({ok:true,crop,seedCost,day:worldDay(),message:'Culture semée, arrose si le temps est sec.'});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de planter'})}
  finally{client.release()}
 });
 app.post('/api/farms/water',auth,throttle('farm-water',30,60*1000),async(req,res)=>{
- const buildingId=Number(req.body?.buildingId);
- if(!Number.isSafeInteger(buildingId)||buildingId<1)return res.status(400).json({error:'Champ invalide'});
+ const buildingId=Number(req.body?.buildingId),slot=req.body?.slot??1;
+ if(!Number.isSafeInteger(buildingId)||buildingId<1||!validFarmSlot(slot))return res.status(400).json({error:'Champ invalide'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
   await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
-  const plot=await lockedFarm(client,req.player.id,buildingId);
+  const plot=await lockedFarm(client,req.player.id,buildingId,slot);
   if(!plot.crop||!CROPS[plot.crop])throw Object.assign(Error('Plante une culture avant de l’arroser'),{status:409});
   if(Number(plot.progress)>=CROPS[plot.crop].days)throw Object.assign(Error('Culture mûre : récolte-la'),{status:409});
   if(Number(plot.watered_day)===worldDay())throw Object.assign(Error('Champ déjà arrosé aujourd’hui'),{status:409});
   if(['Pluie','Orage'].includes(weather().kind))
    throw Object.assign(Error('La pluie arrose déjà ce champ aujourd’hui'),{status:409});
-  await client.query('UPDATE origins_farm_plots SET watered_day=$2 WHERE building_id=$1',[buildingId,worldDay()]);
+  await client.query('UPDATE origins_farm_plots SET watered_day=$2 WHERE building_id=$1 AND slot=$3',[buildingId,worldDay(),slot]);
   await client.query('COMMIT');res.json({ok:true,wateredDay:worldDay()});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Arrosage impossible'})}
  finally{client.release()}
 });
 app.post('/api/farms/harvest',auth,throttle('farm-harvest',30,60*1000),async(req,res)=>{
- const buildingId=Number(req.body?.buildingId);
- if(!Number.isSafeInteger(buildingId)||buildingId<1)return res.status(400).json({error:'Champ invalide'});
+ const buildingId=Number(req.body?.buildingId),slot=req.body?.slot??1;
+ if(!Number.isSafeInteger(buildingId)||buildingId<1||!validFarmSlot(slot))return res.status(400).json({error:'Champ invalide'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  const plot=await lockedFarm(client,player.id,buildingId);
+  const player=(await client.query('SELECT id,food,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const plot=await lockedFarm(client,player.id,buildingId,slot);
   const crop=CROPS[plot.crop];
   if(!crop||Number(plot.progress)<crop.days)throw Object.assign(Error('La culture n’est pas encore mûre'),{status:409});
   const storage=(await client.query(`SELECT COUNT(*)::int AS n,
@@ -3173,30 +3212,30 @@ app.post('/api/farms/harvest',auth,throttle('farm-harvest',30,60*1000),async(req
   await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[player.id,harvestAmount]);
   await client.query(`UPDATE origins_farm_plots
     SET crop=NULL,planted_day=NULL,progress=0,last_tick_day=$2,watered_day=NULL
-    WHERE building_id=$1`,[buildingId,worldDay()]);
+    WHERE building_id=$1 AND slot=$3`,[buildingId,worldDay(),slot]);
   await client.query('COMMIT');
   res.json({ok:true,crop:plot.crop,food:harvestAmount});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Récolte impossible'})}
  finally{client.release()}
 });
 app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res)=>{
- const buildingId=Number(req.body?.buildingId);
- if(!Number.isSafeInteger(buildingId)||buildingId<1)return res.status(400).json({error:'Champ invalide'});
+ const buildingId=Number(req.body?.buildingId),slot=req.body?.slot??1;
+ if(!Number.isSafeInteger(buildingId)||buildingId<1||!validFarmSlot(slot))return res.status(400).json({error:'Champ invalide'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
   await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
-  const plot=await lockedFarm(client,req.player.id,buildingId);
+  const plot=await lockedFarm(client,req.player.id,buildingId,slot);
   if(!plot.crop)throw Object.assign(Error('Champ déjà vide'),{status:409});
   await client.query(`UPDATE origins_farm_plots
     SET crop=NULL,planted_day=NULL,progress=0,last_tick_day=$2,watered_day=NULL
-    WHERE building_id=$1`,[buildingId,worldDay()]);
+    WHERE building_id=$1 AND slot=$3`,[buildingId,worldDay(),slot]);
   await client.query('COMMIT');res.json({ok:true});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:CROPS,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -3948,7 +3987,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
     [id,req.player.id])).rows[0];
   if(!building)throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
   const level=Number(building.level)||1;
-  if(!UPGRADE_BUILDINGS.has(building.kind)&&!(player.race==='fairy'&&['pen','port'].includes(building.kind))&&!(player.free_construction&&building.kind==='chief'))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
+  if(!UPGRADE_BUILDINGS.has(building.kind)&&!(player.race==='fairy'&&['pen','port','farm'].includes(building.kind))&&!(player.free_construction&&building.kind==='chief'))throw Object.assign(Error('Amélioration non disponible pour ce type de bâtiment'),{status:409});
   if(level>=5)throw Object.assign(Error('Ce bâtiment est déjà au niveau maximal (5)'),{status:409});
   const ongoing=(await client.query(`SELECT 1 FROM origins_construction_sites
     WHERE player_id=$1 AND x=$2 AND y=$3 AND completed_at IS NULL`,

@@ -1602,12 +1602,16 @@ body{background:#0b1c16}
  <div id="farmSummary" class="building-detail-banner">Sélectionne un champ sur la carte.</div>
  <label for="farmChoose">🌾 Champ à gérer</label>
  <select id="farmChoose" aria-label="Choisir le champ"></select>
+ <label id="farmSlotLabel" for="farmSlot" hidden>Emplacement à cultiver</label>
+ <select id="farmSlot" aria-label="Choisir l’emplacement" hidden></select>
+ <section id="farmUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div id="farmNameControls" class="field-name-controls">
   <label for="farmNameInput">✏️ Nom du champ</label>
   <div class="farm-bar"><input id="farmNameInput" type="text" minlength="2" maxlength="32" placeholder="Ex. Champ de blé du moulin"/><button id="farmRenameButton" type="button" class="primary">Renommer</button></div>
  </div>
  <label for="farmCrop">🌱 Choisir les graines</label>
  <select id="farmCrop" aria-label="Choisir une culture"></select>
+ <img id="farmCropSprite" width="72" height="72" alt="" hidden style="display:block;object-fit:contain;margin:4px 0">
  <div id="farmCropDetails" class="guide">Les saisons et l'arrosage déterminent la pousse.</div>
  <progress id="farmGrowth" max="100" value="0" aria-label="Progression de la culture"></progress>
  <div class="farm-actions">
@@ -1805,7 +1809,7 @@ const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v)
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=.98,camDist=15.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
 let expeditionEndsAt=0;
-let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null,selectedFarmId=null,farmBusy=false;
+let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null,selectedFarmId=null,selectedFarmSlot=1,farmBusy=false;
 let scoutTargets=[],scoutDirectoryLoaded=false,scoutDirectoryOwner=null,scoutBusy=false,scoutRefreshBusy=false;
 let codexSelect=null;
 const buildNames={hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',reservoir:'Réservoir d’eau',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
@@ -1915,7 +1919,7 @@ function showBuildPreview(x,y,kind){
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
-  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire'].includes(kind)?player?.race:'human');
+  structure(kind,lx-15.5,h+.06,ly-15.5,true,['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)?player?.race:'human');
   ghostBuild=worldGroup.children[count]||null;
   if(ghostBuild){
    ghostBuild.userData.previewColor=problem?0x662222:0x16583b;
@@ -3752,6 +3756,7 @@ function ensureBuildingModel(id){
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
+ const fairyFarmLevel=id?.startsWith('fairy_farm_level_');
  const fairyFireLevel=id?.startsWith('fairy_fire_level_');
  const fairyPortLevel=id?.startsWith('fairy_port_level_');
  const fairyBoatLevel=id?.startsWith('fairy_boat_level_');
@@ -3762,7 +3767,7 @@ function ensureBuildingModel(id){
  const fairyGatherLevel=id?.startsWith('fairy_gather_level_');
  if(!id||requestedBuildings.has(id)||neolithicModels.has(id))return;
  requestedBuildings.add(id);
- const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':id;
+ const fallbackId=fairyHutLevel?'fairy_hut':fairyChiefLevel?'fairy_chief':fairyReservoirLevel?'fairy_reservoir':fairyGatherLevel?'fairy_gather':fairyWorkLevel?'fairy_work':fairyStoreLevel?'fairy_store':fairyQuarryLevel?'fairy_quarry':fairyPenLevel?'fairy_pen':fairyPortLevel?'fairy_port':fairyFireLevel?'fairy_fire':fairyFarmLevel?'fairy_farm':id;
  loadWorldAsset('models',id,fairyBoatLevel?null:'./models/'+fallbackId+'.glb',gltf=>{
    const model=gltf.scene;
    const tree=fairyChiefLevel&&gltf.__blenderStaged?model.getObjectByName('ArbreHabitat'):null;
@@ -3773,7 +3778,10 @@ function ensureBuildingModel(id){
    const crystalQuarry=fairyQuarryLevel&&gltf.__blenderStaged?model.getObjectByName('FairyCrystalQuarry'):null;
    const gardenPen=fairyPenLevel&&gltf.__blenderStaged?model.getObjectByName('FairyGardenPen'):null;
    const petalHearth=fairyFireLevel&&gltf.__blenderStaged?model.getObjectByName('FairyPetalHearth'):null;
-   if(petalHearth){
+   if(fairyFarmLevel&&gltf.__blenderStaged){
+    const bounds=new THREE.Box3().setFromObject(model);
+    model.position.y=-bounds.min.y;
+   }else if(petalHearth){
     const bounds=new THREE.Box3().setFromObject(petalHearth);
     const scale=.62;
     model.scale.setScalar(scale);
@@ -3849,7 +3857,7 @@ function ensureBuildingModel(id){
  },error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)});
 }
 function attachGlb(group,kind,race='human',level=1){
- const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire'].includes(kind)
+ const id=blender3DPreview&&race==='fairy'&&['hut','chief','reservoir','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)
   ?'fairy_'+kind+'_level_'+Math.min(5,Math.max(1,Math.trunc(Number(level))||1))
   :raceModelTypes.includes(kind)?((raceIds.includes(race)?race:'human')+'_'+kind):glbNames[kind];
  if(!id)return false;
@@ -4071,6 +4079,29 @@ function farmSoilStructure(group){
  for(const xx of [-.99,.99])addMesh(group,cube,border,xx,.13,0,.075,.12,1.85);
  return group;
 }
+const cropSpriteMaterials=new Map();
+function cropSpritePath(kind){return './art/crops/'+encodeURIComponent(kind)+'.png'}
+function renderFairyCropSprites(field,plots,level){
+ const count=Math.max(1,Math.min(5,Math.trunc(Number(level))||1));
+ const overlay=new THREE.Group();overlay.position.copy(field.position);worldGroup.add(overlay);
+ for(const plot of plots){
+  const crop=config?.fairyCrops?.[plot.crop],slot=Number(plot.slot)||1;
+  if(!crop||slot>count)continue;
+  const fraction=Math.min(1,Math.max(0,Number(plot.progress)/crop.days||0));
+  if(!cropSpriteMaterials.has(plot.crop)){
+   const texture=new THREE.TextureLoader().load(cropSpritePath(plot.crop));
+   texture.colorSpace=THREE.SRGBColorSpace;
+   cropSpriteMaterials.set(plot.crop,new THREE.SpriteMaterial({map:texture,alphaTest:.16,transparent:true}));
+  }
+  for(const z of [-.50,0,.50]){
+   const sprite=new THREE.Sprite(cropSpriteMaterials.get(plot.crop));
+   const size=Math.min(.46,1.14/count)*(.42+.58*fraction);
+   sprite.scale.set(size,size,1);
+   sprite.position.set(-.77+(slot-.50)*1.54/count,.20+size*.40,z);
+   overlay.add(sprite);
+  }
+ }
+}
 function renderSeasonalCrop3D(field,plot,crop){
  if(!plot||!crop)return;
  const progress=Math.max(0,Number(plot.progress)||0);
@@ -4251,7 +4282,10 @@ function structure(kind,x,y,z,own,race='human',level=1){
   if(blender3DPreview){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
   waterReservoirStructure(g,race);return g;
  }
- if(kind==='farm'){farmSoilStructure(g);return g;}
+ if(kind==='farm'){
+  if(blender3DPreview&&race==='fairy'){if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true;}
+  farmSoilStructure(g);return g;
+ }
  if(kind==='store')g.userData.ownLeafStore=own;
  if(glbNames[kind]){ if(attachGlb(g,kind,race,level))return g;g.userData.glbFallback=true; }
  const timber=material(own?0x795335:0x75624e),stone=material(0x858a81),green=material(0x65854d),straw=material(0xb5a56f);
@@ -4614,7 +4648,9 @@ for(const b of chunk.buildings){
  if(own&&b.kind==='farm'){
   const plot=(village?.farmPlots||[]).find(p=>String(p.building_id)===String(b.id));
   const spec=config?.crops?.[plot?.crop];
-  if(plot?.crop&&spec)renderSeasonalCrop3D(model,plot,spec);
+  if(blender3DPreview&&race==='fairy'&&config?.fairyFarmLevels){
+   renderFairyCropSprites(model,(village?.farmPlots||[]).filter(p=>String(p.building_id)===String(b.id)),b.level);
+  }else if(plot?.crop&&spec)renderSeasonalCrop3D(model,plot,spec);
   if(plot?.custom_name)addCompactBuildingLabel(model,plot.custom_name);
  }
  if(own&&b.kind==='pen'){
@@ -5385,12 +5421,13 @@ $('penRenameButton').onclick=async()=>{
  }catch(e){status('⚠️ '+e.message)}
  finally{$('penRenameButton').disabled=false}
 };
-function farmOptions(){return config?.crops||{}}
+function farmOptions(){return (player?.race==='fairy'?config?.fairyCrops:null)||config?.crops||{}}
 function renderFarmPanel(){
  const plots=village?.farmPlots||[],select=$('farmChoose');
+ const fields=[...new Map(plots.map(plot=>[String(plot.building_id),plot])).values()];
  const old=select.value||String(selectedFarmId||'');
  select.replaceChildren();
- for(const plot of plots){
+ for(const plot of fields){
   const option=document.createElement('option');option.value=String(plot.building_id);
   option.textContent='🌱 '+(plot.custom_name||'Champ '+plot.x+', '+plot.y)+(plot.crop?' · '+(farmOptions()[plot.crop]?.icon||'🌿'):'');
   select.append(option);
@@ -5407,12 +5444,29 @@ function renderFarmPanel(){
   option.textContent=c.icon+' '+c.name;seedPicker.append(option);
  }
  if(Object.hasOwn(crops,currentSelection))seedPicker.value=currentSelection;
- const plot=plots.find(p=>String(p.building_id)===String(selectedFarmId));
+ const slots=plots.filter(p=>String(p.building_id)===String(selectedFarmId));
+ const slotPicker=$('farmSlot');
+ slotPicker.replaceChildren();
+ for(const entry of slots){
+  const option=document.createElement('option');
+  option.value=String(entry.slot||1);
+  option.textContent='Emplacement '+option.value+' · '+(crops[entry.crop]?.name||'Libre')+(entry.ready?' ✓':'');
+  slotPicker.append(option);
+ }
+ if(!slots.some(p=>(Number(p.slot)||1)===selectedFarmSlot))selectedFarmSlot=Number(slots[0]?.slot)||1;
+ slotPicker.value=String(selectedFarmSlot);
+ slotPicker.hidden=$('farmSlotLabel').hidden=slots.length<2;
+ slotPicker.disabled=farmBusy;
+ const plot=slots.find(p=>(Number(p.slot)||1)===selectedFarmSlot);
+ renderSelectedBuildingUpgrade(plot?{...plot,id:plot.building_id,kind:'farm'}:null,'farmUpgrade');
  $('farmNameControls').hidden=!plot;
  if(plot&&document.activeElement!==$('farmNameInput'))
   $('farmNameInput').value=plot.custom_name||'';
  $('farmRenameButton').disabled=!plot||farmBusy;
  const chosen=crops[seedPicker.value],planted=crops[plot?.crop];
+ const art=$('farmCropSprite'),artKey=plot?.crop||seedPicker.value;
+ art.hidden=!(plot&&player?.race==='fairy'&&config?.fairyCrops?.[artKey]);
+ if(!art.hidden&&art.dataset.crop!==artKey){art.src=cropSpritePath(artKey);art.dataset.crop=artKey;}
  const researchCropBonus=Number(village?.buildingBonuses?.cropYieldBonus||0);
  const harvestYield=(Number(planted?.yield)||0)+researchCropBonus;
  const chosenYield=(Number(chosen?.yield)||0)+researchCropBonus;
@@ -5470,25 +5524,25 @@ $('farmRenameButton').onclick=async()=>{
  finally{$('farmRenameButton').disabled=false}
 };
 $('farmChoose').onchange=()=>{
- selectedFarmId=Number($('farmChoose').value);
+ selectedFarmId=Number($('farmChoose').value);selectedFarmSlot=1;
  renderFarmPanel();
 };
 $('farmCrop').onchange=renderFarmPanel;
+$('farmSlot').onchange=()=>{selectedFarmSlot=Number($('farmSlot').value)||1;renderFarmPanel()};
 $('farmsQuickOpen').onclick=()=>{
  if(!selectedFarmId)selectedFarmId=Number(village?.farmPlots?.[0]?.building_id)||null;
  showPanel('farmPanel',true);renderFarmPanel();
 };
 async function farmAction(action){
  if(farmBusy||!selectedFarmId)return;
- const plot=(village?.farmPlots||[]).find(p=>String(p.building_id)===String(selectedFarmId));
  if(action==='clear'&&!confirm('Arracher cette culture ? Les semences et le temps de pousse seront perdus.'))return;
  farmBusy=true;renderFarmPanel();
  try{
-  const args={buildingId:Number(selectedFarmId)};
+  const args={buildingId:Number(selectedFarmId),slot:selectedFarmSlot};
   if(action==='plant')args.crop=$('farmCrop').value;
   const result=await call('/api/farms/'+action,'POST',args);
   status(action==='plant'?'🌱 Culture plantée !':
-   action==='water'?'💧 Champ arrosé pour la journée.':
+   action==='water'?'💧 Emplacement arrosé pour la journée.':
    action==='harvest'?'🧺 Récolte réussie : +'+result.food+' nourriture.':'🌿 Champ libéré.');
   await loadVillage();
   if(chunk)await chunkAt(focus.cx,focus.cy);
@@ -5509,6 +5563,7 @@ function openOwnedBuilding(building){
  const title=(buildingIcons[kind]||'🏠')+' '+(buildNames[kind]||kind);
  
  if(kind==='farm'){
+  if(String(selectedFarmId)!==String(building.id))selectedFarmSlot=1;
   selectedFarmId=building.id;
   showPanel('farmPanel',true);
   renderFarmPanel();
@@ -7821,6 +7876,7 @@ function updateConstructionOverview(){
 const upgradeKinds=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard']);
 let activeUpgradeBuildingId=null;
 const upgradeDescriptions={
+ farm:'🌱 +1 emplacement indépendant à planter et récolter par niveau',
  port:'🌿 Ponton et barques des fées évoluent à chaque niveau',
  pen:'🐾 +4 places pour les animaux par niveau',
  hut:'🏠 +1 place de logement par niveau : 3 lits au niveau 1, jusqu’à 7 au niveau 5.',
@@ -7877,7 +7933,7 @@ function renderSelectedBuildingUpgrade(building,targetId='buildingDetailUpgrade'
  target.replaceChildren();
  const item=(village?.buildingLevels||[]).find(b=>String(b.id)===String(building?.id));
  const free=village?.freeConstruction===true;
- if(!building||(!upgradeKinds.has(building.kind)&&!(player?.race==='fairy'&&((building.kind==='pen'&&config?.fairyPenCapacity)||(building.kind==='port'&&config?.fairyPortUpgrades)))&&!(free&&building.kind==='chief'))){target.hidden=true;return}
+ if(!building||(!upgradeKinds.has(building.kind)&&!(player?.race==='fairy'&&((building.kind==='pen'&&config?.fairyPenCapacity)||(building.kind==='port'&&config?.fairyPortUpgrades)||(building.kind==='farm'&&config?.fairyFarmLevels)))&&!(free&&building.kind==='chief'))){target.hidden=true;return}
  target.hidden=false;
  const level=Math.max(1,Math.min(5,Number(item?.level??building.level??1)||1));
  const header=document.createElement('div');header.className='building-upgrade-title';
@@ -7982,7 +8038,7 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
- if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire'].includes(kind)){
+ if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
   const model=template?Promise.resolve(template.clone(true)):
    glbLoader.loadAsync('./blender-staging/models/'+id+'.glb').then(gltf=>gltf.scene);
@@ -8125,9 +8181,9 @@ function updateConstructionPreviewRace(){
   const kind=tile.querySelector('.build-select')?.dataset.mode;
   if(!kind)continue;
   img.dataset.realModel='false';
-  if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire'].includes(kind)){
+  if(blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm'].includes(kind)){
    img.src='./art/fairy-'+kind+'-level-1.png';
-   if(kind==='store'||kind==='quarry'||kind==='pen'||kind==='port'||kind==='fire')img.dataset.realModel='true';
+   if(kind==='store'||kind==='quarry'||kind==='pen'||kind==='port'||kind==='fire'||kind==='farm')img.dataset.realModel='true';
   }else if(window.MO_BUILD_ART)img.src=window.MO_BUILD_ART(kind);
   tile.dataset.previewKind=kind;
  }

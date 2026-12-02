@@ -2876,7 +2876,38 @@ function citizenResidency(person){
 }
 const citizenPortraitCache=new Map();
 let citizenPortraitRenderer=null,citizenPortraitDisabled=false;
-function citizenPortraitKey(p){return (village?.race||'human')+'|'+visualCitizenVariant(p)+'|'+(Number(p.age)<16?'idle':citizenProfession(p.job));}
+function citizenPortraitSeed(p){
+ let h=2166136261;for(const c of String(p.id)){h=Math.imul(h^c.charCodeAt(0),16777619)>>>0}
+ return h;
+}
+function citizenPortraitKey(p){return (village?.race||'human')+'|'+visualCitizenVariant(p)+'|'+(Number(p.age)<16?'idle':citizenProfession(p.job))+'|'+String(p.id);}
+function personalizeCitizenPortrait(subject,p,race){
+ const seed=citizenPortraitSeed(p),pick=(list,salt)=>list[((seed>>>salt)^((seed>>>16)&255))%list.length]??list[seed%list.length];
+ const hair=pick([0x36251f,0x71412c,0xa05a36,0xc79651,0x514035,0x9b8270,0x332d38],0);
+ const cloth=pick([0x895bb2,0x3e8495,0xa55269,0x648e54,0xc18a46,0x575fa0,0x427e68,0x9a624b],7);
+ const wing=pick([0xb4a1ef,0x82d9e3,0xeaa9ce,0xe8c777,0x9fdfa9,0xa5bcf1],13);
+ const skinTone=pick([0xf5dfcc,0xe4c6a9,0xd4ad91,0xf2cab8,0xc7987e],19);
+ const owned=[];
+ subject.traverse(o=>{
+  if(!o.isMesh||!o.material)return;
+  const parents=[];let parent=o;while(parent&&parent!==subject){parents.push(parent.name||'');parent=parent.parent}
+  const convert=mat=>{
+   if(!mat?.color)return mat;
+   const name=(parents.join(' ')+' '+(mat.name||'')).toLowerCase();
+   if(/eye|pupil|teeth|tooth|iris|sclera|mouth|lip|metal|blade|tool|shoe|boot/.test(name))return mat;
+   let color=null,blend=.65;
+   if(/wing|aile/.test(name)){color=wing;blend=.78;}
+   else if(/hair|beard|moustache|brow|cheveu|barbe|tresse/.test(name)){color=hair;blend=.78;}
+   else if(/skin|face|flesh|peau/.test(name)){if(['human','elf','fairy','dwarf'].includes(race)){color=skinTone;blend=.30;}}
+   else if(/outfit|cloth|dress|robe|tunic|coat|shirt|skirt|vest|fabric|garment|cape/.test(name)){color=cloth;blend=.76;}
+   else if(!mat.map){const c=mat.color;if(c.r>.20&&c.b>c.g*1.15&&c.r>c.g*1.05){color=cloth;blend=.65;}}
+   if(color===null)return mat;
+   const clone=mat.clone();clone.color.lerp(new THREE.Color(color),blend);owned.push(clone);return clone;
+  };
+  o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
+ });
+ return owned;
+}
 function makeCitizenPortrait(p){
  const race=village?.race||'human',variant=visualCitizenVariant(p),role=Number(p.age)<16?'idle':citizenProfession(p.job),key=citizenPortraitKey(p);
  if(citizenPortraitCache.has(key))return citizenPortraitCache.get(key);
@@ -2884,10 +2915,11 @@ function makeCitizenPortrait(p){
  const asset=citizenModels.get(race+'_'+variant);
  if(!asset&&race!=='dwarf'){ensureCitizenModel(race,variant);return null;}
  if(!asset&&race==='dwarf'&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
- let subject;
+ let subject,portraitMaterials=[];
  try{
   subject=asset?asset.template.clone(true):makeDwarfCitizen(variant);
   if(asset)applyCitizenOutfit(subject,role);
+  portraitMaterials=personalizeCitizenPortrait(subject,p,race);
   const scene=new THREE.Scene();scene.add(subject);
   scene.add(new THREE.HemisphereLight(0xfff3e5,0x657d77,1.65));
   const light=new THREE.DirectionalLight(0xffe5c4,2.4);light.position.set(3,5,5);scene.add(light);
@@ -2897,14 +2929,14 @@ function makeCitizenPortrait(p){
   const target=new THREE.Vector3(center.x,bounds.min.y+size.y*.72,center.z);
   const span=Math.max(size.y*.64,size.x*.56,.05);
   const camera=new THREE.OrthographicCamera(-span*.5,span*.5,span*.6,-span*.6,.001,Math.max(100,size.length()*10));
-  camera.position.copy(target).add(new THREE.Vector3(size.y*.40,size.y*.12,size.y*2.7));camera.lookAt(target);
+  camera.position.copy(target).add(new THREE.Vector3(size.y*(((citizenPortraitSeed(p)>>>5)%7)-3)*.10,size.y*.12,size.y*2.7));camera.lookAt(target);
   if(!citizenPortraitRenderer){citizenPortraitRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});citizenPortraitRenderer.setSize(256,308,false);citizenPortraitRenderer.toneMapping=THREE.ACESFilmicToneMapping;citizenPortraitRenderer.toneMappingExposure=1.15;citizenPortraitRenderer.setClearColor(0x000000,0);citizenPortraitRenderer.outputColorSpace=THREE.SRGBColorSpace;}
   citizenPortraitRenderer.render(scene,camera);
-  const url=citizenPortraitRenderer.domElement.toDataURL('image/png');citizenPortraitCache.set(key,url);return url;
- }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}
+  const url=citizenPortraitRenderer.domElement.toDataURL('image/png');citizenPortraitCache.set(key,url);if(citizenPortraitCache.size>192)citizenPortraitCache.delete(citizenPortraitCache.keys().next().value);return url;
+ }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}finally{for(const mat of portraitMaterials)mat.dispose();}
 }
 function citizenPortraitNode(p){
- const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];return node;
+ const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];return node;
 }
 function updateCitizenPortraits(){
  if(!village||citizenPortraitDisabled)return;
@@ -8487,7 +8519,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=73').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=74').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

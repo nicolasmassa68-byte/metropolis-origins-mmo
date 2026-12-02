@@ -3922,10 +3922,10 @@ function animateVillagers(){
   }
   // Les habitants se reposent près de leur logement pendant la nuit.
   const asleep=dayPart<.19||dayPart>=.90;
-  // Les habitants restent repérables en 3D pendant le repos ; aucune simulation modifiée.
+  // Sur la carte extérieure, le repos se représente debout près du logement.
   n.model.visible=true;
   const needsAttention=n.needKind==='rest'||n.needKind==='food'||n.needKind==='water';
-  if(asleep){point=n.home;clip=n.model.userData.citizenRace!=='fairy'&&n.actions?.Sleep?'Sleep':'Idle'}
+  if(asleep){point=n.home}
   else if(needsAttention){
    if(n.needKind==='rest'){
     // Repos : le citoyen reste à proximité de son propre logement.
@@ -9086,7 +9086,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=96').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=97').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

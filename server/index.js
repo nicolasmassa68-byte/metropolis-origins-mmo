@@ -655,7 +655,7 @@ async function init(){
 
   // Migration V27 non destructive : âge actualisé au serveur, sans vieillir rétroactivement les tribus V26.
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS city_joined_day INTEGER`);
-  await pool.query(`CREATE OR REPLACE FUNCTION origins_set_citizen_joined_day() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN NEW.city_joined_day := COALESCE(NEW.city_joined_day,NEW.born_day); RETURN NEW; END; $`);
+  await pool.query(`CREATE OR REPLACE FUNCTION origins_set_citizen_joined_day() RETURNS trigger LANGUAGE plpgsql AS $residency$ BEGIN NEW.city_joined_day := COALESCE(NEW.city_joined_day,NEW.born_day); RETURN NEW; END; $residency$`);
   await pool.query(`DROP TRIGGER IF EXISTS origins_citizen_joined_day ON origins_people`);
   await pool.query(`CREATE TRIGGER origins_citizen_joined_day BEFORE INSERT ON origins_people FOR EACH ROW EXECUTE FUNCTION origins_set_citizen_joined_day()`);
   await pool.query('UPDATE origins_people SET city_joined_day=COALESCE(NULLIF(born_day,0),$1) WHERE city_joined_day IS NULL',[worldDay()]);

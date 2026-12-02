@@ -2621,7 +2621,7 @@ function applyGraphics(){
  if(!renderer)return;
  activeGraphics=chosenQuality();
  const dpr=window.devicePixelRatio||1;
- renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?2.35:activeGraphics==='balanced'?2:2.5));
+ renderer.setPixelRatio(Math.min(dpr,activeGraphics==='mobile'?1.5:activeGraphics==='balanced'?2:2.5));
  // On touch devices, disable problematic dynamic shadow maps even when an older quality preset is saved.
  const safeShadows=activeGraphics!=='mobile'&&!matchMedia('(pointer:coarse)').matches;
  renderer.shadowMap.enabled=safeShadows;
@@ -2755,8 +2755,8 @@ function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.We
 scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();let lastSceneFrame=0;(function animate(now=performance.now()){requestAnimationFrame(animate);
    if(document.hidden||$('game').hidden)return;
    const overlayOpen=!$('overview').hidden||Boolean(document.querySelector('#game .bottom .panel.active'));
-   const frameInterval=overlayOpen?1000/15:activeGraphics==='mobile'?1000/40:1000/60;
-   if(now-lastSceneFrame<frameInterval-1)return;lastSceneFrame=now;
+   const frameInterval=overlayOpen?1000/10:activeGraphics==='mobile'?1000/30:1000/60;
+   if(now-lastSceneFrame<frameInterval-1)return;lastSceneFrame=now-((now-lastSceneFrame)%frameInterval);
    // Use the same server-synchronized world clock as the tribe HUD.
    // Keep the map readable at night while giving dawn, daylight and night distinct moods.
    const minuteOfDay=worldMinutesSinceSync()??(Date.now()/1800000*1440%1440);

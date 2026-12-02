@@ -1167,7 +1167,7 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
   await client.query(`INSERT INTO origins_people
     (player_id,name,age,job,born_day,aged_at_day,sex,rename_allowed)
     VALUES ($1,'Ada',24,'explorateur',$2,$2,'F',TRUE),
-           ($1,'Noé',26,'bûcheron',$2,$2,'M',TRUE)`,[player.id,worldDay()]);
+           ($1,'Noé',26,'savant',$2,$2,'M',TRUE)`,[player.id,worldDay()]);
   await client.query('UPDATE origins_accounts SET player_id=$2 WHERE id=$1',[account.id,player.id]);
   await client.query('COMMIT');
   res.json({ok:true,player,accountPreserved:true,message:'Nouvelle tribu créée avec deux fondateurs'});
@@ -1536,7 +1536,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     await client.query('UPDATE origins_players SET stone=50,wood=50,food=70 WHERE id=$1',[p.id]);
     await client.query(`UPDATE origins_players SET last_day=$2 WHERE id=$1`,[p.id,worldDay()]);
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
-      ($1,'Ada',24,'explorateur',$2,$2,'F'),($1,'Noé',26,'bûcheron',$2,$2,'M')`,[p.id,worldDay()]);
+      ($1,'Ada',24,'explorateur',$2,$2,'F'),($1,'Noé',26,'savant',$2,$2,'M')`,[p.id,worldDay()]);
     await client.query('COMMIT');
     res.status(201).json({token,player:p,worldSize:WORLD});
   }catch(e){await client.query('ROLLBACK');console.error(e);res.status(500).json({error:'Erreur serveur'})}finally{client.release()}

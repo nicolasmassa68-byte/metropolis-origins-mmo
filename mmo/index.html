@@ -1448,6 +1448,7 @@ body{background:#0b1c16}
  document.addEventListener('wheel',e=>{if((e.ctrlKey||e.metaKey)&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
 })();
 </script>
+<style>#game #people .citizen-nearby-mission{width:100%;min-height:44px;text-align:center;white-space:normal}#game #people .citizen-nearby-mission:disabled{opacity:.48}</style>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="worldMapHint">Vert : exploré · Noir : inconnu · Doré : village · Clique pour te déplacer</div><button id="worldMapClose" type="button">Fermer la carte</button></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
@@ -7419,6 +7420,30 @@ async function loadVillage(){
   const professionRow=document.createElement('div');professionRow.className='person-profession-row';
   professionRow.append(job,infoButton('job',p.job));
   const seniority=document.createElement('small');seniority.textContent='⌛ Ancienneté : '+citizenResidency(p);row.append(info,seniority,professionRow);
+  const missionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
+  if(missionKind){
+   const mission=document.createElement('button');mission.type='button';mission.className='primary citizen-nearby-mission';
+   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
+   mission.disabled=!citizenMatchesFilter(p,'available');
+   if(mission.disabled)mission.title='Habitant indisponible';
+   mission.onclick=async()=>{
+    mission.disabled=true;
+    try{
+     if(missionKind==='explore'){
+      const tile=nearestFrontier();
+      if(!tile)throw Error('Aucune parcelle terrestre inconnue proche dans ce secteur. Déplace la carte.');
+      const result=await call('/api/explore','POST',{x:tile.x,y:tile.y,personId:Number(p.id),horseId:null});
+      status('🧭 '+(result.expedition?.person_name||p.name)+' part explorer la parcelle '+tile.x+', '+tile.y+'.');
+     }else{
+      const result=await call('/api/harvest','POST',{workerId:Number(p.id),nearest:true});
+      status(result.message||p.name+' part en mission.');
+     }
+     await loadVillage();
+    }catch(e){status('⚠️ '+e.message);mission.disabled=false}
+   };
+   row.append(mission);
+  }
+
   if(currentSite){
    const busy=document.createElement('div');busy.className='profession-skill';
    busy.textContent='👷 En construction : '+(buildNames[currentSite.kind]||currentSite.kind)
@@ -8690,7 +8715,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=79').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=80').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

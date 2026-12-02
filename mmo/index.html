@@ -5081,8 +5081,8 @@ for(const b of chunk.buildings){
   const target=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({
    transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:THREE.DoubleSide
   }));
-  target.position.set(lx-15.5,h+1.15,ly-15.5);
-  target.scale.set(Math.max(.65,fw*.93),2.4,Math.max(.5,fd*.93));
+  target.position.set(lx-15.5,h+.35,ly-15.5);
+  target.scale.set(Math.min(.64,fw*.65),.7,Math.min(.64,fd*.65));
   target.userData.buildingPos={x:Number(b.x),y:Number(b.y)};
   worldGroup.add(target);buildingRayTargets.push(target);
  }

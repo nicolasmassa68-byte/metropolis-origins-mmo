@@ -3792,8 +3792,9 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>Math.hypot(q.x-x,q.y-y)<=8 && (terrain(q.x,q.y)==='water'||Math.abs(q.x-x)+Math.abs(q.y-y)<=3));
       if(!reachable)throw Object.assign(Error('La destination maritime doit être proche d’une côte ou mer déjà explorée (8 cases)'),{status:403});
     }else{
-      const known=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=2 AND ABS(y-$3)<=2',[p.id,x,y])).rows;
-      if(!known.length)throw Object.assign(Error('Explore une zone voisine du territoire découvert'),{status:403});
+      // Reconnaissance à distance : une destination terrestre peut être isolée du territoire connu.
+      // Le trajet reste calculé depuis le village et le brouillard n'est levé qu'au retour.
+      if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination terrestre trop éloignée : portée de 128 parcelles depuis le village'),{status:403});
     }
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});
@@ -3819,7 +3820,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     // Chaque expédition utilise la compétence de son propre guide.
     const speedBonus=guide.job==='explorateur'?Math.min(.55,.22+.04*(level-1)):0;
     const distance=Math.max(1,Math.ceil(Math.hypot(x-p.x,y-p.y)));
-    const baseLeg=Math.max(60*1000,Math.min(20*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
+    const baseLeg=Math.max(60*1000,Math.min(120*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
     if(horse&&terrain(x,y)==='water')throw Object.assign(Error('🐎 Les chevaux ne peuvent pas explorer une parcelle aquatique, même près d’une rive'),{status:409});
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
     const eachLeg=Math.max(30000,Math.round(baseLeg*(1-speedBonus)*(1-horsebackBonus)));

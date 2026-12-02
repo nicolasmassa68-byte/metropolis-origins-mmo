@@ -2908,6 +2908,50 @@ function personalizeCitizenPortrait(subject,p,race){
  });
  return owned;
 }
+// Portrait-only morphology: clone transforms, never edit shared model geometry.
+function varyCitizenPortraitMorphology(subject,p,race){
+ const seed=citizenPortraitSeed(p),variant=(shift,n)=>(seed>>>shift)%n;
+ const faceWidths=[.91,.96,1,1.05,1.10],faceHeights=[.94,1,1.05];
+ const hairWidths=[.90,1,1.12,1.03],hairHeights=[.82,1,1.17,1.28];
+ const chosen=new Set();
+ const classify=o=>{
+  const n=String(o.name||'').toLowerCase();
+  if(/outfit|wing|aile|tool|armature|skeleton|joint|bone/.test(n)||o.isBone||o.isSkinnedMesh)return '';
+  if(/hair|cheveu|coiffure|ponytail|braid|tresse|fringe|bangs/.test(n))return 'hair';
+  if(/beard|barbe|moustache|mustache/.test(n))return 'beard';
+  if(/^(head|face|visage|tete|tête)([_. -]|$)/.test(n))return 'face';
+  return '';
+ };
+ subject.traverse(o=>{
+  const kind=classify(o);if(!kind)return;
+  for(let parent=o.parent;parent&&parent!==subject;parent=parent.parent)if(chosen.has(parent))return;
+  // Do not transform a rig or a container with skeletal descendants.
+  let rigged=false;o.traverse(c=>{if(c.isBone||c.isSkinnedMesh)rigged=true});if(rigged)return;
+  chosen.add(o);
+  if(kind==='hair'){o.scale.x*=hairWidths[variant(3,4)];o.scale.y*=hairHeights[variant(8,4)];o.scale.z*=hairWidths[variant(11,4)];}
+  if(kind==='beard'&&Number(p.age)>=16){o.scale.x*=[.82,1,1.12][variant(4,3)];o.scale.y*=[.72,1,1.24][variant(15,3)];}
+  if(kind==='face'){o.scale.x*=faceWidths[variant(17,5)];o.scale.y*=faceHeights[variant(22,3)];}
+ });
+ // Discreet sculpted accessories for compatible non-draconic characters.
+ // Use the detected face mesh bounds, not guessed whole-body coordinates.
+ if(race==='dragon')return [];
+ let face=null;subject.traverse(o=>{if(!face&&classify(o)==='face'&&o.isMesh&&!o.isSkinnedMesh)face=o});
+ if(!face)return [];
+ subject.updateMatrixWorld(true);
+ const b=new THREE.Box3().setFromObject(face),v=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());
+ if(v.y<=.001||v.x<=.001)return [];
+ const owned=[];
+ if(race==='fairy'&&variant(9,3)!==0){
+  const flower=new THREE.Group(),radius=v.x*.075;
+  const petal=new THREE.MeshStandardMaterial({color:[0xf8c3d9,0xc3b3fa,0xffdb88,0xe9f3de][variant(12,4)],roughness:.65});
+  const gold=new THREE.MeshStandardMaterial({color:0xe9bb59,roughness:.55});
+  const geo=new THREE.SphereGeometry(radius,12,8);owned.push(petal,gold,geo);
+  for(let i=0;i<5;i++){const a=i*Math.PI*2/5,m=new THREE.Mesh(geo,petal);m.position.set(Math.cos(a)*radius,Math.sin(a)*radius,0);m.scale.set(.9,.9,.45);flower.add(m)}
+  const middle=new THREE.Mesh(geo,gold);middle.scale.set(.58,.58,.55);middle.position.z=radius*.4;flower.add(middle);
+  flower.position.copy(subject.worldToLocal(new THREE.Vector3(c.x+v.x*.43,c.y+v.y*.35,b.max.z)));subject.add(flower);
+ }
+ return owned;
+}
 function makeCitizenPortrait(p){
  const race=village?.race||'human',variant=visualCitizenVariant(p),role=Number(p.age)<16?'idle':citizenProfession(p.job),key=citizenPortraitKey(p);
  if(citizenPortraitCache.has(key))return citizenPortraitCache.get(key);
@@ -2915,11 +2959,12 @@ function makeCitizenPortrait(p){
  const asset=citizenModels.get(race+'_'+variant);
  if(!asset&&race!=='dwarf'){ensureCitizenModel(race,variant);return null;}
  if(!asset&&race==='dwarf'&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
- let subject,portraitMaterials=[];
+ let subject,portraitMaterials=[],portraitMorphology=[];
  try{
   subject=asset?asset.template.clone(true):makeDwarfCitizen(variant);
   if(asset)applyCitizenOutfit(subject,role);
   portraitMaterials=personalizeCitizenPortrait(subject,p,race);
+  portraitMorphology=varyCitizenPortraitMorphology(subject,p,race);
   const scene=new THREE.Scene();scene.add(subject);
   scene.add(new THREE.HemisphereLight(0xfff3e5,0x657d77,1.65));
   const light=new THREE.DirectionalLight(0xffe5c4,2.4);light.position.set(3,5,5);scene.add(light);
@@ -2933,7 +2978,7 @@ function makeCitizenPortrait(p){
   if(!citizenPortraitRenderer){citizenPortraitRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});citizenPortraitRenderer.setSize(256,308,false);citizenPortraitRenderer.toneMapping=THREE.ACESFilmicToneMapping;citizenPortraitRenderer.toneMappingExposure=1.15;citizenPortraitRenderer.setClearColor(0x000000,0);citizenPortraitRenderer.outputColorSpace=THREE.SRGBColorSpace;}
   citizenPortraitRenderer.render(scene,camera);
   const url=citizenPortraitRenderer.domElement.toDataURL('image/png');citizenPortraitCache.set(key,url);if(citizenPortraitCache.size>192)citizenPortraitCache.delete(citizenPortraitCache.keys().next().value);return url;
- }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}finally{for(const mat of portraitMaterials)mat.dispose();}
+ }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}finally{for(const mat of portraitMaterials)mat.dispose();for(const resource of portraitMorphology)resource.dispose();}
 }
 function citizenPortraitNode(p){
  const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];return node;
@@ -8519,7 +8564,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=74').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=75').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

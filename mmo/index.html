@@ -7546,7 +7546,7 @@ async function loadVillage(){
     for(const entry of others){const line=document.createElement('p');line.textContent=entry.job+' · Niveau '+entry.level+' · '+entry.xp+' XP';history.append(line)}
     caption.append(history);
    }
-   row.append(caption);
+   row.insertBefore(caption,basicHeading);
   }
   if(inTraining){const training=document.createElement('div');training.className='need-badges';training.textContent=`📚 Formation : ${p.training_job} · encore ${p.training_until_day-village.world.day} jour(s) · indisponible, production suspendue`;row.append(training)}
 

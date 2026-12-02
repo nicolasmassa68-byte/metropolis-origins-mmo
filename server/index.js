@@ -121,7 +121,7 @@ function worldClock(){
   minuteOfDay:Math.min(1439,Math.floor(((elapsed%DAY_MS)/DAY_MS)*1440)),
   dayLengthMs:DAY_MS,serverTimeMs:now};
 }
-const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau'];
+const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur'];
 const CULTURES=Object.freeze({
  human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
  dwarf:{label:'Nains',specialty:'mineur des profondeurs',resource:'stone',specialtyOutput:3,passiveJob:'tailleur de pierre',passiveResource:'stone'},
@@ -647,6 +647,7 @@ async function init(){
 
   // Migration V27 non destructive : âge actualisé au serveur, sans vieillir rétroactivement les tribus V26.
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS city_joined_day INTEGER`);
+  await pool.query('UPDATE origins_people SET city_joined_day=$1 WHERE city_joined_day IS NULL',[worldDay()]);
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS aged_at_day INTEGER`);
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
   // V28 : migrations additives, sauvegardes V27 préservées.
@@ -2866,13 +2867,15 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
       throw Object.assign(Error('Cet habitant est en mission d’éclaireur : attends son retour'),{status:409});
     if((await client.query("SELECT 1 FROM origins_caravans WHERE courier_id=$1 AND sender_id=$2 AND status<>'completed'",[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
+    if(job==='colonisateur' && worldDay()-Number(person.city_joined_day??person.born_day)<COLONIZER_RESIDENCY_DAYS)throw Object.assign(Error('Le colonisateur doit vivre dans sa ville depuis au moins 30 jours de jeu'),{status:409});
     await requireDiscoveredTech(client,req.player.id,job,JOB_RESEARCH);
      if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
-    const until=job==='sans métier'?null:worldDay()+TRAINING_DAYS;
+    const trainingDays=job==='colonisateur'?COLONIZER_TRAINING_DAYS:TRAINING_DAYS;
+    const until=job==='sans métier'?null:worldDay()+trainingDays;
     const r=(await client.query('UPDATE origins_people SET job=$1,training_job=$2,training_until_day=$3 WHERE id=$4 RETURNING id,name,job,training_job,training_until_day',['sans métier',until?job:null,until,id])).rows[0];
-    await client.query('COMMIT');res.json({person:r,training_days:until?TRAINING_DAYS:0});
+    await client.query('COMMIT');res.json({person:r,training_days:until?trainingDays:0});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur affectation'})}finally{client.release()}
 });
 // V54 : les naissances se produisent automatiquement. L'ancien endpoint est fermé.

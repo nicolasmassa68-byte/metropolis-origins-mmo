@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Blender procedural asset factory",
-  "count": 192,
+  "count": 198,
   "assets": {
     "models/human_citizen_male.glb": {
       "bytes": 366272,
@@ -793,6 +793,42 @@
       "bytes": 142444,
       "meshes": 16,
       "materials": 6,
+      "animations": 0
+    },
+    "animals/village_rabbit.glb": {
+      "bytes": 29412,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "animals/village_pig.glb": {
+      "bytes": 43204,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "animals/village_cow.glb": {
+      "bytes": 55872,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "animals/village_bull.glb": {
+      "bytes": 42380,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "animals/village_horse.glb": {
+      "bytes": 77212,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "animals/village_unicorn.glb": {
+      "bytes": 103360,
+      "meshes": 1,
+      "materials": 1,
       "animations": 0
     },
     "environment/water_tile.glb": {

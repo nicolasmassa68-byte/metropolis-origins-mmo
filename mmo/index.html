@@ -1822,12 +1822,12 @@ function codexOpen(category,key){
   fact('Réserve actuelle',String(village?.resources?.[key]??'–'));fact('Simulation','Calculée et sauvegardée sur le serveur');
  }else if(category==='animal'){
   title.textContent='🐾 '+key;
-  p(key==='cheval'?'🐎 Cheval sauvage trouvé lors des expéditions terrestres. Apprivoisement possible à partir du niveau 3 du métier éleveur (6 nourritures et 4 eaux), puis vie en enclos.':
+  p(key==='cheval'?mountIcon()+' '+(player?.race==='fairy'?'Licorne sauvage rencontrée':'Cheval sauvage rencontré')+' lors des expéditions terrestres. Apprivoisement possible à partir du niveau 3 du métier éleveur (6 nourritures et 4 eaux), puis vie en enclos.':
      'Animal du village. Les besoins en nourriture, eau et santé sont calculés au fil des jours de jeu.');
   fact('Reproduction','Mâle + femelle adultes de même espèce, en bonne santé, enclos commun et éleveur actif');
   if(key==='cheval'){
    fact('Maturité','Poulain adulte après 15 jours de jeu. Gestation : 12 jours.');
-   fact('Expéditions','−35 % sur les trajets terrestres avec un cheval disponible, jamais en mer.');
+   fact('Expéditions','−35 % sur les trajets terrestres avec une monture disponible, jamais en mer.');
    fact('Convois','−35 % sur l’aller et le retour. Limite de 50 ressources avant l’ajout futur des calèches.');
   }
   fact('Soin manuel','Coûte 3 nourritures + 2 eaux : +25 faim, +25 soif, +12 santé');
@@ -2147,7 +2147,7 @@ function renderTradeRoutes(){
  fill('routeTarget',known,'Choisir une tribu',t=>'🏘️ '+t.name);
  fill('routeCourier',(village.people||[]).filter(p=>Number(p.age)>=16),'Choisir un habitant',p=>'🚶 '+p.name);
  fill('routeCart',village.carts||[],'Sans chariot (max. 50)',t=>'🛞 Chariot #'+t.id);
- fill('routeHorse',(village.animals||[]).filter(a=>a.species==='cheval'),'Sans cheval',a=>'🐎 Cheval #'+a.id);
+ fill('routeHorse',(village.animals||[]).filter(a=>a.species==='cheval'),'Sans monture',a=>mountIcon()+' '+mountName()+' #'+a.id);
  $('tradeRoutesCount').textContent=routes.length+'/8';
  const max=$('routeCart').value?150:50;
  $('routeAmount').max=String(max);
@@ -2265,7 +2265,7 @@ function renderCommercePanel(){
   title.textContent=(c.kind==='gift'?'🎁 Don':'🤝 Échange')+' vers '+(c.target_name||'Tribu disparue');
   card.append(title);
   const detail=document.createElement('small');
-  detail.textContent=(c.cart_id?'🛞 Chariot attelé':c.horse_id?'🐎 À cheval':'🚶 À pied')+
+  detail.textContent=(c.cart_id?'🛞 Chariot attelé':c.horse_id?mountedLabel():'🚶 À pied')+
     ' · '+(c.courier_name||'Transporteur')+' · '+c.offered_amount+
     ' '+(tradeResourceLabels[c.offered_kind]||c.offered_kind)+
     (c.kind==='trade'?' contre '+c.requested_amount+' '+(tradeResourceLabels[c.requested_kind]||c.requested_kind):'');
@@ -2301,7 +2301,7 @@ $('tradeSend').onclick=async()=>{
   offeredAmount:Number($('tradeOfferedAmount').value),
   requestedKind:$('tradeWantedKind').value,requestedAmount:Number($('tradeWantedAmount').value)};
  const target=(village.knownTribes||[]).find(t=>String(t.id)===String(data.targetId));
- const confirmText=($('tradeCart').value?'🛞 Chariot attelé : 150 unités max. (−25 % de trajet).\n':$('tradeHorse').value?'🐎 Transport à cheval (−35 % de trajet).\n':'')+'Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
+ const confirmText=($('tradeCart').value?'🛞 Chariot attelé : 150 unités max. (−25 % de trajet).\n':$('tradeHorse').value?mountedLabel()+' (−35 % de trajet).\n':'')+'Envoyer '+data.offeredAmount+' '+(tradeResourceLabels[data.offeredKind]||data.offeredKind)+
    ' vers '+(target?.name||'la tribu')+
    (data.kind==='trade'?' en demandant '+data.requestedAmount+' '+(tradeResourceLabels[data.requestedKind]||data.requestedKind):' en don')+
    ' ? Le chargement sera déduit immédiatement de ta réserve.';
@@ -2336,12 +2336,12 @@ function refreshHorseSelect(id,walkingLabel){
  const walking=document.createElement('option');walking.value='';walking.textContent=walkingLabel;select.append(walking);
  for(const horse of availableHorses()){
   const opt=document.createElement('option');opt.value=String(horse.id);
-  opt.textContent='🐎 '+(horse.name||'Cheval n°'+horse.id)+' · santé '+horse.health+' %';
+  opt.textContent=mountIcon()+' '+(horse.name||mountName()+' n°'+horse.id)+' · santé '+horse.health+' %';
   select.append(opt);
  }
  if([...select.options].some(o=>o.value===old))select.value=old;
  select.disabled=select.options.length===1;
- select.title=select.disabled?'Aucun cheval adulte libre et en bonne santé.':'+35 % de vitesse sur la distance parcourue';
+ select.title=select.disabled?'Aucune monture adulte libre et en bonne santé.':'+35 % de vitesse sur la distance parcourue';
 }
 
 function activeExpeditions(){return village?.expeditions||[]}
@@ -2398,7 +2398,7 @@ function tripView(trips){
   const phase=Date.now()<start+out?'🚶 Aller':Date.now()<start+out+stay?'🔎 Exploration':
    Date.now()<finish?'🏠 Retour':'✅ Terminé';
   const p=document.createElement('p');p.className='note';
-  p.textContent=phase+' · '+(e.horse_id?'🐎 À cheval':'👣 À pied')+' · '+(e.person_name||'Habitant')+
+  p.textContent=phase+' · '+(e.horse_id?mountedLabel():'👣 À pied')+' · '+(e.person_name||'Habitant')+
     ' · parcelle '+e.x+', '+e.y+' · '+timeLabel(remaining)+' restantes';
   b.append(p);
  }
@@ -2521,7 +2521,7 @@ function animateEnvironment(dt){
 /* V62.14 — Convois visibles : lecture seule des transports et des horodatages serveur.
    Aucun déplacement de ressources ou changement de sauvegarde côté client. */
 let caravanVisualGroup=null,caravanVisuals=[];
-function makeCaravanVisual(hasHorse){
+function makeCaravanVisual(hasHorse,race=player?.race){
  const g=new THREE.Group(),wood=new THREE.MeshStandardMaterial({color:0x80532f,roughness:.92}),
    rim=new THREE.MeshStandardMaterial({color:0x493729,roughness:.98}),
    cloth=new THREE.MeshStandardMaterial({color:0xc2a878,roughness:.9});
@@ -2538,11 +2538,13 @@ function makeCaravanVisual(hasHorse){
  for(const z of [-.24,.24])box(.075,.35,.075,0,.53,z,wood);
  box(.45,.23,.55,0,.53,0,cloth);
  if(hasHorse){
-  if(blender3DPreview)ensureAnimalWorldModel('horse');
-  const template=blender3DPreview?animalWorldModels.get('horse'):null;
+  const mount=herdAssetKind('cheval',race);
+  if(blender3DPreview)ensureAnimalWorldModel(mount);
+  const template=blender3DPreview?animalWorldModels.get(mount):null;
   if(template){
    const horse=template.clone(true);horse.scale.setScalar(.32);
-   horse.position.set(0,.10,-.84);horse.rotation.y=Math.PI;g.add(horse);
+   horse.position.set(0,.10,-.84);horse.rotation.y=Math.PI;
+   horse.traverse(node=>{node.userData.sharedAnimalAsset=true});g.add(horse);
   }else{
 
   const horse=new THREE.Group();
@@ -2581,6 +2583,7 @@ function caravanLocation(c,now){
 function syncCaravanVisuals(){
  if(caravanVisualGroup?.parent)caravanVisualGroup.parent.remove(caravanVisualGroup);
  for(const visual of caravanVisuals)visual.group.traverse(obj=>{
+  if(obj.userData.sharedAnimalAsset)return;
   obj.geometry?.dispose();if(obj.material&&!Array.isArray(obj.material))obj.material.dispose();
  });
  caravanVisuals=[];
@@ -3432,8 +3435,8 @@ function spawnAnimals(){
   const lx=p.x-chunk.cx*32,lz=p.y-chunk.cy*32;
   if(lx<0||lx>=32||lz<0||lz>=32)continue;
   const group=new THREE.Group(),t=a.species==='lapin'?.42:a.species==='cochon'?.74:a.species==='taureau'?1.17:a.species==='cheval'?1.12:1.05;
-  const col=a.species==='lapin'?0xc2a788:a.species==='cochon'?0x9c725a:a.species==='taureau'?0x755a41:a.species==='cheval'?0x855634:0xb9ad8d;
-  const assetKind=animalAssetKinds[a.species]||null;
+  const col=a.species==='lapin'?0xc2a788:a.species==='cochon'?0x9c725a:a.species==='taureau'?0x755a41:a.species==='cheval'?(player.race==='fairy'?0xe8def0:0x855634):0xb9ad8d;
+  const assetKind=herdAssetKind(a.species,player.race);
   if(assetKind)ensureAnimalWorldModel(assetKind);
   const animalAsset=assetKind&&blender3DPreview?animalWorldModels.get(assetKind):null;
   if(animalAsset){
@@ -3449,6 +3452,7 @@ function spawnAnimals(){
   }
   if(a.species==='vache')addMesh(group,new THREE.SphereGeometry(.16,6,5),material(0xd8a8a0),0,.22,-.1,1,.55,.95);
   if(a.species==='cheval'){
+   if(player.race==='fairy')addMesh(group,new THREE.ConeGeometry(.079,.34,7),material(0xffce73),0,1.52,.46).rotation.x=.34;
    // Silhouette équine : tête avancée, encolure haute, crinière et longue queue.
    addMesh(group,cylinder,material(col),0,.90,.34,.19,.64,.20).rotation.x=.20;
    addMesh(group,new THREE.SphereGeometry(.22,8,7),material(col),0,1.19,.47,.96,1.08,.90);
@@ -3563,6 +3567,14 @@ function ensureCitizenModel(race,variant){
 const animalAssetKinds={'lapin':'rabbit','cerf':'deer','sanglier':'boar','loup':'wolf',
  'cochon':'boar','vache':'cow','taureau':'bull','cheval':'horse','mouton':'sheep',
  'chèvre':'goat','chevre':'goat','poule':'chicken'};
+const villageAnimalKinds={lapin:'village_rabbit',cochon:'village_pig',vache:'village_cow',taureau:'village_bull',cheval:'village_horse'};
+function herdAssetKind(species,race){
+ if(species==='cheval'&&race==='fairy')return 'village_unicorn';
+ return villageAnimalKinds[species]||animalAssetKinds[species]||null;
+}
+function mountName(){return player?.race==='fairy'?'Licorne':'Cheval'}
+function mountIcon(){return player?.race==='fairy'?'🦄':'🐎'}
+function mountedLabel(){return player?.race==='fairy'?'🦄 Sur une licorne':'🐎 À cheval'}
 const animalWorldModels=new Map(),animalWorldLoading=new Set(),animalWorldFailed=new Set();
 function ensureAnimalWorldModel(kind){
  if(!blender3DPreview||!kind||animalWorldModels.has(kind)||animalWorldLoading.has(kind)||animalWorldFailed.has(kind))return;
@@ -5294,7 +5306,7 @@ function renderEnclosureFocus(){
  $('penNameControls').hidden=false;
  if(document.activeElement!==$('penNameInput'))$('penNameInput').value=pen.custom_name||'';
  const residents=(village?.animals||[]).filter(a=>String(a.pen_building_id)===String(pen.id));
- const names=residents.map(a=>(a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':a.species==='taureau'?'🐂':'🐄')+' '+(a.name||a.species)).join(', ');
+ const names=residents.map(a=>(a.species==='lapin'?'🐇':a.species==='cochon'?'🐖':a.species==='taureau'?'🐂':'🐄')+' '+(a.name||(a.species==='cheval'?mountName().toLowerCase():a.species))).join(', ');
  info.hidden=false;info.textContent='🐖 '+(pen.custom_name||'Enclos')+' · Parcelle '+pen.x+', '+pen.y
   +' · '+residents.length+'/'+(pen.capacity??8)+' animaux'
   +'\n'+(names||'Aucun animal dans cet enclos. Utilise les listes ci-dessous pour en ajouter.')
@@ -5599,7 +5611,7 @@ async function launchExpedition(x,y){
   const response=await call('/api/explore','POST',{x,y,personId,horseId});
   tripView([...activeExpeditions(),response.expedition]);
   clearTileSelection();
-  status((response.horsebackBonus?'🐎 ':'🧭 ')+(response.expedition?.person_name||'Un habitant')+' part explorer'+(response.speedBonus?' · bonus explorateur : −'+Math.round(response.speedBonus*100)+' %':'')+(response.horsebackBonus?' · cheval : −35 % sur le trajet terrestre':'')+' ; aller, exploration puis retour.');
+  status((response.horsebackBonus?'🐎 ':'🧭 ')+(response.expedition?.person_name||'Un habitant')+' part explorer'+(response.speedBonus?' · bonus explorateur : −'+Math.round(response.speedBonus*100)+' %':'')+(response.horsebackBonus?' · '+mountName().toLowerCase()+' : −35 % sur le trajet terrestre':'')+' ; aller, exploration puis retour.');
   await chunkAt(focus.cx,focus.cy);
   await loadVillage();
  }catch(e){status('⚠️ '+e.message)}
@@ -6207,7 +6219,7 @@ function renderTribeStatistics(){
   ['Faim moyenne',a.averageHunger===null?'—':statFormat(a.averageHunger)+' %'],
   ['Soif moyenne',a.averageThirst===null?'—':statFormat(a.averageThirst)+' %']
  ]);
- const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches',taureau:'🐂 Taureaux',cheval:'🐎 Chevaux'};
+ const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches',taureau:'🐂 Taureaux',cheval:mountIcon()+' '+(player?.race==='fairy'?'Licornes':'Chevaux')};
  for(const t of a.species||[])
   statsRow(herd,animalNames[t.species]||t.species,
    statFormat(t.count)+' · ♂'+statFormat(t.males)+' ♀'+statFormat(t.females)+
@@ -6538,7 +6550,7 @@ async function loadVillage(){
  herdSummary.replaceChildren();
  const filterBar=document.createElement('div');filterBar.className='livestock-filter-bar';
  for(const [key,icon,title] of [
-  ['all','🐾','Tous'],['lapin','🐇','Lapins'],['cochon','🐖','Cochons'],['vache','🐄','Vaches'],['taureau','🐂','Taureaux'],['cheval','🐎','Chevaux']
+  ['all','🐾','Tous'],['lapin','🐇','Lapins'],['cochon','🐖','Cochons'],['vache','🐄','Vaches'],['taureau','🐂','Taureaux'],['cheval',mountIcon(),player?.race==='fairy'?'Licornes':'Chevaux']
  ]){
   const btn=document.createElement('button');btn.type='button';
   btn.className='livestock-filter'+(herdSelectedSpecies===key?' active':'');
@@ -6600,9 +6612,9 @@ async function loadVillage(){
  for(const e of pending){
   const box=document.createElement('div');box.className='guide';
   const info=document.createElement('strong');
-  info.textContent=`🐾 Découverte : ${e.species} ${e.sex==='M'?'mâle':'femelle'} · biome : ${e.biome||'inconnu'}`;
+  info.textContent=`🐾 Découverte : ${e.species==='cheval'?mountName().toLowerCase():e.species} ${e.sex==='M'?'mâle':'femelle'} · biome : ${e.biome||'inconnu'}`;
   box.append(info);
-  const target=document.createElement('select');target.setAttribute('aria-label','Enclos pour '+e.species);
+  const target=document.createElement('select');target.setAttribute('aria-label','Enclos pour '+(e.species==='cheval'?mountName().toLowerCase():e.species));
   const canKeep=fillEnclosureOptions(target,null,true);
   const isHorse=e.species==='cheval';
   const tamingLevel=Number(village.horseTaming?.requiredLevel)||3;
@@ -6619,7 +6631,7 @@ async function loadVillage(){
   }
   if(canKeep){const caption=document.createElement('label');caption.textContent='🏡 Enclos de destination';caption.append(target);box.append(caption)}
   const actions=document.createElement('div');actions.className='bar';
-  for(const [choice,label] of [['garder',isHorse?'🐎 Apprivoiser le cheval':'🏡 Ramener vivant'],['abattre','🍖 Nourriture immédiate']]){
+  for(const [choice,label] of [['garder',isHorse?mountIcon()+' Apprivoiser '+(player?.race==='fairy'?'la licorne':'le cheval'):'🏡 Ramener vivant'],['abattre','🍖 Nourriture immédiate']]){
    const btn=document.createElement('button');btn.textContent=label;
    if(choice==='garder'&&(!canKeep||(isHorse&&!tameReady)))btn.disabled=true;
    btn.onclick=async()=>{
@@ -6637,8 +6649,8 @@ async function loadVillage(){
  updateTrapEnclosure();
 
  const herd=$('animalHerd');herd.replaceChildren();
- const animalIcons={lapin:'🐇',cochon:'🐖',vache:'🐄',taureau:'🐂',cheval:'🐎'};
- const animalNames={lapin:'Lapin',cochon:'Cochon',vache:'Vache',taureau:'Taureau',cheval:'Cheval'};
+ const animalIcons={lapin:'🐇',cochon:'🐖',vache:'🐄',taureau:'🐂',cheval:mountIcon()};
+ const animalNames={lapin:'Lapin',cochon:'Cochon',vache:'Vache',taureau:'Taureau',cheval:mountName()};
  const slaughterYields=village.slaughterYields||{lapin:8,cochon:28,vache:40,taureau:45,cheval:35};
  const registry=village.animalRegistry||[];
  const byId=new Map(registry.map(node=>[String(node.animal_id),node]));
@@ -6674,7 +6686,7 @@ async function loadVillage(){
   const penLabel=document.createElement('label');penLabel.className='animal-pen-choice';
   const penTitle=document.createElement('span');penTitle.textContent='🏡 Enclos affecté';
   const selector=document.createElement('select');
-  selector.setAttribute('aria-label','Enclos de '+a.species+' n°'+a.id);
+  selector.setAttribute('aria-label','Enclos de '+(a.species==='cheval'?mountName().toLowerCase():a.species)+' n°'+a.id);
   fillEnclosureOptions(selector,a.pen_building_id);
   if(!a.pen_building_id){
    const unset=document.createElement('option');unset.value='';unset.textContent='⚠️ En attente d’un enclos';

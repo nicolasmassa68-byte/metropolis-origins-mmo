@@ -9,11 +9,13 @@ BUILDINGS=('chief','hut','store','work','pen','port','palisade','guard','fire','
 VARIANTS=('male','female','child_male','child_female')
 NATURE=('broadleaf','conifer','sapling','boulder','bush','flowers','reeds','grass_clump')
 ANIMALS=('rabbit','deer','boar','wolf','cow','bull','horse','sheep','goat','chicken')
+VILLAGE_ANIMALS=('rabbit','pig','cow','bull','horse','unicorn')
 def expected():
  return ([f'models/{r}_citizen_{v}.glb' for r in RACES for v in VARIANTS]
   +[f'models/{r}_{b}.glb' for r in RACES for b in BUILDINGS]
   +[f'environment/{n}.glb' for n in NATURE]
   +[f'animals/{a}.glb' for a in ANIMALS]
+  +[f'animals/village_{a}.glb' for a in VILLAGE_ANIMALS]
   +['environment/water_tile.glb']
   +[f'models/fairy_{kind}_level_{n}.glb' for kind in ('hut','chief','reservoir','gather','work','store','quarry','pen','port','boat','fire') for n in range(1,6)]
   +[f'models/fairy_citizen_v2_{v}.glb' for v in VARIANTS])

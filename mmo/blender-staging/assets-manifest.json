@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Blender procedural asset factory",
-  "count": 177,
+  "count": 187,
   "assets": {
     "models/human_citizen_male.glb": {
       "bytes": 364024,
@@ -1039,6 +1039,66 @@
       "bytes": 701480,
       "meshes": 1,
       "materials": 2,
+      "animations": 0
+    },
+    "models/fairy_port_level_1.glb": {
+      "bytes": 70304,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_port_level_2.glb": {
+      "bytes": 82492,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_port_level_3.glb": {
+      "bytes": 113356,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_port_level_4.glb": {
+      "bytes": 134232,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_port_level_5.glb": {
+      "bytes": 183996,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_boat_level_1.glb": {
+      "bytes": 137732,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_boat_level_2.glb": {
+      "bytes": 139260,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_boat_level_3.glb": {
+      "bytes": 150696,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_boat_level_4.glb": {
+      "bytes": 154920,
+      "meshes": 1,
+      "materials": 1,
+      "animations": 0
+    },
+    "models/fairy_boat_level_5.glb": {
+      "bytes": 179712,
+      "meshes": 1,
+      "materials": 1,
       "animations": 0
     },
     "models/fairy_citizen_v2_male.glb": {

@@ -1371,7 +1371,13 @@ body{background:#0b1c16}
  #game:not([hidden]) .dock button[data-panel] {transition:none}
 }
 </style>
-</head><body><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+<style>
+#quickVillageSwitch{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;max-width:48vw;padding:9px 14px;border:1px solid #799d87;border-radius:14px;background:#172e28;color:#f0f3e8;font-weight:650;box-shadow:0 6px 24px #0005}
+#quickVillageSwitch[hidden]{display:none}
+#cityManagement{background:linear-gradient(145deg,#172e28,#253e35)!important;border-color:#496b58!important;border-radius:20px!important;padding:16px!important}
+#cityList button{border-radius:12px!important;background:#29483e!important;padding:12px!important}
+#cityFounding select,#cityFounding input{border-radius:12px;min-height:44px}
+</style></head><body><select id="quickVillageSwitch" aria-label="Changer de village" hidden></select><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V61.0</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 6 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">UN MONDE · DES MILLIERS D'HISTOIRES</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village au fil des générations. Explore un monde permanent, élève tes animaux, construis des ports, forme tes habitants et retrouve ta progression sur tous tes appareils.</p><div class="features"><span>🌿 Territoires et biomes</span><span>🏕️ Villages persistants</span><span>👪 Familles et métiers</span><span>⚓ Navigation et élevage</span></div></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -1551,10 +1557,10 @@ body{background:#0b1c16}
  <small style="display:block;margin-top:8px">Les stocks sont distincts et les habitants affectés à la colonie y produisent. Les technologies restent communes à la tribu.</small>
 </section>
 <div id="cityFounding" style="margin-top:9px">
-  <label for="newCityName" style="display:block;margin-bottom:6px">Nom de la seconde ville</label>
-  <input id="newCityName" type="text" maxlength="32" placeholder="Ma nouvelle colonie" style="width:100%;margin-bottom:7px" />
-  <button id="foundCity" type="button" class="primary" style="width:100%;min-height:44px">🏗️ Fonder sur la parcelle sélectionnée</button>
-  <small style="display:block;margin-top:6px">Explore une parcelle libre, touche-la sur la carte, puis fonde ta ville (40 bois, 20 pierre, 20 nourriture). Minimum 8 cases de la capitale. Les ressources et habitants restent communs à ta tribu.</small>
+  <label for="newCityName" style="display:block;margin-bottom:6px">Nom de la colonie</label>
+  <input id="newCityName" type="text" maxlength="25" placeholder="Ma nouvelle colonie" style="width:100%;margin-bottom:7px" />
+  <label for="colonyFounder">Colonisateur formé</label><select id="colonyFounder" style="width:100%;margin-bottom:8px"></select><button id="foundCity" type="button" class="primary" style="width:100%;min-height:44px">🏗️ Fonder sur la parcelle sélectionnée</button>
+  <small style="display:block;margin-top:6px">Explore une parcelle libre à 16 cases minimum de toute ville. Ton colonisateur et sa famille déménageront. Chaque village a ses propres ressources.</small>
  </div>
 </section>
 <section id="scoutPanel" class="scout-panel" aria-label="Éclaireurs et autres tribus">
@@ -2529,7 +2535,8 @@ document.querySelectorAll('#resourceHud [data-resource]').forEach(b=>b.onclick=(
 $('populationTile').onclick=()=>showPanel('statisticsPanel',true);
 
 
-async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
+let activeVillageId=null;
+async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(activeVillageId?{'X-Village-Id':String(activeVillageId)}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
 function endpoint(){const url=$('endpoint').value.trim().replace(/\/$/,'');if(!/^https:\/\/[a-z\d.-]+(?::\d+)?$/i.test(url))throw Error('Une adresse de serveur HTTPS est requise');return url}
 // V42: le preset reste local au périphérique ; aucune incidence sur les comptes MMO.
 let activeGraphics='auto',graphicsSun=null,graphicsSky=null,windActors=[],fireActors=[],graphicsTick=0;
@@ -7267,6 +7274,12 @@ async function loadVillage(){
  };
 
  let citiesCache=[],cityFoundBusy=false;
+ async function switchVillage(id){
+  if(refreshing)return;
+  activeVillageId=String(id);selectedTile=null;chunk=null;closePanels();
+  try{await refresh(true);}catch(e){activeVillageId=null;await refresh(true);throw e;}
+ }
+ $('quickVillageSwitch').onchange=()=>switchVillage($('quickVillageSwitch').value).catch(e=>status('⚠️ '+e.message));
  async function loadCities(){
   if(!player)return;
   try{
@@ -7281,7 +7294,7 @@ async function loadVillage(){
     button.textContent=(city.capital?'🏰 ':'🏘️ ')+city.name+' · '+city.x+', '+city.y+'  ↗';
     button.onclick=async()=>{
      try{
-      closePanels();
+      await switchVillage(city.id);
       await chunkAt(Math.floor(Number(city.x)/32),Math.floor(Number(city.y)/32),{recenter:true});
       anchor.set(Number(city.x)-focus.cx*32-15.5,.85,Number(city.y)-focus.cy*32-15.5);
       updateCam();
@@ -7290,8 +7303,15 @@ async function loadVillage(){
     };
     list.append(button);
    }
-   $('cityFounding').hidden=citiesCache.length>=2;
-   await refreshCityEconomy();
+   $('cityFounding').hidden=false;
+   $('cityEconomyPanel').hidden=true;
+   const founder=$('colonyFounder');founder.replaceChildren();
+   for(const p of (village?.people||[]).filter(p=>p.job==='colonisateur'&&!p.training_until_day)){
+    const o=document.createElement('option');o.value=p.id;o.textContent=p.name;founder.append(o);
+   }
+   const quick=$('quickVillageSwitch');quick.replaceChildren();
+   for(const city of citiesCache){const o=document.createElement('option');o.value=city.id;o.textContent=(city.capital?'🏰 ':'🏘️ ')+city.name;o.selected=String(city.id)===String(player.id);quick.append(o);}
+   quick.hidden=citiesCache.length<2;
   }catch(e){status('⚠️ Impossible de charger les villes : '+e.message)}
  }
  $('foundCity').onclick=async()=>{
@@ -7299,11 +7319,12 @@ async function loadVillage(){
   const tile=selectedTile,name=$('newCityName').value.trim();
   if(!tile||!tile.known||tile.occupied){status('⚠️ Sélectionne d’abord une parcelle libre et déjà explorée sur la carte.');return}
   if(name.length<2||name.length>32){status('⚠️ Donne un nom de 2 à 32 caractères à ta seconde ville.');return}
-  if(!confirm('Fonder « '+name+' » en '+tile.x+', '+tile.y+' pour 40 bois, 20 pierre et 20 nourriture ?'))return;
+  const founderId=Number($('colonyFounder').value);if(!founderId){status('⚠️ Choisis un colonisateur formé.');return}
+  if(!confirm('Fonder « '+name+' » et transférer la famille du colonisateur ?'))return;
   cityFoundBusy=true;$('foundCity').disabled=true;
   try{
-   await call('/api/cities','POST',{name,x:tile.x,y:tile.y});
-   await loadVillage();await loadCities();
+   const result=await call('/api/cities','POST',{name,x:tile.x,y:tile.y,founderId});
+   await switchVillage(result.city.id);
    await chunkAt(Math.floor(tile.x/32),Math.floor(tile.y/32),{recenter:true});
    anchor.set(tile.x-focus.cx*32-15.5,.85,tile.y-focus.cy*32-15.5);updateCam();
    status('🏘️ '+name+' a été fondée ! Ta première ville et tes sauvegardes sont conservées.');
@@ -7316,7 +7337,7 @@ async function loadVillage(){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
  accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();await loadCities();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
-function rememberSession(newToken){token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
+function rememberSession(newToken){activeVillageId=null;token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}
 function accountLabels(){
  $('accountStatus').textContent=accountInfo?`Connecté : ${accountInfo.email} · ${accountInfo.role==='admin'?'Administrateur':'Joueur'}`:'Village accessible par clé privée : associe un compte pour le conserver sur plusieurs appareils.';
  $('legacyLink').hidden=Boolean(accountInfo);$('adminOpen').hidden=accountInfo?.role!=='admin';$('adminQuickOpen').hidden=accountInfo?.role!=='admin';

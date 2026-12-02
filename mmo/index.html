@@ -1,33 +1,33 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metropolis"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
-#weatherFx.rain{overflow:hidden;opacity:.72}
+#weatherFx.rain{overflow:hidden;opacity:.88}
 #weatherFx.rain::before,#weatherFx.rain::after{
  content:"";position:absolute;inset:-38% -22%;transform:rotate(11deg);
  background-repeat:repeat;animation:rainfall var(--fall-time) linear infinite
 }
 #weatherFx.rain::before{
- --fall-time:1.04s;--fall-distance:218px;background-size:287px 218px;
+ --fall-time:1.04s;--fall-distance:183px;background-size:241px 183px;
  background-image:
- radial-gradient(1px 5px at 23px 34px,#e6f4ff4d,transparent),
- radial-gradient(1px 6px at 68px 127px,#e6f4ff55,transparent),
- radial-gradient(1px 4px at 111px 191px,#e6f4ff3d,transparent),
- radial-gradient(1px 7px at 145px 63px,#e6f4ff52,transparent),
- radial-gradient(1px 5px at 184px 146px,#e6f4ff40,transparent),
- radial-gradient(1px 4px at 211px 19px,#e6f4ff4a,transparent),
- radial-gradient(1px 6px at 251px 102px,#e6f4ff50,transparent),
- radial-gradient(1px 5px at 273px 184px,#e6f4ff46,transparent)
+ radial-gradient(1.6px 7px at 19px 29px,#e6f4ff77 21%,transparent),
+ radial-gradient(1.6px 8px at 57px 107px,#e6f4ff7f 21%,transparent),
+ radial-gradient(1.6px 6px at 93px 160px,#e6f4ff67 21%,transparent),
+ radial-gradient(1.6px 9px at 122px 53px,#e6f4ff7c 21%,transparent),
+ radial-gradient(1.6px 7px at 155px 123px,#e6f4ff6a 21%,transparent),
+ radial-gradient(1.6px 6px at 177px 16px,#e6f4ff74 21%,transparent),
+ radial-gradient(1.6px 8px at 211px 86px,#e6f4ff7a 21%,transparent),
+ radial-gradient(1.6px 7px at 229px 155px,#e6f4ff70 21%,transparent)
 }
 #weatherFx.rain::after{
- --fall-time:.86s;--fall-distance:296px;background-size:373px 296px;
+ --fall-time:.86s;--fall-distance:249px;background-size:313px 249px;
  background-image:
- radial-gradient(1px 8px at 32px 164px,#d8eeff62,transparent),
- radial-gradient(1px 5px at 92px 73px,#d8eeff45,transparent),
- radial-gradient(1px 7px at 149px 249px,#d8eeff58,transparent),
- radial-gradient(1px 9px at 218px 32px,#d8eeff66,transparent),
- radial-gradient(1px 6px at 274px 189px,#d8eeff4d,transparent),
- radial-gradient(1px 8px at 332px 115px,#d8eeff5a,transparent)
+ radial-gradient(1.6px 10px at 27px 138px,#d8eeff8c 21%,transparent),
+ radial-gradient(1.6px 7px at 77px 61px,#d8eeff6f 21%,transparent),
+ radial-gradient(1.6px 9px at 125px 209px,#d8eeff82 21%,transparent),
+ radial-gradient(1.6px 11px at 183px 27px,#d8eeff90 21%,transparent),
+ radial-gradient(1.6px 8px at 230px 159px,#d8eeff77 21%,transparent),
+ radial-gradient(1.6px 10px at 279px 97px,#d8eeff84 21%,transparent)
 }
-#weatherFx.storm{opacity:.94}
+#weatherFx.storm{opacity:1}
 #weatherFx.storm::before{--fall-time:.83s;transform:rotate(16deg)}
 #weatherFx.storm::after{--fall-time:.67s;transform:rotate(16deg)}
 @media(prefers-reduced-motion:reduce){#weatherFx.rain::before,#weatherFx.rain::after{animation:none}}
@@ -4454,6 +4454,10 @@ const plants=(chunk.natural||[]).filter(n=>n.kind==='food'&&Number(n.remaining)>
  const structures=[...(chunk.buildings||[]),...(chunk.constructionSites||[])];
  const inYard=(x,z)=>structures.some(b=>{
   const dx=x-(b.x-chunk.cx*32+.5),dz=z-(b.y-chunk.cy*32+.5);
+  if(blender3DPreview&&b.kind==='pen'&&(b.race||(String(b.player_id)===String(player?.id)?player?.race:null))==='fairy'){
+   const [width,depth]=buildingFootprint('pen','fairy');
+   return Math.abs(dx)<width*.5&&Math.abs(dz)<depth*.5;
+  }
   return dx*dx+dz*dz<(b.kind==='chief'?2.0:1.04);
  });
  for(let lz=0;lz<32;lz++)for(let lx=0;lx<32;lx++){

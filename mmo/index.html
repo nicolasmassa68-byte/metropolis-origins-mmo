@@ -7514,6 +7514,7 @@ async function loadVillage(){
       }
       status(result.message||p.name+' part en mission.');
      }
+     closePanels();
      await loadVillage();
     }catch(e){status('⚠️ '+e.message);mission.disabled=false}
    };

@@ -379,7 +379,7 @@ function hasNearbyFreshWater(x,y){
  return false;
 }
 // Place the free starter reservoir on revealed land without overlapping existing buildings.
-async function placeStarterReservoir(client,playerId,x,y,race){
+async function placeStarterReservoir(client,playerId,x,y,race,kind='reservoir'){
  const nearby=(await client.query(`SELECT b.x,b.y,b.kind,b.rotation,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
  WHERE ABS(b.x-$1)<=12 AND ABS(b.y-$2)<=12
  UNION ALL SELECT c.x,c.y,c.kind,c.rotation,p.race FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
@@ -389,13 +389,13 @@ async function placeStarterReservoir(client,playerId,x,y,race){
   if(dx*dx+dy*dy>25||(!dx&&!dy))continue;
   const a=x+dx,b=y+dy;
   if(!validateCoord(a,b)||terrain(a,b)==='water')continue;
-  candidates.push({x:a,y:b,kind:'reservoir',race,distance:dx*dx+dy*dy});
+  candidates.push({x:a,y:b,kind,race,distance:dx*dx+dy*dy});
  }
  candidates.sort((a,b)=>a.distance-b.distance);
  for(const candidate of candidates){
   if(nearby.some(b=>buildingsOverlap(candidate,b)))continue;
-  const inserted=await client.query("INSERT INTO origins_buildings(player_id,x,y,kind,level) VALUES($1,$2,$3,'reservoir',1) ON CONFLICT (x,y) DO NOTHING RETURNING id",[playerId,candidate.x,candidate.y]);
-  if(inserted.rowCount)return;
+  const inserted=await client.query("INSERT INTO origins_buildings(player_id,x,y,kind,level) VALUES($1,$2,$3,$4,1) ON CONFLICT (x,y) DO NOTHING RETURNING id",[playerId,candidate.x,candidate.y,kind]);
+  if(inserted.rowCount)return inserted.rows[0].id;
  }
  throw Object.assign(Error('Aucun emplacement disponible pour le réservoir initial'),{status:503});
 }
@@ -894,6 +894,13 @@ async function init(){
     player_id BIGINT UNIQUE REFERENCES origins_players(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_account_villages (
+    account_id BIGINT NOT NULL REFERENCES origins_accounts(id) ON DELETE CASCADE,
+    village_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`INSERT INTO origins_account_villages(account_id,village_id)
+    SELECT id,player_id FROM origins_accounts WHERE player_id IS NOT NULL ON CONFLICT DO NOTHING`);
   await pool.query(`ALTER TABLE origins_accounts ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_admin_audit(id BIGSERIAL PRIMARY KEY, admin_account_id BIGINT NOT NULL REFERENCES origins_accounts(id), target_account_id BIGINT REFERENCES origins_accounts(id), action VARCHAR(32) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   await pool.query(`ALTER TABLE origins_admin_audit
@@ -942,7 +949,9 @@ async function auth(req,res,next){
   if(account){
    if(!account.player_id)return res.status(409).json({error:'Associe une tribu à ton compte avant de jouer'});
    req.account=account;
-   const p=await pool.query('SELECT id,name,x,y,race FROM origins_players WHERE id=$1',[account.player_id]);
+   const selected=req.get('X-Village-Id')||String(account.player_id);
+   if(!/^\d+$/.test(selected))return res.status(400).json({error:'Village invalide'});
+   const p=await pool.query(`SELECT id,name,x,y,race FROM origins_players WHERE id=$1 AND (id=$2 OR EXISTS(SELECT 1 FROM origins_account_villages WHERE village_id=$1 AND account_id=$3))`,[selected,account.player_id,account.id]);
    if(!p.rows[0])return res.status(401).json({error:'Village introuvable'});
    req.player=p.rows[0];return next();
   }
@@ -3553,46 +3562,64 @@ app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
 });
 
 app.get('/api/cities',auth,async(req,res)=>{
- const rows=(await pool.query('SELECT id,name,x,y,created_at FROM origins_secondary_cities WHERE player_id=$1',[req.player.id])).rows;
- res.json({cities:[{id:'capital',name:req.player.name,x:req.player.x,y:req.player.y,capital:true},...rows.map(r=>({...r,capital:false}))],maxCities:2,sharedResources:false});
+ if(!req.account)return res.json({cities:[{...req.player,capital:true,active:true}],sharedResources:false});
+ const rows=(await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.wood,p.stone,p.food,p.water,p.knowledge,
+ (SELECT COUNT(*)::int FROM origins_people WHERE player_id=p.id) AS population,
+ p.id=$2 AS capital,p.id=$3 AS active FROM origins_players p
+ WHERE p.id=$2 OR EXISTS(SELECT 1 FROM origins_account_villages v WHERE v.village_id=p.id AND v.account_id=$1)
+ ORDER BY capital DESC,p.id`,[req.account.id,req.account.player_id,req.player.id])).rows;
+ res.json({cities:rows,maxCities:null,sharedResources:false});
 });
 app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>{
- const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim();
- if(!validateCoord(x,y)||name.length<2||name.length>32)return res.status(400).json({error:'Nom de 2 à 32 caractères et coordonnées valides requis.'});
- if(terrain(x,y)==='water')return res.status(400).json({error:'Choisis une parcelle terrestre.'});
+ const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim(),founderId=Number(req.body?.founderId);
+ if(!req.account)return res.status(403).json({error:'Compte requis pour fonder une colonie'});
+ if(!validateCoord(x,y)||name.length<2||name.length>25||!Number.isSafeInteger(founderId))return res.status(400).json({error:'Nom, parcelle et colonisateur requis'});
+ if(terrain(x,y)==='water')return res.status(400).json({error:'Choisis une parcelle terrestre'});
+ await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  await client.query('SELECT pg_advisory_xact_lock(511303)');
-  const p=(await client.query('SELECT id,x,y,race,wood,stone,food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  if((await client.query('SELECT 1 FROM origins_secondary_cities WHERE player_id=$1',[p.id])).rowCount)
-   throw Object.assign(Error('Tu possèdes déjà deux villes.'),{status:409});
-  if(Math.hypot(x-p.x,y-p.y)<8)throw Object.assign(Error('La deuxième ville doit être à au moins 8 parcelles de la capitale.'),{status:409});
-  if(!(await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y])).rowCount)
-   throw Object.assign(Error('Explore cette parcelle avant de fonder une ville.'),{status:403});
-  if((await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
-      UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y])).rowCount)
-   throw Object.assign(Error('Parcelle occupée.'),{status:409});
-  const nearby=(await client.query(`SELECT b.x,b.y,b.kind,pl.race,b.rotation FROM origins_buildings b JOIN origins_players pl ON pl.id=b.player_id
-   WHERE ABS(b.x-$1)<=8 AND ABS(b.y-$2)<=6
-   UNION ALL SELECT c.x,c.y,c.kind,pl.race,c.rotation FROM origins_construction_sites c JOIN origins_players pl ON pl.id=c.player_id
-   WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[x,y])).rows;
-  if(nearby.some(b=>buildingsOverlap({x,y,kind:'chief',race:p.race},b)))
-   throw Object.assign(Error('Emplacement trop proche d’une construction.'),{status:409});
-  if((await client.query('SELECT 1 FROM origins_players WHERE id<>$3 AND ABS(x-$1)<8 AND ABS(y-$2)<8 LIMIT 1',[x,y,p.id])).rowCount)
-   throw Object.assign(Error('Trop près de la capitale d’une autre tribu.'),{status:409});
-  const costs={wood:40,stone:20,food:20};
-  if(p.wood<costs.wood||p.stone<costs.stone||p.food<costs.food)
-   throw Object.assign(Error('Fondation : 40 bois, 20 pierre et 20 nourriture nécessaires.'),{status:409});
-  const city=(await client.query('INSERT INTO origins_secondary_cities(player_id,name,x,y) VALUES($1,$2,$3,$4) RETURNING id,name,x,y',[p.id,name,x,y])).rows[0];
-  await client.query("INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,'chief')",[p.id,x,y]);
-  for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++){
-   const a=x+dx,b=y+dy;if(dx*dx+dy*dy<=25&&validateCoord(a,b))
-    await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[p.id,a,b]);
-  }
-  await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[p.id,costs.wood,costs.stone,costs.food]);
-  await client.query('COMMIT');res.status(201).json({city,costs,sharedResources:false});
- }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'La seconde ville ou son emplacement est déjà occupé.'});res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'});}
+  await client.query('SELECT pg_advisory_xact_lock(894011)');
+  const p=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const fail=message=>{throw Object.assign(Error(message),{status:409})};
+  if(!(await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y])).rowCount)fail('Explore cette parcelle avant de coloniser');
+  if((await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<256',[x,y])).rowCount)fail('La colonie doit être à au moins 16 parcelles de toute ville');
+  const nearby=(await client.query(`SELECT b.x,b.y,b.kind,b.rotation,pl.race FROM origins_buildings b JOIN origins_players pl ON pl.id=b.player_id
+   WHERE ABS(b.x-$1)<=12 AND ABS(b.y-$2)<=12 UNION ALL SELECT c.x,c.y,c.kind,c.rotation,pl.race FROM origins_construction_sites c JOIN origins_players pl ON pl.id=c.player_id
+   WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=12 AND ABS(c.y-$2)<=12`,[x,y])).rows;
+  if(nearby.some(b=>buildingsOverlap({x,y,kind:'chief',race:p.race},b)))fail('Parcelle occupée');
+  const people=(await client.query('SELECT * FROM origins_people WHERE player_id=$1 FOR UPDATE',[p.id])).rows;
+  const founder=people.find(q=>String(q.id)===String(founderId));
+  if(!founder||founder.age<16||founder.job!=='colonisateur'||founder.training_until_day||founder.secondary_city_id||worldDay()-Number(founder.city_joined_day??founder.born_day)<30)fail('Colonisateur formé et résident depuis 30 jours requis');
+  const couple=(await client.query('SELECT * FROM origins_couples WHERE player_id=$1 AND (mother_id=$2 OR father_id=$2) FOR UPDATE',[p.id,founder.id])).rows[0];
+  const adults=new Set([String(founder.id)]);
+  if(couple){adults.add(String(couple.mother_id));adults.add(String(couple.father_id))}
+  const family=people.filter(q=>adults.has(String(q.id))||(q.age<16&&(adults.has(String(q.mother_id))||adults.has(String(q.father_id)))));
+  const ids=family.map(q=>q.id);
+  if(family.length===people.length)fail('Laisse au moins un habitant dans le village d’origine');
+  if(family.some(q=>q.training_until_day||q.secondary_city_id))fail('La famille doit être disponible dans le même village');
+  const busy=(await client.query(`SELECT 1 FROM origins_work_orders WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
+   UNION ALL SELECT 1 FROM origins_construction_sites WHERE worker_id=ANY($1::bigint[]) AND completed_at IS NULL
+   UNION ALL SELECT 1 FROM origins_expeditions WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
+   UNION ALL SELECT 1 FROM origins_scout_missions WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
+   UNION ALL SELECT 1 FROM origins_caravans WHERE courier_id=ANY($1::bigint[]) AND status<>'completed'
+   UNION ALL SELECT 1 FROM origins_workshop_research WHERE scholar_id=ANY($1::bigint[]) AND completed_at IS NULL
+   UNION ALL SELECT 1 FROM origins_city_transfers WHERE courier_id=ANY($1::bigint[]) AND completed_at IS NULL`,[ids])).rowCount;
+  if(busy)fail('Attends le retour de tous les membres de la famille');
+  const day=worldDay(),city=(await client.query(`INSERT INTO origins_players(name,token_hash,x,y,race,last_day,water,water_started_day)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$6) RETURNING id,name,x,y,race`,[name,hash(crypto.randomBytes(32).toString('hex')),x,y,p.race,day,STARTER_WATER])).rows[0];
+  await client.query('INSERT INTO origins_account_villages(account_id,village_id) VALUES($1,$2)',[req.account.id,city.id]);
+  await client.query("INSERT INTO origins_buildings(player_id,x,y,kind) VALUES($1,$2,$3,'chief')",[city.id,x,y]);
+  await placeStarterReservoir(client,city.id,x,y,p.race);
+  const home=await placeStarterReservoir(client,city.id,x,y,p.race,'hut');
+  for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&validateCoord(x+dx,y+dy))
+   await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[city.id,x+dx,y+dy]);
+  await client.query('UPDATE origins_people SET player_id=$2,secondary_city_id=NULL,home_building_id=NULL,housing_auto_opt_out=FALSE,city_joined_day=$3 WHERE id=ANY($1::bigint[])',[ids,city.id,day]);
+  await client.query('UPDATE origins_people SET home_building_id=$2 WHERE id=ANY($1::bigint[])',[ids.slice(0,3),home]);
+  await client.query('UPDATE origins_profession_xp SET player_id=$2 WHERE person_id=ANY($1::bigint[])',[ids,city.id]);
+  if(couple)await client.query('UPDATE origins_couples SET player_id=$2 WHERE id=$1',[couple.id,city.id]);
+  await client.query('COMMIT');res.status(201).json({city,migrated:family.map(q=>({id:q.id,name:q.name})),sharedResources:false});
+ }catch(e){await client.query('ROLLBACK');console.error('Colonie:',e.message);res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'})}
  finally{client.release()}
 });
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind,level FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});

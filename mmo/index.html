@@ -2752,6 +2752,7 @@ function caravanActiveCouriers(){
 }
 function busyCitizenIds(){
  return new Set([
+ ...(village?.workshop?.active?.scholar_id?[String(village.workshop.active.scholar_id)]:[]),
  ...(village?.equipment?.items||[]).filter(i=>i.ready_at&&i.smith_id).map(i=>String(i.smith_id)),
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
   ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id)),
@@ -3178,7 +3179,9 @@ function citizenActionCountdown(p){
  const scout=village.scouting,caravan=(village.caravansOutgoing||[]).find(c=>String(c.courier_id)===id&&c.status!=='completed');
  let remaining=null;
  const forge=(village.equipment?.items||[]).find(i=>i.ready_at&&String(i.smith_id)===id);
- if(forge)remaining=Date.parse(forge.ready_at)-Date.now();
+ const research=village.workshop?.active;
+ if(research&&String(research.scholar_id)===id)remaining=Date.parse(research.started_at)+Number(research.duration_ms)-Date.now();
+ else if(forge)remaining=Date.parse(forge.ready_at)-Date.now();
  else if(site)remaining=constructionProgress(site).remaining;
  else if(exp)remaining=new Date(exp.started_at).getTime()+Number(exp.outward_ms)+Number(exp.stay_ms)+Number(exp.return_ms)-Date.now();
  else if(scout&&matches(scout))remaining=scoutTime(scout).remaining;
@@ -3616,6 +3619,7 @@ function citizenDayFraction(){
  return minutes===null ? .5 : ((minutes%1440)+1440)%1440/1440;
 }
 function citizenBusyActivity(person){
+ if(village?.workshop?.active?.scholar_id!=null&&String(village.workshop.active.scholar_id)===String(person.id))return {type:'task',label:'🔬 Recherche en cours'};
  if((village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(person.id)))return {type:'task',label:'⚒️ Travaille à la forge'};
  const id=String(person.id);
  if((village?.constructionSites||[]).some(a=>String(a.worker_id)===id))return {type:'construction',label:'🏗️ Sur un chantier'};
@@ -6949,7 +6953,7 @@ function citizenMatchesFilter(p,filter){
  const people=village?.people||[];
  const day=Number(village?.world?.day)||0;
  const training=Boolean(p.training_until_day&&Number(p.training_until_day)>day);
- const busy=training||(village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||
+ const busy=training||String(village?.workshop?.active?.scholar_id??'')===String(p.id)||(village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||
   (village?.constructionSites||[]).some(s=>String(s.worker_id)===String(p.id))||
   (village?.workOrders||[]).some(s=>String(s.person_id)===String(p.id))||
   activeExpeditions().some(e=>String(e.person_id)===String(p.id))||
@@ -8384,7 +8388,7 @@ async function loadVillage(){
   const countdown=document.createElement('small');countdown.dataset.citizenCountdown=String(p.id);countdown.textContent=citizenActionCountdown(p);countdown.hidden=!countdown.textContent;compact.append(title,subtitle,countdown);
   const state=document.createElement('span');state.className='citizen-card-state';
   const activeOrder=(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id));
-  state.textContent=currentSite?'🏗️ Chantier':onExploration?'🧭 Exploration':
+  state.textContent=String(village.workshop?.active?.scholar_id??'')===String(p.id)?'🔬 Recherche':currentSite?'🏗️ Chantier':onExploration?'🧭 Exploration':
     onScout?'🔭 Repérage':onCaravan?'📦 Transport':activeOrder?'🧺 Mission':
     inTraining?'📚 Formation':!p.home_building_id?'⛺ Sans logement':'✓ Au village';
   summary.append(citizenPortraitNode(p),compact,state);

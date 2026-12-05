@@ -8386,11 +8386,11 @@ async function loadVillage(){
   if(p.job==='forgeron'){const forgeButton=document.createElement('button');forgeButton.type='button';forgeButton.textContent='⚒️ Ouvrir la forge';forgeButton.onclick=()=>openResearchFacility('work');row.append(forgeButton);}
   const familyDetails=document.createElement('details');familyDetails.className='citizen-family-detail';const familyTitle=document.createElement('summary');familyTitle.textContent='🌳 Famille et généalogie';familyDetails.append(familyTitle);
   const familyLine=(label,value)=>{const line=document.createElement('small');line.textContent=label+' : '+value;familyDetails.append(line);};
-  const parents=[p.mother_id,p.father_id].filter(Boolean).map(id=>names.get(String(id))||'Inconnu');
+  const familyParentNames=[p.mother_id,p.father_id].filter(Boolean).map(id=>names.get(String(id))||'Inconnu');
   const children=village.people.filter(q=>[q.mother_id,q.father_id].filter(Boolean).map(String).includes(String(p.id)));
   const couple=(village.couples||[]).find(c=>[c.mother_id,c.father_id].map(String).includes(String(p.id)));
   const partner=couple?[couple.mother_id,couple.father_id].find(id=>String(id)!==String(p.id)):null;
-  familyLine('Parents',parents.join(' et ')||'Non connus');familyLine('Conjoint(e)',partner?names.get(String(partner))||'Inconnu':'Aucun');familyLine('Enfants',children.map(q=>q.name).join(', ')||'Aucun');
+  familyLine('Parents',familyParentNames.join(' et ')||'Non connus');familyLine('Conjoint(e)',partner?names.get(String(partner))||'Inconnu':'Aucun');familyLine('Enfants',children.map(q=>q.name).join(', ')||'Aucun');
   row.append(familyDetails,citizenEquipmentSection(p),changeJob,changeHome);
   // Une fiche compacte par défaut : déployer seulement le citoyen que l'on souhaite gérer.
   const body=document.createElement('div');body.className='citizen-card-body';

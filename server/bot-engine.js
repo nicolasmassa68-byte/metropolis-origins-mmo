@@ -77,8 +77,25 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
     try{
      const response=await fetch('http://127.0.0.1:'+port+'/api/territories',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
      if(response.ok){const t=await response.json();
+      const rareKeys=Object.keys(t.catalog),rareStock=Object.fromEntries(t.inventory.map(i=>[i.kind,Number(i.quantity)]));
+      const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<3&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
+      if(rareOffers[0]&&await attempt('achat ressource stratégique','/api/market/buy',{id:Number(rareOffers[0].id)}))return;
+      const surplus=t.inventory.find(i=>Number(i.quantity)>=3&&!myOffers.some(o=>o.offered_kind===i.kind));
+      if(surplus&&myOffers.length<3){const rule=t.catalog[surplus.kind];if(await attempt('vente ressource stratégique','/api/market/post',{offeredKind:surplus.kind,requestedKind:rule.reward,offeredAmount:1,requestedAmount:Math.ceil(rule.rate*1.5)}))return;}
       const extract=t.sectors.find(x=>x.extractable);
       if(extract&&await attempt('exploitation '+extract.deposit.kind,'/api/territories/action',{action:'extract',sx:extract.sx,sy:extract.sy}))return;
+      const enemy=t.sectors.find(x=>x.adjacent&&!x.mine&&x.owner&&!x.protected&&x.deposit);
+      if(enemy&&t.owned<t.limit){
+       const ownArmy=Number((await pool.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[bot.player_id])).rows[0]?.soldiers||0);
+       const enemyArmy=Number((await pool.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[enemy.owner.id])).rows[0]?.soldiers||0);
+       if(ownArmy>=3&&ownArmy>enemyArmy+2){
+        const contact=(v.knownTribes||[]).find(q=>String(q.id)===String(enemy.owner.id));
+        const lo=Math.min(Number(bot.player_id),Number(enemy.owner.id)),hi=Math.max(Number(bot.player_id),Number(enemy.owner.id));
+        const war=(await pool.query("SELECT 1 FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND kind='war' AND active",[lo,hi])).rowCount;
+        if(war&&await attempt('conquête stratégique','/api/territories/action',{action:'capture',sx:enemy.sx,sy:enemy.sy}))return;
+        if(!war&&contact&&contact.treaty!=='alliance'&&Number(contact.reputation)<0&&await attempt('déclaration de guerre territoriale','/api/military/pact',{targetId:Number(enemy.owner.id),kind:'war',action:'propose'}))return;
+       }
+      }
       const claim=t.sectors.filter(x=>x.adjacent&&!x.owner&&x.deposit).sort((a,b)=>Math.hypot(a.sx*8+4-bot.x,a.sy*8+4-bot.y)-Math.hypot(b.sx*8+4-bot.x,b.sy*8+4-bot.y))[0];
       if(claim&&t.owned<t.limit&&await attempt('revendication stratégique','/api/territories/action',{action:'claim',sx:claim.sx,sy:claim.sy}))return;
       const item=t.inventory.find(i=>Number(i.quantity)>0&&Number(r[t.catalog[i.kind].reward])<Number(caps[t.catalog[i.kind].reward])*.6);

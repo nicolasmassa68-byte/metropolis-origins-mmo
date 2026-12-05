@@ -1,6 +1,7 @@
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
 import {installBotEngine} from './bot-engine.js';
+import {installMilitary} from './military-world.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -57,6 +58,7 @@ async function issueSession(accountId){const raw=crypto.randomBytes(32).toString
 
 // Toutes les dépenses sont vérifiées et prélevées dans une transaction PostgreSQL.
 const COSTS=Object.freeze({
+  barracks:{wood:60,stone:40,food:0},
   hut:{wood:12,stone:2,food:4},fire:{wood:5,stone:3,food:0},
   store:{wood:18,stone:8,food:0},work:{wood:22,stone:10,food:0},
   sawmill:{wood:28,stone:12,food:0},
@@ -74,7 +76,7 @@ const COSTS=Object.freeze({
 // partager une même parcelle. La même tolérance est transmise au client.
 const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
 const fairyPenFootprint=[6,4];
-const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
+const UPGRADE_BUILDINGS=new Set(['barracks','hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65],myconid:[2.85,2.65]};
@@ -1595,7 +1597,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:113,release:'113.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:116,release:'116.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
   const client=await pool.connect();
   try{
@@ -3751,7 +3753,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:113,release:'113.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:116,release:'116.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -4605,6 +4607,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
       const countSites=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_construction_sites WHERE player_id=$1 AND kind=$2 AND completed_at IS NULL',[req.player.id,kind])).rows[0].n);
       if(countBuildings+countSites>=10)throw Object.assign(Error('Maximum dix constructions de ce type par tribu'),{status:409});
     }
+    if((await client.query(`SELECT 1 FROM origins_players WHERE id<>$1 AND (x-$2)*(x-$2)+(y-$3)*(y-$3)<=16 LIMIT 1`,[req.player.id,x,y])).rowCount)throw Object.assign(Error('Territoire protégé d’une autre civilisation'),{status:409});
     const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
       UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y]);
     if(occupied.rowCount)throw Object.assign(new Error('Parcelle occupée par un bâtiment ou un chantier'),{status:409});
@@ -4775,4 +4778,5 @@ await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});
 const botEngine=await installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,myconidCrops:MYCONID_CROPS,season,port:PORT,secret:internalBotSecret});
-app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();});
+const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
+app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();});

@@ -3,7 +3,7 @@ import express from 'express';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
 import {installMilitary} from './military-world.js';
-import {installTerritories} from './territories.js';
+import {rareDeposit,installTerritories} from './territories.js';
 import {installMarket} from './global-market.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
 import path from 'node:path';
@@ -4090,7 +4090,11 @@ app.get('/api/chunk',auth,async(req,res)=>{
     [req.player.id,x0,x0+31,y0,y0+31])).rows.filter(p=>visible.has(p.x+','+p.y));
   const factions=(await pool.query('SELECT id,kind,name,specialty,x,y,strength FROM origins_factions WHERE strength>0 AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4',[x0,x0+31,y0,y0+31])).rows.filter(f=>visible.has(f.x+','+f.y));
   const army=(await pool.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[req.player.id])).rows[0]||{soldiers:0};
-  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied,factions,army});
+  const sectorRows=(await pool.query(`SELECT t.sx,t.sy,t.owner_id,p.name FROM origins_territories t JOIN origins_players p ON p.id=t.owner_id WHERE t.sx BETWEEN $1 AND $2 AND t.sy BETWEEN $3 AND $4 UNION ALL SELECT x/8,y/8,id,name FROM origins_players WHERE x/8 BETWEEN $1 AND $2 AND y/8 BETWEEN $3 AND $4 UNION ALL SELECT x/8,y/8,player_id,name FROM origins_secondary_cities WHERE x/8 BETWEEN $1 AND $2 AND y/8 BETWEEN $3 AND $4`,[Math.floor(x0/8),Math.floor((x0+31)/8),Math.floor(y0/8),Math.floor((y0+31)/8)])).rows;
+  const seenSectors=new Set(discovered.map(p=>Math.floor(p.x/8)+','+Math.floor(p.y/8)));
+  const territoryMap=new Map();for(const t of sectorRows)if(seenSectors.has(t.sx+','+t.sy))territoryMap.set(t.sx+','+t.sy,t);
+  const deposits=[];for(const k of seenSectors){const [sx,sy]=k.split(',').map(Number),d=rareDeposit(sx,sy,biome);if(d&&visible.has(d.x+','+d.y))deposits.push(d);}
+  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied,factions,army,territories:[...territoryMap.values()],deposits});
 });
 // V58.23 : une recherche active par tribu ; prérequis, temps et coûts protégés par transaction.
 app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),async(req,res)=>{

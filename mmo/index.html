@@ -2569,7 +2569,7 @@ $('barterConfirm').onclick=async()=>{
  finally{barterBusy=false;renderBarter()}
 };
 let marketData={offers:[],mine:[]},marketTab='browse',marketLoading=false,marketBusy=false,marketOwner=null;
-const marketNames={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:'💧 Eau',knowledge:'📚 Savoir',iron:'⛓️ Fer',gold:'🟡 Or',crystal:'💎 Cristal arcanique',amber:'🟠 Ambre',salt:'🧂 Sel rare',pearl:'🦪 Perles',obsidian:'🪨 Obsidienne'};
+const marketNames={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:'💧 Eau',knowledge:'📚 Savoir',iron:'⛓️ Fer',gold:'🟡 Or',crystal:'💎 Cristal arcanique',amber:'🟠 Ambre',salt:'🧂 Sel rare',pearl:'🦪 Perles',obsidian:'🪨 Obsidienne',copper:'🟤 Cuivre',tin:'⚪ Étain',bronze_ingot:'🟫 Lingot de bronze',iron_ingot:'⛓️ Lingot de fer',gold_ingot:'🟨 Lingot d’or',coin:'🪙 Pièces d’or'};
 for(const id of ['marketGive','marketWant','marketFilter','marketPayFilter']){const el=$(id);for(const [k,v] of Object.entries(marketNames))if(![...el.options].some(o=>o.value===k))el.add(new Option(v,k));}
 function marketLabel(k,n){return n+' '+(marketNames[k]||k);}
 function setMarketTab(tab){marketTab=tab;for(const [key,id] of [['browse','marketBrowse'],['post','marketPost'],['mine','marketMine']])$(id).hidden=key!==tab;document.querySelectorAll('[data-market-tab]').forEach(b=>b.classList.toggle('active',b.dataset.marketTab===tab));renderMarket();}
@@ -5284,7 +5284,7 @@ function drawTerritoryBorders(terrain,discovered){
  if(lines[i].length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(lines[i],3));const mesh=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:color[i],transparent:true,opacity:.95,depthWrite:false}));worldGroup.add(mesh);landscapeVisuals.push(mesh);}
  }
  for(const dep of chunk.deposits||[]){const x=dep.x-ox+.5,y=dep.y-oy+.5;if(x<0||y<0||x>=32||y>=32)continue;const g=new THREE.Group();g.position.set(x-16,terrain.pathSurface(x,y)+.16,y-16);worldGroup.add(g);
- const tint=({iron:0x9ca9ad,gold:0xe9bf48,crystal:0x9e8cff,amber:0xe59a3d,salt:0xf0f0df,pearl:0xc2e6ef,obsidian:0x51436c})[dep.kind]||0xe6c767;
+ const tint=({iron:0x9ca9ad,gold:0xe9bf48,crystal:0x9e8cff,amber:0xe59a3d,salt:0xf0f0df,pearl:0xc2e6ef,obsidian:0x51436c,copper:0xb87333,tin:0xb7c5cf})[dep.kind]||0xe6c767;
  for(let j=0;j<3;j++){const geo=new THREE.OctahedronGeometry(.15+j*.025,0),m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:tint,emissive:tint,emissiveIntensity:.18,roughness:.45}));m.position.set((j-1)*.19,.12+(j%2)*.12,0);m.rotation.z=(j-1)*.3;g.add(m);landscapeVisuals.push(m);}
  addCompactBuildingLabel(g,dep.icon+' '+dep.name);
  }
@@ -7103,7 +7103,7 @@ function citizenEquipmentSection(person){
  for(const [slot,label] of slots){
   const line=document.createElement('div');line.className='citizen-equipment-slot';section.append(line);add(line,'strong',label);
   const current=owned.find(i=>catalog[i.kind]?.slot===slot);
-  const describe=i=>{const d=catalog[i.kind];return d.icon+' '+d.name+' · '+i.durability+' %'+(Object.keys(d.bonus||{}).length?' · '+Object.entries(d.bonus).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100)+' %').join(' / '):'')};
+  const describe=i=>{const d=catalog[i.kind];return d.icon+' '+d.name+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %'+(Object.keys(d.bonus||{}).length?' · '+Object.entries(d.bonus).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100*(data.qualityCatalog?.[i.quality]?.factor||1))+' %').join(' / '):'')};
   add(line,'small',current?describe(current):'Aucun équipement');
   if(current)button(line,'Retirer',()=>({action:'unequip',itemId:current.id}));
   const available=free.filter(i=>catalog[i.kind]?.slot===slot);
@@ -7127,7 +7127,7 @@ function renderEquipment(){
  add(root,'h3','⚒️ Fabrication');
  const learned=new Set(village.workshop?.researched||[]),items=data.items||[],catalog=data.catalog||{};
  const activeJobs=items.filter(i=>i.ready_at),full=activeJobs.length>=Math.max(1,...(village.buildingLevels||[]).filter(b=>b.kind==='work').map(b=>Number(b.level)||1));
- const materialNames={iron:'Minerai de fer',gold:'Minerai d’or',iron_ingot:'Lingot de fer',gold_ingot:'Lingot d’or'};
+ const materialNames={copper:'Cuivre',tin:'Étain',bronze_ingot:'Lingot de bronze',coin:'Pièces d’or',iron:'Minerai de fer',gold:'Minerai d’or',iron_ingot:'Lingot de fer',gold_ingot:'Lingot d’or'};
  const materialStock=new Map((data.materials||[]).map(i=>[i.kind,Number(i.quantity)]));
  const materialLabel=cost=>Object.entries(cost||{}).map(([k,n])=>n+' '+(materialNames[k]||k)).join(' · ');
  const smelting=block();add(smelting,'h3','🔥 Fonderie de l’atelier');
@@ -7163,7 +7163,7 @@ function renderEquipment(){
  }
  add(root,'h3','⚖️ Marché des équipements');
  btn(root,'Actualiser les offres',loadEquipmentMarket);
- for(const i of equipmentOffers){const p=block();add(p,'strong',(catalog[i.kind]?.name||i.kind)+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
+ for(const i of equipmentOffers){const p=block();add(p,'strong',(catalog[i.kind]?.name||i.kind)+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
 }
 
 function renderWorkshopPanel(){

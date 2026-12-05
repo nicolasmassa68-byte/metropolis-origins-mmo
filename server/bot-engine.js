@@ -94,11 +94,6 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
       if(target&&await attempt('convoi commercial '+proposal.offeredKind+' contre '+proposal.requestedKind,'/api/caravans/send',{...proposal,kind:'trade',targetId:Number(target.id),courierId:Number(free[0].id)}))return;
      }
     }
-    if(!v.scouting&&contacts.length<Math.min(8,Math.floor(p.length/2))&&p.length>=5){
-     const targets=(await pool.query('SELECT id FROM origins_players WHERE id<>$1 AND NOT EXISTS(SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=origins_players.id) ORDER BY id DESC LIMIT 50',[bot.player_id])).rows;
-     const target=targets[(worldDay()+Number(bot.player_id))%Math.max(1,targets.length)];
-     if(target&&await attempt('reconnaissance commerciale','/api/scout',{targetId:Number(target.id),personId:Number(available('explorateur').id)}))return;
-    }
     if(p.length>=6&&Number(r.wood)>55&&Number(r.stone)>45&&!(v.constructionSites||[]).length){
      const target=(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
      if(target&&await attempt('amélioration '+target.kind,'/api/buildings/upgrade',{id:Number(target.id),buildingId:Number(target.id)}))return;

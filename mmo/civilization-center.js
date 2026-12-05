@@ -33,7 +33,7 @@ const constructionCategories={
 const buildToCategory={
  hut:'habitat',fire:'habitat',farm:'production',gather:'production',quarry:'production',sawmill:'production',
  rabbit_trap:'production',pen:'production',store:'stockage',reservoir:'stockage',work:'artisanat',
- palisade:'defense',guard:'defense',port:'transport'
+ palisade:'defense',guard:'defense',barracks:'defense',port:'transport'
 };
 const state={tab:'all',query:'',open:false,alerts:0};
 function el(tag,cls,text){const item=document.createElement(tag);if(cls)item.className=cls;if(text!==undefined)item.textContent=text;return item}
@@ -179,7 +179,7 @@ function setupCitizensSearch(){
 }
 function start(){
  if(!byId('game'))return;
- createHub();setupConstructionFilters();setupCitizensSearch();
+ setupConstructionFilters();setupCitizensSearch();
  window.setInterval(()=>{if(!document.hidden){renderAlerts();if(state.open)updateMetrics()}},10000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();

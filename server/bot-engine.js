@@ -45,7 +45,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const p=v.people||[],r=v.resources||{},b=v.buildings||{};
    if(!p.length){last='tribu éteinte';return;}
    const caps=v.buildingBonuses?.storageCaps||{}, forecasts=v.initiatives?.projected||[];
-   const busy=new Set([...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id,...(v.caravansOutgoing||[]).filter(c=>c.status!=='completed').map(c=>c.courier_id)].filter(Boolean).map(String));
+   const busy=new Set([...(v.miningJobs||[]).map(x=>x.worker_id),...(v.equipment?.smeltingJobs||[]).map(x=>x.worker_id),...(v.equipment?.items||[]).filter(x=>x.ready_at).map(x=>x.smith_id),...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id,...(v.caravansOutgoing||[]).filter(c=>c.status!=='completed').map(c=>c.courier_id)].filter(Boolean).map(String));
    const free=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&Number(x.energy)>22&&Number(x.hunger)>18&&Number(x.thirst)>18&&!x.secondary_city_id&&!x.training_until_day&&!busy.has(String(x.id)));
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
    const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active)return false;await action(bot,path,body);last=label;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
@@ -80,10 +80,10 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
       const rareKeys=Object.keys(t.catalog),rareStock=Object.fromEntries(t.inventory.map(i=>[i.kind,Number(i.quantity)]));
       const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<3&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
       if(rareOffers[0]&&await attempt('achat ressource stratégique','/api/market/buy',{id:Number(rareOffers[0].id)}))return;
-      const surplus=t.inventory.find(i=>Number(i.quantity)>=3&&!myOffers.some(o=>o.offered_kind===i.kind));
+      const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
       if(surplus&&myOffers.length<3){const rule=t.catalog[surplus.kind];if(await attempt('vente ressource stratégique','/api/market/post',{offeredKind:surplus.kind,requestedKind:rule.reward,offeredAmount:1,requestedAmount:Math.ceil(rule.rate*1.5)}))return;}
-      const extract=t.sectors.find(x=>x.extractable);
-      if(extract&&await attempt('exploitation '+extract.deposit.kind,'/api/territories/action',{action:'extract',sx:extract.sx,sy:extract.sy}))return;
+      const miner=free.find(x=>['mineur','mineur des profondeurs'].includes(x.job));const extract=t.sectors.filter(x=>x.extractable&&!x.mining).sort((a,b)=>Number(rareStock[a.deposit.kind]||0)-Number(rareStock[b.deposit.kind]||0))[0];
+      if(miner&&extract&&await attempt('exploitation '+extract.deposit.kind,'/api/territories/action',{action:'extract',sx:extract.sx,sy:extract.sy,personId:Number(miner.id)}))return;
       const enemy=t.sectors.find(x=>x.adjacent&&!x.mine&&x.owner&&!x.protected&&x.deposit);
       if(enemy&&t.owned<t.limit){
        const ownArmy=Number((await pool.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[bot.player_id])).rows[0]?.soldiers||0);
@@ -98,7 +98,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
       }
       const claim=t.sectors.filter(x=>x.adjacent&&!x.owner&&x.deposit).sort((a,b)=>Math.hypot(a.sx*8+4-bot.x,a.sy*8+4-bot.y)-Math.hypot(b.sx*8+4-bot.x,b.sy*8+4-bot.y))[0];
       if(claim&&t.owned<t.limit&&await attempt('revendication stratégique','/api/territories/action',{action:'claim',sx:claim.sx,sy:claim.sy}))return;
-      const item=t.inventory.find(i=>Number(i.quantity)>0&&Number(r[t.catalog[i.kind].reward])<Number(caps[t.catalog[i.kind].reward])*.6);
+      const item=t.inventory.find(i=>t.catalog[i.kind]&&!['iron','gold','copper','tin'].includes(i.kind)&&Number(i.quantity)>0&&Number(r[t.catalog[i.kind].reward])<Number(caps[t.catalog[i.kind].reward])*.6);
       if(item&&await attempt('conversion ressource rare','/api/territories/action',{action:'exchange',kind:item.kind}))return;
      }
     }catch(e){error=e.message;}
@@ -135,6 +135,8 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    if(!b.store&&Number(r.wood)>35&&await build('store'))return;
    const safe=Number(r.food)>p.length*4&&Number(r.water)>p.length*4;
    if(safe&&p.length>=4){
+    if(p.length>=6&&b.work){const trained=new Set(p.flatMap(q=>[q.job,q.training_job]).filter(Boolean)),spare=free.find(q=>q.job==='sans métier')||free.find(q=>['bûcheron','cueilleur','tailleur de pierre'].includes(q.job)&&p.filter(a=>a.job===q.job).length>1);const techs=new Set(v.workshop?.researched||[]),metal=techs.has('equipment_bronze_work')||techs.has('equipment_iron_work');const stock=Object.fromEntries((v.equipment?.materials||[]).map(i=>[i.kind,Number(i.quantity)]));if(spare&&!trained.has('mineur')&&!trained.has('mineur des profondeurs')&&await attempt('formation mineur','/api/job',{id:Number(spare.id),job:'mineur'}))return;if(metal&&!b.smelter&&Number(r.wood)>60&&Number(r.stone)>65&&await build('smelter'))return;if(b.smelter&&spare&&!trained.has('fondeur')&&await attempt('formation fondeur','/api/job',{id:Number(spare.id),job:'fondeur'}))return;if(metal&&spare&&!trained.has('forgeron')&&await attempt('formation forgeron','/api/job',{id:Number(spare.id),job:'forgeron'}))return;const founder=free.find(q=>q.job==='fondeur'),smith=free.find(q=>q.job==='forgeron');if(founder&&b.smelter){const recipes=Object.entries(v.equipment?.smelting||{}).filter(([k,d])=>techs.has(d.tech)&&Number(stock[k]||0)<(k==='coin'?20:4)&&Number(r.wood)>=d.wood+24&&Object.entries(d.input).every(([m,n])=>Number(stock[m]||0)>=n));for(const [kind] of recipes)if(await attempt('fonte '+kind,'/api/equipment/action',{action:'smelt',kind,personId:Number(founder.id)}))return;}if(smith){const catalog=v.equipment?.catalog||{},items=v.equipment?.items||[];for(const [kind,d] of Object.entries(catalog).filter(([k,d])=>techs.has('equipment_'+k)&&items.filter(i=>i.kind===k).length<1&&Number(r.wood)>=d.wood+24&&Number(r.stone)>=d.stone+20&&Object.entries(d.materials||{}).every(([m,n])=>Number(stock[m]||0)>=n)))if(await attempt('fabrication '+kind,'/api/equipment/action',{action:'craft',kind,personId:Number(smith.id)}))return;}}
+
     const trained=new Set(p.flatMap(q=>[q.job,q.training_job]).filter(Boolean));
     const jobs=[v.culture?.specialty,'porteur d’eau','cueilleur','bûcheron','tailleur de pierre'].filter(j=>v.availableJobs?.includes(j)&&!trained.has(j));
     const worker=free.find(q=>q.job==='sans métier')||free.find(q=>!['explorateur','savant','érudit des flammes','sculpteur runique',v.culture?.specialty,'porteur d’eau'].includes(q.job)&&p.filter(a=>a.job===q.job).length>1);
@@ -145,7 +147,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
     if(!b.quarry&&await build('quarry'))return;
     if(!b.port&&['mermaid','toad','penguin'].includes(bot.race)&&await build('port'))return;
     if(p.length>=6&&Number(r.wood)>55&&Number(r.stone)>45&&!(v.constructionSites||[]).length){
-     const target=(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
+     const target=(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work','smelter'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
      if(target&&await attempt('amélioration '+target.kind,'/api/buildings/upgrade',{id:Number(target.id),buildingId:Number(target.id)}))return;
     }
    }

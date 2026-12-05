@@ -382,18 +382,28 @@ const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','taill
 
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
-function terrain(x,y){const v=Math.sin(x*.111+Math.cos(y*.017)*2)+Math.cos(y*.097-x*.019);return v<-1.42?'water':v>.85?'forest':v>.45?'rock':'grass';}
-// Biomes uniquement visuels : compatibilité des villages et parcelles V25 conservée.
-function biome(x,y){
-  const t=terrain(x,y),temperature=Math.sin(x*.0047+y*.0021)+Math.cos(y*.0035),wet=Math.sin(x*.007-y*.009)+Math.cos(y*.006);
-  if(t==='water')return 'water';
-  if(temperature < -1.15)return t==='rock'?'snowrock':'tundra';
-  if(temperature > 1.25 && wet < -.15)return t==='forest'?'scrub':'desert';
-  if(t==='rock')return temperature < -.3?'highland':'rock';
-  if(t==='forest')return temperature < -.4?'pine':wet > .85?'rainforest':'forest';
-  return wet > 1.25?'marsh':wet < -.9?'drygrass':'grass';
+// V108: deterministic regional world, freshwater ribbons and large oceans.
+function worldRegion(x,y){
+ const warpX=x+55*Math.sin(y*.013)+22*Math.sin(y*.037),warpY=y+55*Math.sin(x*.011)+22*Math.cos(x*.033);
+ const continent=Math.sin(warpX*.0041)+.72*Math.cos(warpY*.0053)+.46*Math.sin((warpX+warpY)*.0081);
+ if(continent<-.72)return 'water';
+ const river=Math.abs(Math.sin(warpX*.021+Math.sin(warpY*.009)*2.1));
+ if(river<.035)return 'water';
+ const climate=1-Math.abs(y-1024)/1024+.10*Math.sin(x*.009);
+ const ridge=Math.sin(warpX*.018)+Math.cos(warpY*.016);
+ const wet=Math.sin(warpX*.0087-warpY*.0063)+Math.cos(warpY*.011);
+ const magic=Math.sin(warpX*.006+warpY*.003)+Math.cos(warpY*.007-warpX*.003);
+ if(climate<.24)return ridge>.5?'snowrock':'tundra';
+ if(ridge>1.15)return climate<.43?'snowrock':'highland';
+ if(climate>.69&&wet<-.55)return wet<-1.05?'desert':'drygrass';
+ if(wet>1.10)return 'marsh';
+ if(magic>1.20&&climate>.35&&wet>-.45)return 'enchanted';
+ if(wet>.12)return climate<.43?'pine':wet>.78?'rainforest':'forest';
+ if(ridge>.55)return 'rock';
+ return wet<-.35?'drygrass':'grass';
 }
-
+function biome(x,y){return worldRegion(x,y)}
+function terrain(x,y){const b=biome(x,y);return b==='water'?'water':['forest','pine','rainforest','scrub','enchanted'].includes(b)?'forest':['rock','highland','snowrock'].includes(b)?'rock':'grass'}
 // V58.20 : l'ancien terrain n'avait qu'un biome « eau ».
 // Classification déterministe par étendue locale, sans modifier la carte existante.
 function waterSourceInfo(x,y){
@@ -422,13 +432,12 @@ function vitalSourceInfo(x,y,race){
  return {...source,type:'coral',label:'Récif de corail',saltwater:false,shore:true,woodCost:0,yield:15};
 }
 function raceTerrainAllowed(race,x,y){return (terrain(x,y)==='water')===aquaticRace(race)}
-function preferredRaceBiome(race,x,y){
- const b=biome(x,y);
- if(race==='naga')return ['desert','drygrass','scrub'].includes(b);
- if(race==='penguin')return ['tundra','snowrock','pine'].includes(b);
- if(race==='golem')return ['rock','highland','snowrock'].includes(b);
- if(race==='ant')return ['grass','drygrass','forest'].includes(b);
- return true;
+const SPAWN_BIOMES={human:['grass'],dwarf:['highland','rock'],elf:['forest','rainforest'],dragon:['rock','highland'],orc:['drygrass','grass'],fairy:['enchanted'],troll:['marsh','highland'],tree:['forest','rainforest'],toad:['marsh'],mermaid:['water'],centaur:['grass','drygrass'],naga:['desert','drygrass'],penguin:['tundra','snowrock'],golem:['highland','rock'],ant:['grass','drygrass','forest']};
+function preferredRaceBiome(race,x,y){return (SPAWN_BIOMES[race]||SPAWN_BIOMES.human).includes(biome(x,y))}
+function spawnCandidate(count,i,race){
+ const salt=Object.keys(SPAWN_BIOMES).indexOf(race)+1;
+ const f=v=>v-Math.floor(v);
+ return [Math.floor(12+2024*f((i+count*17+salt*101+1)*.618033988749895)),Math.floor(12+2024*f((i+count*31+salt*173+1)*.754877666246693))];
 }
 function aquaticStart(x,y){if(terrain(x,y)!=='water')return false;let count=0;for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&terrain(x+dx,y+dy)==='water')count++;return count>=35}
 function hasNearbyFreshWater(x,y){
@@ -473,11 +482,13 @@ function naturalKind(x,y,race){
  const type=biome(x,y),n=naturalNoise(x,y);
  if(type==='water')return aquaticRace(race)?(n>.88?'stone':n>.70?'food':n>.62?'wood':null):null;
  if(aquaticRace(race))return null;
- if(['forest','pine','rainforest','scrub'].includes(type)&&n>.29)return 'wood';
+ if(['forest','pine','rainforest','scrub','enchanted'].includes(type)&&n>.29)return 'wood';
  if(['rock','highland','snowrock'].includes(type)&&n>.49)return 'stone';
  if(['grass','drygrass','marsh'].includes(type)&&n>.79)return 'wood'; // Jeune arbre visible.
+ if(type==='desert')return n>.86?'stone':n>.70?'food':n>.64?'wood':null;
+ if(type==='snowrock'&&n>.32&&n<=.49)return 'food';
  if(['grass','drygrass','marsh','tundra'].includes(type)&&n>.18)return 'food';
- if(['forest','pine','rainforest'].includes(type)&&n>.11)return 'food';
+ if(['forest','pine','rainforest','enchanted'].includes(type)&&n>.11)return 'food';
  return null;
 }
 function resourceRule(kind,x,y){
@@ -501,7 +512,8 @@ function naturalDetail(x,y,kind,state,day){
 }
 
 function elevation(x,y){
-  const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55;
+  const b=biome(x,y);if(b==='water')return .15;
+ const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55+(['highland','snowrock'].includes(b)?.9:0);
   return Math.round(Math.max(0,Math.min(3,1.2+h))*10)/10;
 }
 const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre',toad:'Hommes-crapauds',mermaid:'Sirènes',centaur:'Centaures',naga:"Nagas",penguin:"Hommes-pingouins",golem:"Golems",ant:"Hommes-fourmis"});
@@ -1195,15 +1207,12 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_players')).rows[0].n);
   if(count>=2000)throw Object.assign(Error('Monde complet : impossible de recommencer'),{status:409});
   let x,y,found=false;
-  for(let i=0;i<2000;i++){
-   const ang=(count+i)*2.3999632297,r=35*Math.sqrt(count+i+1);
-   x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
-   y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
+  for(let i=0;i<24000;i++){[x,y]=spawnCandidate(count,i,race);
    if(!raceTerrainAllowed(race,x,y))continue;
-   if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
-   if(race==='centaur'&&i<900&&!['grass','drygrass'].includes(biome(x,y)))continue;
-   if(i<1400&&!preferredRaceBiome(race,x,y))continue;
-   if(aquaticRace(race)&&!aquaticStart(x,y))continue;
+   
+   
+   if(!preferredRaceBiome(race,x,y))continue;
+   if(aquaticRace(race)&&(!aquaticStart(x,y)||waterSourceInfo(x,y)?.type!=='sea'))continue;
    if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
    const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
    if(!near.rowCount){found=true;break;}
@@ -1562,7 +1571,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:61.0,release:'61.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:108,release:'108.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const femaleName=String(req.body?.femaleName??'Ada').trim(),maleName=String(req.body?.maleName??'Noé').trim();
@@ -1576,15 +1585,12 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
     const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_players')).rows[0].n);
     if(count>=2000){await client.query('ROLLBACK');return res.status(409).json({error:'Monde complet pour cette alpha'})}
     let x,y,found=false;
-    for(let i=0;i<2000;i++){
-      const ang=(count+i)*2.3999632297,r=35*Math.sqrt(count+i+1);
-      x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
-      y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
+    for(let i=0;i<24000;i++){[x,y]=spawnCandidate(count,i,race);
       if(!raceTerrainAllowed(race,x,y))continue;
-   if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
-   if(race==='centaur'&&i<900&&!['grass','drygrass'].includes(biome(x,y)))continue;
-   if(i<1400&&!preferredRaceBiome(race,x,y))continue;
-   if(aquaticRace(race)&&!aquaticStart(x,y))continue;
+   
+   
+   if(!preferredRaceBiome(race,x,y))continue;
+   if(aquaticRace(race)&&(!aquaticStart(x,y)||waterSourceInfo(x,y)?.type!=='sea'))continue;
    if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
       const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
       if(!near.rowCount){found=true;break}
@@ -3694,7 +3700,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:61.0,release:'61.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:108,release:'108.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -4659,7 +4665,7 @@ app.use((err,req,res,next)=>{
 // par METROPOLIS_RESET_ONCE sur Render. Le journal reste après TRUNCATE,
 // empêchant tout effacement lors des futurs redémarrages.
 async function applyOneTimeWorldReset(){
-  const resetId='full-accounts-reset-20261202-v628'; // Explicit one-time reset; journal prevents repeats.
+  const resetId='full-accounts-reset-20261205-v108-biomes'; // Explicit one-time reset; journal prevents repeats.
   if(!resetId)return;
   if(!/^[A-Za-z0-9._-]{8,100}$/.test(resetId))throw new Error('METROPOLIS_RESET_ONCE invalide');
   const client=await pool.connect();
@@ -4681,7 +4687,7 @@ async function applyOneTimeWorldReset(){
       if(names.some(v=>!/^origins_[a-z0-9_]+$/.test(v)))throw new Error('Nom de table inattendu');
       if(names.length){
         const list=names.map(n=>`public."${n}"`).join(',');
-        const preserveAdmins=names.includes('origins_accounts');
+        const preserveAdmins=false;
         if(preserveAdmins)await client.query("CREATE TEMP TABLE reset_admin_accounts ON COMMIT DROP AS SELECT email,password_hash,role,created_at FROM origins_accounts WHERE role='admin'");
         await client.query(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
         if(preserveAdmins)await client.query("INSERT INTO origins_accounts(email,password_hash,role,created_at) SELECT email,password_hash,role,created_at FROM reset_admin_accounts ON CONFLICT(email) DO NOTHING");

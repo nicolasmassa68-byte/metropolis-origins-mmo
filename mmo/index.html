@@ -1930,7 +1930,7 @@ body{background:#0b1c16}
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
-import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=2';
+import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=108';
 import { reservoirStockFraction,setReservoirFill } from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
@@ -5353,7 +5353,9 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  if(villageVisualClearance(x,y))continue;
  // Un gisement épuisé ne garde ni arbre ni rocher 3D pendant sa repousse.
  if(occupiedNaturalCells.has(x+','+y)||(node&&Number(node.remaining)<=0))continue;
- const forest=['forest','pine','rainforest','scrub'].includes(type);
+ const forest=['forest','pine','rainforest','scrub','enchanted'].includes(type);
+ if(type==='enchanted'&&n>.63){const g=new THREE.Group();g.position.set(lx-15.5,h,ly-15.5);worldGroup.add(g);const stem=material(0xdac6ed),cap=material(n>.82?0xeea0dc:0x9b8beb);for(let i=0;i<3;i++){const x=(i-1)*.22;addMesh(g,new THREE.CylinderGeometry(.035,.05,.22,7),stem,x,.11,0);addMesh(g,new THREE.SphereGeometry(.13,10,7),cap,x,.24,0,1,.48,1);}}
+ if(type==='marsh'&&n>.55){const g=new THREE.Group();g.position.set(lx-15.5,h,ly-15.5);worldGroup.add(g);for(let i=0;i<5;i++)addMesh(g,new THREE.CylinderGeometry(.012,.026,.26,5),material(0x687d43),(i-2)*.07,.13,Math.sin(i)*.12);}
  if(forest&&n>.48){
   const count=n>.88?2:1;
   for(let k=0;k<count;k++){

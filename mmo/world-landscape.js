@@ -7,7 +7,7 @@ const ease=t=>t*t*(3-2*t);
 const modes={
  grass:0x708849,forest:0x4f7449,pine:0x4d704c,rainforest:0x4e7847,scrub:0x7d884f,
  drygrass:0x9a8b56,marsh:0x647e58,desert:0xb8a279,highland:0x818471,rock:0x858476,
- tundra:0x8c947e,snowrock:0xb7bdad,water:0x647c56
+ tundra:0xc2d6d7,snowrock:0xe1e8ed,water:0x547b85,enchanted:0x927ac1
 };
 const palette=new Map(Object.entries(modes).map(([name,value])=>[name,new THREE.Color(value)]));
 const fogColor=new THREE.Color(0x687363);
@@ -143,7 +143,7 @@ export function makeWorldGround(chunk,time) {
    float rhythm=sin(dot(p,vec2(5.1,13.4))+shapes*2.9+uWorldTime*.91);
    float filaments=smoothstep(.70,.97,rhythm)*(.28+.70*landNoise(p*2.1-uWorldTime*.13));
    float deep=smoothstep(.055,.65,shore);
-   vec3 water=mix(vec3(.121,.345,.249),vec3(.031,.180,.160),deep);
+   vec3 water=mix(vec3(.105,.360,.480),vec3(.022,.115,.240),deep);
    water*=.86+large*.26+grain*.075;
    water+=filaments*vec3(.065,.125,.095);
    float lace=(1.-smoothstep(.007,.068,abs(shore-.072)))*smoothstep(.33,.75,shapes);

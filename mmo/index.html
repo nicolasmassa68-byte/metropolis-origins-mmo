@@ -1945,7 +1945,7 @@ const codexJobs={
  'sans métier':['Sans métier','Aucune production. Disponible pour une formation de métier.'],
  'bûcheron':['Bûcheron','Produit du bois chaque jour actif. Gagne de l’expérience en travaillant et en accomplissant des missions chronométrées de coupe. Les niveaux améliorent la production et la vitesse.'],
  'cueilleur':['Cueilleur','Produit de la nourriture et peut cueillir les plantes sauvages sur la carte lors de missions chronométrées. Gagne de l’XP en pratiquant.'],
- 'chasseur':['Chasseur','Produit +2 nourritures par jour de jeu actif.'],
+ 'chasseur':['Chasseur','Produit +2 nourritures par jour de jeu actif. Peut partir chasser sur une parcelle découverte, avec un bonus de nourriture et de l’expérience au retour.'],
  'tailleur de pierre':['Tailleur de pierre','Produit de la pierre et peut miner les rochers sur la carte lors de missions chronométrées. Une carrière augmente sa production de +2 pierres/jour par carrière (3 maximum), en plus des bonus de compétence.'],
  'savant':['Savant','Produit +1 savoir par jour de jeu actif. Débloque les recherches.'],
  'pêcheur':['Pêcheur','Produit +3 nourritures par jour de jeu actif, uniquement si la tribu possède un port.'],
@@ -8013,13 +8013,13 @@ async function loadVillage(){
   for(const [icon,label,value,limit] of [['🍎','Faim',p.hunger,35],[vitalIcon(),coralPeople()?'Besoin en corail':'Soif',p.thirst,35],['💤','Énergie',p.energy,25],['❤️','Santé',p.health,50]]){const b=document.createElement('span');b.className=Number(value)<limit?'bad':'';b.title=label;b.setAttribute('aria-label',label+' '+(value??'–')+'%');b.textContent=`${icon} ${value??'–'}%`;needs.append(b)}
   row.append(needs);
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
-  const specializedMissionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study','érudit des flammes':'study','sculpteur runique':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
+  const specializedMissionKind=({'chasseur':'hunt','traqueur de guerre':'hunt','chasseur des plaines':'hunt','explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study','érudit des flammes':'study','sculpteur runique':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
   const basicGrid=document.createElement('div');basicGrid.className='citizen-basic-grid';
   const actions=[...(specializedMissionKind?[{kind:specializedMissionKind,basic:false}]:[]),...['wood','stone','food','water'].map(kind=>({kind,basic:true}))];
   for(const action of actions){
    const missionKind=action.kind,basic=action.basic;
    const mission=document.createElement('button');mission.type='button';mission.className=basic?'citizen-basic-mission':'primary citizen-nearby-mission';
-   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:coralPeople()?'🪸 Récolter du corail au plus proche':'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
+   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',hunt:'🏹 Partir chasser au plus proche',water:coralPeople()?'🪸 Récolter du corail au plus proche':'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
    if(basic){mission.textContent=({wood:'🪵 Bois',stone:'🪨 Pierre',food:'🌿 Plantes',water:vitalIcon()+' '+vitalName()})[missionKind]+' · '+(missionKind==='food'?4:5);mission.title='Récolte basique sans bonus de métier';}
    mission.disabled=!citizenMatchesFilter(p,'available')||(missionKind!=='explore'&&(village.workOrders||[]).length>=workMissionCapacity());
    if(mission.disabled)mission.title='Habitant indisponible';
@@ -8035,7 +8035,7 @@ async function loadVillage(){
       let result;
       try{result=await call('/api/harvest','POST',{workerId:Number(p.id),nearest:true,kind:missionKind,basic});}
       catch(e){
-       if(!/Sélectionne une parcelle et un habitant/i.test(e.message))throw e;
+       if(missionKind==='hunt'||!/Sélectionne une parcelle et un habitant/i.test(e.message))throw e;
        // Compatibility with a server still running the previous harvest API.
        const blocked=new Set([...(chunk?.buildings||[]),...(chunk?.constructionSites||[]),...(village.workOrders||[])].map(t=>Number(t.x)+','+Number(t.y)));
        const known=chunk?.discovered||[],day=Number(village.world.day);

@@ -1753,7 +1753,7 @@ body{background:#0b1c16}
  <section id="buildingDetailUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
  </div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
- <div class="panel-head"><h2>🔬 Atelier des recherches</h2><button class="close-panel" type="button" aria-label="Fermer l’atelier">✕</button></div>
+ <div class="panel-head"><h2 id="researchFacilityTitle">🏛️ Recherches de civilisation</h2><button class="close-panel" type="button" aria-label="Fermer l’atelier">✕</button></div>
  <div id="workshopSummary" class="workshop-summary">Chargement des recherches…</div>
  <div id="workshopActive" class="workshop-active" hidden></div>
  <div class="workshop-section-heading"><strong>🌳 Découvertes et technologies</strong><small>Les connaissances sont conservées dans ta tribu.</small></div>
@@ -1864,7 +1864,7 @@ body{background:#0b1c16}
  <p id="restartFeedback" class="warning" role="status" aria-live="polite"></p>
 </details>
 <p id="restartLinkHint" class="micro" hidden>🔒 Pour recommencer ta partie, associe d’abord ta tribu à un compte avec un mot de passe.</p>
-</div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div><div id="eventsPanel" class="card panel"><div class="panel-head"><h2>🧭 Événements du village</h2><button class="close-panel" type="button" aria-label="Fermer les événements">✕</button></div><div class="guide">Découvertes des expéditions, étrangers, formations de familles, grossesses et naissances. Les décisions concernant les rencontres se prennent ici.</div><div id="strangerChoices"></div><div id="encounterChoices"></div><h3 style="margin:12px 0;color:#ffe0a2">📜 Chronique de la tribu</h3><div id="eventLog" class="event-log"></div></div><div id="morePanel" class="card panel"><div class="panel-head"><h2>✨ Mon village</h2><button class="close-panel" type="button" aria-label="Fermer le menu">✕</button></div><p class="panel-intro">Tout ce qui concerne ton monde et tes réglages.</p><div class="more-grid"><button type="button" id="adminQuickOpen" hidden><span>🛡️</span><strong>Administration</strong><small>Tribus, ressources et monde</small></button><button type="button" data-panel="territoryPanel"><span>🚩</span><strong>Territoires</strong><small>Frontières, conquêtes et gisements rares</small></button><button type="button" data-panel="animalsPanel"><span>🐇</span><strong>Élevage</strong><small>Animaux, soins et pièges</small></button><button type="button" id="farmsQuickOpen"><span>🌱</span><strong>Champs</strong><small>Planter, arroser, récolter</small></button><button type="button" data-panel="tradePanel"><span>📦</span><strong>Commerce & dons</strong><small>Convois, échanges et cadeaux entre tribus</small></button><button type="button" data-panel="statisticsPanel"><span>📊</span><strong>Statistiques</strong><small>Production, consommation, citoyens et animaux</small></button><button type="button" data-panel="workshopPanel"><span>🔬</span><strong>Atelier</strong><small>14 recherches, technologies et bonus</small></button><button type="button" data-panel="settingsPanel"><span>⚙️</span><strong>Options</strong><small>Graphismes et compte</small></button><button type="button" data-panel="villagers"><span>📦</span><strong>Ressources</strong><small>Stock et métiers</small></button><button type="button" data-panel="construction"><span>🏛️</span><strong>Bâtiments</strong><small>Construire et rechercher</small></button></div><div class="more-links"><a href="./citizens-viewer.html" target="_blank" rel="noopener">🧍 Galerie des citoyens 3D</a><a href="./model-viewer.html" target="_blank" rel="noopener">🏰 Galerie des bâtiments 3D</a></div></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
+</div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div><div id="eventsPanel" class="card panel"><div class="panel-head"><h2>🧭 Événements du village</h2><button class="close-panel" type="button" aria-label="Fermer les événements">✕</button></div><div class="guide">Découvertes des expéditions, étrangers, formations de familles, grossesses et naissances. Les décisions concernant les rencontres se prennent ici.</div><div id="strangerChoices"></div><div id="encounterChoices"></div><h3 style="margin:12px 0;color:#ffe0a2">📜 Chronique de la tribu</h3><div id="eventLog" class="event-log"></div></div><div id="morePanel" class="card panel"><div class="panel-head"><h2>✨ Mon village</h2><button class="close-panel" type="button" aria-label="Fermer le menu">✕</button></div><p class="panel-intro">Tout ce qui concerne ton monde et tes réglages.</p><div class="more-grid"><button type="button" id="adminQuickOpen" hidden><span>🛡️</span><strong>Administration</strong><small>Tribus, ressources et monde</small></button><button type="button" data-panel="territoryPanel"><span>🚩</span><strong>Territoires</strong><small>Frontières, conquêtes et gisements rares</small></button><button type="button" data-panel="animalsPanel"><span>🐇</span><strong>Élevage</strong><small>Animaux, soins et pièges</small></button><button type="button" id="farmsQuickOpen"><span>🌱</span><strong>Champs</strong><small>Planter, arroser, récolter</small></button><button type="button" data-panel="tradePanel"><span>📦</span><strong>Commerce & dons</strong><small>Convois, échanges et cadeaux entre tribus</small></button><button type="button" data-panel="statisticsPanel"><span>📊</span><strong>Statistiques</strong><small>Production, consommation, citoyens et animaux</small></button><button type="button" id="civilizationResearchShortcut"><span>🏛️</span><strong>Recherches</strong><small>Technologies de civilisation</small></button><button type="button" id="equipmentResearchShortcut"><span>⚒️</span><strong>Atelier</strong><small>Armes et outils</small></button><button type="button" data-panel="settingsPanel"><span>⚙️</span><strong>Options</strong><small>Graphismes et compte</small></button><button type="button" data-panel="villagers"><span>📦</span><strong>Ressources</strong><small>Stock et métiers</small></button><button type="button" data-panel="construction"><span>🏛️</span><strong>Bâtiments</strong><small>Construire et rechercher</small></button></div><div class="more-links"><a href="./citizens-viewer.html" target="_blank" rel="noopener">🧍 Galerie des citoyens 3D</a><a href="./model-viewer.html" target="_blank" rel="noopener">🏰 Galerie des bâtiments 3D</a></div></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
 
 <style>
 /* V63 — installation mobile accessible, sans gêner la carte ou les panneaux. */
@@ -2823,7 +2823,9 @@ document.querySelectorAll('.close-panel').forEach(e=>e.onclick=closePanels);
 $('buildingGoVillagers').onclick=()=>showPanel('villagers',true);
 $('buildingGoAnimals').onclick=()=>showPanel('animalsPanel',true);
 $('buildingGoConstruct').onclick=()=>showPanel('construction',true);
-$('buildingGoWorkshop').onclick=()=>{showPanel('workshopPanel',true);renderWorkshopPanel()};
+let researchFacility='chief';
+function openResearchFacility(facility='chief'){researchFacility=facility;workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';showPanel('workshopPanel',true);}
+$('buildingGoWorkshop').onclick=()=>openResearchFacility($('buildingGoWorkshop').dataset.facility||'chief');
 $('hudExpand').onclick=()=>{
  const expanded=$('villageCard').classList.toggle('expanded');
  $('hudExpand').textContent=expanded?'⌃':'⌄';
@@ -2834,7 +2836,9 @@ $('hudExpand').onclick=()=>{
 $('hudCompactActions').onclick=()=>{if(!$('villageCard').classList.contains('expanded'))$('hudExpand').click();$('hudActivities').scrollIntoView({block:'nearest'});};
 $('tribeStats').onclick=()=>showPanel('statisticsPanel',true);
 $('tribeMarket').onclick=()=>showPanel('tradePanel',true);
-$('tribeResearch').onclick=()=>showPanel('workshopPanel',true);
+$('tribeResearch').onclick=()=>openResearchFacility('chief');
+$('civilizationResearchShortcut').onclick=()=>openResearchFacility('chief');
+$('equipmentResearchShortcut').onclick=()=>openResearchFacility('work');
 function renderTribeAlerts(){
  const root=$('tribeAlerts');if(!root||!village)return;
  const warnings=[],stock=village.resources||{},caps=village.buildingBonuses?.storageCaps||{};
@@ -6645,7 +6649,9 @@ function openOwnedBuilding(building){
  $('buildingGoAnimals').hidden=!['pen','rabbit_trap'].includes(kind);
  $('buildingGoVillagers').hidden=!['hut','work','sawmill','quarry','port','farm','gather','chief','reservoir'].includes(kind);
  renderSelectedBuildingUpgrade(building);
- $('buildingGoWorkshop').hidden=kind!=='work';
+ $('buildingGoWorkshop').hidden=!['work','chief'].includes(kind);
+ $('buildingGoWorkshop').dataset.facility=kind;
+ $('buildingGoWorkshop').textContent=kind==='work'?'⚒️ Recherches d’équipement':'📚 Recherches de civilisation';
  showPanel('buildingDetailsPanel',true);
 }
 function inspectTile(x,y,compact=false){
@@ -7009,8 +7015,12 @@ function renderWorkshopPanel(){
   summary.textContent='⚠️ Le serveur doit être mis à jour pour afficher les recherches de l’Atelier.';
   activeBlock.hidden=true;return;
  }
- const list=(workshop.catalog||[]).filter(t=>!t.race||t.race===(village.race||'human')),completed=new Set(workshop.researched||[]);
- const active=workshop.active,hasBuilding=Boolean(workshop.hasAtelier);
+ const allTechs=(workshop.catalog||[]).filter(t=>!t.race||t.race===(village.race||'human'));
+ const equipment=researchFacility==='work';
+ const list=allTechs.filter(t=>(t.facility==='work')===equipment),completed=new Set(workshop.researched||[]);
+ $('researchFacilityTitle').textContent=equipment?'⚒️ Atelier — équipements':'🏛️ Centre de civilisation — recherches';
+ legacy.parentElement.hidden=equipment;
+ const active=workshop.active,hasBuilding=equipment?Boolean(workshop.hasAtelier):Boolean(workshop.hasChief??village.buildings?.chief);
  const currentKnowledge=Number(village.resources?.knowledge||0);
  const total=list.length;
  const workers=(village.people||[]).filter(p=>
@@ -7024,17 +7034,17 @@ function renderWorkshopPanel(){
  ]);
  const free=workers.filter(p=>!busyIds.has(String(p.id)));
  const summaryTitle=document.createElement('strong');
- summaryTitle.textContent=(hasBuilding?'🏛️ Atelier opérationnel':'🔒 Atelier non construit')+
-  ' · '+completed.size+'/'+total+' technologies découvertes';
+ summaryTitle.textContent=(hasBuilding?(equipment?'⚒️ Atelier opérationnel':'🏛️ Centre opérationnel'):(equipment?'🔒 Atelier non construit':'🔒 Centre non construit'))+
+  ' · '+list.filter(t=>completed.has(t.id)).length+'/'+total+' technologies découvertes';
  const description=document.createElement('p');
  description.textContent=hasBuilding?
   '📚 '+currentKnowledge+' savoir en réserve · 👨‍🔬 '+free.length+' savant(s) disponible(s) · Une seule recherche à la fois. Les bonus sont permanents.':
-  'Construis puis termine un Atelier pour débloquer les technologies. Il faut aussi au moins un savant adulte formé et libre.';
+  (equipment?'Construis puis termine un Atelier.':'Le bâtiment principal est requis.')+' Il faut aussi au moins un savant adulte formé et libre.';
  summary.append(summaryTitle,description);
  const traditions=list.filter(t=>t.race);
  if(traditions.length){const line=document.createElement('p');line.className='workshop-era';line.textContent='🏛️ Traditions de ton peuple : '+traditions.filter(t=>completed.has(t.id)).length+'/'+traditions.length+' · '+[...new Set(traditions.map(t=>t.branch))].join(' · ');summary.append(line);}
  const progress=workshop.progression;
- if(progress){
+ if(progress&&!equipment){
   const era=document.createElement('p');era.className='workshop-era';
   const missing=(progress.next?.missing||[]).map(id=>list.find(t=>t.id===id)?.name||id);
   era.textContent='🏛️ Époque actuelle : '+progress.current.icon+' '+progress.current.name+(progress.next?' · Prochaine : '+progress.next.name+' ('+(progress.next.requires.length-missing.length)+'/'+progress.next.requires.length+' recherches)':' · Dernière époque disponible atteinte');
@@ -7042,7 +7052,7 @@ function renderWorkshopPanel(){
   if(missing.length){const next=document.createElement('p');next.className='workshop-next-era';next.textContent='🔒 Pour progresser : '+missing.join(' · ');summary.append(next)}
  }
  if(active){
-  const tech=list.find(t=>t.id===active.tech_id);
+  const tech=allTechs.find(t=>t.id===active.tech_id);
   const title=document.createElement('strong');title.textContent='🔬 Recherche en cours : '+(tech?.name||active.tech_id);
   const scientist=(village.people||[]).find(p=>String(p.id)===String(active.scholar_id));
   const lead=document.createElement('small');lead.textContent=
@@ -7156,7 +7166,7 @@ function renderWorkshopPanel(){
   const prerequisites=document.createElement('div');prerequisites.className='workshop-tech-requirements';
   if((tech.requires||[]).length){
    prerequisites.textContent='Prérequis : '+tech.requires.map(id=>{
-    const required=list.find(t=>t.id===id);
+    const required=allTechs.find(t=>t.id===id);
     return (completed.has(id)?'✅ ':'🔒 ')+(required?.name||id);
    }).join(' · ');
   }else prerequisites.textContent='📖 Recherche de départ';
@@ -7164,12 +7174,12 @@ function renderWorkshopPanel(){
   if((tech.requires||[]).length){
    const links=document.createElement('div');links.className='workshop-dependencies';
    for(const id of tech.requires){
-    const related=list.find(t=>t.id===id);
+    const related=allTechs.find(t=>t.id===id);
     const link=document.createElement('button');link.type='button';
     link.className='workshop-parent'+(completed.has(id)?' complete':'');
     link.textContent=(completed.has(id)?'✓ ':'↳ ')+(related?.name||id);
     link.title='Afficher la recherche préalable';
-    link.onclick=()=>{workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
+    link.onclick=()=>{researchFacility=related?.facility==='work'?'work':'chief';workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
       const target=$('tech-'+id);target?.scrollIntoView({behavior:'smooth',block:'center'});
       target?.classList.add('workshop-focused');setTimeout(()=>target?.classList.remove('workshop-focused'),2500);
     };
@@ -7178,8 +7188,8 @@ function renderWorkshopPanel(){
    card.append(links);
   }
   const button=document.createElement('button');button.type='button';button.className='workshop-start';
-  const state=learned?'✅ Recherche maîtrisée':isActive?'🔬 En cours':active?'⏳ Atelier occupé':
-   !hasBuilding?'🏛️ Atelier requis':requirements.length?'🔒 Prérequis manquants':
+  const state=learned?'✅ Recherche maîtrisée':isActive?'🔬 En cours':active?'⏳ Recherche en cours':
+   !hasBuilding?(equipment?'⚒️ Atelier requis':'🏛️ Centre requis'):requirements.length?'🔒 Prérequis manquants':
    missingResources.length?'📦 Ressources insuffisantes':!free.length?'👨‍🔬 Savant disponible requis':'📚 Lancer la recherche';
   button.textContent=state;
   button.disabled=!ready||workshopBusy;
@@ -7207,6 +7217,7 @@ function renderWorkshopPanel(){
    section.hidden=![...section.querySelectorAll('.workshop-tech')].some(card=>!card.hidden);
   });
  }
+ if(equipment)return;
  const legacyTitle=document.createElement('small');legacyTitle.className='workshop-legacy-note';
  legacyTitle.textContent='Découvertes historiques déjà présentes dans le jeu, conservées sans perdre ta progression.';
  legacy.append(legacyTitle);

@@ -1,3 +1,4 @@
+import {garrisonEquipment} from './equipment.js';
 // V116: persistent military and independent factions.
 export const troopCapacity=levels=>levels.reduce((n,l)=>n+([0,3,6,10,15,25][Math.max(1,Math.min(5,Number(l)))]||0),0);
 export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord}){
@@ -33,7 +34,9 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const id=req.player.id,target=Number(req.body?.targetId);await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);const a=await army(c,id);
  const f=(await c.query(`SELECT f.* FROM origins_factions f JOIN origins_discoveries d ON d.player_id=$1 AND d.x=f.x AND d.y=f.y WHERE f.id=$2 AND f.kind='barbarian' AND f.strength>0 FOR UPDATE OF f`,[id,target])).rows[0];
  if(!f||Math.hypot(f.x-req.player.x,f.y-req.player.y)>12||a.soldiers<1)throw fail('Barbares visibles à moins de 12 cases et garnison nécessaires');
- const damage=Math.min(f.strength,a.soldiers*2),loss=Math.min(a.soldiers,Math.floor(f.strength/3));
+ const attackBonus=await garrisonEquipment(c,id,a.soldiers,'attack');
+ const defenseBonus=await garrisonEquipment(c,id,a.soldiers,'defense');
+ const damage=Math.min(f.strength,Math.round(a.soldiers*2*(1+attackBonus))),loss=Math.min(a.soldiers,Math.floor(f.strength/3/(1+defenseBonus)));
  await c.query('UPDATE origins_factions SET strength=strength-$2 WHERE id=$1',[target,damage]);await c.query('UPDATE origins_troops SET soldiers=soldiers-$2 WHERE player_id=$1',[id,loss]);
  if(damage>=Number(f.strength))await recordBarbarianVictory(c,id,f.id);
  await event(c,id,'Combat contre '+f.name+' : '+damage+' ennemis repoussés, '+loss+' soldats démobilisés.');return {ok:true,damage,loss};
@@ -80,7 +83,8 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const locked=(await c.query('SELECT * FROM origins_factions WHERE id=$1 AND strength>0 FOR UPDATE SKIP LOCKED',[f.id])).rows[0];if(!locked)continue;
  const a=await army(c,p.id);
  if(worldDay()-a.last_raid_day>=1){const guards=Number((await c.query("SELECT COALESCE(sum(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='guard'",[p.id])).rows[0].n);
- const defense=a.soldiers*2+guards;
+ const defenseBonus=await garrisonEquipment(c,p.id,a.soldiers,'defense');
+ const defense=Math.round(a.soldiers*2*(1+defenseBonus))+guards;
  if(defense>=locked.strength){await c.query('UPDATE origins_factions SET strength=0 WHERE id=$1',[f.id]);await recordBarbarianVictory(c,p.id,f.id);await event(c,p.id,'La garnison a repoussé une bande barbare.');}
  else{await c.query('UPDATE origins_players SET food=GREATEST(0,food-3),wood=GREATEST(0,wood-2) WHERE id=$1',[p.id]);await event(c,p.id,'Raid barbare : perte maximale de 3 nourriture et 2 bois.');}
  await c.query('UPDATE origins_troops SET last_raid_day=$2 WHERE player_id=$1',[p.id,worldDay()]);}

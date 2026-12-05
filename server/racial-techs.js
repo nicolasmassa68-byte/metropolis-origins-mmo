@@ -957,17 +957,17 @@ const PEOPLE = {
         ]
       ],
       [
-        "Sources et nacre",
+        "Culture du corail",
         "pottery",
         "stone",
         [
           [
-            "Vasques de nacre",
+            "Réserves de corail",
             "water",
             30
           ],
           [
-            "Canaux de source",
+            "Récolte des récifs",
             "watercarrier",
             1
           ],
@@ -982,7 +982,7 @@ const PEOPLE = {
             60
           ],
           [
-            "Filtration marine",
+            "Culture corallienne",
             "watercarrier",
             2
           ]

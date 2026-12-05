@@ -1605,7 +1605,7 @@ body{background:#0b1c16}
  <div class="admin-heading-actions"><button type="button" id="adminCreateTribe">Créer ma tribu personnelle</button><button type="button" id="adminLogout">Se déconnecter</button></div>
  <p class="micro" style="margin-top:15px">Les opérations sensibles sont confirmées et enregistrées. Aucun outil de remise à zéro du monde n'est exposé.</p>
 </section>
-<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="region" aria-label="Placement du bâtiment"><div class="build-sheet"><div class="preview-headline"><div class="preview-eyebrow">🔨 APERÇU · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2></div><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><div class="preview-move"><span class="preview-move-hint">📍 Touche la carte ou déplace d'une case</span><div class="preview-nudge" aria-label="Ajuster l'emplacement"><button type="button" data-build-dx="0" data-build-dy="-1" aria-label="Déplacer vers le nord">↑</button><button type="button" data-build-dx="-1" data-build-dy="0" aria-label="Déplacer vers l'ouest">←</button><button type="button" data-build-dx="0" data-build-dy="1" aria-label="Déplacer vers le sud">↓</button><button type="button" data-build-dx="1" data-build-dy="0" aria-label="Déplacer vers l'est">→</button></div></div><button id="rotateBuildBuilding" type="button" hidden>↻ Pivoter de 90°</button><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Construire ici</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><div class="village-title-switch"><strong id="identity">Tribu</strong><span class="village-title-arrow" aria-hidden="true">⌄</span><select id="quickVillageSwitch" aria-label="Changer de village" title="Changer de village" hidden></select></div><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">📅 Jour et saison</div><div id="clockTime" role="status" aria-label="Heure du monde">🕒 Synchronisation…</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Statistiques du bois">🪵 <strong id="resWood">—</strong><small class="resource-rate rate-gain" data-resource-gain="wood">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="wood">−—/h</small></button><button type="button" data-resource="stone" aria-label="Statistiques de la pierre">🪨 <strong id="resStone">—</strong><small class="resource-rate rate-gain" data-resource-gain="stone">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="stone">−—/h</small></button><button type="button" data-resource="food" aria-label="Statistiques de la nourriture">🍎 <strong id="resFood">—</strong><small class="resource-rate rate-gain" data-resource-gain="food">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="food">−—/h</small></button><button type="button" data-resource="knowledge" aria-label="Statistiques du savoir">📚 <strong id="resKnowledge">—</strong><small class="resource-rate rate-gain" data-resource-gain="knowledge">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="knowledge">−—/h</small></button><button type="button" data-resource="water" aria-label="Statistiques de l’eau">💧 <strong id="resWater">—</strong><small class="resource-rate rate-gain" data-resource-gain="water">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="water">−—/h</small></button>
+<main id="game" class="game" hidden><div id="buildConfirm" class="build-confirm" hidden role="region" aria-label="Placement du bâtiment"><div class="build-sheet"><div class="preview-headline"><div class="preview-eyebrow">🔨 APERÇU · NON CONSTRUIT</div><h2 id="previewTitle">Choix du bâtiment</h2></div><p id="previewLocation" class="note"></p><div id="previewCost" class="preview-cost"></div><div class="preview-move"><span class="preview-move-hint">📍 Touche la carte ou déplace d'une case</span><div class="preview-nudge" aria-label="Ajuster l'emplacement"><button type="button" data-build-dx="0" data-build-dy="-1" aria-label="Déplacer vers le nord">↑</button><button type="button" data-build-dx="-1" data-build-dy="0" aria-label="Déplacer vers l'ouest">←</button><button type="button" data-build-dx="0" data-build-dy="1" aria-label="Déplacer vers le sud">↓</button><button type="button" data-build-dx="1" data-build-dy="0" aria-label="Déplacer vers l'est">→</button></div></div><button id="rotateBuildBuilding" type="button" hidden>↻ Pivoter de 90°</button><p id="previewWarning" class="preview-warning" aria-live="polite"></p><div class="preview-buttons"><button id="cancelBuild" type="button">✕ Annuler</button><button id="confirmBuild" type="button" class="primary">✓ Construire ici</button></div></div></div><section class="viewport" id="viewport"><canvas id="canvas" aria-label="Monde 3D interactif"></canvas><div id="weatherFx" aria-hidden="true"></div><div id="loading" class="overlay">Chargement de la carte 3D…</div><div class="hud"><div class="pill" id="villageCard"><div class="village-card-head"><div class="village-title-block"><div class="village-title-switch"><strong id="identity">Tribu</strong><span class="village-title-arrow" aria-hidden="true">⌄</span><select id="quickVillageSwitch" aria-label="Changer de village" title="Changer de village" hidden></select></div><div id="raceIdentity" class="race-chip">🧑 Humains</div></div><button id="hudExpand" type="button" aria-label="Afficher les détails du village" aria-expanded="false">⌄</button></div><div id="climate">📅 Jour et saison</div><div id="clockTime" role="status" aria-label="Heure du monde">🕒 Synchronisation…</div><button id="hudCompactActions" type="button" aria-controls="hudActivities" aria-label="Afficher les actions en cours du village">⏳ 0 action en cours</button><div id="resourceHud" class="resource-hud" aria-label="Ressources du village"><button type="button" data-resource="wood" aria-label="Statistiques du bois">🪵 <strong id="resWood">—</strong><small class="resource-rate rate-gain" data-resource-gain="wood">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="wood">−—/h</small></button><button type="button" data-resource="stone" aria-label="Statistiques de la pierre">🪨 <strong id="resStone">—</strong><small class="resource-rate rate-gain" data-resource-gain="stone">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="stone">−—/h</small></button><button type="button" data-resource="food" aria-label="Statistiques de la nourriture">🍎 <strong id="resFood">—</strong><small class="resource-rate rate-gain" data-resource-gain="food">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="food">−—/h</small></button><button type="button" data-resource="knowledge" aria-label="Statistiques du savoir">📚 <strong id="resKnowledge">—</strong><small class="resource-rate rate-gain" data-resource-gain="knowledge">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="knowledge">−—/h</small></button><button type="button" data-resource="water" aria-label="Statistiques de l’eau"><span id="vitalResourceIcon">💧</span> <strong id="resWater">—</strong><small class="resource-rate rate-gain" data-resource-gain="water">+—/h</small><small class="resource-rate rate-cost" data-resource-cost="water">−—/h</small></button>
 <button type="button" class="population-tile" id="populationTile" aria-label="Voir les statistiques des habitants et des logements">
  <span aria-hidden="true">👥</span><strong id="resPopulation">—/—</strong>
  <small id="populationFree">Places disponibles : —</small>
@@ -1971,6 +1971,25 @@ const buildingGuide={"hut":["Un toit pour chaque famille","La hutte accueille le
 const buildingGuideResearch={"farm":"basketry","store":"pottery","reservoir":"pottery","sawmill":"carpentry","quarry":"masonry","pen":"animal_care","palisade":"masonry","guard":"advanced_tools","port":"fishing_nets"};
 const buildingGuideResearchNames={"basketry":"Vannerie et paniers","pottery":"Poterie et récipients","carpentry":"Charpenterie","masonry":"Maçonnerie","animal_care":"Soins des troupeaux","advanced_tools":"Outillage perfectionné","fishing_nets":"Filets de pêche"};
 const codexResources={wood:['Bois','Produit par les bûcherons ou obtenu au retour d’une mission de coupe de bois sur une parcelle avec des arbres. Les travailleurs gagnent de l’XP et deviennent plus rapides.'],stone:['Pierre','Produite par les tailleurs de pierre ou récoltée au retour d’une mission de minage chronométrée. Le niveau du tailleur de pierre améliore sa vitesse.'],food:['Nourriture','Produite par les cueilleurs, chasseurs et pêcheurs, ou ramenée de missions de cueillette. Sert à nourrir les habitants et les animaux.'],knowledge:['Savoir','Produit par les savants. La recherche Navigation primitive coûte 25 savoir.'],water:['Eau','Les porteurs d’eau remplissent les réservoirs (+120 de capacité par bâtiment) et peuvent être envoyés sur une rivière, un plan d’eau ou la mer. L’eau de mer est distillée (2 bois). L’eau récoltée ne rejoint le stock qu’au retour de la mission. Habitants et animaux en consomment chaque heure réelle.']};
+function coralPeople(){return (village?.race||player?.race)==='mermaid'}
+function vitalIcon(){return coralPeople()?'🪸':'💧'}
+function vitalName(){return coralPeople()?'Corail':'Eau'}
+function vitalJob(job){return coralPeople()&&job==='porteur d’eau'?'Récolteur de corail':job}
+const vitalDefaults={building:buildNames.reservoir,guide:buildingGuide.reservoir,resource:codexResources.water,job:codexJobs['porteur d’eau'],codex:codexBuildings.reservoir};
+function applyVitalCulture(){
+ const coral=coralPeople();
+ buildNames.reservoir=coral?'Réservoir de corail':vitalDefaults.building;
+ buildingGuide.reservoir=coral?['Une réserve de corail pour tous','Le corail nourrit le besoin vital des Sirènes. Les récolteurs ramènent du corail depuis les récifs ou remplissent la réserve par leur production quotidienne.','+120 corail par niveau de réservoir.','Surveille le stock et envoie les récolteurs sur les récifs découverts.']:vitalDefaults.guide;
+ codexResources.water=coral?['Corail','Ressource vitale des Sirènes. Récolte sur les récifs, sans bateau ni bois. Stockage dans les réservoirs de corail.']:vitalDefaults.resource;
+ codexJobs['porteur d’eau']=coral?['Récolteur de corail','Formation de 3 jours. Produit 12 corail par jour de jeu avant bonus et peut partir récolter sur les récifs.']:vitalDefaults.job;
+ codexBuildings.reservoir=coral?'Stocke 120 unités de corail par niveau.':vitalDefaults.codex;
+ const icon=$('vitalResourceIcon');if(icon)icon.textContent=vitalIcon();
+ buildingIcons.reservoir=vitalIcon();
+ barterLabels.water=coral?'corail':'eau';
+ STOCK_GOAL_KINDS.find(x=>x.key==='water').name=vitalIcon()+' '+vitalName();
+ const tile=document.querySelector('[data-build-price="reservoir"]')?.closest('.build-tile');
+ if(tile){const b=tile.querySelector('.build-select'),desc=tile.querySelector('.build-caption');if(b){b.textContent=buildNames.reservoir;b.setAttribute('aria-label','Sélectionner '+buildNames.reservoir);}if(desc)desc.textContent=coral?'Stockage +120 corail · récolteur de corail nécessaire':buildingGuide.reservoir[0]+' · Stockage +120 eau · porteur d’eau nécessaire';}
+}
 function codexOpen(category,key){
  codexSelect=null;$('codexSelect').hidden=true;$('codexModal').classList.toggle('building-codex',category==='building');
  const title=$('codexTitle'),body=$('codexBody');body.replaceChildren();
@@ -3431,7 +3450,7 @@ function citizenNeedDecision(person){
  const needs=[];
  if(health!==null&&health<=28)needs.push({kind:'rest',label:'❤️ Se remet de sa fatigue',priority:health-7});
  if(energy!==null&&energy<=32)needs.push({kind:'rest',label:'💤 A besoin de repos',priority:energy-3});
- if(thirst!==null&&thirst<=35)needs.push({kind:'water',label:water>0?'💧 Cherche à boire':'⚠️ Cherche de l’eau (réserve vide)',priority:thirst-5});
+ if(thirst!==null&&thirst<=35)needs.push({kind:'water',label:coralPeople()?(water>0?'🪸 Cherche du corail':'⚠️ Manque de corail'):(water>0?'💧 Cherche à boire':'⚠️ Cherche de l’eau (réserve vide)'),priority:thirst-5});
  if(hunger!==null&&hunger<=35)needs.push({kind:'food',label:food>0?'🍎 Cherche à manger':'⚠️ Cherche de la nourriture (réserve vide)',priority:hunger});
  needs.sort((a,b)=>a.priority-b.priority);
  return needs[0]||{kind:'normal',label:'',priority:100};
@@ -4963,11 +4982,17 @@ function makeToadBuilding(kind,level=1){
  if(level>=3&&['chief','hut','store','work','guard'].includes(kind))plank(0,level===5?1.32:1.23,.72,.60,.09,.08,gold);
  toadBuildingTemplates.set(key,g);return g.clone(true);
 }
+function addCoralCluster(g,x,y,z,scale=1){
+ const geo=new THREE.CylinderGeometry(.035,.06,.36,7),tip=new THREE.SphereGeometry(.055,8,6);
+ const colors=[material(0xef806a),material(0xe4a1ad),material(0xd25f78)];
+ for(let i=0;i<5;i++){const a=i*2.4,m=colors[i%3],dx=Math.sin(a)*.12*scale,dz=Math.cos(a)*.12*scale;const branch=addMesh(g,geo,m,x+dx,y+.20*scale,z+dz,scale,scale,scale);branch.rotation.z=Math.sin(a)*.4;addMesh(g,tip,m,x+dx,y+.38*scale,z+dz,scale,scale,scale);}
+}
 const newPeopleBuildingTemplates=new Map();
 function makeNewPeopleBuilding(kind,level,race){
  level=buildingVisualLevel(level);const key=race+':'+kind+':'+level;
  if(newPeopleBuildingTemplates.has(key))return newPeopleBuildingTemplates.get(key).clone(true);
  const g=makeToadBuilding(kind,level),sea=race==='mermaid';
+ if(sea&&kind==='reservoir'){const water=g.getObjectByName('ReservoirWater');if(water)water.visible=false;for(let i=0;i<5+level;i++){const a=i*2.4;addCoralCluster(g,Math.cos(a)*.42,.84,Math.sin(a)*.42,.75);}}
  const palette=sea?{0x66513b:0x758e91,0x9a9a54:0xe9d9ba,0x527345:0x46a6a2,0x79867b:0xb8c9ca,0xc9ad68:0xe7a6a4,0x403e2d:0x355d72}:{0x66513b:0x775039,0x9a9a54:0xcda77c,0x527345:0xb17a48,0x79867b:0x8b8b80,0xc9ad68:0xd9b85e,0x403e2d:0x453526};
  g.traverse(o=>{if(o.isMesh&&o.material?.color){const color=palette[o.material.color.getHex()];if(color!==undefined){o.material=o.material.clone();o.material.color.setHex(color);}}});
  const sphere=new THREE.SphereGeometry(1,12,8),cyl=new THREE.CylinderGeometry(1,1,1,10),box=new THREE.BoxGeometry(1,1,1);
@@ -5269,6 +5294,7 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;
  const type=chunk.types[ly][lx],h=cornerHeight(lx+.5,ly+.5),n=rng(x,y);
  const node=naturalNodes.get(x+','+y);
+ if(type==='water'&&node?.source==='coral'&&!occupiedNaturalCells.has(x+','+y)){const g=new THREE.Group();g.position.set(lx-15.5,h+.02,ly-15.5);worldGroup.add(g);addCoralCluster(g,0,0,0,.7);continue;}
  if(type==='water'&&node&&node.kind!=='water'&&Number(node.remaining)>0&&!occupiedNaturalCells.has(x+','+y)){
  const g=new THREE.Group();g.position.set(lx-15.5,h+.015,ly-15.5);worldGroup.add(g);
  if(node.kind==='stone'){for(let i=0;i<3;i++)addMesh(g,new THREE.DodecahedronGeometry(1,0),material(0x728c92),-.24+i*.23,.12,Math.sin(i)*.16,.19,.19,.22);}
@@ -5657,14 +5683,14 @@ function timeLabel(ms){
 function workStage(work){
  const elapsed=workElapsedMs(work),out=Number(work.outward_ms),job=Number(work.work_ms);
  return elapsed<out?'🚶 Aller':elapsed<out+job
-  ?work.kind==='wood'?'🪓 Coupe du bois':work.kind==='stone'?'⛏️ Extraction':work.kind==='water'?'🪣 Collecte et traitement de l’eau':work.kind==='study'?'🔬 Étude de terrain':'🧺 Cueillette'
+  ?work.kind==='wood'?'🪓 Coupe du bois':work.kind==='stone'?'⛏️ Extraction':work.kind==='water'?(coralPeople()?'🪸 Récolte de corail':'🪣 Collecte et traitement de l’eau'):work.kind==='study'?'🔬 Étude de terrain':'🧺 Cueillette'
   :elapsed<workDurationMs(work)?'🏡 Retour au village':'✅ Arrivée prévue';
 }
 function workOrderOnTile(node){
  return (village?.workOrders||[]).find(w=>Number(w.x)===Number(node?.x)&&Number(w.y)===Number(node?.y));
 }
 function updateNaturalSelection(node){
- const ui=naturalActions[node?.kind];
+ const ui=coralPeople()&&node?.kind==='water'?{icon:'🪸',title:'Récif de corail',verb:'🪸 Récolter du corail',unit:'corail'}:naturalActions[node?.kind];
  if(!ui){$('naturalActions').hidden=true;return}
  $('naturalActions').dataset.resourceKind=node.kind;
  $('naturalActions').hidden=false;
@@ -5697,7 +5723,8 @@ function updateNaturalSelection(node){
  select.disabled=Boolean(mission)||!eligible.length;
  $('naturalStatus').textContent=mission
   ?'⏳ '+mission.person_name+' travaille sur cette parcelle. '+workStage(mission)+' · retour dans '+timeLabel(workDurationMs(mission)-workElapsedMs(mission))+'.'
-  :node.kind==='water'
+  :node.kind==='water'&&coralPeople()?'🪸 Récif renouvelable · +'+(Number(node.yield)||15)+' corail par mission avant compétence. '+(full?'Réservoir plein.':'')+(!eligible.length?' Aucun récolteur disponible.':'')
+    :node.kind==='water'
     ?'💧 '+(node.label||'Étendue d’eau')+' · Eau renouvelable · +'+(Number(node.yield)||12)+' eau par mission avant compétence. '
       +(node.saltwater?'🧪 Eau salée : distillation nécessaire, coût '+(Number(node.woodCost)||2)+' bois.':'♨️ Eau douce traitée avant stockage.')
       +(!node.shore?' 🛶 Eau profonde : pirogue nécessaire.':' 🚶 Accès depuis la rive.')
@@ -5713,7 +5740,7 @@ function updateNaturalSelection(node){
  $('harvestSelected').disabled=harvestBusy||Boolean(mission)||!eligible.length
   ||(village?.workOrders||[]).length>=workMissionCapacity()||amount<=0||full||requiresBoat||requiresWood;
  $('harvestSelected').textContent=mission?'⏳ Travail en cours'
-  :node.kind==='water'&&cap<=0?'🏗️ Construire un réservoir d’eau'
+  :node.kind==='water'&&cap<=0?'🏗️ Construire un '+buildNames.reservoir.toLowerCase()
   :amount<=0?'🌱 En cours de repousse'
   :full?'📦 Stockage plein'
   :requiresBoat?'🛶 Pirogue nécessaire'
@@ -5929,7 +5956,7 @@ function renderHudActivities(){
     'actions','scout',village.scouting.id);
  }
  for(const mission of village.workOrders||[]){
-  const verb={wood:'🪓 Coupe de bois',stone:'⛏️ Extraction de pierre',food:'🧺 Cueillette de plantes',water:'🪣 Collecte d’eau',study:'🔬 Étude scientifique'}[mission.kind]||'🛠️ Travail';
+  const verb={wood:'🪓 Coupe de bois',stone:'⛏️ Extraction de pierre',food:'🧺 Cueillette de plantes',water:coralPeople()?'🪸 Collecte de corail':'🪣 Collecte d’eau',study:'🔬 Étude scientifique'}[mission.kind]||'🛠️ Travail';
   const initiativePrefix=mission.initiative_auto?'🤝 Initiative · ':'';
   addActivity(initiativePrefix+verb,mission.person_name+' · Parcelle '+mission.x+', '+mission.y,
    'actions','work',mission.id);
@@ -6413,7 +6440,7 @@ function inspectTile(x,y,compact=false){
     +' restantes.'+(construction.worker_name?' 👷 '+construction.worker_name+' est affecté au chantier.':'')
     +' Les bonus commencent une fois le chantier terminé.'
   :known?(b?'Terrain découvert · '+(buildNames[b.kind]||b.kind)+' construit ici.'
-   :natural?(natural.kind==='water'?'💧 Eau disponible : sélectionne un porteur d’eau et envoie-le remplir tes réservoirs.':'Terrain découvert · Tu peux récolter les ressources naturelles présentes ici.')
+   :natural?(natural.kind==='water'?(coralPeople()?'🪸 Corail disponible : envoie un récolteur remplir tes réservoirs.':'💧 Eau disponible : sélectionne un porteur d’eau et envoie-le remplir tes réservoirs.'):'Terrain découvert · Tu peux récolter les ressources naturelles présentes ici.')
    :'Terrain découvert · Aucune ressource naturelle récoltable sur cette parcelle.')
   :'Terrain non exploré · Tu peux décider d’envoyer une expédition.';
  $('exploreSelected').hidden=known;$('trapActions').hidden=!ownedTrap;
@@ -6974,7 +7001,7 @@ function renderTribeStatistics(){
   ' · '+statFormat(s.dayLengthMinutes)+' minutes réelles par jour de jeu'+
   ' · chiffres actualisés avec la tribu';
  $('statsRateNote').textContent=s.basis;
- const icons={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',knowledge:'📚 Savoir',water:'💧 Eau'};
+ const icons={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',knowledge:'📚 Savoir',water:vitalIcon()+' '+vitalName()};
  for(const v of s.resources||[]){
   const el=statsText('div','','stat-resource');
   const head=statsText('div','','stat-resource-head');
@@ -7066,7 +7093,7 @@ function renderTribeStatistics(){
   ['En formation',statFormat(c.training),{filter:'training'}],['Couples',statFormat(c.couples),{panel:'familyPanel'}],
   ['Santé moyenne',c.averageHealth===null?'—':statFormat(c.averageHealth)+' %'],
   ['Faim moyenne',c.averageHunger===null?'—':statFormat(c.averageHunger)+' %'],
-  ['Soif moyenne',c.averageThirst===null?'—':statFormat(c.averageThirst)+' %'],
+  [coralPeople()?'Satisfaction moyenne en corail':'Soif moyenne',c.averageThirst===null?'—':statFormat(c.averageThirst)+' %'],
   ['Énergie moyenne',c.averageEnergy===null?'—':statFormat(c.averageEnergy)+' %']
  ]);
  statsParagraph(people,'🏠 Chaque hutte offre 3 lits au niveau 1, puis +1 lit par niveau (7 au niveau 5). La population est limitée à '+
@@ -7086,7 +7113,7 @@ function renderTribeStatistics(){
   ['Nourriture consommée',statFormat(a.consumptionHour)+'/h'],
   ['Santé moyenne',a.averageHealth===null?'—':statFormat(a.averageHealth)+' %'],
   ['Faim moyenne',a.averageHunger===null?'—':statFormat(a.averageHunger)+' %'],
-  ['Soif moyenne',a.averageThirst===null?'—':statFormat(a.averageThirst)+' %']
+  [coralPeople()?'Satisfaction moyenne en corail':'Soif moyenne',a.averageThirst===null?'—':statFormat(a.averageThirst)+' %']
  ]);
  const animalNames={lapin:'🐇 Lapins',cochon:'🐖 Cochons',vache:'🐄 Vaches',taureau:'🐂 Taureaux',cheval:mountIcon()+' '+(player?.race==='fairy'?'Licornes':'Chevaux')};
  for(const t of a.species||[])
@@ -7325,6 +7352,7 @@ let herdSelectedSpecies='all';
 let animalProfileOpenId=null;
 async function loadVillage(){
  village=await call('/api/village');
+ applyVitalCulture();
  refreshReservoirFills();
  refreshLeafStoreFills();
  renderCitizenInitiatives();renderCitizenStockGoals();
@@ -7361,7 +7389,7 @@ async function loadVillage(){
  }
  // Chaque ressource a sa propre limite ; les réserves donnent des bonus différents.
  const storageCaps=village.buildingBonuses?.storageCaps||{wood:160,stone:120,food:100,knowledge:80,water:0};
- const resourceLabels={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',water:'Eau'};
+ const resourceLabels={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',water:vitalName()};
  const resourceRates=new Map((village.statistics?.resources||[]).map(entry=>[entry.key,entry]));
  for(const [id,key] of [['resWood','wood'],['resStone','stone'],['resFood','food'],['resKnowledge','knowledge'],['resWater','water']]){
   const value=Math.max(0,Number(r[key])||0);
@@ -7387,7 +7415,7 @@ async function loadVillage(){
  }
  $('resFood').closest('button')?.classList.toggle('resource-low',Number(r.food)<10);
  $('resWater').closest('button')?.classList.toggle('resource-low',Number(r.water)<Math.max(4,Number(village.waterUpkeep?.total||0)*2));
- $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir'],['water','💧','Eau']]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]}/${storageCaps[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
+ $('navSummary').textContent=`${r.navigation_researched?'✅ Navigation découverte':'🔒 Navigation non recherchée (25 savoir)'} · 🛶 ${r.boats||0} bateau(x) · ${village.hasPort?'⚓ Port disponible':'⚠️ Aucun port'}`;$('researchNavigation').disabled=Boolean(r.navigation_researched);$('craftBoat').disabled=!r.navigation_researched||!village.hasPort||Number(r.boats)>=3;$('stocks').replaceChildren();for(const [key,icon,label] of [['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir'],['water',vitalIcon(),vitalName()]]){const b=document.createElement('button');b.className='resource-link';b.textContent=`${icon} ${r[key]}/${storageCaps[key]} ${label} ⓘ`;b.onclick=()=>codexOpen('resource',key);$('stocks').append(b)};
  const creatures=village.animals||[],pending=village.encounters||[],pens=village.enclosures||[];
  const hourly=village.foodUpkeep||{citizens:0,animals:0,total:0};
  const hourlyWater=village.waterUpkeep||{citizens:0,animals:0,total:0};
@@ -7395,14 +7423,14 @@ async function loadVillage(){
  $('foodConsumptionSummary').textContent='🍎 Consommation réelle : '+rate(hourly.total)+'/h'
    +' · 👥 Habitants '+rate(hourly.citizens)+'/h'
    +' · 🐾 Animaux '+rate(hourly.animals)+'/h. Les champs et métiers produisent par jour de jeu.';
- $('waterConsumptionSummary').textContent='💧 Eau consommée : '+rate(hourlyWater.total)+'/h · 👥 Habitants '+rate(hourlyWater.citizens)+'/h · 🐾 Animaux '+rate(hourlyWater.animals)+'/h. Les porteurs remplissent les réservoirs chaque jour de jeu.';
+ $('waterConsumptionSummary').textContent=vitalIcon()+' '+vitalName()+' consommé'+(coralPeople()?'':'e')+' : '+rate(hourlyWater.total)+'/h · 👥 Habitants '+rate(hourlyWater.citizens)+'/h · 🐾 Animaux '+rate(hourlyWater.animals)+'/h. Les porteurs remplissent les réservoirs chaque jour de jeu.';
  const reservoirCount=Number(village.buildings?.reservoir)||0;
  const waterPorters=(village.people||[]).filter(p=>p.job==='porteur d’eau'&&!p.training_until_day).length;
  const waterNotice=reservoirCount===0?'⚠️ Construis un réservoir d’eau pour éviter la déshydratation.'
   :waterPorters===0?'⚠️ Réservoir présent : forme un habitant au métier « porteur d’eau » (3 jours de jeu).'
   :Number(r.water)<=0?'⚠️ Réserve vide : les porteurs d’eau doivent la remplir avant que la soif augmente.':'✅ Approvisionnement en eau disponible.';
  const waterSummary=$('waterConsumptionSummary');
- waterSummary.textContent+=' '+waterNotice;
+ waterSummary.textContent+=' '+(coralPeople()?(reservoirCount===0?'Construis un réservoir de corail.':waterPorters===0?'Forme un récolteur de corail.':Number(r.water)<=0?'Réserve de corail vide.':'Approvisionnement en corail disponible.'):waterNotice);
  waterSummary.classList.toggle('water-warning',reservoirCount===0||waterPorters===0||Number(r.water)<=0);
 
  // V58.24 : tableau de bord compact, lisible et fidèle aux données serveur.
@@ -7457,7 +7485,7 @@ async function loadVillage(){
   +'<div class="livestock-food-rate">'+rate(hourly.animals)+' <small>nourriture / heure réelle</small></div>'
   +'<div class="livestock-species-rates"><span>🐇 0,25/h</span><span>🐖 0,5/h</span><span>🐄 1/h</span><span>🐂 1,2/h</span></div>'
   +'<small>Les éleveurs améliorent les soins, l’hygiène et l’accès à l’eau.</small>';
- $('animalWaterSummary').textContent='💧 Eau du troupeau : '+rate(hourlyWater.animals)+'/h. Réservoirs : '+(Number(r.water)||0)+'/'+(Number(storageCaps.water)||0)+' · Les animaux s’abreuvent dans cette réserve commune.';
+ $('animalWaterSummary').textContent=vitalIcon()+' '+vitalName()+' du troupeau : '+rate(hourlyWater.animals)+'/h. Réservoirs : '+(Number(r.water)||0)+'/'+(Number(storageCaps.water)||0)+(coralPeople()?' · Les animaux utilisent cette réserve commune.':' · Les animaux s’abreuvent dans cette réserve commune.');
  const milkStock=Math.max(0,Number(r.milk)||0),milkCapacity=Number(village.milkCapacity)||40;
  const milkCows=creatures.filter(a=>a.species==='vache'&&
    Number(a.lactation_until_day||0)>Number(village.world?.day||0));
@@ -7575,7 +7603,7 @@ async function loadVillage(){
   };
   penLabel.append(penTitle,selector);row.append(penLabel);
   const meters=document.createElement('div');meters.className='animal-meters';
-  for(const [em,tx,val] of [['🍎','Faim',a.hunger],['💧','Soif',a.thirst],['❤️','Santé',a.health]]){
+  for(const [em,tx,val] of [['🍎','Faim',a.hunger],[vitalIcon(),coralPeople()?'Besoin en corail':'Soif',a.thirst],['❤️','Santé',a.health]]){
    const pct=Math.max(0,Math.min(100,Number(val)||0));
    const line=document.createElement('div');line.className='animal-meter-line';
    const label=document.createElement('span');label.textContent=em+' '+tx;
@@ -7770,7 +7798,7 @@ async function loadVillage(){
   else if(onScout)job.title='En repérage : changement de métier disponible au retour';
   else if(onExploration)job.title='En expédition : changement de métier disponible au retour';
   else if(onCaravan)job.title='En transport : changement de métier disponible au retour';
-  for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=j;o.selected=p.job===j;job.appendChild(o)}
+  for(const j of jobs){const o=document.createElement('option');o.value=j;o.textContent=vitalJob(j);o.selected=p.job===j;job.appendChild(o)}
   const applyJob=async()=>{try{const r=await call('/api/job','POST',{id:Number(p.id),job:job.value});status(r.training_days?`📚 ${p.name} commence ${r.training_days} jours de formation, sans production.`:`${p.name} cesse son activité.`);await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
   const info=document.createElement('div');info.className='person-personal-row';info.append(citizenPortraitNode(p),name);
   if(p.rename_allowed&&p.mother_id&&p.father_id){
@@ -7783,7 +7811,7 @@ async function loadVillage(){
   const changeJob=document.createElement('details');changeJob.className='citizen-change-job';
   const changeJobButton=document.createElement('summary');changeJobButton.textContent='🔄 Changer de métier';
   const jobBody=document.createElement('div');jobBody.className='citizen-change-job-body';
-  const currentJobLabel=document.createElement('small');currentJobLabel.textContent='Métier actuel : '+p.job;
+  const currentJobLabel=document.createElement('small');currentJobLabel.textContent='Métier actuel : '+vitalJob(p.job);
   const validateJob=document.createElement('button');validateJob.type='button';validateJob.textContent='Confirmer le changement';validateJob.className='primary';validateJob.disabled=true;
   job.onchange=()=>{validateJob.disabled=job.disabled||job.value===p.job};
   validateJob.onclick=async()=>{if(validateJob.disabled)return;validateJob.disabled=true;await applyJob()};
@@ -7792,7 +7820,7 @@ async function loadVillage(){
   changeJob.append(changeJobButton,jobBody);
   const seniority=document.createElement('small');seniority.textContent='⌛ Ancienneté : '+citizenResidency(p);row.append(info);
   const needs=document.createElement('div');needs.className='need-badges citizen-vitals';
-  for(const [icon,label,value,limit] of [['🍎','Faim',p.hunger,35],['💧','Soif',p.thirst,35],['💤','Énergie',p.energy,25],['❤️','Santé',p.health,50]]){const b=document.createElement('span');b.className=Number(value)<limit?'bad':'';b.title=label;b.setAttribute('aria-label',label+' '+(value??'–')+'%');b.textContent=`${icon} ${value??'–'}%`;needs.append(b)}
+  for(const [icon,label,value,limit] of [['🍎','Faim',p.hunger,35],[vitalIcon(),coralPeople()?'Besoin en corail':'Soif',p.thirst,35],['💤','Énergie',p.energy,25],['❤️','Santé',p.health,50]]){const b=document.createElement('span');b.className=Number(value)<limit?'bad':'';b.title=label;b.setAttribute('aria-label',label+' '+(value??'–')+'%');b.textContent=`${icon} ${value??'–'}%`;needs.append(b)}
   row.append(needs);
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
   const specializedMissionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
@@ -7801,8 +7829,8 @@ async function loadVillage(){
   for(const action of actions){
    const missionKind=action.kind,basic=action.basic;
    const mission=document.createElement('button');mission.type='button';mission.className=basic?'citizen-basic-mission':'primary citizen-nearby-mission';
-   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
-   if(basic){mission.textContent=({wood:'🪵 Bois',stone:'🪨 Pierre',food:'🌿 Plantes',water:'💧 Eau'})[missionKind]+' · '+(missionKind==='food'?4:5);mission.title='Récolte basique sans bonus de métier';}
+   mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',water:coralPeople()?'🪸 Récolter du corail au plus proche':'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
+   if(basic){mission.textContent=({wood:'🪵 Bois',stone:'🪨 Pierre',food:'🌿 Plantes',water:vitalIcon()+' '+vitalName()})[missionKind]+' · '+(missionKind==='food'?4:5);mission.title='Récolte basique sans bonus de métier';}
    mission.disabled=!citizenMatchesFilter(p,'available')||(missionKind!=='explore'&&(village.workOrders||[]).length>=workMissionCapacity());
    if(mission.disabled)mission.title='Habitant indisponible';
    mission.onclick=async()=>{
@@ -7989,7 +8017,7 @@ async function loadVillage(){
   try{
    const data=await call('/api/cities/economy');
    if(!data.colony){panel.hidden=true;return}
-   const resources={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:'💧 Eau',knowledge:'📚 Savoir'};
+   const resources={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:vitalIcon()+' '+vitalName(),knowledge:'📚 Savoir'};
    const stock=$('cityStockSummary');stock.replaceChildren();
    for(const [name,value] of [['🏰 Capitale',data.capital],['🏘️ '+data.colony.name,data.colony.stock]]){
     const line=document.createElement('div');line.style.cssText='padding:8px 0;border-bottom:1px solid #4b7158';

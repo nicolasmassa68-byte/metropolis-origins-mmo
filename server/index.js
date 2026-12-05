@@ -397,6 +397,12 @@ function waterSourceInfo(x,y){
 // Tous les nouveaux villages apparaissent à portée d'une berge d'eau douce déjà révélée.
 // Les cases à quatre pas du centre sont comprises dans les découvertes de départ (rayon 5).
 function aquaticRace(race){return race==='mermaid'}
+function vitalSourceInfo(x,y,race){
+ const source=waterSourceInfo(x,y);
+ if(!aquaticRace(race))return source;
+ if(!source||naturalKind(x,y,race)||naturalNoise(x,y)<.34)return null;
+ return {...source,type:'coral',label:'Récif de corail',saltwater:false,shore:true,woodCost:0,yield:15};
+}
 function raceTerrainAllowed(race,x,y){return (terrain(x,y)==='water')===aquaticRace(race)}
 function aquaticStart(x,y){if(terrain(x,y)!=='water')return false;let count=0;for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&terrain(x+dx,y+dy)==='water')count++;return count>=35}
 function hasNearbyFreshWater(x,y){
@@ -2309,7 +2315,8 @@ async function completeWorkOrders(client,playerId,caps){
   }
   // Récolte de l'eau au retour. Aucune source d'eau ne s'épuise.
   if(work.kind==='water'){
-   const source=waterSourceInfo(Number(work.x),Number(work.y));
+   const ownerRace=(await client.query('SELECT race FROM origins_players WHERE id=$1',[playerId])).rows[0]?.race;
+   const source=vitalSourceInfo(Number(work.x),Number(work.y),ownerRace);
    const waterStock=(await client.query('SELECT water FROM origins_players WHERE id=$1 FOR UPDATE',[playerId])).rows[0];
    const capacity=caps.water;
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
@@ -2322,7 +2329,7 @@ async function completeWorkOrders(client,playerId,caps){
     if(work.job!=='sans métier')await grantProfessionXp(client,playerId,work.person_id,'porteur d’eau',25+gained*3,work.name);
    }
    await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
-   const message=gained>0
+   const message=aquaticRace(ownerRace)?(gained>0?'🪸 '+work.name+' rapporte +'+gained+' corail.':'🪸 '+work.name+' revient sans corail stocké.') : gained>0
     ?'💧 '+work.name+' revient de '+(source?.label||'l’eau')+' avec +'+gained+' eau potable'+
      (source?.saltwater?' après distillation':' après traitement')+'.'
     :'💧 '+work.name+' revient sans eau stockée (réservoir plein ou absent).';
@@ -2584,7 +2591,7 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
  for(const point of discoveries){
   const x=Number(point.x),y=Number(point.y),key=x+','+y;
   if(keys.has(key))continue;
-  const source=waterSourceInfo(x,y);
+  const source=vitalSourceInfo(x,y,player.race);
   if(source&&!aquaticRace(player.race)){
    if(source.shore&&!source.saltwater&&stores.water>0)tiles.push({x,y,kind:'water',available:source.yield});
    continue;
@@ -4050,7 +4057,7 @@ app.get('/api/chunk',auth,async(req,res)=>{
    const kind=naturalKind(Number(p.x),Number(p.y),req.player.race);
    if(kind)natural.push(naturalDetail(Number(p.x),Number(p.y),kind,stateMap.get(key),today));
    else {
-    const source=waterSourceInfo(Number(p.x),Number(p.y));
+    const source=vitalSourceInfo(Number(p.x),Number(p.y),req.player.race);
     if(source)natural.push({x:Number(p.x),y:Number(p.y),kind:'water',
       source:source.type,label:source.label,saltwater:source.saltwater,shore:source.shore,
       yield:source.yield,woodCost:aquaticRace(req.player.race)?0:source.woodCost,remaining:999,max:999,renewable:true});
@@ -4343,15 +4350,15 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.player_id=d.player_id AND w.x=d.x AND w.y=d.y AND w.completed_at IS NULL)
     ORDER BY (d.x-$2)*(d.x-$2)+(d.y-$3)*(d.y-$3),d.x,d.y`,[req.player.id,player.x,player.y])).rows;
    const target=candidates.find(t=>{
-    const a=Number(t.x),b=Number(t.y),water=waterSourceInfo(a,b);
+    const a=Number(t.x),b=Number(t.y),water=vitalSourceInfo(a,b,player.race);
     if(desired==='study')return raceTerrainAllowed(player.race,a,b)&&(t.last_day==null||worldDay()>=Number(t.last_day)+2);
     if(desired==='water')return water&&(aquaticRace(player.race)||((water.shore||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost)));
     return naturalKind(a,b,player.race)===desired&&naturalAmount(desired,t.saved_kind===desired?t:null,worldDay(),a,b).remaining>0;
    });
    if(!target)throw Object.assign(Error('Aucune parcelle découverte et exploitable pour ce métier. Explore davantage.'),{status:409});
-   x=Number(target.x);y=Number(target.y);kind=desired;source=waterSourceInfo(x,y);
+   x=Number(target.x);y=Number(target.y);kind=desired;source=vitalSourceInfo(x,y,player.race);
   }else{
-   source=waterSourceInfo(x,y);kind=study?'study':(aquaticRace(player.race)&&req.body?.kind==='water'&&source)?'water':naturalKind(x,y,player.race)||(source?'water':null);
+   source=vitalSourceInfo(x,y,player.race);kind=study?'study':(aquaticRace(player.race)&&req.body?.kind==='water'&&source)?'water':naturalKind(x,y,player.race)||(source?'water':null);
    if(study&&!raceTerrainAllowed(player.race,x,y))throw Object.assign(Error('Les recherches se font sur la terre ferme'),{status:400});
    if(!kind)throw Object.assign(Error('Aucune ressource exploitable sur cette parcelle'),{status:400});
   }
@@ -4374,6 +4381,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y]);
   if(occupied.rowCount)throw Object.assign(Error('Un bâtiment ou chantier occupe cette parcelle'),{status:409});
   if(aquaticRace(player.race)&&terrain(x,y)!=='water')throw Object.assign(Error('Les Sirènes récoltent dans l’eau'),{status:400});
+  if(kind==='water'&&!source)throw Object.assign(Error('Aucun récif ou point de collecte sur cette parcelle'),{status:400});
   if(kind==='water'&&!aquaticRace(player.race)){
    if(!source.shore&&Number(player.boats||0)<1)
     throw Object.assign(Error('Eau profonde : construis une pirogue, ou choisis une rive accessible'),{status:409});
@@ -4426,7 +4434,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     message:kind==='study'
       ?'🔬 '+worker.name+' part étudier une parcelle. Le savoir et l’XP de savant arrivent au retour.'
       :kind==='water'?
-      worker.name+' part collecter l’eau de '+source.label+'. '+(source.saltwater?
+      aquaticRace(player.race)?worker.name+' part récolter du corail sur le récif.':worker.name+' part collecter l’eau de '+source.label+'. '+(source.saltwater?
        (aquaticRace(player.race)?'Eau filtrée par les Sirènes.':source.woodCost+' bois consommés pour la distillation.'):'Eau douce traitée avant stockage.'):
       worker.name+' part travailler. Les ressources et l’expérience seront gagnées au retour.'});
  }catch(e){

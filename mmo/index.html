@@ -2914,7 +2914,7 @@ let activeVillageId=null;
 async function call(path,method='GET',body){const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(activeVillageId?{'X-Village-Id':String(activeVillageId)}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({error:'Réponse serveur invalide'}));if(!res.ok)throw Error(data.error||`HTTP ${res.status}`);return data}
 function endpoint(){const url=$('endpoint').value.trim().replace(/\/$/,'');if(!/^https:\/\/[a-z\d.-]+(?::\d+)?$/i.test(url))throw Error('Une adresse de serveur HTTPS est requise');return url}
 // V42: le preset reste local au périphérique ; aucune incidence sur les comptes MMO.
-let activeGraphics='auto',graphicsSun=null,graphicsSky=null,windActors=[],fireActors=[],graphicsTick=0;
+let activeGraphics='auto',graphicsSun=null,graphicsSky=null,windActors=[],fireActors=[],hutGlowActors=[],graphicsTick=0;
 function chosenQuality(){const v=localStorage.getItem('metropolis_graphics_v42')||'auto';return v==='auto'?(matchMedia('(pointer:coarse)').matches?'mobile':'balanced'):v}
 function applyGraphics(){
  if(!renderer)return;
@@ -2944,7 +2944,10 @@ function animateEnvironment(dt){
  // Rotation subtile des arbres (racines fixes) ; pas de mouvement de ressources cachées.
  if(activeGraphics!=='mobile')for(const a of windActors){a.g.rotation.z=Math.sin(dt*a.speed+a.phase)*a.amplitude;
  a.g.rotation.x=Math.cos(dt*a.speed*.8+a.phase)*a.amplitude*.43;}
- for(const a of fireActors){a.glow.intensity=.7+.34*Math.sin(dt*7+a.phase)+.19*Math.sin(dt*13+a.phase);
+ const phase=citizenDayFraction(),hour=phase*24;const night=Math.max(0,Math.min(1,(hour>=12?hour-18:7-hour)/2));
+ const occupied=new Set((village?.people||[]).filter(p=>p.home_building_id&&!citizenBusyActivity(p)).map(p=>String(p.home_building_id)));
+ for(const a of hutGlowActors){const lit=occupied.has(a.id)?night:0;a.patch.visible=lit>.02;a.patch.material.opacity=lit*.38;if(a.light)a.light.intensity=lit*(.65+.08*Math.sin(dt*2+a.phase));}
+ for(const a of fireActors){a.glow.intensity=(.45+night*2.7)*(.82+.16*Math.sin(dt*7+a.phase)+.10*Math.sin(dt*13+a.phase));
   a.flame?.scale.set(.9+.13*Math.cos(dt*9+a.phase),.87+.18*Math.sin(dt*11+a.phase),.9);}
 }
 
@@ -5432,7 +5435,7 @@ landscapeVisuals=[];
 worldGroup.clear();
 for(const {mixer,model} of buildingAnimations.values()){mixer.stopAllAction();mixer.uncacheRoot(model)}
 buildingAnimations.clear();carriedBoats.clear();ownReservoirs.clear();ownLeafStores.clear();
-windActors=[];fireActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
+windActors=[];fireActors=[];for(const a of hutGlowActors){a.patch.geometry.dispose();a.patch.material.dispose();}hutGlowActors=[];waterWaveTimes.length=0;rayTargets=[];buildingRayTargets=[];tileIndex=[];
 const naturalNodes=new Map((chunk.natural||[]).map(n=>[n.x+','+n.y,n]));
 const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.constructionSites||[])]
  .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const dummy=new THREE.Object3D();let knownCount=0;
@@ -5726,7 +5729,14 @@ if(!['troll','tree','toad','mermaid','centaur'].includes(race)&&!fairyTree&&disc
  if(!attachGlb(decor,'decor',b.race||(own?player.race:'human')))decor.userData.glbFallback=true;
  raceDecorCount++;
 }
-if(b.kind==='fire'&&fireActors.length<3){
+if(own&&b.kind==='hut'&&discovered.has(b.x+','+b.y)){
+ const [fw,fd]=buildingFootprint(b.kind,race,b.rotation);
+ const patch=new THREE.Mesh(new THREE.CircleGeometry(Math.max(.45,Math.min(1.45,Math.max(fw,fd)*.72)),24),new THREE.MeshBasicMaterial({color:0xffae55,transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,blending:THREE.AdditiveBlending}));
+ patch.rotation.x=-Math.PI/2;patch.position.set(lx-15.5,h+.045,ly-15.5);patch.visible=false;worldGroup.add(patch);
+ let light=null;if(hutGlowActors.length<(activeGraphics==='mobile'?0:4)){light=new THREE.PointLight(0xffb05a,0,2.4,2);light.position.set(lx-15.5,h+.65,ly-15.5);worldGroup.add(light);}
+ hutGlowActors.push({id:String(b.id),patch,light,phase:rng(b.x,b.y)*6.28});
+}
+if(b.kind==='fire'&&fireActors.length<(activeGraphics==='mobile'?2:4)){
  const fairyFire=blender3DPreview&&race==='fairy';
  let flame=model.getObjectByName('FairyHearthFlame');
  if(!fairyFire&&!usesFactionBuilding(b.kind,race)){

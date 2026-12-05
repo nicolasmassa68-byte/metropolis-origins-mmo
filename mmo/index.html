@@ -1525,7 +1525,7 @@ body{background:#0b1c16}
   <div><h2>🛡️ Centre d'administration</h2><p class="micro" id="adminIdentity"></p><p class="micro">Gestion du monde, des tribus et de l'économie · Accès réservé aux administrateurs.</p></div>
   <div class="admin-heading-actions"><button type="button" id="adminBackGame">↩️ Retour au jeu</button><button type="button" id="adminRefresh">↻ Actualiser</button></div>
  </div>
- <div id="adminStats"></div>
+ <div id="adminStats"></div><section class="admin-section"><h3>🤖 Observatoire des bots</h3><div id="botSummary" class="admin-summary">Chargement…</div><div class="admin-form-row"><label>Bots par peuple<input id="botCount" type="number" min="0" max="10" value="2"></label><label>Actifs<input id="botEnabled" type="checkbox" checked></label><button id="botSave" type="button">Appliquer</button><button id="botRefresh" type="button">Actualiser</button></div><div id="botRows" style="overflow:auto"></div></section>
  <div id="adminNotice" class="admin-summary" role="status" aria-live="polite">🛡️ Choisis une tribu pour l’administrer.</div>
  <section class="admin-section"><h3>🌍 Monde et tribus</h3>
   <div id="adminWorldStatus" class="micro"></div>
@@ -8399,6 +8399,18 @@ async function loadAdminTribe(){
   +' · Jour '+data.world.day+' · '+data.world.season;
  sites.append(activity);
 }
+async function loadBotStats(){
+ const data=await call('/api/admin/bots');$('botCount').value=data.config.per_race;$('botEnabled').checked=data.config.enabled;
+ const bots=data.bots||[],alive=bots.filter(b=>Number(b.population)>0);
+ $('botSummary').textContent='Jour '+data.day+' · '+bots.length+' / '+(data.config.per_race*15)+' tribus créées · '+alive.length+' vivantes · '+bots.reduce((s,b)=>s+Number(b.population||0),0)+' habitants';
+ const root=$('botRows');root.replaceChildren();
+ for(const race of [...new Set(bots.map(b=>b.race))]){
+ const group=bots.filter(b=>b.race===race),d=document.createElement('details'),head=document.createElement('summary');head.textContent=(raceLabels[race]||race)+' · '+group.filter(b=>Number(b.population)>0).length+'/'+group.length+' vivantes · '+group.reduce((s,b)=>s+Number(b.population||0),0)+' habitants';d.append(head);
+ for(const b of group){const row=document.createElement('p');row.textContent=b.name+' · '+b.profile+' · '+(b.population??'—')+' habitants · Bois '+(b.wood??'—')+' · Pierre '+(b.stone??'—')+' · Nourriture '+(b.food??'—')+' · '+(race==='mermaid'?'Corail':'Eau')+' '+(b.water??'—')+' · Savoir '+(b.knowledge??'—')+' · Bâtiments '+(b.buildings??'—')+' · Recherches '+(b.technologies??'—')+' · '+(b.last_action||'initialisation')+(b.last_error?' · '+b.last_error:'');d.append(row);}root.append(d);
+ }
+}
+$('botRefresh').onclick=()=>loadBotStats().catch(e=>adminFlash(e.message,true));
+$('botSave').onclick=async()=>{try{await call('/api/admin/bots/settings','POST',{perRace:Number($('botCount').value),enabled:$('botEnabled').checked});await loadBotStats();}catch(e){adminFlash(e.message,true)}};
 async function showAdmin(){
  const [stats,listing,accounts]=await Promise.all([
   call('/api/admin/overview'),call('/api/admin/players'),call('/api/admin/accounts')
@@ -8406,7 +8418,7 @@ async function showAdmin(){
  $('login').hidden=true;$('game').hidden=true;$('adminView').hidden=false;
  $('adminIdentity').textContent=accountInfo?.email||'Administration';
  $('adminBackGame').hidden=!accountInfo?.player_id;
- $('adminStats').replaceChildren();
+ $('adminStats').replaceChildren();loadBotStats().catch(e=>{$('botSummary').textContent=e.message;});
  for(const [key,label] of [['players','Tribus'],['accounts','Comptes'],['people','Habitants'],['buildings','Bâtiments'],['animals','Animaux']]){
   const el=document.createElement('div'),heading=document.createElement('strong'),small=document.createElement('div');
   heading.textContent=String(stats[key]);small.textContent=label;el.append(heading,small);$('adminStats').append(el);

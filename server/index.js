@@ -248,6 +248,7 @@ const WORKSHOP_TECHS=Object.freeze([
  {"id":"team_management","category":"Organisation du travail","tier":3,"icon":"👥","name":"Gestion des équipes","minutes":11,"cost":{"knowledge":90},"requires":["work_division"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"12 missions de travail simultanées maximum."},
  {"id":"advanced_coordination","category":"Organisation du travail","tier":4,"icon":"👥","name":"Coordination avancée","minutes":18,"cost":{"knowledge":180},"requires":["team_management"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"20 missions de travail simultanées maximum."},
  {"id":"territorial_administration","category":"Organisation du travail","tier":5,"icon":"👥","name":"Administration territoriale","minutes":28,"cost":{"knowledge":320},"requires":["advanced_coordination"],"description":"Organiser davantage de missions de terrain en parallèle.","effect":"30 missions de travail simultanées maximum."},
+ ...[{"id":"equipment_stone_axe","name":"Hache de pierre","icon":"🪓","tier":1,"category":"Outillage","facility":"work","minutes":5,"cost":{"knowledge":12,"wood":4,"stone":3},"requires":[],"description":"Recherche de conception : Hache de pierre.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_stone_spear","name":"Lance de pierre","icon":"🗡️","tier":1,"category":"Armement","facility":"work","minutes":5,"cost":{"knowledge":15,"wood":5,"stone":4},"requires":[],"description":"Recherche de conception : Lance de pierre.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_arrows","name":"Flèches","icon":"🏹","tier":1,"category":"Armement","facility":"work","minutes":5,"cost":{"knowledge":15,"wood":5,"stone":3},"requires":[],"description":"Recherche de conception : Flèches.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_bow","name":"Arc","icon":"🏹","tier":2,"category":"Armement","facility":"work","minutes":7,"cost":{"knowledge":28,"wood":10,"stone":3},"requires":["equipment_arrows"],"description":"Recherche de conception : Arc.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_stone_pick","name":"Pioche de pierre","icon":"⛏️","tier":2,"category":"Outillage","facility":"work","minutes":7,"cost":{"knowledge":25,"wood":6,"stone":8},"requires":["equipment_stone_axe"],"description":"Recherche de conception : Pioche de pierre.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_shield","name":"Bouclier","icon":"🛡️","tier":2,"category":"Armement","facility":"work","minutes":7,"cost":{"knowledge":30,"wood":12,"stone":4},"requires":["equipment_stone_spear"],"description":"Recherche de conception : Bouclier.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_bronze_work","name":"Métallurgie du bronze","icon":"⚒️","tier":3,"category":"Outillage","facility":"work","minutes":9,"cost":{"knowledge":55,"wood":12,"stone":15},"requires":["advanced_tools"],"description":"Recherche de conception : Métallurgie du bronze.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_bronze_sword","name":"Épée de bronze","icon":"⚔️","tier":3,"category":"Armement","facility":"work","minutes":9,"cost":{"knowledge":65,"wood":10,"stone":20},"requires":["equipment_bronze_work"],"description":"Recherche de conception : Épée de bronze.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_iron_work","name":"Métallurgie du fer","icon":"⚒️","tier":4,"category":"Outillage","facility":"work","minutes":11,"cost":{"knowledge":90,"wood":20,"stone":25},"requires":["equipment_bronze_work"],"description":"Recherche de conception : Métallurgie du fer.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_iron_sword","name":"Épée de fer","icon":"⚔️","tier":4,"category":"Armement","facility":"work","minutes":11,"cost":{"knowledge":105,"wood":20,"stone":30},"requires":["equipment_iron_work","equipment_bronze_sword"],"description":"Recherche de conception : Épée de fer.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."},{"id":"equipment_armor","name":"Armure","icon":"🛡️","tier":5,"category":"Armement","facility":"work","minutes":13,"cost":{"knowledge":130,"wood":25,"stone":35},"requires":["equipment_iron_work","equipment_shield"],"description":"Recherche de conception : Armure.","effect":"Plan maîtrisé ; fabrication et équipement individuel à venir."}],
  ...EXTENDED_TECHS,
  ...RACIAL_TECHS
 ]);
@@ -256,7 +257,7 @@ const WORKSHOP_CATALOG=Object.freeze(WORKSHOP_TECHS.map(t=>({...t,unlocks:descri
 async function requireDiscoveredTech(client,playerId,kind,mapping){
  const required=mapping[kind];if(!required)return;
  const result=await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id=$2 AND completed_at IS NOT NULL',[playerId,required]);
- if(!result.rowCount)throw Object.assign(Error('🔒 Débloque « '+(WORKSHOP_BY_ID.get(required)?.name||required)+' » dans l’Atelier avant de continuer.'),{status:409});
+ if(!result.rowCount)throw Object.assign(Error('🔒 Débloque « '+(WORKSHOP_BY_ID.get(required)?.name||required)+' » dans le centre de civilisation avant de continuer.'),{status:409});
 }
 
 const activeWorkshopTechs=async(client,playerId)=>new Set(
@@ -3269,7 +3270,7 @@ async function syncVillage(id){
       configuredTargets:updated.auto_stock_targets,
       capacities:bonuses.storageCaps
     },workshop:{
-      hasAtelier:Boolean(buildingCounts.work),
+      hasAtelier:Boolean(buildingCounts.work),hasChief:Boolean(buildingCounts.chief),
       catalog:racialCatalog(WORKSHOP_CATALOG,player.race||'human'),
        eras:ERAS,
        progression:civilizationProgress(researchRows.filter(r=>r.completed_at).map(r=>r.tech_id)),
@@ -4111,12 +4112,12 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
   if(!owner)throw Object.assign(Error('Tribu introuvable'),{status:404});
   if(!canResearchRacial(tech,owner.race))throw Object.assign(Error('Recherche réservée à un autre peuple'),{status:403});
   const workshop=(await client.query(
-   "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='work'",
-   [req.player.id])).rows[0];
-  if(Number(workshop.n)<1)throw Object.assign(Error('Construis d’abord un Atelier terminé'),{status:409});
+   "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2",
+   [req.player.id,tech.facility==='work'?'work':'chief'])).rows[0];
+  if(Number(workshop.n)<1)throw Object.assign(Error(tech.facility==='work'?'Construis d’abord un Atelier terminé':'Centre de civilisation requis'),{status:409});
   const records=(await client.query('SELECT tech_id,completed_at FROM origins_workshop_research WHERE player_id=$1 FOR UPDATE',[req.player.id])).rows;
   if(records.some(r=>r.tech_id===techId))throw Object.assign(Error('Cette recherche est déjà découverte ou en cours'),{status:409});
-  if(records.some(r=>!r.completed_at))throw Object.assign(Error('Une autre recherche est déjà en cours dans ton Atelier'),{status:409});
+  if(records.some(r=>!r.completed_at))throw Object.assign(Error('Une autre recherche est déjà en cours dans ta tribu'),{status:409});
   const completed=new Set(records.filter(r=>r.completed_at).map(r=>r.tech_id));
   const missing=tech.requires.filter(id=>!completed.has(id));
   if(missing.length)throw Object.assign(Error('Recherches préalables manquantes : '+missing.map(id=>WORKSHOP_BY_ID.get(id)?.name||id).join(', ')),{status:409});

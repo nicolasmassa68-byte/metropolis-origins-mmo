@@ -72,6 +72,20 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    for(const shortage of rankShortages(r,caps,p.length,forecasts)){if(shortage.urgent&&await harvest(shortage.kind,available(({food:'cueilleur',water:'porteur d’eau',wood:'bûcheron',stone:'tailleur de pierre'})[shortage.kind])))return;}
    if(Number(r.food)<Math.max(14,p.length*3)&&await harvest('food',available('cueilleur')))return;
    if(Number(r.water)<Math.max(18,p.length*3)&&await harvest('water',available('porteur d’eau')))return;
+   // Territorial expansion only after survival reserves are secured; same public API as players.
+   if(Number(r.food)>p.length*4+10&&Number(r.water)>p.length*4&&Number(r.wood)>30&&Number(r.stone)>24){
+    try{
+     const response=await fetch('http://127.0.0.1:'+port+'/api/territories',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
+     if(response.ok){const t=await response.json();
+      const extract=t.sectors.find(x=>x.extractable);
+      if(extract&&await attempt('exploitation '+extract.deposit.kind,'/api/territories/action',{action:'extract',sx:extract.sx,sy:extract.sy}))return;
+      const claim=t.sectors.filter(x=>x.adjacent&&!x.owner&&x.deposit).sort((a,b)=>Math.hypot(a.sx*8+4-bot.x,a.sy*8+4-bot.y)-Math.hypot(b.sx*8+4-bot.x,b.sy*8+4-bot.y))[0];
+      if(claim&&t.owned<t.limit&&await attempt('revendication stratégique','/api/territories/action',{action:'claim',sx:claim.sx,sy:claim.sy}))return;
+      const item=t.inventory.find(i=>Number(i.quantity)>0&&Number(r[t.catalog[i.kind].reward])<Number(caps[t.catalog[i.kind].reward])*.6);
+      if(item&&await attempt('conversion ressource rare','/api/territories/action',{action:'exchange',kind:item.kind}))return;
+     }
+    }catch(e){error=e.message;}
+   }
    // Diplomatie après les besoins vitaux, seulement avec les contacts connus.
    const diplomaticContacts=v.knownTribes||[];
    const invitation=diplomaticContacts.find(t=>t.mutual&&String(t.proposed_by)===String(t.id)&&t.treaty!=='alliance');

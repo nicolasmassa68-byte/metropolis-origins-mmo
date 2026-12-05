@@ -2960,8 +2960,8 @@ async function syncVillage(id){
         knowledge=knowledge+LEAST(GREATEST(0,$9-knowledge),GREATEST(0,$5)),
         water=water+LEAST(GREATEST(0,$11-water),GREATEST(0,$12)),
         last_day=$10 WHERE id=$1`,
-        [id,gain.wood,gain.stone,gain.food,gain.knowledge,
-         caps.wood,caps.stone,caps.food,caps.knowledge,syncDay,caps.water,gain.water]);
+        [id,Math.round(gain.wood),Math.round(gain.stone),Math.round(gain.food),Math.round(gain.knowledge),
+          Math.floor(caps.wood),Math.floor(caps.stone),Math.floor(caps.food),Math.floor(caps.knowledge),syncDay,Math.floor(caps.water),Math.round(gain.water)]);
     }
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;

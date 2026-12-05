@@ -3062,39 +3062,9 @@ async function syncVillage(id){
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
-    // Fin de repérage : découvre le village ciblé sans jamais révéler les autres colonies.
-    const activeScout=(await client.query(`SELECT s.*,p.name AS target_name,p.x AS target_x,p.y AS target_y
-      FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id
-      WHERE s.player_id=$1 AND s.completed_at IS NULL FOR UPDATE OF s`,[id])).rows[0];
-    if(activeScout && Date.now()>=new Date(activeScout.started_at).getTime()+
-        Number(activeScout.outward_ms)+Number(activeScout.observe_ms)+Number(activeScout.return_ms)){
-      const tx=Number(activeScout.target_x),ty=Number(activeScout.target_y);
-      await client.query(`INSERT INTO origins_known_tribes(player_id,target_player_id)
-        VALUES($1,$2) ON CONFLICT(player_id,target_player_id)
-        DO UPDATE SET discovered_at=now()`,[id,activeScout.target_player_id]);
-      for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++){
-        const x=tx+dx,y=ty+dy;
-        if(validateCoord(x,y)&&dx*dx+dy*dy<=5)
-          await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,x,y]);
-      }
-      if(activeScout.person_id)await grantProfessionXp(client,id,activeScout.person_id,'explorateur',45,'Éclaireur');
-      await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
-        [id,'scout','🔭 Ton éclaireur est revenu : la tribu '+activeScout.target_name+' est maintenant visible sur la carte.',worldDay()]);
-      await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE id=$1',[activeScout.id]);
-    }
-    const scouting=(await client.query(`SELECT s.id,s.target_player_id,s.person_id,s.started_at,s.outward_ms,s.observe_ms,s.return_ms,
-      p.name AS target_name, q.name AS person_name
-      FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id
-      LEFT JOIN origins_people q ON q.id=s.person_id AND q.player_id=s.player_id
-      WHERE s.player_id=$1 AND s.completed_at IS NULL`,[id])).rows[0]||null;
-    // Répertorier aussi les villages adverses déjà vus par exploration normale.
-    await client.query(`INSERT INTO origins_known_tribes(player_id,target_player_id)
-      SELECT $1,p.id FROM origins_players p
-      JOIN origins_discoveries d ON d.player_id=$1 AND d.x=p.x AND d.y=p.y
-      WHERE p.id<>$1 ON CONFLICT(player_id,target_player_id) DO NOTHING`,[id]);
-    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at
-      FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
-      WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
+    // V114: retire les anciennes missions ciblées, sans supprimer les contacts acquis.
+    await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL',[id]);
+    const scouting=null;
     // Toutes les expéditions actives sont traitées, chacune avec son propre habitant.
     const activeExpeditions=(await client.query(`SELECT * FROM origins_expeditions
       WHERE player_id=$1 AND completed_at IS NULL ORDER BY id FOR UPDATE`,[id])).rows;
@@ -3167,6 +3137,19 @@ async function syncVillage(id){
       }
       await client.query('UPDATE origins_expeditions SET completed_at=now() WHERE id=$1',[trip.id]);
     }
+    // Un contact est créé uniquement lorsqu'une parcelle de colonie a été découverte.
+    const newContacts=(await client.query(`WITH added AS (
+      INSERT INTO origins_known_tribes(player_id,target_player_id)
+      SELECT $1,p.id FROM origins_players p JOIN origins_discoveries d
+        ON d.player_id=$1 AND d.x=p.x AND d.y=p.y WHERE p.id<>$1
+      ON CONFLICT(player_id,target_player_id) DO NOTHING RETURNING target_player_id
+    ) SELECT p.id,p.name,p.race FROM added JOIN origins_players p ON p.id=added.target_player_id`,[id])).rows;
+    for(const contact of newContacts)await client.query(
+      'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
+      [id,'scout','🤝 Premier contact : '+contact.name+' a été découvert sur le territoire exploré. Les échanges sont désormais possibles.',worldDay()]);
+    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at
+      FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
+      WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
     const expeditions=(await client.query(`SELECT e.id,e.x,e.y,e.started_at,e.outward_ms,e.stay_ms,
       e.return_ms,e.person_id,e.horse_id,p.name AS person_name
       FROM origins_expeditions e LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
@@ -3955,64 +3938,9 @@ app.post('/api/caravans/recall',auth,throttle('caravan-recall',20,60000),async(r
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Rappel impossible'});}
  finally{client.release()}
 });
-// V58.7 : annuaire limité aux noms publics des tribus. Aucune coordonnée non découverte.
-app.get('/api/scout/targets',auth,throttle('scout-list',50,60*1000),async(req,res)=>{
- const search=String(req.query.search||'').trim().slice(0,40);
- const results=(await pool.query(`
-   SELECT p.id,p.name,p.race,(k.target_player_id IS NOT NULL) AS discovered
-   FROM origins_players p
-   LEFT JOIN origins_known_tribes k ON k.player_id=$1 AND k.target_player_id=p.id
-   WHERE p.id<>$1 AND p.name ILIKE ('%'||$2||'%')
-   ORDER BY p.id DESC LIMIT 50`,[req.player.id,search])).rows;
- res.json({targets:results});
-});
-// Les éclaireurs sont des citoyens adultes ; le métier explorateur accélère la mission.
-app.post('/api/scout',auth,throttle('scout-send',15,60*1000),async(req,res)=>{
- const targetId=Number(req.body?.targetId),personId=Number(req.body?.personId);
- if(!Number.isSafeInteger(targetId)||targetId<1||!Number.isSafeInteger(personId)||personId<1)
-  return res.status(400).json({error:'Choisis une tribu et un habitant disponible'});
- if(targetId===Number(req.player.id))return res.status(400).json({error:'Tu ne peux pas espionner ta propre tribu'});
- await syncVillage(req.player.id);
- const client=await pool.connect();
- try{
-  await client.query('BEGIN');
-  const owner=(await client.query('SELECT id,x,y FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
-  const target=(await client.query('SELECT id,name,x,y FROM origins_players WHERE id=$1',[targetId])).rows[0];
-  if(!target)throw Object.assign(Error('Tribu introuvable'),{status:404});
-  if((await client.query('SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND completed_at IS NULL',[owner.id])).rowCount)
-   throw Object.assign(Error('Un éclaireur est déjà en mission : attends son retour'),{status:409});
-  if((await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',[owner.id,targetId])).rowCount)
-   throw Object.assign(Error('Cette tribu est déjà découverte : utilise « Voir sur la carte »'),{status:409});
-  const citizen=(await client.query('SELECT id,name,age,job,health,training_until_day FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',
-    [personId,owner.id])).rows[0];
-  if(!citizen||Number(citizen.age)<16||Number(citizen.health)<=20||citizen.training_until_day)
-   throw Object.assign(Error('Cet habitant doit être adulte, en bonne santé et hors formation'),{status:409});
-  const busy=(await client.query(`SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
-    UNION ALL SELECT 1 FROM origins_construction_sites WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL
-    UNION ALL SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
-    UNION ALL SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND person_id=$2 AND completed_at IS NULL
-    UNION ALL SELECT 1 FROM origins_caravans WHERE sender_id=$1 AND courier_id=$2 AND status<>'completed'`,
-    [owner.id,personId])).rowCount;
-  if(busy)throw Object.assign(Error('Cet habitant effectue déjà une mission'),{status:409});
-  const distance=Math.ceil(Math.hypot(Number(target.x)-Number(owner.x),Number(target.y)-Number(owner.y)));
-  const baseLeg=Math.max(2*60*1000,Math.min(12*60*1000,Math.ceil(distance*1400)));
-  const leg=Math.round(baseLeg*(citizen.job==='explorateur'?.7:1));
-  const observation=60*1000;
-  const mission=(await client.query(`INSERT INTO origins_scout_missions
-    (player_id,target_player_id,person_id,outward_ms,observe_ms,return_ms)
-    VALUES($1,$2,$3,$4,$5,$4)
-    RETURNING id,person_id,target_player_id,started_at,outward_ms,observe_ms,return_ms`,
-    [owner.id,targetId,citizen.id,leg,observation])).rows[0];
-  await client.query('COMMIT');
-  res.status(202).json({scouting:{...mission,person_name:citizen.name,target_name:target.name},
-   message:'Éclaireur parti. Les coordonnées resteront secrètes jusqu’à son retour.'});
- }catch(e){
-  await client.query('ROLLBACK');
-  if(e.code==='23505')return res.status(409).json({error:'Un éclaireur est déjà en mission'});
-  console.error('Erreur éclaireur',e);
-  res.status(e.status||500).json({error:e.status?e.message:'Impossible d’envoyer l’éclaireur'});
- }finally{client.release()}
-});
+// V114: compatibilité anciens clients, aucune liste de colonies inconnues.
+app.get('/api/scout/targets',auth,(req,res)=>res.json({targets:[]}));
+app.post('/api/scout',auth,(req,res)=>res.status(410).json({error:'Découvre les civilisations en explorant physiquement la carte.'}));
 
 app.get('/api/cities',auth,async(req,res)=>{
  if(!req.account)return res.json({cities:[{...req.player,capital:true,active:true}],sharedResources:false});

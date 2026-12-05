@@ -3,6 +3,7 @@ import express from 'express';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
 import {installMilitary} from './military-world.js';
+import {installTerritories} from './territories.js';
 import {installMarket} from './global-market.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
 import path from 'node:path';
@@ -4801,5 +4802,6 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 });
 
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
+const territories=await installTerritories({app,pool,auth,throttle,worldDay,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
 app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();});

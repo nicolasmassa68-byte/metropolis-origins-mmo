@@ -149,7 +149,7 @@ function worldClock(){
   minuteOfDay:Math.min(1439,Math.floor(((elapsed%DAY_MS)/DAY_MS)*1440)),
   dayLengthMs:DAY_MS,serverTimeMs:now};
 }
-const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur'];
+const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur','forgeron'];
 const CULTURES=Object.freeze({
  myconid:{label:'Myconides',specialty:'cultivateur de spores',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'},
 naga:{"label":"Nagas","specialty":"chercheur de gemmes","resource":"stone","specialtyOutput":3,"passiveJob":"tailleur de pierre","passiveResource":"stone"},penguin:{"label":"Hommes-pingouins","specialty":"pêcheur polaire","resource":"food","specialtyOutput":3,"passiveJob":"pêcheur","passiveResource":"food"},golem:{"label":"Golems","specialty":"sculpteur runique","resource":"knowledge","specialtyOutput":3,"passiveJob":"savant","passiveResource":"knowledge"},ant:{"label":"Hommes-fourmis","specialty":"ouvrière nourricière","resource":"food","specialtyOutput":3,"passiveJob":"cueilleur","passiveResource":"food"},
@@ -2636,7 +2636,7 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
   ['origins_expeditions','person_id','completed_at IS NULL'],
   ['origins_scout_missions','person_id','completed_at IS NULL'],
   ['origins_caravans','courier_id',"status<>'completed'"],
-  ['origins_workshop_research','scholar_id','completed_at IS NULL']
+  ['origins_workshop_research','scholar_id','completed_at IS NULL'],['origins_equipment','smith_id','ready_at IS NOT NULL']
  ]){
   const key=table==='origins_caravans'?'sender_id':'player_id';
   const busy=(await client.query(`SELECT ${column} AS id FROM ${table}
@@ -3093,6 +3093,7 @@ async function syncVillage(id){
         const guide=(await client.query(`SELECT p.id,p.name FROM origins_people p
           WHERE p.player_id=$1 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
           AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_equipment eq WHERE eq.smith_id=p.id AND eq.ready_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
           AND NOT EXISTS (SELECT 1 FROM origins_scout_missions s WHERE s.person_id=p.id AND s.completed_at IS NULL)
           AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
@@ -3336,6 +3337,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     const person=(await client.query('SELECT * FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
     if(!person||person.age<16)throw Object.assign(Error('Habitant introuvable ou trop jeune'),{status:400});
     if(person.training_until_day&&person.training_until_day>worldDay())throw Object.assign(Error('Cet habitant est déjà en formation'),{status:409});
+    if((await client.query('SELECT 1 FROM origins_equipment WHERE player_id=$1 AND smith_id=$2 AND ready_at IS NOT NULL',[req.player.id,id])).rowCount)throw Object.assign(Error('Ce forgeron travaille à l’atelier'),{status:409});
+    if(job==='forgeron'&&!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work'",[req.player.id])).rowCount)throw Object.assign(Error('Construis un atelier avant de former un forgeron'),{status:409});
     if(person.job===job)throw Object.assign(Error('Cet habitant exerce déjà ce métier'),{status:409});
     if((await client.query('SELECT 1 FROM origins_work_orders WHERE person_id=$1 AND player_id=$2 AND completed_at IS NULL',[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant est en mission de travail : attends son retour avant de changer de métier'),{status:409});
@@ -3471,6 +3474,7 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
         WHERE p.player_id=$1 AND p.job='éleveur' AND p.age>=16 AND p.health>20
           AND p.training_until_day IS NULL
           AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_equipment eq WHERE eq.smith_id=p.id AND eq.ready_at IS NOT NULL)
           AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
           AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
           AND NOT EXISTS(SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
@@ -4026,6 +4030,7 @@ app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>
    UNION ALL SELECT 1 FROM origins_scout_missions WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
    UNION ALL SELECT 1 FROM origins_caravans WHERE courier_id=ANY($1::bigint[]) AND status<>'completed'
    UNION ALL SELECT 1 FROM origins_workshop_research WHERE scholar_id=ANY($1::bigint[]) AND completed_at IS NULL
+   UNION ALL SELECT 1 FROM origins_equipment WHERE smith_id=ANY($1::bigint[]) AND ready_at IS NOT NULL
    UNION ALL SELECT 1 FROM origins_city_transfers WHERE courier_id=ANY($1::bigint[]) AND completed_at IS NULL`,[ids])).rowCount;
   if(busy)fail('Attends le retour de tous les membres de la famille');
   const day=worldDay(),city=(await client.query(`INSERT INTO origins_players(name,token_hash,x,y,race,last_day,water,water_started_day)
@@ -4128,6 +4133,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
   const scientists=(await client.query(`SELECT p.id,p.name FROM origins_people p
    WHERE p.player_id=$1 AND p.job IN ('savant','érudit des flammes','sculpteur runique') AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
     AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_equipment eq WHERE eq.smith_id=p.id AND eq.ready_at IS NOT NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=p.id AND sc.completed_at IS NULL)
@@ -4235,6 +4241,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       LEFT JOIN origins_profession_xp skill ON skill.person_id=q.id AND skill.job='explorateur'
       WHERE q.player_id=$1 AND q.age>=16 AND q.health>20 AND q.training_until_day IS NULL
       AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=q.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_equipment eq WHERE eq.smith_id=q.id AND eq.ready_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=q.id AND c.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=q.id AND sc.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_expeditions ex WHERE ex.person_id=q.id AND ex.completed_at IS NULL)
@@ -4396,6 +4403,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
    if(study&&!raceTerrainAllowed(player.race,x,y))throw Object.assign(Error('Les recherches se font sur la terre ferme'),{status:400});
    if(!kind)throw Object.assign(Error('Aucune ressource exploitable sur cette parcelle'),{status:400});
   }
+  if((await client.query('SELECT 1 FROM origins_equipment WHERE player_id=$1 AND smith_id=$2 AND ready_at IS NOT NULL',[req.player.id,personId])).rowCount)throw Object.assign(Error('Forgeron occupé'),{status:409});
   if((await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND scholar_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
    throw Object.assign(Error('Cet habitant effectue déjà une recherche à l’atelier'),{status:409});
   const required=WORK_REQUIRED_JOB[kind];
@@ -4548,6 +4556,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
   const worker=(await client.query(`SELECT p.id,p.name,p.job FROM origins_people p
     WHERE p.player_id=$1 AND p.secondary_city_id IS NOT DISTINCT FROM $2 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
     AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_equipment eq WHERE eq.smith_id=p.id AND eq.ready_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=p.id AND sc.completed_at IS NULL)
@@ -4632,6 +4641,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     const builder=(await client.query(`SELECT p.id,p.name,p.job FROM origins_people p
       WHERE p.player_id=$1 AND p.secondary_city_id IS NOT DISTINCT FROM $2 AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
       AND NOT EXISTS (SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM origins_equipment eq WHERE eq.smith_id=p.id AND eq.ready_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM origins_scout_missions s WHERE s.person_id=p.id AND s.completed_at IS NULL)

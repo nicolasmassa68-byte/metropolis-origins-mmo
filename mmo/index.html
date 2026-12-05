@@ -6695,6 +6695,12 @@ function inspectTile(x,y,compact=false){
  }
 }
 function pick(e){
+ // Un clic/toucher sur la carte ferme d'abord le panneau actif, sans sélectionner de parcelle.
+ if(document.querySelector('#game .bottom .panel.active')){
+  closePanels();
+  document.querySelectorAll('[data-panel][aria-expanded]').forEach(b=>b.setAttribute('aria-expanded','false'));
+  return;
+ }
  if(!chunk||!renderer||!camera)return;
  const rect=renderer.domElement.getBoundingClientRect();
  if(!rect.width||!rect.height)return;

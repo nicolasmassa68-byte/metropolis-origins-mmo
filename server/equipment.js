@@ -13,11 +13,11 @@ export const EQUIPMENT=Object.freeze({
 });
 const fail=(msg,status=409)=>Object.assign(Error(msg),{status});
 export async function finishEquipment(c,id){
- const rows=(await c.query("UPDATE origins_equipment SET ready_at=NULL WHERE player_id=$1 AND ready_at<=now() RETURNING kind",[id])).rows;
- for(const row of rows)await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'equipment',$2,COALESCE((SELECT max(created_day) FROM origins_village_events WHERE player_id=$1),0))",[id,'⚒️ Fabrication terminée : '+EQUIPMENT[row.kind].name]);
+ const rows=(await c.query("UPDATE origins_equipment SET ready_at=NULL,durability=CASE WHEN repairing THEN 100 ELSE durability END,repairing=false WHERE player_id=$1 AND ready_at<=now() RETURNING kind,smith_id",[id])).rows;
+ for(const row of rows){if(row.smith_id)await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,'forgeron',35 FROM origins_people WHERE id=$1 AND player_id=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+35",[row.smith_id,id]);await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'equipment',$2,COALESCE((SELECT max(created_day) FROM origins_village_events WHERE player_id=$1),0))",[id,'⚒️ Travail de forge terminé : '+EQUIPMENT[row.kind].name]);}
 }
 export async function equipmentState(c,id){
- return {catalog:EQUIPMENT,items:(await c.query('SELECT id,kind,durability,person_id,garrison,ready_at,price FROM origins_equipment WHERE player_id=$1 ORDER BY id',[id])).rows};
+ return {catalog:EQUIPMENT,items:(await c.query('SELECT id,kind,durability,person_id,garrison,ready_at,price,smith_id,repairing FROM origins_equipment WHERE player_id=$1 ORDER BY id',[id])).rows};
 }
 async function wear(c,rows){if(rows.length)await c.query('UPDATE origins_equipment SET durability=GREATEST(0,durability-1) WHERE id=ANY($1::bigint[])',[rows.map(r=>r.id)]);}
 export async function harvestEquipment(c,id,person,kind,hunting){
@@ -46,8 +46,12 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  kind TEXT NOT NULL,durability INTEGER NOT NULL DEFAULT 100 CHECK(durability BETWEEN 0 AND 100),
  person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,garrison BOOLEAN NOT NULL DEFAULT FALSE,
  ready_at TIMESTAMPTZ,price INTEGER CHECK(price>0));
+ ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS smith_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL;
+ ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS repairing BOOLEAN NOT NULL DEFAULT FALSE;
  CREATE INDEX IF NOT EXISTS origins_equipment_owner ON origins_equipment(player_id);
  CREATE UNIQUE INDEX IF NOT EXISTS origins_equipment_one_craft ON origins_equipment(player_id) WHERE ready_at IS NOT NULL;`);
+ async function smith(c,id,personId){const row=(await c.query(`SELECT p.id,p.name,COALESCE(x.xp,0) AS xp FROM origins_people p LEFT JOIN origins_profession_xp x ON x.person_id=p.id AND x.job='forgeron' WHERE p.player_id=$1 AND p.job='forgeron' AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL AND ($2::bigint IS NULL OR p.id=$2) AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_construction_sites w WHERE w.worker_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_expeditions w WHERE w.person_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_caravans w WHERE w.courier_id=p.id AND w.status<>'completed') AND NOT EXISTS(SELECT 1 FROM origins_scout_missions w WHERE w.person_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_equipment e WHERE e.smith_id=p.id AND e.ready_at IS NOT NULL) ORDER BY x.xp DESC NULLS LAST,p.id LIMIT 1 FOR UPDATE OF p`,[id,personId||null])).rows[0];if(!row)throw fail('Forgeron adulte, formé et libre requis');return row;}
+ const speed=xp=>1+Math.min(4,[50,150,300,500].filter(n=>Number(xp)>=n).length)*.1;
  async function tx(req,res,fn){const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c,Number(req.player.id));await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('equipment',e);res.status(e.status||500).json({error:e.status?e.message:'Équipement indisponible'});}finally{c.release();}}
  const lock=async(c,id)=>(await c.query('SELECT id,wood,stone FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
  const owned=async(c,id,itemId)=>(await c.query('SELECT * FROM origins_equipment WHERE player_id=$1 AND id=$2 FOR UPDATE',[id,itemId])).rows[0];
@@ -74,9 +78,18 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  if((await c.query('SELECT 1 FROM origins_equipment WHERE player_id=$1 AND ready_at IS NOT NULL',[id])).rowCount)throw fail('Une fabrication est déjà en cours');
  if(Number(p.wood)<def.wood||Number(p.stone)<def.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3 WHERE id=$1',[id,def.wood,def.stone]);
- await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at) VALUES($1,$2,now()+$3*interval '1 minute')",[id,kind,def.minutes]);return {ok:true};
+ const worker=await smith(c,id,personId);
+ await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id) VALUES($1,$2,now()+$3*interval '1 minute',$4)",[id,kind,def.minutes/speed(worker.xp),worker.id]);return {ok:true};
  }
  const row=await owned(c,id,itemId);if(!row||row.ready_at)throw fail('Objet indisponible');
+ if(action==='repair'){
+ if(row.person_id||row.garrison||row.price||row.durability>=100)throw fail('Range un objet usé avant réparation');
+ if(!(await c.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work'",[id])).rowCount)throw fail('Atelier requis');
+ if((await c.query('SELECT 1 FROM origins_equipment WHERE player_id=$1 AND ready_at IS NOT NULL',[id])).rowCount)throw fail('Atelier occupé');
+ const d=EQUIPMENT[row.kind],wood=Math.max(1,Math.ceil(d.wood*(100-row.durability)/200)),stone=Math.max(1,Math.ceil(d.stone*(100-row.durability)/200));
+ if(Number(p.wood)<wood||Number(p.stone)<stone)throw fail('Ressources insuffisantes');const worker=await smith(c,id,personId);
+ await c.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3 WHERE id=$1',[id,wood,stone]);
+ await c.query("UPDATE origins_equipment SET repairing=true,smith_id=$2,ready_at=now()+$3*interval '1 minute' WHERE id=$1",[row.id,worker.id,Math.max(1,d.minutes/2/speed(worker.xp))]);return {ok:true};}
  if(action==='unequip'||action==='cancel'){await c.query('UPDATE origins_equipment SET person_id=NULL,garrison=false,price=NULL WHERE id=$1',[row.id]);return {ok:true};}
  if(row.durability<=0)throw fail('Objet usé');
  if(row.price)throw fail('Retire d’abord l’offre du marché');

@@ -1619,7 +1619,7 @@ body{background:#0b1c16}
 <div id="trapActions" hidden aria-label="Actions du piège à lapins">
  <div class="trap-status" id="trapStatus" role="status">🐇 Vérification du piège…</div>
  <div class="trap-buttons">
-  <button id="rotateTrap" type="button" data-rotate-building hidden>↻ Pivoter de 90°</button><button type="button" id="trapMove">📍 Déplacer ce piège</button>
+  <button type="button" id="trapMove">📍 Déplacer ce piège</button>
   <label id="trapPenLabel" hidden>🏡 Enclos de destination<select id="trapTargetPen" aria-label="Enclos où ramener le lapin"></select></label><button type="button" id="trapCollectLive" hidden>🐇 Ramener dans l’enclos</button>
   <button type="button" id="trapCollectFood" hidden>🍎 Récupérer 8 nourriture</button>
  </div>
@@ -1717,7 +1717,7 @@ body{background:#0b1c16}
   <div id="trapRegistryItems" class="trap-registry-items" aria-live="polite"></div>
  </section>
  <div id="enclosureFocus" class="building-detail-banner" hidden aria-live="polite"></div>
- <button id="rotatePen" type="button" data-rotate-building hidden>↻ Pivoter de 90°</button>
+ 
  <section id="enclosureUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
 <div id="penNameControls" class="pen-name-controls" hidden>
  <label for="penNameInput">✏️ Nom de cet enclos</label>
@@ -1730,7 +1730,7 @@ body{background:#0b1c16}
  <select id="farmChoose" aria-label="Choisir le champ"></select>
  <label id="farmSlotLabel" for="farmSlot" hidden>Emplacement à cultiver</label>
  <select id="farmSlot" aria-label="Choisir l’emplacement" hidden></select>
- <button id="rotateFarm" type="button" data-rotate-building hidden>↻ Pivoter de 90°</button>
+ 
  <section id="farmUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div id="farmNameControls" class="field-name-controls">
   <label for="farmNameInput">✏️ Nom du champ</label>
@@ -1753,7 +1753,7 @@ body{background:#0b1c16}
  <div id="buildingDetailSummary" class="building-detail-banner">Sélectionne un bâtiment sur la carte.</div>
  <div id="buildingDetailEffects" class="guide"></div>
  <div id="buildingDetailProduction" class="building-detail-info"></div>
- <div class="bar" id="buildingDemolishActions"><button id="rotateBuiltBuilding" data-rotate-building type="button" hidden>↻ Pivoter de 90°</button><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div>
+ <div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div>
  <section id="buildingDetailUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
  </div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
@@ -2142,7 +2142,7 @@ document.querySelectorAll('[data-build-dx][data-build-dy]').forEach(button=>{
   if(!chunk||next.x<chunk.cx*32||next.x>=chunk.cx*32+32||next.y<chunk.cy*32||next.y>=chunk.cy*32+32){
    status('⛔ Limite du secteur : déplace la carte pour construire plus loin.');return;
   }
-  showBuildPreview(next.x,next.y,next.kind);
+  showBuildPreview(next.x,next.y,next.kind,pendingBuild.rotation);
  };
 });
 $('rotateBuildBuilding').onclick=()=>{
@@ -6146,7 +6146,6 @@ function renderTrapRegistry(){
 function renderEnclosureFocus(){
  const info=$('enclosureFocus');
  const pen=(village?.enclosures||[]).find(p=>String(p.id)===String(selectedPenId));
- updateBuildingRotationButton('rotatePen',pen?.id);
  renderSelectedBuildingUpgrade(pen?{...pen,kind:'pen'}:null,'enclosureUpgrade');
  if(!pen){info.hidden=true;$('penNameControls').hidden=true;return}
  $('penNameControls').hidden=false;
@@ -6207,7 +6206,6 @@ function renderFarmPanel(){
  slotPicker.hidden=$('farmSlotLabel').hidden=slots.length<2;
  slotPicker.disabled=farmBusy;
  const plot=slots.find(p=>(Number(p.slot)||1)===selectedFarmSlot);
- updateBuildingRotationButton('rotateFarm',plot?.building_id);
  renderSelectedBuildingUpgrade(plot?{...plot,id:plot.building_id,kind:'farm'}:null,'farmUpgrade');
  $('farmNameControls').hidden=!plot;
  if(plot&&document.activeElement!==$('farmNameInput'))
@@ -6382,7 +6380,6 @@ function openOwnedBuilding(building){
  $('buildingDetailProduction').textContent=effects.length?effects.join('\n'):'🏘️ Bâtiment actif et intégré à ta tribu.';
  $('buildingGoAnimals').hidden=!['pen','rabbit_trap'].includes(kind);
  $('buildingGoVillagers').hidden=!['hut','work','sawmill','quarry','port','farm','gather','chief','reservoir'].includes(kind);
- updateBuildingRotationButton('rotateBuiltBuilding',building.id);
  renderSelectedBuildingUpgrade(building);
  $('buildingGoWorkshop').hidden=kind!=='work';
  showPanel('buildingDetailsPanel',true);
@@ -6420,7 +6417,6 @@ function inspectTile(x,y,compact=false){
    :'Terrain découvert · Aucune ressource naturelle récoltable sur cette parcelle.')
   :'Terrain non exploré · Tu peux décider d’envoyer une expédition.';
  $('exploreSelected').hidden=known;$('trapActions').hidden=!ownedTrap;
- updateBuildingRotationButton('rotateTrap',ownedTrap?trapId:null);
  $('trapCancelMove').hidden=true;$('trapMove').disabled=true;
  $('trapCollectLive').hidden=true;$('trapCollectFood').hidden=true;
  $('trapStatus').textContent='🐇 Vérification du piège…';
@@ -8782,30 +8778,6 @@ function attachSpecialDemolition(panelId,buttonId,selectedId){
   if(!building){status('⚠️ Sélectionne d’abord un bâtiment sur la carte.');return}
   demolishOwnedBuilding(building)};
 }
-function updateBuildingRotationButton(id,buildingId){
- const button=$(id);
- button.hidden=!buildingId||!config?.buildingRotation;
- button.dataset.buildingId=buildingId?String(buildingId):'';
-}
-document.querySelectorAll('[data-rotate-building]').forEach(button=>{
- button.onclick=async()=>{
-  const id=button.dataset.buildingId;
-  const local=(chunk?.buildings||[]).find(item=>String(item.id)===id&&String(item.player_id)===String(player?.id));
-  const owned=(village?.buildingLevels||[]).find(item=>String(item.id)===id);
-  const building=local||owned;
-  if(!building||button.disabled)return;
-  button.disabled=true;
-  try{
-   const rotation=((Number(building.rotation)||0)+90)%360;
-   await call('/api/buildings/rotate','POST',{id:Number(id),rotation});
-   building.rotation=rotation;
-   if(owned)owned.rotation=rotation;
-   if(chunk)await chunkAt(focus.cx,focus.cy);
-   status('↻ '+(buildNames[building.kind]||'Bâtiment')+' · orientation : '+rotation+'°.');
-  }catch(e){status('⚠️ '+e.message)}
-  finally{button.disabled=false}
- };
-});
 $('buildingDemolish').onclick=()=>{const building=(chunk?.buildings||[]).find(b=>String(b.id)===String(activeUpgradeBuildingId));if(building)demolishOwnedBuilding(building)};
 attachSpecialDemolition('farmPanel','farmDemolish',()=>selectedFarmId);
 attachSpecialDemolition('animalsPanel','penDemolish',()=>selectedPenId);

@@ -4607,40 +4607,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'Parcelle occupée'});if(e.status)return res.status(e.status).json({error:e.message});throw e}
   finally{client.release()}
 });
-app.post(['/api/buildings/rotate','/api/buildings/rotate-palisade'],auth,throttle('building-rotate',40,60000),async(req,res)=>{
- const palisadeOnly=req.path.endsWith('/rotate-palisade');
- const id=Number(req.body?.id),rotation=req.body?.rotation;
- if(!Number.isSafeInteger(id)||id<1||!validBuildingRotation(rotation)||(palisadeOnly&&rotation>90))
-  return res.status(400).json({error:'Bâtiment ou orientation invalide'});
- await syncVillage(req.player.id);
- const client=await pool.connect();
- try{
-  await client.query('BEGIN');
-  await client.query('SELECT pg_advisory_xact_lock(511303)');
-  await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
-  const b=(await client.query(`SELECT b.id,b.x,b.y,b.kind,b.rotation,p.race
-   FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
-   WHERE b.id=$1 AND b.player_id=$2 FOR UPDATE OF b`,[id,req.player.id])).rows[0];
-  if(!b||(palisadeOnly&&b.kind!=='palisade'))throw Object.assign(Error('Bâtiment introuvable dans ta tribu'),{status:404});
-  if(b.rotation!==rotation){
-   const active=await client.query(`SELECT 1 FROM origins_construction_sites
-     WHERE player_id=$1 AND building_id=$2 AND completed_at IS NULL`,[req.player.id,id]);
-   if(active.rowCount)throw Object.assign(Error('Attends la fin de l’amélioration pour pivoter le bâtiment'),{status:409});
-   const nearby=await client.query(`SELECT b.x,b.y,b.kind,p.race,b.rotation
-     FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
-     WHERE b.id<>$3 AND ABS(b.x-$1)<=8 AND ABS(b.y-$2)<=6
-     UNION ALL SELECT c.x,c.y,c.kind,p.race,c.rotation
-     FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id
-     WHERE c.completed_at IS NULL AND ABS(c.x-$1)<=8 AND ABS(c.y-$2)<=6`,[b.x,b.y,id]);
-   if(nearby.rows.some(other=>buildingsOverlap({...b,rotation},other)))
-    throw Object.assign(Error('Le bâtiment pivoterait sur une autre construction'),{status:409});
-   await client.query('UPDATE origins_buildings SET rotation=$2 WHERE id=$1',[id,rotation]);
-  }
-  await client.query('COMMIT');
-  res.json({ok:true,id,rotation});
- }catch(e){await client.query('ROLLBACK');if(e.status)return res.status(e.status).json({error:e.message});throw e}
- finally{client.release()}
-});
+app.post(['/api/buildings/rotate','/api/buildings/rotate-palisade'],auth,(req,res)=>res.status(409).json({error:'L’orientation se choisit uniquement avant de confirmer la construction.'}));
 app.use((err,req,res,next)=>{
  const code=Number(err?.status);
  const status=Number.isInteger(code)&&code>=400&&code<500?code:500;

@@ -7126,7 +7126,7 @@ function renderEquipment(){
  const block=()=>{const el=document.createElement('div');el.className='guide';root.append(el);return el};
  add(root,'h3','⚒️ Fabrication');
  const learned=new Set(village.workshop?.researched||[]),items=data.items||[],catalog=data.catalog||{};
- const activeJobs=items.filter(i=>i.ready_at),full=activeJobs.length>=Number(village.buildingLevels?.work||1);
+ const activeJobs=items.filter(i=>i.ready_at),full=activeJobs.length>=Math.max(1,...(village.buildingLevels||[]).filter(b=>b.kind==='work').map(b=>Number(b.level)||1));
  const materialNames={iron:'Minerai de fer',gold:'Minerai d’or',iron_ingot:'Lingot de fer',gold_ingot:'Lingot d’or'};
  const materialStock=new Map((data.materials||[]).map(i=>[i.kind,Number(i.quantity)]));
  const materialLabel=cost=>Object.entries(cost||{}).map(([k,n])=>n+' '+(materialNames[k]||k)).join(' · ');

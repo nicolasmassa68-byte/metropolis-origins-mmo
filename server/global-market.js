@@ -18,7 +18,7 @@ export async function installMarket({app,pool,auth,throttle,playerStorageCaps,sy
  await pool.query("ALTER TABLE origins_market_offers DROP CONSTRAINT IF EXISTS origins_market_offers_offered_kind_check, DROP CONSTRAINT IF EXISTS origins_market_offers_requested_kind_check");
  await pool.query("ALTER TABLE origins_market_offers ADD CONSTRAINT origins_market_offers_offered_kind_check CHECK(offered_kind IN ("+MARKET_KEYS.map(k=>"'"+k+"'").join(',')+")), ADD CONSTRAINT origins_market_offers_requested_kind_check CHECK(requested_kind IN ("+MARKET_KEYS.map(k=>"'"+k+"'").join(',')+"))");
  const balance=async(c,p,k)=>RARE.includes(k)?Number((await c.query('SELECT quantity FROM origins_rare_inventory WHERE player_id=$1 AND kind=$2',[p.id,k])).rows[0]?.quantity||0):Number(p[k]);
- const change=async(c,id,k,n)=>{if(RARE.includes(k))await c.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,GREATEST(0,$3::int)) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+$3::int',[id,k,n]);else await change(c,id,k,n);};
+ const change=async(c,id,k,n)=>{if(RARE.includes(k))await c.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,GREATEST(0,$3::int)) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+$3::int',[id,k,n]);else {if(!BASIC.includes(k))throw Error('Invalid market resource');await c.query('UPDATE origins_players SET '+k+'='+k+'+$2 WHERE id=$1',[id,n]);}};
  const space=(k,caps)=>RARE.includes(k)?1000:Number(caps[k]);
  const fail=(message,status=409)=>Object.assign(Error(message),{status});
  const valid=(k)=>MARKET_KEYS.includes(k);
@@ -60,6 +60,6 @@ export async function installMarket({app,pool,auth,throttle,playerStorageCaps,sy
  return tx(res,async c=>{const o=(await c.query("SELECT * FROM origins_market_offers WHERE id=$1 AND seller_id=$2 AND status='open' FOR UPDATE",[offerId,id])).rows[0];if(!o)throw fail('Annonce indisponible');
  const p=(await c.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0],caps=await playerStorageCaps(c,id),k=o.offered_kind,n=Number(o.offered_amount);
  if(!valid(k)||await balance(c,p,k)+n>space(k,caps))throw fail('Libère de la place dans tes réserves pour récupérer le lot');
- await c.query('UPDATE origins_players SET '+k+'='+k+'+$2 WHERE id=$1',[id,n]);await c.query("UPDATE origins_market_offers SET status='cancelled',closed_at=now() WHERE id=$1",[offerId]);return {ok:true,message:'Annonce retirée, ressources rendues'};});
+ await change(c,id,k,n);await c.query("UPDATE origins_market_offers SET status='cancelled',closed_at=now() WHERE id=$1",[offerId]);return {ok:true,message:'Annonce retirée, ressources rendues'};});
  });
 }

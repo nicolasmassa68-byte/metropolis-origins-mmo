@@ -4822,6 +4822,6 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 });
 
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
-const territories=await installTerritories({app,pool,auth,throttle,worldDay,biome,raceTerrainAllowed,playerStorageCaps});
+const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
 app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});

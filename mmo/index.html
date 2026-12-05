@@ -2105,8 +2105,8 @@ function showBuildPreview(x,y,kind,rotation=(pendingBuild?.kind===kind?pendingBu
   const free=village.freeConstruction===true;
   const enough=free||(r.wood>=cost.wood&&r.stone>=cost.stone&&r.food>=cost.food);
   const tileType=chunk.types?.[ly]?.[lx],water=tileType==='water';
-  const trapInvalid=kind==='rabbit_trap'&&!['forest','grass'].includes(tileType);
-  const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':water?'⛔ Impossible de construire dans l’eau.':trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
+  const trapInvalid=player?.race!=='mermaid'&&kind==='rabbit_trap'&&!['forest','grass'].includes(tileType);
+  const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':(water!==(player?.race==='mermaid'))?(player?.race==='mermaid'?'⛔ Construction uniquement dans l’eau.':'⛔ Impossible de construire dans l’eau.'):trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
   const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
   const count=worldGroup.children.length;
   structure(kind,lx-15.5,h+.06,ly-15.5,true,player?.race,1,rotation);
@@ -3524,7 +3524,7 @@ function citizenWalkGrid(buildings){
  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
   if(!known.has((cx*32+x)+','+(cy*32+y)))continue;
   const terrain=chunk?.types?.[y]?.[x];
-  if(terrain==='water'||terrain==='sea'||terrain==='river')continue;
+  if((terrain==='water'||terrain==='sea'||terrain==='river')!==(player?.race==='mermaid'))continue;
   let occupied=false;
   for(const b of buildings){
    const bx=Number(b.x)-cx*32,by=Number(b.y)-cy*32;
@@ -4126,7 +4126,7 @@ function animateAnimals(){
 const neolithicModels=new Map();
 const modelWaiters=new Map();
 const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dragon:'🐉 Draconiens',orc:'🪓 Orcs',fairy:'🧚 Fées',troll:'🪨 Trolls',tree:'🌳 Peuple-arbre',toad:'🐸 Hommes-crapauds',mermaid:'🧜 Sirènes',centaur:'🐎 Centaures'};
-const raceDescriptions={mermaid:'Peuple des berges : nacre, coraux et coquillages.',centaur:'Peuple des plaines : halles ouvertes, bois et pierre.',toad:'Amphibiens des marais : maisons sur pilotis, toits de roseaux et pêche en eau douce.',human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',troll:'Mégalithes moussus, passerelles de racines et lichen lumineux.',tree:'Maisons dans des troncs vivants, passerelles de branches et lanternes de sève.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
+const raceDescriptions={mermaid:'Peuple aquatique : villages marins, coraux, algues et exploration à la nage.',centaur:'Peuple des plaines : halles ouvertes, bois et pierre.',toad:'Amphibiens des marais : maisons sur pilotis, toits de roseaux et pêche en eau douce.',human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',troll:'Mégalithes moussus, passerelles de racines et lichen lumineux.',tree:'Maisons dans des troncs vivants, passerelles de branches et lanternes de sève.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
 const cultureJobDescriptions={mermaid:'Pêcheur des récifs : +3 nourritures/jour ; +1 par pêcheur actif.',centaur:'Chasseur des plaines : +3 nourritures/jour ; +1 par chasseur actif.',toad:'Pêcheur des marais : +3 nourritures/jour ; +1 nourriture/jour par pêcheur actif.',human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',troll:'Cueilleur des marais : +3 nourritures/jour',tree:'Gardien des vergers : +3 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
 const raceIds=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad','mermaid','centaur'];
 function isNewPeople(race){return race==='mermaid'||race==='centaur'}
@@ -5269,6 +5269,13 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;
  const type=chunk.types[ly][lx],h=cornerHeight(lx+.5,ly+.5),n=rng(x,y);
  const node=naturalNodes.get(x+','+y);
+ if(type==='water'&&node&&node.kind!=='water'&&Number(node.remaining)>0&&!occupiedNaturalCells.has(x+','+y)){
+ const g=new THREE.Group();g.position.set(lx-15.5,h+.015,ly-15.5);worldGroup.add(g);
+ if(node.kind==='stone'){for(let i=0;i<3;i++)addMesh(g,new THREE.DodecahedronGeometry(1,0),material(0x728c92),-.24+i*.23,.12,Math.sin(i)*.16,.19,.19,.22);}
+ else if(node.kind==='food'){for(let i=0;i<5;i++){const leaf=addMesh(g,new THREE.SphereGeometry(1,8,6),material(i%2?0x39877b:0x5ca35f),-.24+i*.12,.18,Math.sin(i)*.15,.06,.24,.055);leaf.rotation.z=Math.sin(i)*.35;}}
+ else{const log=addMesh(g,new THREE.CylinderGeometry(.065,.085,.55,8),material(0x8a7860),0,.10,0);log.rotation.z=Math.PI/2;}
+ continue;
+ }
  // Ne pas placer de couronnes d'arbres sur les habitants du camp.
  // On conserve intégralement le biome, le brouillard de guerre et les gisements.
  if(villageVisualClearance(x,y))continue;
@@ -5664,8 +5671,8 @@ function updateNaturalSelection(node){
  const amount=Math.max(0,Number(node.remaining)||0),max=Math.max(1,Number(node.max)||1);
  const stock=Number(village?.resources?.[node.kind]||0);
  const cap=Number(village?.buildingBonuses?.storageCaps?.[node.kind]??(node.kind==='water'?0:100));
- const requiresBoat=node.kind==='water'&&!node.shore&&Number(village?.resources?.boats||0)<1;
- const requiresWood=node.kind==='water'&&node.saltwater&&Number(village?.resources?.wood||0)<Number(node.woodCost||2);
+ const requiresBoat=player?.race!=='mermaid'&&node.kind==='water'&&!node.shore&&Number(village?.resources?.boats||0)<1;
+ const requiresWood=player?.race!=='mermaid'&&node.kind==='water'&&node.saltwater&&Number(village?.resources?.wood||0)<Number(node.woodCost||2);
  const full=stock>=cap;
  const mission=workOrderOnTile(node),working=new Set([
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
@@ -5725,7 +5732,7 @@ $('harvestSelected').onclick=async()=>{
  if(!Number.isSafeInteger(workerId)||workerId<1){status('Choisis un habitant formé pour ce travail.');return}
  harvestBusy=true;$('harvestSelected').disabled=true;
  try{
-  const result=await call('/api/harvest','POST',{x,y,workerId});
+  const result=await call('/api/harvest','POST',{x,y,workerId,kind});
   status('⏳ '+(result.message||result.workOrder.person_name+' part en mission.')+' Retour dans '+timeLabel(result.total_ms)+'. Les ressources arriveront à son retour.');
   await loadVillage();
   if(selectedTile?.natural)updateNaturalSelection(selectedTile.natural);
@@ -5741,7 +5748,7 @@ $('harvestSelected').onclick=async()=>{
 let studyMissionBusy=false;
 function updateStudySelection(tile){
  const panel=$('studyActions'),button=$('studySelected');
- if(!tile||!tile.known||tile.occupied||tile.terrain==='water'||tile.terrain==='unknown'){
+ if(!tile||!tile.known||tile.occupied||(tile.terrain==='water'&&player?.race!=='mermaid')||(tile.terrain!=='water'&&player?.race==='mermaid')||tile.terrain==='unknown'){
   panel.hidden=true;return;
  }
  panel.hidden=false;
@@ -5791,7 +5798,7 @@ $('studyWorker').onchange=()=>{
  if(selectedTile)updateStudySelection(selectedTile);
 };
 $('studySelected').onclick=async()=>{
- if(studyMissionBusy||!selectedTile?.known||selectedTile.occupied||selectedTile.terrain==='water')return;
+ if(studyMissionBusy||!selectedTile?.known||selectedTile.occupied||(selectedTile.terrain==='water')!==(player?.race==='mermaid'))return;
  const {x,y}=selectedTile,workerId=Number($('studyWorker').value);
  if(!Number.isSafeInteger(workerId)||workerId<1){status('Choisis un savant formé et disponible.');return}
  studyMissionBusy=true;$('studySelected').disabled=true;
@@ -8634,7 +8641,7 @@ function nearestFrontier(excluded=new Set()){
   const x=Number(p.x)+dx,y=Number(p.y)+dy;
   const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
   if(lx<0||lx>=32||ly<0||ly>=32||known.has(x+','+y)||
-     reserved.has(x+','+y)||chunk.types?.[ly]?.[lx]==='water')continue;
+     reserved.has(x+','+y)||(chunk.types?.[ly]?.[lx]==='water')!==(player.race==='mermaid'))continue;
   const d=(x-player.x)**2+(y-player.y)**2;
   if(d<score){score=d;best={x,y};}
  }
@@ -8647,7 +8654,7 @@ function nearestBuildable(kind){
  let best=null,score=Infinity;
  for(const p of chunk.discovered||[]){
   const x=Number(p.x),y=Number(p.y),lx=x-chunk.cx*32,ly=y-chunk.cy*32;
-  if(lx<0||lx>=32||ly<0||ly>=32||chunk.types?.[ly]?.[lx]==='water'||occupied.has(x+','+y)||buildingCollision(x,y,kind))continue;
+  if(lx<0||lx>=32||ly<0||ly>=32||(chunk.types?.[ly]?.[lx]==='water')!==(player.race==='mermaid')||occupied.has(x+','+y)||buildingCollision(x,y,kind))continue;
   const d=(x-player.x)**2+(y-player.y)**2;
   if(d<score){score=d;best={x,y};}
  }

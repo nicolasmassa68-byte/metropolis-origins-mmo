@@ -396,6 +396,9 @@ function waterSourceInfo(x,y){
 }
 // Tous les nouveaux villages apparaissent à portée d'une berge d'eau douce déjà révélée.
 // Les cases à quatre pas du centre sont comprises dans les découvertes de départ (rayon 5).
+function aquaticRace(race){return race==='mermaid'}
+function raceTerrainAllowed(race,x,y){return (terrain(x,y)==='water')===aquaticRace(race)}
+function aquaticStart(x,y){if(terrain(x,y)!=='water')return false;let count=0;for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&terrain(x+dx,y+dy)==='water')count++;return count>=35}
 function hasNearbyFreshWater(x,y){
  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
   if(dx*dx+dy*dy>16)continue;
@@ -414,7 +417,7 @@ async function placeStarterReservoir(client,playerId,x,y,race,kind='reservoir'){
  for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++){
   if(dx*dx+dy*dy>25||(!dx&&!dy))continue;
   const a=x+dx,b=y+dy;
-  if(!validateCoord(a,b)||terrain(a,b)==='water')continue;
+  if(!validateCoord(a,b)||!raceTerrainAllowed(race,a,b))continue;
   candidates.push({x:a,y:b,kind,race,distance:dx*dx+dy*dy});
  }
  const sameSector=c=>Math.floor(c.x/CHUNK)===Math.floor(x/CHUNK)&&Math.floor(c.y/CHUNK)===Math.floor(y/CHUNK);
@@ -433,9 +436,11 @@ const NATURAL_KIND_RULES=Object.freeze({
 });
 function naturalNoise(x,y){const n=Math.sin(x*12.9898+y*78.233)*43758.5453;return n-Math.floor(n)}
 // S'appuie sur le même placement que les modèles visuels du client.
-function naturalKind(x,y){
+function naturalKind(x,y,race){
  if(!validateCoord(x,y))return null;
  const type=biome(x,y),n=naturalNoise(x,y);
+ if(type==='water')return aquaticRace(race)?(n>.88?'stone':n>.70?'food':n>.62?'wood':null):null;
+ if(aquaticRace(race))return null;
  if(['forest','pine','rainforest','scrub'].includes(type)&&n>.29)return 'wood';
  if(['rock','highland','snowrock'].includes(type)&&n>.49)return 'stone';
  if(['grass','drygrass','marsh'].includes(type)&&n>.79)return 'wood'; // Jeune arbre visible.
@@ -443,8 +448,12 @@ function naturalKind(x,y){
  if(['forest','pine','rainforest'].includes(type)&&n>.11)return 'food';
  return null;
 }
-function naturalAmount(kind,state,day){
- const rule=NATURAL_KIND_RULES[kind];
+function resourceRule(kind,x,y){
+ const rule=NATURAL_KIND_RULES[kind];if(!rule||!Number.isFinite(Number(x))||!Number.isFinite(Number(y))||terrain(Number(x),Number(y))!=='water')return rule;
+ return {...rule,max:kind==='food'?18:22,yield:kind==='food'?6:7,regenDays:rule.regenDays+1,label:kind==='food'?'Algues marines':kind==='stone'?'Rochers marins':'Bois flotté'};
+}
+function naturalAmount(kind,state,day,x,y){
+ const rule=resourceRule(kind,x,y);
  if(!rule)return null;
  if(!state)return {remaining:rule.max,next_day:null};
  const saved=Math.max(0,Math.min(rule.max,Number(state.remaining)||0));
@@ -455,8 +464,8 @@ function naturalAmount(kind,state,day){
  return {remaining:available,next_day:nextDay};
 }
 function naturalDetail(x,y,kind,state,day){
- return {x,y,kind,...naturalAmount(kind,state,day),max:NATURAL_KIND_RULES[kind].max,
-  yield:NATURAL_KIND_RULES[kind].yield,label:NATURAL_KIND_RULES[kind].label};
+ return {x,y,kind,...naturalAmount(kind,state,day,x,y),max:resourceRule(kind,x,y).max,
+  yield:resourceRule(kind,x,y).yield,label:resourceRule(kind,x,y).label};
 }
 
 function elevation(x,y){
@@ -1158,11 +1167,11 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
    const ang=(count+i)*2.3999632297,r=35*Math.sqrt(count+i+1);
    x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
    y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
-   if(terrain(x,y)==='water')continue;
+   if(!raceTerrainAllowed(race,x,y))continue;
    if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
    if(race==='centaur'&&i<900&&!['grass','drygrass'].includes(biome(x,y)))continue;
-   if(race==='mermaid'&&i<900&&!Array.from({length:9},(_,j)=>j-4).some(d=>terrain(x+d,y)==='water'||terrain(x,y+d)==='water'))continue;
-   if(!hasNearbyFreshWater(x,y))continue;
+   if(aquaticRace(race)&&!aquaticStart(x,y))continue;
+   if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
    const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
    if(!near.rowCount){found=true;break;}
   }
@@ -1538,11 +1547,11 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
       const ang=(count+i)*2.3999632297,r=35*Math.sqrt(count+i+1);
       x=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.cos(ang)*r)));
       y=Math.min(WORLD-60,Math.max(60,Math.round(WORLD/2+Math.sin(ang)*r)));
-      if(terrain(x,y)==='water')continue;
+      if(!raceTerrainAllowed(race,x,y))continue;
    if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
    if(race==='centaur'&&i<900&&!['grass','drygrass'].includes(biome(x,y)))continue;
-   if(race==='mermaid'&&i<900&&!Array.from({length:9},(_,j)=>j-4).some(d=>terrain(x+d,y)==='water'||terrain(x,y+d)==='water'))continue;
-   if(!hasNearbyFreshWater(x,y))continue;
+   if(aquaticRace(race)&&!aquaticStart(x,y))continue;
+   if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
       const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
       if(!near.rowCount){found=true;break}
     }
@@ -2055,14 +2064,14 @@ function strangerChance(population){
  return .22;                   // Chance historique pour les grandes tribus.
 }
 function strangerForTrip(trip,population,race,usedNames=[]){
- if(terrain(Number(trip.x),Number(trip.y))==='water')return null;
+ if(!raceTerrainAllowed(race,Number(trip.x),Number(trip.y)))return null;
  const v=crypto.createHash('sha256').update('stranger:'+trip.id+':'+trip.x+':'+trip.y).digest();
  if(v[0]/256>=strangerChance(population))return null;
  const sex=v[1]%2===0?'F':'M';
  const pool=citizenNames(race,sex,ARRIVAL_NAMES);
  const available=pool.filter(name=>!usedNames.includes(name));
  const names=available.length?available:pool;
- return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length],biome:biome(Number(trip.x),Number(trip.y))};
+ return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:aquaticRace(race)?['sans métier','pêcheur','cueilleur','tailleur de pierre','savant','porteur d’eau'][v[4]%6]:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length],biome:biome(Number(trip.x),Number(trip.y))};
 }
 // On bloque toute parenté enregistrée : parent/enfant, fratrie, cousins,
 // ascendants et ancêtres communs aussi éloignés que la généalogie le permet.
@@ -2321,11 +2330,11 @@ async function completeWorkOrders(client,playerId,caps){
     [playerId,'work',message,worldDay()]);
    continue;
   }
-  const kind=work.kind,rule=NATURAL_KIND_RULES[kind];
+  const kind=work.kind,rule=resourceRule(kind,work.x,work.y);
   const state=(await client.query(`SELECT kind,remaining,updated_day
    FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3 FOR UPDATE`,
    [playerId,work.x,work.y])).rows[0];
-  const current=naturalAmount(kind,state?.kind===kind?state:null,worldDay());
+  const current=naturalAmount(kind,state?.kind===kind?state:null,worldDay(),Number(work.x),Number(work.y));
   const skill=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,
     [work.person_id,playerId,work.job||WORK_REQUIRED_JOB[kind]])).rows[0];
@@ -2576,14 +2585,14 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
   const x=Number(point.x),y=Number(point.y),key=x+','+y;
   if(keys.has(key))continue;
   const source=waterSourceInfo(x,y);
-  if(source){
+  if(source&&!aquaticRace(player.race)){
    if(source.shore&&!source.saltwater&&stores.water>0)tiles.push({x,y,kind:'water',available:source.yield});
    continue;
   }
-  const kind=naturalKind(x,y);
-  if(!kind)continue;
+  const kind=naturalKind(x,y,player.race);
+  if(!kind){if(source&&aquaticRace(player.race)&&stores.water>0)tiles.push({x,y,kind:'water',available:source.yield});continue;}
   const saved=byPoint.get(key);
-  const remaining=naturalAmount(kind,saved?.kind===kind?saved:null,worldDay())?.remaining||0;
+  const remaining=naturalAmount(kind,saved?.kind===kind?saved:null,worldDay(),x,y)?.remaining||0;
   if(remaining>0)tiles.push({x,y,kind,available:remaining});
  }
  const plan=findInitiative({shortages,people,busyIds:occupied,tiles,
@@ -3047,12 +3056,12 @@ async function syncVillage(id){
       const ox=Number(player.x),oy=Number(player.y),tx=Number(trip.x),ty=Number(trip.y);
       const steps=Math.max(1,Math.abs(tx-ox),Math.abs(ty-oy));
       const cells=new Map();
-      const maritime=waterSourceInfo(tx,ty)?.shore===false;
+      const maritime=aquaticRace(player.race)||waterSourceInfo(tx,ty)?.shore===false;
       for(let step=0;step<=Math.floor(steps*progress);step++){
         const x=Math.round(ox+(tx-ox)*step/steps),y=Math.round(oy+(ty-oy)*step/steps);
         for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
           const a=x+dx,b=y+dy;
-          if(!validateCoord(a,b)||(!maritime&&waterSourceInfo(a,b)?.shore===false))continue;
+          if(!validateCoord(a,b)||(aquaticRace(player.race)&&terrain(a,b)!=='water')||(!maritime&&waterSourceInfo(a,b)?.shore===false))continue;
           cells.set(a+','+b,[a,b]);
         }
       }
@@ -3953,7 +3962,7 @@ app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>
  const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim(),founderId=Number(req.body?.founderId);
  if(!req.account)return res.status(403).json({error:'Compte requis pour fonder une colonie'});
  if(!validateCoord(x,y)||name.length<2||name.length>25||!Number.isSafeInteger(founderId))return res.status(400).json({error:'Nom, parcelle et colonisateur requis'});
- if(terrain(x,y)==='water')return res.status(400).json({error:'Choisis une parcelle terrestre'});
+ if(!raceTerrainAllowed(req.player.race,x,y))return res.status(400).json({error:aquaticRace(req.player.race)?'Choisis une parcelle aquatique':'Choisis une parcelle terrestre'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
@@ -4038,13 +4047,13 @@ app.get('/api/chunk',auth,async(req,res)=>{
   for(const p of discovered){
    const key=p.x+','+p.y;
    if(occupied.has(key))continue;
-   const kind=naturalKind(Number(p.x),Number(p.y));
+   const kind=naturalKind(Number(p.x),Number(p.y),req.player.race);
    if(kind)natural.push(naturalDetail(Number(p.x),Number(p.y),kind,stateMap.get(key),today));
    else {
     const source=waterSourceInfo(Number(p.x),Number(p.y));
     if(source)natural.push({x:Number(p.x),y:Number(p.y),kind:'water',
       source:source.type,label:source.label,saltwater:source.saltwater,shore:source.shore,
-      yield:source.yield,woodCost:source.woodCost,remaining:999,max:999,renewable:true});
+      yield:source.yield,woodCost:aquaticRace(req.player.race)?0:source.woodCost,remaining:999,max:999,renewable:true});
    }
   }
   const studied=(await pool.query(`SELECT x,y,last_day FROM origins_research_sites
@@ -4155,9 +4164,15 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       throw Object.assign(Error('Une expédition explore déjà cette parcelle'),{status:409});
     // Une berge se découvre à pied : seule l'eau profonde nécessite un bateau.
     const source=waterSourceInfo(x,y);
-    const sea=Boolean(source&&!source.shore);
+    const swimmer=aquaticRace(p.race);
+    if(swimmer&&!source)throw Object.assign(Error('Les Sirènes explorent les parcelles aquatiques'),{status:403});
+    const sea=Boolean(source&&(!source.shore||swimmer));
     const owner=(await client.query('SELECT navigation_researched,boats FROM origins_players WHERE id=$1',[p.id])).rows[0];
-    if(sea){
+    if(swimmer){
+      if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination aquatique trop éloignée'),{status:403});
+      const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>terrain(q.x,q.y)==='water'&&Math.hypot(q.x-x,q.y-y)<=8);
+      if(!reachable)throw Object.assign(Error('Explore progressivement les eaux proches'),{status:403});
+    }else if(sea){
       if(!owner.navigation_researched||owner.boats<1)throw Object.assign(Error('Pour explorer la mer, recherche la navigation et construis un bateau au port'),{status:403});
       const seaTrips=active.filter(e=>waterSourceInfo(Number(e.x),Number(e.y))?.shore===false).length;
       if(seaTrips>=Number(owner.boats))
@@ -4201,7 +4216,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const eachLeg=Math.max(30000,Math.round(baseLeg*(1-speedBonus)*(1-horsebackBonus)));
     const stay=60*1000;
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
-    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
+    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
 // V54.1 — inspection fiable d'un piège enregistré sur le serveur.
@@ -4222,8 +4237,8 @@ app.post('/api/trap/move',auth,throttle('trap-move',25,60*1000),async(req,res)=>
  const id=Number(req.body?.id),x=req.body?.x,y=req.body?.y;
  if(!Number.isSafeInteger(id)||id<1||!validateCoord(x,y))
   return res.status(400).json({error:'Piège ou coordonnées invalides'});
- if(!['forest','grass'].includes(terrain(x,y)))
-  return res.status(400).json({error:'Choisis une forêt ou une plaine pour placer ton piège à lapins'});
+ if(aquaticRace(req.player.race)?terrain(x,y)!=='water':!['forest','grass'].includes(terrain(x,y)))
+  return res.status(400).json({error:'Choisis un terrain adapté à ton peuple'});
  await syncVillage(req.player.id);
  const client=await pool.connect();
  try{
@@ -4316,7 +4331,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if(!worker||worker.age<16||worker.health<=20)
    throw Object.assign(Error('Cet habitant ne peut pas effectuer la mission'),{status:409});
   if(nearest){
-   const desired=['wood','stone','food','water'].includes(req.body?.kind)?req.body.kind:Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
+   const desired=['wood','stone','food','water','study'].includes(req.body?.kind)?req.body.kind:Object.keys(WORK_REQUIRED_JOB).find(k=>qualifiedHarvestJob(k,worker.job,player.race));
    if(!desired)throw Object.assign(Error('Ce métier ne dispose pas de mission de terrain'),{status:409});
    const candidates=(await client.query(`SELECT d.x,d.y,h.kind AS saved_kind,h.remaining,h.updated_day,r.last_day
     FROM origins_discoveries d
@@ -4329,15 +4344,15 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     ORDER BY (d.x-$2)*(d.x-$2)+(d.y-$3)*(d.y-$3),d.x,d.y`,[req.player.id,player.x,player.y])).rows;
    const target=candidates.find(t=>{
     const a=Number(t.x),b=Number(t.y),water=waterSourceInfo(a,b);
-    if(desired==='study')return terrain(a,b)!=='water'&&(t.last_day==null||worldDay()>=Number(t.last_day)+2);
-    if(desired==='water')return water&&(water.shore||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost);
-    return !water&&naturalKind(a,b)===desired&&naturalAmount(desired,t.saved_kind===desired?t:null,worldDay()).remaining>0;
+    if(desired==='study')return raceTerrainAllowed(player.race,a,b)&&(t.last_day==null||worldDay()>=Number(t.last_day)+2);
+    if(desired==='water')return water&&(aquaticRace(player.race)||((water.shore||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost)));
+    return naturalKind(a,b,player.race)===desired&&naturalAmount(desired,t.saved_kind===desired?t:null,worldDay(),a,b).remaining>0;
    });
    if(!target)throw Object.assign(Error('Aucune parcelle découverte et exploitable pour ce métier. Explore davantage.'),{status:409});
    x=Number(target.x);y=Number(target.y);kind=desired;source=waterSourceInfo(x,y);
   }else{
-   source=waterSourceInfo(x,y);kind=study?'study':source?'water':naturalKind(x,y);
-   if(study&&terrain(x,y)==='water')throw Object.assign(Error('Les recherches se font sur la terre ferme'),{status:400});
+   source=waterSourceInfo(x,y);kind=study?'study':(aquaticRace(player.race)&&req.body?.kind==='water'&&source)?'water':naturalKind(x,y,player.race)||(source?'water':null);
+   if(study&&!raceTerrainAllowed(player.race,x,y))throw Object.assign(Error('Les recherches se font sur la terre ferme'),{status:400});
    if(!kind)throw Object.assign(Error('Aucune ressource exploitable sur cette parcelle'),{status:400});
   }
   if((await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND scholar_id=$2 AND completed_at IS NULL',[req.player.id,personId])).rowCount)
@@ -4358,7 +4373,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
     UNION ALL SELECT 1 FROM origins_construction_sites WHERE x=$1 AND y=$2 AND completed_at IS NULL`,[x,y]);
   if(occupied.rowCount)throw Object.assign(Error('Un bâtiment ou chantier occupe cette parcelle'),{status:409});
-  if(kind==='water'){
+  if(aquaticRace(player.race)&&terrain(x,y)!=='water')throw Object.assign(Error('Les Sirènes récoltent dans l’eau'),{status:400});
+  if(kind==='water'&&!aquaticRace(player.race)){
    if(!source.shore&&Number(player.boats||0)<1)
     throw Object.assign(Error('Eau profonde : construis une pirogue, ou choisis une rive accessible'),{status:409});
    if(source.saltwater&&Number(player.wood)<source.woodCost)
@@ -4367,7 +4383,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const state=(await client.query(`SELECT kind,remaining,updated_day
     FROM origins_natural_harvests WHERE player_id=$1 AND x=$2 AND y=$3`,
     [req.player.id,x,y])).rows[0];
-  const available=['water','study'].includes(kind)?{remaining:999}:naturalAmount(kind,state?.kind===kind?state:null,worldDay());
+  const available=['water','study'].includes(kind)?{remaining:999}:naturalAmount(kind,state?.kind===kind?state:null,worldDay(),x,y);
   if(!available.remaining)throw Object.assign(Error('Le gisement est épuisé. Attends sa repousse.'),{status:409});
   const orders=(await client.query(`SELECT person_id,x,y FROM origins_work_orders
    WHERE player_id=$1 AND completed_at IS NULL`,[req.player.id])).rows;
@@ -4401,7 +4417,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
     RETURNING id,player_id,person_id,x,y,kind,job,started_at,outward_ms,work_ms,return_ms`,
     [req.player.id,personId,x,y,kind,duration.outward_ms,duration.work_ms,duration.return_ms,basic?'sans métier':worker.job])).rows[0];
-  if(kind==='water'&&source.saltwater)
+  if(kind==='water'&&source.saltwater&&!aquaticRace(player.race))
    await client.query('UPDATE origins_players SET wood=wood-$2 WHERE id=$1',[req.player.id,source.woodCost]);
   await client.query('COMMIT');
   res.status(202).json({ok:true,workOrder:{...work,person_name:worker.name},
@@ -4411,7 +4427,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
       ?'🔬 '+worker.name+' part étudier une parcelle. Le savoir et l’XP de savant arrivent au retour.'
       :kind==='water'?
       worker.name+' part collecter l’eau de '+source.label+'. '+(source.saltwater?
-       source.woodCost+' bois consommés pour la distillation.':'Eau douce traitée avant stockage.'):
+       (aquaticRace(player.race)?'Eau filtrée par les Sirènes.':source.woodCost+' bois consommés pour la distillation.'):'Eau douce traitée avant stockage.'):
       worker.name+' part travailler. Les ressources et l’expérience seront gagnées au retour.'});
  }catch(e){
   await client.query('ROLLBACK');
@@ -4525,9 +4541,9 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const rotation=req.body?.rotation??0;
   if(!validBuildingRotation(rotation))return res.status(400).json({error:'Orientation invalide'});
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});
-  if(terrain(x,y)==='water')return res.status(400).json({error:'Construction impossible sur eau : place le port sur la côte'});
-  if(kind==='rabbit_trap' && !['forest','grass'].includes(terrain(x,y)))return res.status(400).json({error:'Le piège à lapin doit être posé dans une forêt ou une plaine'});
-  if(kind==='port' && ![[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)==='water'))return res.status(400).json({error:'Le port doit être placé sur une terre adjacente à la mer'});
+  if(!raceTerrainAllowed(req.player.race,x,y))return res.status(400).json({error:aquaticRace(req.player.race)?'Les Sirènes construisent uniquement dans l’eau':'Construction impossible sur eau : place le port sur la côte'});
+  if(!aquaticRace(req.player.race)&&kind==='rabbit_trap' && !['forest','grass'].includes(terrain(x,y)))return res.status(400).json({error:'Le piège à lapin doit être posé dans une forêt ou une plaine'});
+  if(!aquaticRace(req.player.race)&&kind==='port' && ![[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)==='water'))return res.status(400).json({error:'Le port doit être placé sur une terre adjacente à la mer'});
   await syncVillage(req.player.id);
   const client=await pool.connect();
   try{

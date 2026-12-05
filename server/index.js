@@ -75,7 +75,7 @@ const fairyPenFootprint=[6,4];
 const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
-const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8]};
+const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65]};
 const FOOTPRINTS=Object.freeze({
  human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
  dwarf:{chief:[3.10,3.42],hut:[2.54,3.14],store:[2.39,2.22],work:[2.39,2.19],guard:[2.21,2.21],pen:[2.31,2.31],fire:[1.87,1.66],port:[2.09,2.72],palisade:[2.55,.63],farm:[2.04,1.94],gather:[2.02,1.52]},
@@ -86,6 +86,10 @@ const FOOTPRINTS=Object.freeze({
  toad:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  mermaid:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  centaur:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
+ naga:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
+ penguin:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
+ golem:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
+ ant:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  troll:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:fairyPenFootprint,fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
@@ -136,6 +140,8 @@ function worldClock(){
 }
 const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur'];
 const CULTURES=Object.freeze({
+naga:{"label":"Nagas","specialty":"chercheur de gemmes","resource":"stone","specialtyOutput":3,"passiveJob":"tailleur de pierre","passiveResource":"stone"},penguin:{"label":"Hommes-pingouins","specialty":"pêcheur polaire","resource":"food","specialtyOutput":3,"passiveJob":"pêcheur","passiveResource":"food"},golem:{"label":"Golems","specialty":"sculpteur runique","resource":"knowledge","specialtyOutput":3,"passiveJob":"savant","passiveResource":"knowledge"},ant:{"label":"Hommes-fourmis","specialty":"ouvrière nourricière","resource":"food","specialtyOutput":3,"passiveJob":"cueilleur","passiveResource":"food"},
+
  human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
  dwarf:{label:'Nains',specialty:'mineur des profondeurs',resource:'stone',specialtyOutput:3,passiveJob:'tailleur de pierre',passiveResource:'stone'},
  elf:{label:'Elfes',specialty:'gardien des bois',resource:'wood',specialtyOutput:3,passiveJob:'bûcheron',passiveResource:'wood'},
@@ -256,7 +262,7 @@ async function finishWorkshopResearch(client,playerId){
   if(!tech)continue;
   if(r.scholar_id){
    const scholar=(await client.query("SELECT name,job FROM origins_people WHERE id=$1 AND player_id=$2",[r.scholar_id,playerId])).rows[0];
-   if(['savant','érudit des flammes'].includes(scholar?.job))
+   if(['savant','érudit des flammes','sculpteur runique'].includes(scholar?.job))
     await grantProfessionXp(client,playerId,r.scholar_id,scholar.job,30+Math.round(tech.cost.knowledge/2),scholar.name);
   }
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
@@ -416,6 +422,14 @@ function vitalSourceInfo(x,y,race){
  return {...source,type:'coral',label:'Récif de corail',saltwater:false,shore:true,woodCost:0,yield:15};
 }
 function raceTerrainAllowed(race,x,y){return (terrain(x,y)==='water')===aquaticRace(race)}
+function preferredRaceBiome(race,x,y){
+ const b=biome(x,y);
+ if(race==='naga')return ['desert','drygrass','scrub'].includes(b);
+ if(race==='penguin')return ['tundra','snowrock','pine'].includes(b);
+ if(race==='golem')return ['rock','highland','snowrock'].includes(b);
+ if(race==='ant')return ['grass','drygrass','forest'].includes(b);
+ return true;
+}
 function aquaticStart(x,y){if(terrain(x,y)!=='water')return false;let count=0;for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&terrain(x+dx,y+dy)==='water')count++;return count>=35}
 function hasNearbyFreshWater(x,y){
  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
@@ -490,7 +504,7 @@ function elevation(x,y){
   const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55;
   return Math.round(Math.max(0,Math.min(3,1.2+h))*10)/10;
 }
-const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre',toad:'Hommes-crapauds',mermaid:'Sirènes',centaur:'Centaures'});
+const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre',toad:'Hommes-crapauds',mermaid:'Sirènes',centaur:'Centaures',naga:"Nagas",penguin:"Hommes-pingouins",golem:"Golems",ant:"Hommes-fourmis"});
 async function init(){
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_players (
     id BIGSERIAL PRIMARY KEY, name VARCHAR(25) NOT NULL, token_hash CHAR(64) UNIQUE NOT NULL,
@@ -1188,6 +1202,7 @@ app.post('/api/accounts/restart-tribe',accountAuth,throttle('restart-tribe',3,60
    if(!raceTerrainAllowed(race,x,y))continue;
    if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
    if(race==='centaur'&&i<900&&!['grass','drygrass'].includes(biome(x,y)))continue;
+   if(i<1400&&!preferredRaceBiome(race,x,y))continue;
    if(aquaticRace(race)&&!aquaticStart(x,y))continue;
    if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
    const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
@@ -1568,6 +1583,7 @@ app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
       if(!raceTerrainAllowed(race,x,y))continue;
    if(race==='toad'&&i<900&&biome(x,y)!=='marsh')continue;
    if(race==='centaur'&&i<900&&!['grass','drygrass'].includes(biome(x,y)))continue;
+   if(i<1400&&!preferredRaceBiome(race,x,y))continue;
    if(aquaticRace(race)&&!aquaticStart(x,y))continue;
    if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
       const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
@@ -1596,13 +1612,13 @@ const HORSE_ADULT_DAYS=15,HORSE_EXPEDITION_SPEED=.35,HORSE_CARAVAN_SPEED=.35;
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
 const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2,cheval:1.5});
 const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3,cheval:1.6});
-function waterRate(peopleCount,animals){
- const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_WATER.citizen;
+function waterRate(peopleCount,animals,race){
+ const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_WATER.citizen*(race==='naga'?.5:1);
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_WATER[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
-function foodRate(peopleCount,animals){
- const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen;
+function foodRate(peopleCount,animals,race){
+ const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen*(race==='ant'?1.25:1);
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
@@ -1651,7 +1667,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
- const consumption=foodRate(people.length,animals),waterConsumption=waterRate(people.length,animals);
+ const consumption=foodRate(people.length,animals,player.race),waterConsumption=waterRate(people.length,animals,player.race);
  const row=keys.map(key=>{
   const productionHour=daily[key]*2;
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
@@ -1782,6 +1798,7 @@ const WILDLIFE_BY_BIOME=Object.freeze({
 
 const RACIAL_NAMES={
  tree:{M:['Aulne','Cèdre','Hêtre','Orme','Sureau','Sycomore','Tilleul','Yves'],F:['Aubépine','Bruyère','Églantine','Fougère','Iris','Prunelle','Sauge','Viorne']},
+ naga:{"M":["Sethar","Nashir","Zahak","Rashan","Kheton","Ssarok","Azir","Nekhar"],"F":["Nashara","Sethira","Zahira","Ssyra","Khetra","Azara","Nefira","Rashia"]},penguin:{"M":["Nanu","Piko","Kimo","Taku","Noro","Siku","Ivalo","Pakku"],"F":["Nuna","Pika","Kima","Tala","Nora","Sika","Ivala","Pakka"]},golem:{"M":["Basalt","Granit","Rhun","Obsid","Karn","Dolmen","Orik","Quartz"],"F":["Mica","Opale","Jaspa","Runa","Agate","Onyxa","Silexa","Grena"]},ant:{"M":["Formik","Myrak","Kitar","Tarak","Zarik","Myrkon","Tikran","Chitin"],"F":["Formia","Myria","Kitara","Taria","Zaria","Myrka","Tikra","Chitia"]},
  mermaid:{"M":["Nérian","Kaïros","Thalor","Océon","Maréos","Néris","Aqual","Coralin"],"F":["Néréa","Ondine","Maréa","Thalassa","Coralia","Naïa","Océane","Sélénia"]},
  centaur:{"M":["Chiron","Nestor","Orion","Pholos","Theron","Kyran","Aster","Dorian"],"F":["Hippolyta","Callista","Thyra","Daphné","Astra","Lyra","Ione","Calantha"]},
  toad:{M:['Grok','Brog','Kroak','Bram','Grul','Rôk','Mog','Torgal'],F:['Nyméa','Bruma','Luma','Oona','Kréa','Morga','Sélka','Rana']},
@@ -2084,7 +2101,7 @@ function strangerChance(population){
 function strangerForTrip(trip,population,race,usedNames=[]){
  if(!raceTerrainAllowed(race,Number(trip.x),Number(trip.y)))return null;
  const v=crypto.createHash('sha256').update('stranger:'+trip.id+':'+trip.x+':'+trip.y).digest();
- if(v[0]/256>=strangerChance(population))return null;
+ if(v[0]/256>=strangerChance(population)*(race==='golem'&&population>2?.7:1))return null;
  const sex=v[1]%2===0?'F':'M';
  const pool=citizenNames(race,sex,ARRIVAL_NAMES);
  const available=pool.filter(name=>!usedNames.includes(name));
@@ -2902,7 +2919,7 @@ async function syncVillage(id){
     }
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
-    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep);
+    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
     const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
@@ -2917,7 +2934,7 @@ async function syncVillage(id){
       await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
-    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep);
+    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
     const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000));
     const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
     const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
@@ -3229,7 +3246,7 @@ async function syncVillage(id){
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
-    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals,player.race),waterUpkeep:waterRate(currentPeople.length,animals,player.race),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -4107,7 +4124,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
   const missing=tech.requires.filter(id=>!completed.has(id));
   if(missing.length)throw Object.assign(Error('Recherches préalables manquantes : '+missing.map(id=>WORKSHOP_BY_ID.get(id)?.name||id).join(', ')),{status:409});
   const scientists=(await client.query(`SELECT p.id,p.name FROM origins_people p
-   WHERE p.player_id=$1 AND p.job IN ('savant','érudit des flammes') AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
+   WHERE p.player_id=$1 AND p.job IN ('savant','érudit des flammes','sculpteur runique') AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
     AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
@@ -4539,7 +4556,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
   for(const key of ['wood','stone','food','knowledge'])if(Number(payer[key]||0)<cost[key])
    throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
      ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
-  const durationMs=upgradeDurationMs(building.kind,level);
+  const durationMs=Math.round(upgradeDurationMs(building.kind,level)*(player.race==='ant'?.7:1));
   const table=localCity?'origins_city_economies':'origins_players',key=localCity?'city_id':'id';
   await client.query('UPDATE '+table+' SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5 WHERE '+key+'=$1',
     [localCity?localCity.id:req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
@@ -4619,7 +4636,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     if(!builder)throw Object.assign(Error('Tous les citoyens adultes sont occupés. Attends un retour de mission ou la fin d’un chantier avant de construire.'),{status:409});
     if(localCity)await client.query('UPDATE origins_city_economies SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE city_id=$1',[localCity.id,cost.wood,cost.stone,cost.food]);
     else await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food]);
-    const durationMs=constructionDurationMs(kind);
+    const durationMs=Math.round(constructionDurationMs(kind)*(player.race==='ant'?.7:1));
     const construction=(await client.query(`INSERT INTO origins_construction_sites(player_id,x,y,kind,duration_ms,worker_id,rotation)
       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,x,y,kind,started_at,duration_ms,worker_id,rotation`,
       [req.player.id,x,y,kind,durationMs,builder.id,rotation])).rows[0];

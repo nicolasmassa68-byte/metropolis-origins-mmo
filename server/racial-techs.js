@@ -1124,6 +1124,416 @@ const PEOPLE = {
       ]
     ]
   }
+,
+
+  "naga": {
+    "label": "Nagas",
+    "icon": "🐍",
+    "branches": [
+      [
+        "Gemmologie",
+        "stone_tools",
+        "stone",
+        [
+          [
+            "Lecture des filons",
+            "cultural",
+            1
+          ],
+          [
+            "Taille des gemmes",
+            "stonecutter",
+            1
+          ],
+          [
+            "Coffres de grès",
+            "stone",
+            30
+          ],
+          [
+            "Extraction profonde",
+            "stonecutter",
+            2
+          ],
+          [
+            "Maîtres lapidaires",
+            "cultural",
+            2
+          ]
+        ]
+      ],
+      [
+        "Oasis",
+        "pottery",
+        "stone",
+        [
+          [
+            "Jarres scellées",
+            "water",
+            30
+          ],
+          [
+            "Puits des dunes",
+            "watercarrier",
+            1
+          ],
+          [
+            "Baumes du désert",
+            "health",
+            1
+          ],
+          [
+            "Citernes profondes",
+            "water",
+            60
+          ],
+          [
+            "Canaux des oasis",
+            "watercarrier",
+            2
+          ]
+        ]
+      ],
+      [
+        "Survie des dunes",
+        "basketry",
+        "food",
+        [
+          [
+            "Cueillette sèche",
+            "gatherer",
+            1
+          ],
+          [
+            "Jardins ombragés",
+            "crop",
+            2
+          ],
+          [
+            "Repos sous les voiles",
+            "energy",
+            1
+          ],
+          [
+            "Greniers du désert",
+            "food",
+            45
+          ],
+          [
+            "Cultures des oasis",
+            "crop",
+            4
+          ]
+        ]
+      ]
+    ]
+  },
+  "penguin": {
+    "label": "Hommes-pingouins",
+    "icon": "🐧",
+    "branches": [
+      [
+        "Pêche polaire",
+        "fishing_nets",
+        "wood",
+        [
+          [
+            "Courants froids",
+            "cultural",
+            1
+          ],
+          [
+            "Filets de banquise",
+            "fisher",
+            1
+          ],
+          [
+            "Réserves gelées",
+            "food",
+            30
+          ],
+          [
+            "Pêche sous glace",
+            "fisher",
+            2
+          ],
+          [
+            "Maîtres des fjords",
+            "cultural",
+            2
+          ]
+        ]
+      ],
+      [
+        "Survie polaire",
+        "pottery",
+        "stone",
+        [
+          [
+            "Fonte de neige",
+            "water",
+            30
+          ],
+          [
+            "Collecte des glaces",
+            "watercarrier",
+            1
+          ],
+          [
+            "Plumage épais",
+            "health",
+            1
+          ],
+          [
+            "Citernes isolées",
+            "water",
+            60
+          ],
+          [
+            "Sources hivernales",
+            "watercarrier",
+            2
+          ]
+        ]
+      ],
+      [
+        "Habitat de glace",
+        "carpentry",
+        "wood",
+        [
+          [
+            "Bois flotté",
+            "wood",
+            25
+          ],
+          [
+            "Ateliers du rivage",
+            "woodcutter",
+            1
+          ],
+          [
+            "Igloos chauds",
+            "energy",
+            1
+          ],
+          [
+            "Greniers froids",
+            "food",
+            45
+          ],
+          [
+            "Jardins abrités",
+            "crop",
+            4
+          ]
+        ]
+      ]
+    ]
+  },
+  "golem": {
+    "label": "Golems",
+    "icon": "🗿",
+    "branches": [
+      [
+        "Runes",
+        "writing",
+        "stone",
+        [
+          [
+            "Signes anciens",
+            "cultural",
+            1
+          ],
+          [
+            "Gravure runique",
+            "scholar",
+            1
+          ],
+          [
+            "Archives minérales",
+            "knowledge",
+            30
+          ],
+          [
+            "Runes majeures",
+            "scholar",
+            2
+          ],
+          [
+            "Savoir des monolithes",
+            "cultural",
+            2
+          ]
+        ]
+      ],
+      [
+        "Pierre vivante",
+        "stone_tools",
+        "stone",
+        [
+          [
+            "Veines de quartz",
+            "stone",
+            30
+          ],
+          [
+            "Taille des monolithes",
+            "stonecutter",
+            1
+          ],
+          [
+            "Peau de granit",
+            "health",
+            2
+          ],
+          [
+            "Coffres de basalte",
+            "stone",
+            60
+          ],
+          [
+            "Carrières antiques",
+            "stonecutter",
+            2
+          ]
+        ]
+      ],
+      [
+        "Éveil",
+        "pottery",
+        "food",
+        [
+          [
+            "Repos minéral",
+            "energy",
+            1
+          ],
+          [
+            "Sources profondes",
+            "watercarrier",
+            1
+          ],
+          [
+            "Cœurs de cristal",
+            "health",
+            2
+          ],
+          [
+            "Réserves antiques",
+            "food",
+            45
+          ],
+          [
+            "Rituels d'éveil",
+            "energy",
+            2
+          ]
+        ]
+      ]
+    ]
+  },
+  "ant": {
+    "label": "Hommes-fourmis",
+    "icon": "🐜",
+    "branches": [
+      [
+        "Colonie nourricière",
+        "basketry",
+        "food",
+        [
+          [
+            "Pistes odorantes",
+            "cultural",
+            1
+          ],
+          [
+            "Collecte organisée",
+            "gatherer",
+            1
+          ],
+          [
+            "Greniers larvaires",
+            "food",
+            30
+          ],
+          [
+            "Récolte collective",
+            "gatherer",
+            2
+          ],
+          [
+            "Colonie prospère",
+            "cultural",
+            2
+          ]
+        ]
+      ],
+      [
+        "Galeries",
+        "carpentry",
+        "wood",
+        [
+          [
+            "Résine solide",
+            "wood",
+            25
+          ],
+          [
+            "Transport collectif",
+            "woodcutter",
+            1
+          ],
+          [
+            "Chambres de repos",
+            "energy",
+            1
+          ],
+          [
+            "Entrepôts profonds",
+            "wood",
+            60
+          ],
+          [
+            "Réseaux de galeries",
+            "woodcutter",
+            2
+          ]
+        ]
+      ],
+      [
+        "Jardins souterrains",
+        "pottery",
+        "stone",
+        [
+          [
+            "Réserves humides",
+            "water",
+            30
+          ],
+          [
+            "Canaux de la colonie",
+            "watercarrier",
+            1
+          ],
+          [
+            "Soins collectifs",
+            "health",
+            1
+          ],
+          [
+            "Culture de champignons",
+            "crop",
+            3
+          ],
+          [
+            "Jardins symbiotiques",
+            "crop",
+            4
+          ]
+        ]
+      ]
+    ]
+  }
 
 };
 const EFFECTS = Object.freeze({

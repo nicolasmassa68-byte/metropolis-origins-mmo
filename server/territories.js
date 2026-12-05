@@ -1,0 +1,57 @@
+// V129 territorial sectors and strategic deposits, shared by players and bots.
+export const SECTOR=8;
+const kinds={iron:{name:'Fer',icon:'⛓️',reward:'stone',rate:4},gold:{name:'Or',icon:'🟡',reward:'wood',rate:5},crystal:{name:'Cristal arcanique',icon:'💎',reward:'knowledge',rate:3},amber:{name:'Ambre ancien',icon:'🟠',reward:'knowledge',rate:2},salt:{name:'Sel rare',icon:'🧂',reward:'food',rate:5},pearl:{name:'Perles abyssales',icon:'🦪',reward:'knowledge',rate:3},obsidian:{name:'Obsidienne',icon:'🪨',reward:'stone',rate:5}};
+function hash(x,y){let n=Math.imul(x+12345,374761393)^Math.imul(y+6789,668265263);n=Math.imul(n^(n>>>13),1274126177);return (n^(n>>>16))>>>0;}
+export function rareDeposit(sx,sy,biome){const n=hash(sx,sy);if(n%100>=32)return null;const x=sx*8+2+(n>>>8)%4,y=sy*8+2+(n>>>16)%4;const b=biome(x,y);const options=({water:['pearl','salt'],rock:['iron','gold','obsidian'],highland:['iron','gold','crystal'],snowrock:['iron','crystal'],tundra:['crystal','salt'],desert:['salt','gold'],drygrass:['salt','iron'],enchanted:['crystal','amber'],forest:['amber','iron'],pine:['amber','iron'],rainforest:['amber','gold'],marsh:['amber','salt'],grass:['iron','amber']})[b]||['iron'];const kind=options[(n>>>24)%options.length];return {x,y,kind,...kinds[kind]};}
+export async function installTerritories({app,pool,auth,throttle,worldDay,biome,raceTerrainAllowed,playerStorageCaps}){
+ await pool.query(`CREATE TABLE IF NOT EXISTS origins_territories(sx int NOT NULL,sy int NOT NULL,owner_id bigint NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,claimed_day int NOT NULL,last_extract_day int NOT NULL DEFAULT -1,PRIMARY KEY(sx,sy));
+ CREATE INDEX IF NOT EXISTS origins_territories_owner ON origins_territories(owner_id);
+ CREATE TABLE IF NOT EXISTS origins_rare_inventory(player_id bigint REFERENCES origins_players(id) ON DELETE CASCADE,kind text NOT NULL,quantity int NOT NULL DEFAULT 0 CHECK(quantity>=0),PRIMARY KEY(player_id,kind));`);
+ const fail=(message,status=409)=>Object.assign(Error(message),{status});
+ const tx=async(res,fn)=>{const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('territory',e);res.status(e.status||500).json({error:e.status?e.message:'Action territoriale indisponible'});}finally{c.release();}};
+ const valid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<256&&y<256;
+ const key=(x,y)=>x+','+y;
+ const event=(c,id,msg)=>c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'territory',$2,$3)",[id,msg,worldDay()]);
+ async function context(c,id){const p=(await c.query('SELECT id,x,y,race,wood,stone,food,created_at FROM origins_players WHERE id=$1',[id])).rows[0];if(!p)throw fail('Tribu introuvable',404);
+ const capitals=(await c.query('SELECT id,name,x,y FROM origins_players UNION ALL SELECT player_id AS id,name,x,y FROM origins_secondary_cities')).rows;
+ const own=capitals.filter(q=>String(q.id)===String(id));const claimed=(await c.query('SELECT t.*,p.name owner_name FROM origins_territories t JOIN origins_players p ON p.id=t.owner_id')).rows;
+ return {p,capitals,own,claimed};}
+ function protection(ctx,sx,sy){return ctx.capitals.find(q=>Math.floor(q.x/8)===sx&&Math.floor(q.y/8)===sy);}
+ function adjacent(ctx,sx,sy){return [...ctx.own.map(q=>({sx:Math.floor(q.x/8),sy:Math.floor(q.y/8)})),...ctx.claimed.filter(q=>String(q.owner_id)===String(ctx.p.id))].some(q=>Math.abs(q.sx-sx)+Math.abs(q.sy-sy)===1);}
+ async function visible(c,id){return (await c.query('SELECT DISTINCT x/8 AS sx,y/8 AS sy FROM origins_discoveries WHERE player_id=$1',[id])).rows;}
+ async function known(c,id,x,y){return (await c.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[id,x,y])).rowCount>0;}
+ const cap=ctx=>Math.min(24,3+Math.floor(ctx.own.length*3));
+ async function read(c,id){const ctx=await context(c,id),sectors=await visible(c,id),map=new Map(ctx.claimed.map(t=>[key(t.sx,t.sy),t]));
+ const out=[];for(const s of sectors){const t=map.get(key(s.sx,s.sy)),p=protection(ctx,s.sx,s.sy),dep=rareDeposit(s.sx,s.sy,biome);const deposit=dep&&await known(c,id,dep.x,dep.y)?dep:null;
+ const owner=p?{id:p.id,name:p.name}:t?{id:t.owner_id,name:t.owner_name}:null;
+ const mine=owner&&String(owner.id)===String(id);out.push({...s,owner,mine:!!mine,protected:!!p,adjacent:adjacent(ctx,s.sx,s.sy),deposit,extractable:!!(mine&&t&&!p&&deposit&&t.last_extract_day<worldDay())});}
+ return {sectors:out,limit:cap(ctx),owned:ctx.claimed.filter(t=>String(t.owner_id)===String(id)).length,inventory:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1 ORDER BY kind',[id])).rows,catalog:kinds};}
+ app.get('/api/territories',auth,throttle('territory-read',60,60000),async(req,res)=>tx(res,c=>read(c,req.player.id)));
+ app.post('/api/territories/action',auth,throttle('territory-action',20,60000),async(req,res)=>tx(res,async c=>{
+ const id=req.player.id,{action,sx,sy,kind}=req.body||{};
+ // Serialize territorial changes and lock the requesting tribe before modifying resources.
+ await c.query('SELECT pg_advisory_xact_lock(511129)');
+ await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);
+ const ctx=await context(c,id);
+ if(action==='exchange'){const rule=kinds[kind];if(!rule)throw fail('Ressource inconnue',400);const inventory=(await c.query('SELECT quantity FROM origins_rare_inventory WHERE player_id=$1 AND kind=$2 FOR UPDATE',[id,kind])).rows[0];if(!inventory||inventory.quantity<1)throw fail('Aucune ressource rare en réserve');const caps=await playerStorageCaps(c,id);const stock=Number((await c.query('SELECT '+rule.reward+' AS stock FROM origins_players WHERE id=$1',[id])).rows[0].stock);if(stock+rule.rate>caps[rule.reward])throw fail('Stockage insuffisant');await c.query('UPDATE origins_rare_inventory SET quantity=quantity-1 WHERE player_id=$1 AND kind=$2',[id,kind]);await c.query('UPDATE origins_players SET '+rule.reward+'='+rule.reward+'+$2 WHERE id=$1',[id,rule.rate]);return {ok:true,message:'1 '+rule.name+' transformé en '+rule.rate+' '+rule.reward};}
+ if(!valid(sx,sy))throw fail('Secteur invalide',400);
+ if(!(await c.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5 LIMIT 1',[id,sx*8,sx*8+7,sy*8,sy*8+7])).rowCount)throw fail('Explore ce secteur auparavant');
+ if(protection(ctx,sx,sy))throw fail('Secteur de capitale ou de colonie protégé');
+ const t=ctx.claimed.find(q=>q.sx===sx&&q.sy===sy),mine=t&&String(t.owner_id)===String(id),dep=rareDeposit(sx,sy,biome);
+ if(action==='extract'){if(!mine||!dep||!await known(c,id,dep.x,dep.y)||!raceTerrainAllowed(ctx.p.race,dep.x,dep.y))throw fail('Contrôle et découverte du gisement nécessaires');if(t.last_extract_day>=worldDay())throw fail('Gisement déjà exploité aujourd’hui');if(ctx.p.food<2)throw fail('Il faut 2 nourriture');await c.query('UPDATE origins_players SET food=food-2 WHERE id=$1',[id]);await c.query('UPDATE origins_territories SET last_extract_day=$3 WHERE sx=$1 AND sy=$2',[sx,sy,worldDay()]);await c.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,1) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+1',[id,dep.kind]);return {ok:true,message:'Gisement exploité : +1 '+dep.name};}
+ if(action==='release'){if(!mine)throw fail('Ce territoire ne t’appartient pas');await c.query('DELETE FROM origins_territories WHERE sx=$1 AND sy=$2',[sx,sy]);return {ok:true,message:'Territoire abandonné'};}
+ if(!['claim','capture'].includes(action))throw fail('Action inconnue',400);
+ if(!adjacent(ctx,sx,sy))throw fail('Le secteur doit toucher ton territoire');if(!raceTerrainAllowed(ctx.p.race,sx*8+4,sy*8+4))throw fail('Terrain incompatible avec ton peuple');if(ctx.claimed.filter(q=>String(q.owner_id)===String(id)).length>=cap(ctx))throw fail('Limite territoriale atteinte');
+ if(ctx.p.wood<12||ctx.p.stone<8||ctx.p.food<5)throw fail('Coût : 12 bois, 8 pierre, 5 nourriture');
+ if(action==='claim'){if(t)throw fail('Secteur déjà contrôlé');await c.query('INSERT INTO origins_territories(sx,sy,owner_id,claimed_day,last_extract_day) VALUES($1,$2,$3,$4,$4)',[sx,sy,id,worldDay()]);}
+ else{if(!t||mine)throw fail('Aucun territoire ennemi');if(worldDay()-t.claimed_day<2)throw fail('Territoire protégé pendant deux jours de jeu');const a=Math.min(Number(id),Number(t.owner_id)),b=Math.max(Number(id),Number(t.owner_id));if(!(await c.query("SELECT 1 FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND kind='war' AND active",[a,b])).rowCount)throw fail('Une guerre déclarée est nécessaire');
+ const troops=(await c.query('SELECT player_id,soldiers FROM origins_troops WHERE player_id IN ($1,$2) ORDER BY player_id FOR UPDATE',[id,t.owner_id])).rows;
+ const attack=Number(troops.find(q=>String(q.player_id)===String(id))?.soldiers||0),defense=Number(troops.find(q=>String(q.player_id)===String(t.owner_id))?.soldiers||0);
+ if(attack<2||attack<=defense+1)throw fail('Il faut au moins 2 soldats et une supériorité sur la garnison adverse');
+ await c.query('UPDATE origins_troops SET soldiers=GREATEST(0,soldiers-$2) WHERE player_id=$1',[id,Math.max(1,Math.floor(defense/2))]);
+ await c.query('UPDATE origins_territories SET owner_id=$3,claimed_day=$4,last_extract_day=$4 WHERE sx=$1 AND sy=$2',[sx,sy,id,worldDay()]);
+ await c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'player',$2,$3) ON CONFLICT DO NOTHING",[id,t.owner_id,'territory:'+sx+':'+sy+':'+worldDay()]);await event(c,t.owner_id,'Territoire '+sx+','+sy+' perdu au combat.');}
+ await c.query('UPDATE origins_players SET wood=wood-12,stone=stone-8,food=food-5 WHERE id=$1',[id]);await event(c,id,'Territoire '+sx+','+sy+' '+(action==='claim'?'revendiqué':'conquis')+'.');return {ok:true,message:action==='claim'?'Territoire revendiqué':'Territoire conquis'};
+ }));
+ return {read};
+}

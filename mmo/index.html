@@ -1683,13 +1683,9 @@ body{background:#0b1c16}
  </div>
 </section>
 <section id="scoutPanel" class="scout-panel" aria-label="Éclaireurs et autres tribus">
- <h3>🔭 Repérer une autre tribu</h3>
- <p class="note">Choisis une tribu par son nom. Sa position reste secrète jusqu’au retour de l’éclaireur.</p>
- <div class="scout-search"><input type="search" id="scoutSearch" maxlength="40" placeholder="Nom d’une tribu" aria-label="Rechercher une tribu"/><button id="scoutSearchButton" type="button">Chercher</button></div>
- <label for="scoutTarget">🏘️ Tribu à repérer</label><select id="scoutTarget" aria-label="Choisir la tribu cible"></select>
- <label for="scoutCitizen">👣 Citoyen envoyé</label><select id="scoutCitizen" aria-label="Choisir un éclaireur"></select>
- <button id="scoutLaunch" type="button" class="primary">🔭 Envoyer l’éclaireur</button>
- <div id="scoutStatus" class="guide" aria-live="polite">Aucune mission de repérage en cours.</div>
+ <h3>🤝 Civilisations rencontrées</h3>
+ <p class="note">Explore les terres inconnues avec tes habitants. Une colonie apparaît ici uniquement lorsque son territoire est découvert.</p>
+ <div id="scoutStatus" class="guide" aria-live="polite">Aucun annuaire : pars en expédition pour rencontrer de nouveaux peuples.</div>
  <progress id="scoutProgress" max="100" value="0" hidden aria-label="Avancement de l’éclaireur"></progress>
  <h3>📍 Tribus découvertes</h3><div id="scoutKnownList" aria-live="polite"></div>
 </section>
@@ -2203,19 +2199,7 @@ function scoutTime(s){
  const stage=elapsed<outward?'🚶 Aller':elapsed<outward+observe?'🔎 Observation':elapsed<total?'🏠 Retour':'✅ Mission terminée';
  return {total,elapsed,stage,remaining:Math.max(0,total-elapsed),percent:total>0?Math.min(100,Math.round(elapsed/total*100)):100};
 }
-async function fetchScoutTargets(){
- if(scoutBusy)return;
- scoutBusy=true;
- $('scoutSearchButton').disabled=true;
- try{
-  const term=$('scoutSearch').value.trim().slice(0,40);
-  const response=await call('/api/scout/targets?search='+encodeURIComponent(term));
-  scoutTargets=response.targets||[];
-  scoutDirectoryLoaded=true;
-  scoutDirectoryOwner=String(player?.id||'');
-  renderScoutPanel();
- }finally{scoutBusy=false;$('scoutSearchButton').disabled=false}
-}
+async function fetchScoutTargets(){scoutTargets=[];scoutDirectoryLoaded=true;}
 function scoutAvailableCitizens(){
  if(!village)return [];
  const busy=new Set([
@@ -2232,27 +2216,6 @@ function scoutAvailableCitizens(){
 function renderScoutPanel(){
  if(!village)return;
  const known=village.knownTribes||[],active=village.scouting||null;
- const targets=$('scoutTarget'),people=$('scoutCitizen');
- const wasTarget=targets.value,wasCitizen=people.value;
- targets.replaceChildren();people.replaceChildren();
- const discovered=new Set(known.map(p=>String(p.id)));
- const available=(scoutTargets||[]).filter(t=>!t.discovered&&!discovered.has(String(t.id)));
- for(const t of available){
-  const option=document.createElement('option');
-  option.value=String(t.id);option.textContent=t.name+' · '+(raceLabels[t.race]||t.race)+' (#'+t.id+')';
-  targets.append(option);
- }
- if(available.some(t=>String(t.id)===wasTarget))targets.value=wasTarget;
- for(const p of scoutAvailableCitizens()){
-  const option=document.createElement('option');
-  option.value=String(p.id);option.textContent=(p.job==='explorateur'?'🧭 ':'👣 ')+p.name+' · '+p.job;
-  people.append(option);
- }
- if([...people.options].some(o=>o.value===wasCitizen))people.value=wasCitizen;
- targets.disabled=Boolean(active)||!available.length;
- people.disabled=Boolean(active)||!people.options.length;
- $('scoutLaunch').disabled=Boolean(active)||!available.length||!people.options.length||scoutBusy;
- $('scoutLaunch').textContent=active?'⏳ Éclaireur en mission':'🔭 Envoyer l’éclaireur';
  const found=$('scoutKnownList');found.replaceChildren();
  for(const t of known){
   const row=document.createElement('div');row.className='known-tribe';
@@ -2265,12 +2228,10 @@ function renderScoutPanel(){
   button.onclick=()=>openKnownTribe(t);
   row.append(label,button);found.append(row);
  }
- if(!known.length){const msg=document.createElement('p');msg.className='note';msg.textContent='Aucune tribu repérée pour le moment.';found.append(msg)}
+ if(!known.length){const msg=document.createElement('p');msg.className='note';msg.textContent='Aucune civilisation rencontrée. Explore la carte pour établir un premier contact.';found.append(msg)}
  if(!active){
   $('scoutProgress').hidden=true;
-  $('scoutStatus').textContent=available.length
-   ?'Choisis un citoyen disponible. Le métier explorateur réduit la durée du voyage.'
-   :scoutDirectoryLoaded?'Aucune tribu inconnue dans cette liste. Utilise la recherche pour en trouver une autre.':'Ouvre l’onglet Carte pour charger les autres tribus.';
+  $('scoutStatus').textContent='Les expéditions dévoilent les civilisations au fil du trajet. Les échanges sont possibles après la découverte.';
  }else{
   $('scoutProgress').hidden=false;
   updateScoutTimer();
@@ -2297,21 +2258,7 @@ async function openKnownTribe(t){
   status('📍 '+t.name+' est localisée sur la carte. Tu peux examiner son territoire.');
  }catch(e){status('⚠️ Impossible de rejoindre la tribu sur la carte : '+e.message)}
 }
-$('scoutSearchButton').onclick=()=>fetchScoutTargets().catch(e=>status('⚠️ '+e.message));
-$('scoutSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('scoutSearchButton').click()}});
-$('scoutLaunch').onclick=async()=>{
- if(!player||!village||scoutBusy||village.scouting)return;
- const targetId=Number($('scoutTarget').value),personId=Number($('scoutCitizen').value);
- if(!targetId||!personId){status('Choisis une tribu et un citoyen disponible.');return}
- scoutBusy=true;$('scoutLaunch').disabled=true;
- try{
-  const result=await call('/api/scout','POST',{targetId,personId});
-  status('🔭 '+result.scouting.person_name+' part repérer '+result.scouting.target_name+'. Tu verras son village à son retour.');
-  await loadVillage();
-  renderScoutPanel();
- }catch(e){status('⚠️ '+e.message)}
- finally{scoutBusy=false;renderScoutPanel()}
-};
+;
 
 const tradeResourceLabels={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',knowledge:'📚 Savoir'};
 let tradeBusy=false;

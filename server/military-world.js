@@ -4,8 +4,11 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_troops(player_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE, soldiers INTEGER NOT NULL DEFAULT 0, training_until TIMESTAMPTZ, last_raid_day INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS origins_factions(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('barbarian','city')),name TEXT NOT NULL,specialty TEXT,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,strength INTEGER NOT NULL,last_tick INTEGER NOT NULL,UNIQUE(home_x,home_y));
  CREATE TABLE IF NOT EXISTS origins_city_influence(player_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,faction_id BIGINT REFERENCES origins_factions(id) ON DELETE CASCADE,influence INTEGER NOT NULL DEFAULT 0,last_day INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,faction_id));
+ CREATE TABLE IF NOT EXISTS origins_combat_victories(id BIGSERIAL PRIMARY KEY,winner_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,opponent_kind TEXT NOT NULL CHECK(opponent_kind IN ('player','barbarian','npc')),opponent_id BIGINT NOT NULL,battle_key TEXT NOT NULL UNIQUE,won_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ CREATE INDEX IF NOT EXISTS origins_combat_victories_winner ON origins_combat_victories(winner_id,opponent_kind);
  CREATE TABLE IF NOT EXISTS origins_military_clock(id INTEGER PRIMARY KEY,last_tick INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS origins_diplomatic_pacts(a BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,b BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,kind TEXT NOT NULL CHECK(kind IN ('pact','passage','embassy','war')),proposed_by BIGINT,active BOOLEAN NOT NULL DEFAULT FALSE,PRIMARY KEY(a,b,kind),CHECK(a<b));`);
+ const recordBarbarianVictory=(c,id,factionId)=>c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'barbarian',$2,$3) ON CONFLICT(battle_key) DO NOTHING",[id,factionId,'barbarian:'+factionId]);
  const fail=(message,status=409)=>Object.assign(Error(message),{status});
  const event=(c,id,message)=>c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'military',$2,$3)",[id,message,worldDay()]);
  const transaction=async(res,fn)=>{const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('military',e);res.status(e.status||500).json({error:e.status?e.message:'Action militaire indisponible'});}finally{c.release()}};
@@ -32,6 +35,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  if(!f||Math.hypot(f.x-req.player.x,f.y-req.player.y)>12||a.soldiers<1)throw fail('Barbares visibles à moins de 12 cases et garnison nécessaires');
  const damage=Math.min(f.strength,a.soldiers*2),loss=Math.min(a.soldiers,Math.floor(f.strength/3));
  await c.query('UPDATE origins_factions SET strength=strength-$2 WHERE id=$1',[target,damage]);await c.query('UPDATE origins_troops SET soldiers=soldiers-$2 WHERE player_id=$1',[id,loss]);
+ if(damage>=Number(f.strength))await recordBarbarianVictory(c,id,f.id);
  await event(c,id,'Combat contre '+f.name+' : '+damage+' ennemis repoussés, '+loss+' soldats démobilisés.');return {ok:true,damage,loss};
  }));
  app.post('/api/military/influence',auth,throttle('city-influence',15,60000),async(req,res)=>transaction(res,async c=>{
@@ -77,7 +81,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const a=await army(c,p.id);
  if(worldDay()-a.last_raid_day>=1){const guards=Number((await c.query("SELECT COALESCE(sum(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='guard'",[p.id])).rows[0].n);
  const defense=a.soldiers*2+guards;
- if(defense>=locked.strength){await c.query('UPDATE origins_factions SET strength=0 WHERE id=$1',[f.id]);await event(c,p.id,'La garnison a repoussé une bande barbare.');}
+ if(defense>=locked.strength){await c.query('UPDATE origins_factions SET strength=0 WHERE id=$1',[f.id]);await recordBarbarianVictory(c,p.id,f.id);await event(c,p.id,'La garnison a repoussé une bande barbare.');}
  else{await c.query('UPDATE origins_players SET food=GREATEST(0,food-3),wood=GREATEST(0,wood-2) WHERE id=$1',[p.id]);await event(c,p.id,'Raid barbare : perte maximale de 3 nourriture et 2 bois.');}
  await c.query('UPDATE origins_troops SET last_raid_day=$2 WHERE player_id=$1',[p.id,worldDay()]);}
  await c.query('UPDATE origins_factions SET last_tick=$2 WHERE id=$1',[f.id,now]);continue;

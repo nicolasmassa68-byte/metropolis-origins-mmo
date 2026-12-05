@@ -918,7 +918,213 @@ const PEOPLE = {
         ]
       ]
     ]
+  },
+
+  "mermaid": {
+    "label": "Sirènes",
+    "icon": "🧜",
+    "branches": [
+      [
+        "Pêche des récifs",
+        "fishing_nets",
+        "wood",
+        [
+          [
+            "Lecture des courants",
+            "cultural",
+            1
+          ],
+          [
+            "Filets de nacre",
+            "fisher",
+            1
+          ],
+          [
+            "Réserves de poissons",
+            "food",
+            30
+          ],
+          [
+            "Pêche des récifs",
+            "fisher",
+            1
+          ],
+          [
+            "Maîtrise des marées",
+            "cultural",
+            2
+          ]
+        ]
+      ],
+      [
+        "Sources et nacre",
+        "pottery",
+        "stone",
+        [
+          [
+            "Vasques de nacre",
+            "water",
+            30
+          ],
+          [
+            "Canaux de source",
+            "watercarrier",
+            1
+          ],
+          [
+            "Algues médicinales",
+            "health",
+            1
+          ],
+          [
+            "Citernes coralliennes",
+            "water",
+            60
+          ],
+          [
+            "Filtration marine",
+            "watercarrier",
+            2
+          ]
+        ]
+      ],
+      [
+        "Jardins aquatiques",
+        "basketry",
+        "food",
+        [
+          [
+            "Récolte des algues",
+            "gatherer",
+            1
+          ],
+          [
+            "Jardins des berges",
+            "crop",
+            2
+          ],
+          [
+            "Repos des lagons",
+            "energy",
+            1
+          ],
+          [
+            "Greniers de coquilles",
+            "food",
+            45
+          ],
+          [
+            "Jardins des marées",
+            "crop",
+            4
+          ]
+        ]
+      ]
+    ]
+  },
+  "centaur": {
+    "label": "Centaures",
+    "icon": "🐎",
+    "branches": [
+      [
+        "Chasse des plaines",
+        "basketry",
+        "wood",
+        [
+          [
+            "Pistage des hardes",
+            "cultural",
+            1
+          ],
+          [
+            "Arc des steppes",
+            "hunter",
+            1
+          ],
+          [
+            "Fumoirs nomades",
+            "food",
+            30
+          ],
+          [
+            "Chasse coordonnée",
+            "hunter",
+            1
+          ],
+          [
+            "Maîtres des steppes",
+            "cultural",
+            2
+          ]
+        ]
+      ],
+      [
+        "Endurance",
+        "pottery",
+        "stone",
+        [
+          [
+            "Abreuvoirs",
+            "water",
+            30
+          ],
+          [
+            "Porteurs des plaines",
+            "watercarrier",
+            1
+          ],
+          [
+            "Remèdes des steppes",
+            "health",
+            1
+          ],
+          [
+            "Grandes citernes",
+            "water",
+            60
+          ],
+          [
+            "Pistes des sources",
+            "watercarrier",
+            2
+          ]
+        ]
+      ],
+      [
+        "Campements",
+        "carpentry",
+        "wood",
+        [
+          [
+            "Charpentes larges",
+            "wood",
+            25
+          ],
+          [
+            "Exploitation des lisières",
+            "woodcutter",
+            1
+          ],
+          [
+            "Halles de repos",
+            "energy",
+            1
+          ],
+          [
+            "Greniers des plaines",
+            "food",
+            45
+          ],
+          [
+            "Cultures des steppes",
+            "crop",
+            4
+          ]
+        ]
+      ]
+    ]
   }
+
 };
 const EFFECTS = Object.freeze({
  cultural:[['workerBonus','cultural'],'nourriture/ressource culturelle supplémentaire par spécialiste actif et par jour'],

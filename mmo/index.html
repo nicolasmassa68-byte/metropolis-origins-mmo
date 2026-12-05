@@ -1852,7 +1852,7 @@ body{background:#0b1c16}
  <select id="restartRace" class="race-picker" aria-label="Choisir le peuple de la nouvelle tribu">
   <option value="human">🧑 Humains</option><option value="dwarf">⛏️ Nains</option>
   <option value="elf">🌿 Elfes</option><option value="dragon">🐉 Draconiens</option>
-  <option value="orc">🪓 Orcs</option><option value="fairy">🧚 Fées</option><option value="troll">🪨 Trolls</option><option value="tree">🌳 Peuple-arbre</option><option value="toad">🐸 Hommes-crapauds</option>
+  <option value="orc">🪓 Orcs</option><option value="fairy">🧚 Fées</option><option value="troll">🪨 Trolls</option><option value="tree">🌳 Peuple-arbre</option><option value="toad">🐸 Hommes-crapauds</option><option value="mermaid">🧜 Sirènes</option><option value="centaur">🐎 Centaures</option>
  </select>
  <label for="restartPassword">Mot de passe actuel du compte</label>
  <input id="restartPassword" type="password" minlength="12" maxlength="128" autocomplete="current-password" placeholder="Ton mot de passe" />
@@ -1985,7 +1985,7 @@ function codexOpen(category,key){
   const guide=buildingGuide[key];
   const race=raceIds.includes(player?.race)?player.race:'human';
   const canUpgrade=upgradeKinds.has(key)||(race==='fairy'&&((key==='pen'&&config?.fairyPenCapacity)||(key==='port'&&config?.fairyPortUpgrades)||(key==='farm'&&config?.fairyFarmLevels)));
-  const maxLevel=canUpgrade||(['dragon','orc','troll','tree','toad'].includes(race)&&hasFactionBuildingLevels(key,race))?5:1;
+  const maxLevel=(isNewPeople(race)&&buildingGuide[key])||canUpgrade||(['dragon','orc','troll','tree','toad'].includes(race)&&hasFactionBuildingLevels(key,race))?5:1;
   let level=1;
   const render=()=>{
    body.replaceChildren();
@@ -2005,7 +2005,7 @@ function codexOpen(category,key){
      const cached=realBuildPreview.renderCache.get(cacheKey);
      if(cached){image.src=cached;return}
      const id=race+'_'+key+'_level_'+shown;
-     let model=null;
+     let model=isNewPeople(race)?makeNewPeopleBuilding(key,shown,race):null;
      for(const folder of (hasFactionBuildingLevels(key,race)?['./models/','./blender-staging/models/']:['./blender-staging/models/','./models/'])){
       if(!image.isConnected)return;
       if(model)break;
@@ -2982,7 +2982,7 @@ function citizenSex(person){
  if(person.sex==='M'||person.sex==='F')return person.sex;
  return Number(person.id)%2===0?'F':'M';
 }
-const renameNamePools={"human":{"M":["Arthur","Gabriel","Hugo","Louis","Émile","Victor","Jules","Oscar","Robin","Adrien","Martin","Lucien","Gaspard","Augustin","Félix","Raphaël","Simon","Abel","Théodore","Clément","Nolan","Élio","Ezio","Malo","Liam","Sohan","Noam","Téo","Yann","Maël","Ewen","Ilyan"],"F":["Alice","Adèle","Louise","Jeanne","Ambre","Margot","Lucie","Agathe","Camille","Céleste","Juliette","Anna","Clara","Éva","Diane","Héloïse","Émilie","Flore","Manon","Romane","Léna","Alma","Elya","Louna","Mila","Iris","Yuna","Élise","Nina","Rose","Ava","Inès"]},"dwarf":{"M":["Borin","Dagrim","Thorven","Keldor","Brokk","Durnak","Ogrim","Haldor","Grumir","Baldrik","Stenvar","Rurik","Dvalin","Branik","Kharim","Torbek","Ulgrim","Gromdal","Dorrin","Norvik"],"F":["Brynna","Hilda","Dagna","Frida","Sigrun","Helga","Thora","Borna","Kilda","Durnia","Ragna","Astrid","Solveig","Ylva","Gerta","Hildra","Brunna","Dovra","Katra","Orna"]},"elf":{"M":["Aelion","Thalion","Eryndor","Lethar","Sylvar","Caelion","Faelar","Nymor","Elvar","Aredhel","Vaelor","Elandor","Ilyr","Aerion","Lorien","Saelor","Theren","Neralion","Oryn","Caladren"],"F":["Aelira","Sylwen","Lethiel","Elaria","Naevia","Faelwen","Althéa","Yllara","Miriel","Aerith","Elenya","Lyriel","Selyra","Vaelina","Nyméria","Illyra","Caelwen","Thalira","Orelia","Luneth"]},"dragon":{"M":["Dravok","Vyrak","Ignar","Kaedros","Zharok","Rhazek","Tharvok","Azrath","Kryndor","Vaargor","Pyrax","Sarthok","Nharos","Varkesh","Drekan","Zorath","Kharax","Azhur","Rhaedor","Vorak"],"F":["Vyrasha","Ignara","Azrya","Zharina","Drakara","Rhazira","Kaedra","Pyralis","Sarthia","Varkyra","Nharaya","Tharissa","Kryssa","Zorya","Azhara","Rhaella","Vorasha","Kharina","Sylthra","Dreka"]},"orc":{"M":["Grakk","Urok","Thorg","Gromak","Durok","Bragor","Kurgash","Mogruk","Zogran","Urgath","Roktar","Gharok","Krug","Vargash","Drogun","Narkul","Grosh","Thrak","Borgul","Moktar"],"F":["Grasha","Urgala","Zorga","Mogra","Kargra","Thorga","Brakka","Durgra","Roksha","Gharna","Krusha","Varga","Narka","Grosha","Thrakha","Borgra","Moksha","Zagra","Usha","Drakka"]},"fairy":{"M":["Aélin","Florin","Sylphéon","Nyméo","Liorin","Pollen","Aster","Brindil","Roselin","Éolys","Lutin","Féanor","Saphiel","Luméo","Florial","Nacrel","Élaris","Mistral","Luciole","Aubélin"],"F":["Féline","Rosélia","Pétalia","Luminelle","Sylphina","Auralie","Nacréa","Floréa","Mélusine","Lilirose","Brumelle","Étoilia","Féerine","Avelune","Myrtille","Opaline","Églantine","Rosée","Nymphéa","Clochette"]}};
+const renameNamePools={"mermaid":{"M":["Nérian","Kaïros","Thalor","Océon","Maréos","Néris","Aqual","Coralin"],"F":["Néréa","Ondine","Maréa","Thalassa","Coralia","Naïa","Océane","Sélénia"]},"centaur":{"M":["Chiron","Nestor","Orion","Pholos","Theron","Kyran","Aster","Dorian"],"F":["Hippolyta","Callista","Thyra","Daphné","Astra","Lyra","Ione","Calantha"]},"human":{"M":["Arthur","Gabriel","Hugo","Louis","Émile","Victor","Jules","Oscar","Robin","Adrien","Martin","Lucien","Gaspard","Augustin","Félix","Raphaël","Simon","Abel","Théodore","Clément","Nolan","Élio","Ezio","Malo","Liam","Sohan","Noam","Téo","Yann","Maël","Ewen","Ilyan"],"F":["Alice","Adèle","Louise","Jeanne","Ambre","Margot","Lucie","Agathe","Camille","Céleste","Juliette","Anna","Clara","Éva","Diane","Héloïse","Émilie","Flore","Manon","Romane","Léna","Alma","Elya","Louna","Mila","Iris","Yuna","Élise","Nina","Rose","Ava","Inès"]},"dwarf":{"M":["Borin","Dagrim","Thorven","Keldor","Brokk","Durnak","Ogrim","Haldor","Grumir","Baldrik","Stenvar","Rurik","Dvalin","Branik","Kharim","Torbek","Ulgrim","Gromdal","Dorrin","Norvik"],"F":["Brynna","Hilda","Dagna","Frida","Sigrun","Helga","Thora","Borna","Kilda","Durnia","Ragna","Astrid","Solveig","Ylva","Gerta","Hildra","Brunna","Dovra","Katra","Orna"]},"elf":{"M":["Aelion","Thalion","Eryndor","Lethar","Sylvar","Caelion","Faelar","Nymor","Elvar","Aredhel","Vaelor","Elandor","Ilyr","Aerion","Lorien","Saelor","Theren","Neralion","Oryn","Caladren"],"F":["Aelira","Sylwen","Lethiel","Elaria","Naevia","Faelwen","Althéa","Yllara","Miriel","Aerith","Elenya","Lyriel","Selyra","Vaelina","Nyméria","Illyra","Caelwen","Thalira","Orelia","Luneth"]},"dragon":{"M":["Dravok","Vyrak","Ignar","Kaedros","Zharok","Rhazek","Tharvok","Azrath","Kryndor","Vaargor","Pyrax","Sarthok","Nharos","Varkesh","Drekan","Zorath","Kharax","Azhur","Rhaedor","Vorak"],"F":["Vyrasha","Ignara","Azrya","Zharina","Drakara","Rhazira","Kaedra","Pyralis","Sarthia","Varkyra","Nharaya","Tharissa","Kryssa","Zorya","Azhara","Rhaella","Vorasha","Kharina","Sylthra","Dreka"]},"orc":{"M":["Grakk","Urok","Thorg","Gromak","Durok","Bragor","Kurgash","Mogruk","Zogran","Urgath","Roktar","Gharok","Krug","Vargash","Drogun","Narkul","Grosh","Thrak","Borgul","Moktar"],"F":["Grasha","Urgala","Zorga","Mogra","Kargra","Thorga","Brakka","Durgra","Roksha","Gharna","Krusha","Varga","Narka","Grosha","Thrakha","Borgra","Moksha","Zagra","Usha","Drakka"]},"fairy":{"M":["Aélin","Florin","Sylphéon","Nyméo","Liorin","Pollen","Aster","Brindil","Roselin","Éolys","Lutin","Féanor","Saphiel","Luméo","Florial","Nacrel","Élaris","Mistral","Luciole","Aubélin"],"F":["Féline","Rosélia","Pétalia","Luminelle","Sylphina","Auralie","Nacréa","Floréa","Mélusine","Lilirose","Brumelle","Étoilia","Féerine","Avelune","Myrtille","Opaline","Églantine","Rosée","Nymphéa","Clochette"]}};
 function openCitizenRename(person){
  const existing=document.getElementById('citizenRenameDialog');if(existing){existing.close();existing.remove()}
  const dialog=document.createElement('dialog');dialog.id='citizenRenameDialog';dialog.setAttribute('aria-labelledby','citizenRenameTitle');
@@ -3222,11 +3222,11 @@ function makeCitizenPortrait(p){
  if(citizenPortraitCache.has(key))return citizenPortraitCache.get(key);
  if(citizenPortraitDisabled||!renderer)return null;
  const asset=citizenModels.get(race+'_'+variant);
- if(!asset&&race!=='dwarf'&&race!=='toad'){ensureCitizenModel(race,variant);return null;}
+ if(!asset&&!isNewPeople(race)&&race!=='dwarf'&&race!=='toad'){ensureCitizenModel(race,variant);return null;}
  if(!asset&&(race==='dwarf'||race==='toad')&&blender3DPreview&&!citizenFailed.has(race+'_'+variant)){ensureCitizenModel(race,variant);return null;}
  let subject,portraitMaterials=[],portraitMorphology=[],portraitHair=[];
  try{
-  subject=asset?asset.template.clone(true):race==='toad'?makeToadCitizen(variant,role):makeDwarfCitizen(variant);
+  subject=asset?asset.template.clone(true):isNewPeople(race)?makeNewPeopleCitizen(race,variant,role):race==='toad'?makeToadCitizen(variant,role):makeDwarfCitizen(variant);
   if(asset)applyCitizenOutfit(subject,role);
   portraitMaterials=personalizeCitizenPortrait(subject,p,race);
   portraitMorphology=varyCitizenPortraitMorphology(subject,p,race);
@@ -3340,6 +3340,41 @@ function makeToadCitizen(variant,role='idle'){
  if(role==='miner'||role==='woodcutter'){const tool=addMesh(g,cyl,material(0x88613b),.38,.49,.07,.025,.53,.025);tool.rotation.z=-.22;ell('tool head',material(0x9ca8a0),.43,.73,.07,.11,.045,.045);}
  if(child)g.scale.setScalar(.64);else if(female)g.scale.setScalar(.94);
  toadCitizenTemplates.set(key,g);return g.clone(true);
+}
+function makeNewPeopleCitizen(race,variant,role='idle'){
+ const g=new THREE.Group(), child=variant.startsWith('child_'), female=variant.endsWith('female'), sea=race==='mermaid';
+ const skin=material(sea?0x80b9b1:0xc39872), coat=material(female?0xa57b54:0x805034), cloth=material(({fisher:0x287a95,hunter:0x697047,scholar:0x635797,woodcutter:0x98633e,miner:0x737e88})[role]|| (sea?0x327c8d:0x89563b)), hair=material(sea?0x214f67:0x503225), gold=material(0xdac28b);
+ const ball=new THREE.SphereGeometry(1,16,10), cyl=new THREE.CylinderGeometry(1,1,1,10);
+ const ell=(name,mat,x,y,z,a,b,c,parent=g)=>{const m=addMesh(parent,ball,mat,x,y,z,a,b,c);m.name=name;return m};
+ const torsoY=sea?.66:1.04;
+ ell('torso',cloth,0,torsoY,sea?0:.32,.19,.28,.13);
+ ell('head',skin,0,torsoY+.36,sea?0:.32,.14,.17,.13);
+ ell('hair',hair,0,torsoY+.43,sea?-.03:.29,.15,.13,.14);
+ if(female)ell('long hair',hair,0,torsoY+.20,sea?-.09:.23,.13,.25,.07);
+ for(const side of [-1,1]){
+ const z=sea?0:.32;ell('eye',material(0x243b40),side*.054,torsoY+.39,z+.116,.022,.021,.014);
+ const arm=ell('arm',skin,side*.23,torsoY,z,.06,.22,.07);arm.rotation.z=side*.19;
+ ell('bracelet',gold,side*.25,torsoY-.16,z,.07,.035,.075);
+ }
+ if(sea){
+ const tail=new THREE.Group();tail.name='newTail';tail.position.set(0,.40,0);g.add(tail);
+ const scales=material(female?0x399a9b:0x286a83);
+ for(let i=0;i<7;i++){const f=1-i/8;ell('tail segment',scales,0,-.045*i,-.045*i,.19*f,.10,.15*f,tail);}
+ for(const side of [-1,1]){const fin=ell('fin',material(0x81d4ca),side*.12,-.29,-.34,.16,.035,.12,tail);fin.rotation.y=side*.38;}
+ }else{
+ ell('horse body',coat,0,.60,-.04,.27,.25,.52);ell('chest',coat,0,.67,.31,.23,.26,.23);
+ for(const side of [-1,1])for(const end of [-1,1]){
+ const leg=new THREE.Group();leg.name='newLeg'+side+':'+end;leg.position.set(side*.17,.56,end*.31);g.add(leg);
+ addMesh(leg,cyl,coat,0,-.20,0,.065,.39,.07);ell('hoof',hair,0,-.43,.02,.08,.07,.09,leg);
+ }
+ ell('horse tail',hair,0,.48,-.56,.075,.28,.09);
+ }
+ g.userData.newPeopleRig=true;if(child)g.scale.setScalar(.64);else if(female)g.scale.setScalar(.94);return g;
+}
+function animateNewPeopleCitizen(g,clip,t){
+ const walking=clip==='Walk',working=clip==='Work';
+ const tail=g.getObjectByName('newTail');if(tail){tail.rotation.y=Math.sin(t*(walking?8:3))*(walking?.34:.12);tail.rotation.x=Math.sin(t*4)*.06;}
+ for(const node of g.children){if(node.name.startsWith('newLeg')){const [side,end]=node.name.slice(6).split(':').map(Number);node.rotation.x=walking?Math.sin(t*8+(side===end?0:Math.PI))*.38:working?Math.sin(t*3)*.035:0;}}
 }
 function citizenFallback(model,race,child){
  const cloth=new THREE.Mesh(bodyGeo,material({human:0x9c897a,dwarf:0x626878,elf:0x6a9375,dragon:0x76575b,orc:0x805646,fairy:0x9e80b1,troll:0x476c55,tree:0x61863c}[race]));cloth.position.y=.42;model.add(cloth);
@@ -3821,7 +3856,7 @@ function spawnVillagers(){
    if(!patrols.has(key))patrols.set(key,fairyPatrol(cell,pass,i));
   }
   const asset=citizenModels.get(race+'_'+variant);
-  const model=!asset&&race==='toad'?makeToadCitizen(variant,citizenProfession(person.job)):!asset&&race==='dwarf'?makeDwarfCitizen(variant):new THREE.Group();
+  const model=!asset&&isNewPeople(race)?makeNewPeopleCitizen(race,variant,citizenProfession(person.job)):!asset&&race==='toad'?makeToadCitizen(variant,citizenProfession(person.job)):!asset&&race==='dwarf'?makeDwarfCitizen(variant):new THREE.Group();
   let mixer=null,actions=null;
   if(asset){
    const clone=asset.template.clone(true);model.add(clone);
@@ -3840,7 +3875,7 @@ function spawnVillagers(){
     actions[normalized]=mixer.clipAction(clip);
    }
    if(actions.Idle)actions.Idle.play();
-  }else if(race!=='dwarf'&&race!=='toad')citizenFallback(model,race,child);
+  }else if(!isNewPeople(race)&&race!=='dwarf'&&race!=='toad')citizenFallback(model,race,child);
   // V62.18 : silhouette 3D de sécurité, même si un modèle GLB n'affiche aucun pixel.
   // Position et animation restent pilotées par les vraies données du citoyen.
   const bodyBackup=new THREE.Group();
@@ -3864,8 +3899,8 @@ function spawnVillagers(){
   // Pour la lisibilité à distance, la silhouette de secours se trouve devant
   // les arbres (depthTest désactivé), sans affecter le raycasting de la carte.
   bodyBackup.scale.setScalar(child?.82:1.08);
-  bodyBackup.userData.citizenFallbackVisible=!asset&&race!=='toad';
-  bodyBackup.visible=!asset&&race!=='dwarf'&&race!=='toad'; // Ne pas masquer le nouveau nain 3D.
+  bodyBackup.userData.citizenFallbackVisible=!asset&&!isNewPeople(race)&&race!=='toad';
+  bodyBackup.visible=!asset&&!isNewPeople(race)&&race!=='dwarf'&&race!=='toad'; // Ne pas masquer le nouveau nain 3D.
   model.add(bodyBackup);
   if(race==='fairy'){
    // Retain original GLB wings when present, add wings when the asset lacks them.
@@ -3978,6 +4013,7 @@ function animateVillagers(){
   setCitizenClip(n,clip);
   const dt=Math.min(.06,Math.max(0,now-n.last));n.last=now;
   if(n.mixer)n.mixer.update(dt);
+  if(n.model.userData.newPeopleRig)animateNewPeopleCitizen(n.model,clip,now+n.phase);
   if(n.model.userData.dwarfRig)animateDwarfCitizen(n,clip,now);
   const staticVisual=n.model.userData.blenderUnrigged;
   if(staticVisual){
@@ -4089,10 +4125,11 @@ function animateAnimals(){
 // les modèles procéduraux V39 restent visibles et les sauvegardes ne sont jamais touchées.
 const neolithicModels=new Map();
 const modelWaiters=new Map();
-const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dragon:'🐉 Draconiens',orc:'🪓 Orcs',fairy:'🧚 Fées',troll:'🪨 Trolls',tree:'🌳 Peuple-arbre',toad:'🐸 Hommes-crapauds'};
-const raceDescriptions={toad:'Amphibiens des marais : maisons sur pilotis, toits de roseaux et pêche en eau douce.',human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',troll:'Mégalithes moussus, passerelles de racines et lichen lumineux.',tree:'Maisons dans des troncs vivants, passerelles de branches et lanternes de sève.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
-const cultureJobDescriptions={toad:'Pêcheur des marais : +3 nourritures/jour ; +1 nourriture/jour par pêcheur actif.',human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',troll:'Cueilleur des marais : +3 nourritures/jour',tree:'Gardien des vergers : +3 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
-const raceIds=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad'];
+const raceLabels={human:'🧑 Humains',dwarf:'⛏️ Nains',elf:'🌿 Elfes',dragon:'🐉 Draconiens',orc:'🪓 Orcs',fairy:'🧚 Fées',troll:'🪨 Trolls',tree:'🌳 Peuple-arbre',toad:'🐸 Hommes-crapauds',mermaid:'🧜 Sirènes',centaur:'🐎 Centaures'};
+const raceDescriptions={mermaid:'Peuple des berges : nacre, coraux et coquillages.',centaur:'Peuple des plaines : halles ouvertes, bois et pierre.',toad:'Amphibiens des marais : maisons sur pilotis, toits de roseaux et pêche en eau douce.',human:'Villages en chaume et torchis.',dwarf:'Salles robustes en pierre, colonnes et cheminées.',elf:'Architecture végétale, bois vivant et arbres sacrés.',dragon:'Pierres volcaniques, silhouettes écailleuses et cristaux.',orc:'Fortifications en bois sombre, os et peaux.',troll:'Mégalithes moussus, passerelles de racines et lichen lumineux.',tree:'Maisons dans des troncs vivants, passerelles de branches et lanternes de sève.',fairy:'Champignons géants et maisons fleuries aux couleurs vives.'};
+const cultureJobDescriptions={mermaid:'Pêcheur des récifs : +3 nourritures/jour ; +1 par pêcheur actif.',centaur:'Chasseur des plaines : +3 nourritures/jour ; +1 par chasseur actif.',toad:'Pêcheur des marais : +3 nourritures/jour ; +1 nourriture/jour par pêcheur actif.',human:'Artisan polyvalent : +2 bois/jour',dwarf:'Mineur des profondeurs : +3 pierres/jour',elf:'Gardien des bois : +3 bois/jour',dragon:'Érudit des flammes : +3 savoir/jour',orc:'Traqueur de guerre : +4 nourritures/jour',troll:'Cueilleur des marais : +3 nourritures/jour',tree:'Gardien des vergers : +3 nourritures/jour',fairy:'Herboriste féerique : +3 nourritures/jour'};
+const raceIds=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad','mermaid','centaur'];
+function isNewPeople(race){return race==='mermaid'||race==='centaur'}
 const raceModelTypes=['chief','hut','store','work','pen','port','palisade','guard','fire','farm','gather','decor','sawmill','quarry','reservoir'];
 const factionBuildingKinds=new Set(raceModelTypes.filter(kind=>kind!=='decor'));
 const factionFallbackParts=new WeakMap();
@@ -4164,6 +4201,7 @@ function loadWorldAsset(folder,name,legacyPath,onSuccess,onFailure){
 const citizenModels=new Map(),citizenLoading=new Set(),citizenFailed=new Set();
 const citizenScaleNew={human:.88,dwarf:.88,elf:.86,dragon:.80,orc:.82,fairy:.92};
 function ensureCitizenModel(race,variant){
+ if(isNewPeople(race))return;
  if(race==='toad'&&!blender3DPreview)return;
  const id=race+'_'+variant;
  if(citizenModels.has(id)||citizenLoading.has(id)||citizenFailed.has(id))return;
@@ -4925,9 +4963,26 @@ function makeToadBuilding(kind,level=1){
  if(level>=3&&['chief','hut','store','work','guard'].includes(kind))plank(0,level===5?1.32:1.23,.72,.60,.09,.08,gold);
  toadBuildingTemplates.set(key,g);return g.clone(true);
 }
+const newPeopleBuildingTemplates=new Map();
+function makeNewPeopleBuilding(kind,level,race){
+ level=buildingVisualLevel(level);const key=race+':'+kind+':'+level;
+ if(newPeopleBuildingTemplates.has(key))return newPeopleBuildingTemplates.get(key).clone(true);
+ const g=makeToadBuilding(kind,level),sea=race==='mermaid';
+ const palette=sea?{0x66513b:0x758e91,0x9a9a54:0xe9d9ba,0x527345:0x46a6a2,0x79867b:0xb8c9ca,0xc9ad68:0xe7a6a4,0x403e2d:0x355d72}:{0x66513b:0x775039,0x9a9a54:0xcda77c,0x527345:0xb17a48,0x79867b:0x8b8b80,0xc9ad68:0xd9b85e,0x403e2d:0x453526};
+ g.traverse(o=>{if(o.isMesh&&o.material?.color){const color=palette[o.material.color.getHex()];if(color!==undefined){o.material=o.material.clone();o.material.color.setHex(color);}}});
+ const sphere=new THREE.SphereGeometry(1,12,8),cyl=new THREE.CylinderGeometry(1,1,1,10),box=new THREE.BoxGeometry(1,1,1);
+ const accent=material(sea?0xe9b7a3:0xb6905c),trim=material(sea?0x5ca7b1:0x63442e);
+ if(['chief','hut','store','work','guard'].includes(kind)){
+ if(sea){for(let i=0;i<7;i++){const a=(i-3)*.27;const shell=addMesh(g,sphere,accent,Math.sin(a)*.67,1.30+Math.cos(a)*.18,.15,.18,.38,.16);shell.rotation.z=-a;}}
+ else{g.scale.x=1.12;for(const x of [-.65,.65]){addMesh(g,cyl,trim,x,.65,.78,.075,1.30,.075);addMesh(g,box,accent,x,.83,.80,.24,.14,.05);}addMesh(g,box,trim,0,1.25,.78,1.5,.10,.12);}
+ }
+ for(let i=0;i<level;i++){const x=-.68+i*.34;if(sea){addMesh(g,cyl,accent,x,.18,.81,.045,.36,.045);addMesh(g,sphere,trim,x,.40,.81,.085,.12,.08);}else{addMesh(g,box,accent,x,.14,.80,.22,.25,.20);addMesh(g,box,trim,x,.29,.80,.24,.05,.22);}}
+ newPeopleBuildingTemplates.set(key,g);return g.clone(true);
+}
 function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
  const g=new THREE.Group();g.position.set(x,y,z);worldGroup.add(g);
  g.rotation.y=(Number(rotation)||0)*Math.PI/180;
+ if(isNewPeople(race)){g.add(makeNewPeopleBuilding(kind,level,race));return g;}
  if(kind==='port'&&blender3DPreview&&(race==='fairy'||hasFactionBuildingLevels(kind,race))){
   const [dx,dz]=portWaterDirection(x,z);
   g.rotation.y-=Math.atan2(dz,dx);
@@ -5312,7 +5367,7 @@ for(const b of chunk.buildings){
  const model=structure(b.kind,lx-15.5,h,ly-15.5,own,race,b.level,b.rotation);
  if(usesFactionBuilding(b.kind,race)&&model.userData.glbFallback)factionFallbackParts.set(model,[...model.children]);
  const fairyTree=blender3DPreview&&race==='fairy'&&b.kind==='chief';
- if(race!=='toad'&&discovered.has(b.x+','+b.y)&&!usesFactionBuilding(b.kind,race)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
+ if(!isNewPeople(race)&&race!=='toad'&&discovered.has(b.x+','+b.y)&&!usesFactionBuilding(b.kind,race)&&!fairyTree&&!(blender3DPreview&&race==='fairy'&&['hut','reservoir'].includes(b.kind))){
   decorateRaceArchitecture(model,b.kind,race);
  }
 
@@ -5343,7 +5398,7 @@ for(const b of chunk.buildings){
  }
 if(!fairyTree&&!(blender3DPreview&&race==='fairy'&&b.kind==='reservoir')&&own&&discovered.has(b.x+','+b.y)&&activeGraphics!=='mobile')addSettlementProps(b,lx,ly,h);
 // V49 cultural decoration is ornamental only; it creates no resources or buildings in the MMO.
-if(!['troll','tree','toad'].includes(race)&&!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
+if(!['troll','tree','toad','mermaid','centaur'].includes(race)&&!fairyTree&&discovered.has(b.x+','+b.y)&&['chief','hut','work','store','guard'].includes(b.kind)&&
    (activeGraphics!=='mobile'||b.kind==='chief')&&raceDecorCount<(activeGraphics==='mobile'?3:16)){
  const decor=new THREE.Group();decor.position.set(lx-15.5+.96,h,ly-15.5+.82);
  decor.rotation.y=rng(b.x*13,b.y*7)*Math.PI*2;
@@ -8560,7 +8615,7 @@ $('adminBackGame').onclick=async()=>{
 $('adminRefresh').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminOpen').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminQuickOpen').onclick=()=>showAdmin().catch(e=>adminFlash(e.message,true));
-$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy, troll, tree, toad','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
+$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy, troll, tree, toad, mermaid, centaur','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
 $('restore').onclick=async()=>{try{api=endpoint();const key=$('restoreKey').value.trim().toLowerCase();if(!/^[a-f0-9]{64}$/.test(key))throw Error('Clé invalide (64 caractères)');token=key;await refresh(true);localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token);$('restoreKey').value=''}catch(e){token='';status('⚠️ '+e.message)}};
 $('reload').onclick=()=>refresh().catch(e=>status('⚠️ '+e.message));$('home').onclick=()=>chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true}).catch(e=>status('⚠️ '+e.message));$('north').onclick=()=>chunkAt(focus.cx,focus.cy-1).catch(e=>status('⚠️ '+e.message));$('south').onclick=()=>chunkAt(focus.cx,focus.cy+1).catch(e=>status('⚠️ '+e.message));$('west').onclick=()=>chunkAt(focus.cx-1,focus.cy).catch(e=>status('⚠️ '+e.message));$('east').onclick=()=>chunkAt(focus.cx+1,focus.cy).catch(e=>status('⚠️ '+e.message));$('zoomIn').onclick=()=>{camDist=clamp(camDist-3,9,40);updateCam()};$('zoomOut').onclick=()=>{camDist=clamp(camDist+3,9,40);updateCam()};$('refreshPeople').onclick=()=>loadVillage().catch(e=>status('⚠️ '+e.message));
 $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigation','POST',{});status('📜 Navigation primitive recherchée ! Construis une pirogue depuis le port.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
@@ -8860,6 +8915,7 @@ const realBuildPreview={
  race:null,observer:null,queue:[],pending:new Set(),busy:false,renderer:null,scene:null,camera:null,subject:null,renderCache:new Map(),failed:new Set(),epoch:0
 };
 function constructionPreviewModel(kind,race){
+ if(isNewPeople(race))return Promise.resolve(makeNewPeopleBuilding(kind,1,race));
  if(hasFactionBuildingLevels(kind,race)){
   return glbLoader.loadAsync('./models/'+race+'_'+kind+'_level_1.glb').then(gltf=>gltf.scene).catch(error=>{
    if(race==='toad')return makeToadBuilding(kind,1);
@@ -9202,7 +9258,7 @@ new MutationObserver(()=>{if(game.hidden)pause();else if(wanted)start()}).observ
 render();
 })();
 </script><script>
-(()=>{const names={human:"Ada Léa Alma Nora Iris Lina Éva Rose|Noé Adam Élias Milo Hugo Arthur Léon Jules",dwarf:"Brynna Dagna Hilda Thora Helga Frida Ragna Sigrid|Thorin Durgan Brokk Balin Korgan Borum Dwalin Orik",elf:"Aelwen Lythiel Sylvara Elowen Naelia Aralyn Elaria Thalwen|Aelar Thalion Elion Faelar Sylvan Aerion Lorian Naeris",dragon:"Vysera Ashara Zyratha Kaelira Rhazna Saphyra Vyrna Thazira|Drakar Rhazek Valthor Zyrak Kaelthor Ashkar Tharok Vyrion",orc:"Grasha Urgala Morga Drakka Zogra Brakka Ghorza Rukha|Grom Thrakk Urgok Mograk Brugg Zargor Krag Durgok",fairy:"Luméa Rosélia Sylfée Nyméa Florine Auralie Élyra Méliane|Sylfin Lumiel Florin Aéris Nymel Orélian Brisel Féolan",troll:"Mogla Gruntha Zulka Rokka Bruma Thorga Vorga Zulna|Grum Roktar Zulmok Throg Bruggar Murgok Vark Grond",tree:"Sylva Écorcia Saulia Dryade Myrthe Lianea Aubépine Sève|Chêneroc Sylvar Racinor Ormeval Mossan Écorcin Lianor Arbrun",toad:"Croâlia Nénufée Rana Glouba Brumelle Croassia Maralia Bogrine|Croak Grôk Bogg Rano Glougar Krogar Marok Crapok"};
+(()=>{const names={human:"Ada Léa Alma Nora Iris Lina Éva Rose|Noé Adam Élias Milo Hugo Arthur Léon Jules",dwarf:"Brynna Dagna Hilda Thora Helga Frida Ragna Sigrid|Thorin Durgan Brokk Balin Korgan Borum Dwalin Orik",elf:"Aelwen Lythiel Sylvara Elowen Naelia Aralyn Elaria Thalwen|Aelar Thalion Elion Faelar Sylvan Aerion Lorian Naeris",dragon:"Vysera Ashara Zyratha Kaelira Rhazna Saphyra Vyrna Thazira|Drakar Rhazek Valthor Zyrak Kaelthor Ashkar Tharok Vyrion",orc:"Grasha Urgala Morga Drakka Zogra Brakka Ghorza Rukha|Grom Thrakk Urgok Mograk Brugg Zargor Krag Durgok",fairy:"Luméa Rosélia Sylfée Nyméa Florine Auralie Élyra Méliane|Sylfin Lumiel Florin Aéris Nymel Orélian Brisel Féolan",troll:"Mogla Gruntha Zulka Rokka Bruma Thorga Vorga Zulna|Grum Roktar Zulmok Throg Bruggar Murgok Vark Grond",tree:"Sylva Écorcia Saulia Dryade Myrthe Lianea Aubépine Sève|Chêneroc Sylvar Racinor Ormeval Mossan Écorcin Lianor Arbrun",mermaid:"Néréa Ondine Maréa Thalassa Coralia Naïa Océane Sélénia|Nérian Kaïros Thalor Océon Maréos Néris Aqual Coralin",centaur:"Hippolyta Callista Thyra Daphné Astra Lyra Ione Calantha|Chiron Nestor Orion Pholos Theron Kyran Aster Dorian",toad:"Croâlia Nénufée Rana Glouba Brumelle Croassia Maralia Bogrine|Croak Grôk Bogg Rano Glougar Krogar Marok Crapok"};
 for(const p of ['reg','restart']){
 const race=document.getElementById(p+'Race');if(!race)continue;
 const fields=['Female','Male'].map(x=>document.getElementById(p+x+'Name'));

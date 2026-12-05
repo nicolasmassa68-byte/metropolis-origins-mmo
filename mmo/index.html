@@ -3297,8 +3297,8 @@ function citizenProfession(job){
  if(/explor|chass|guerr|traqueur/.test(j))return 'hunter';
  if(/pêch|marin/.test(j))return 'fisher';
  if(/élev|bétail/.test(j))return 'breeder';
- if(/savan|érudit|herboris|mag|savoir/.test(j))return 'scholar';
- if(/cueill|ferm|cultiv|agric/.test(j))return 'farmer';
+ if(/savan|érudit|mag|savoir/.test(j))return 'scholar';
+ if(/cueill|ferm|cultiv|agric|herboris|vergers/.test(j))return 'farmer';
  return 'work';
 }
 const citizenRoles=['work','hunter','scholar','farmer','fisher','breeder','miner','woodcutter'];
@@ -3820,7 +3820,7 @@ function spawnVillagers(){
   'tailleur de pierre':['quarry','work'],'mineur des profondeurs':['quarry','work'],
   'savant':['work','chief'],'érudit des flammes':['work','chief'],
   'herboriste féerique':['gather','farm'],'éleveur':['pen'],
-  'pêcheur':['port'],'pêcheur des marais':['port','gather'],'porteur d’eau':['reservoir'],
+  'pêcheur':['port'],'pêcheur des marais':['port','gather'],'pêcheur des récifs':['port','gather'],'porteur d’eau':['reservoir'],
   'explorateur':['guard','chief']
  };
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
@@ -5794,7 +5794,7 @@ function updateStudySelection(tile){
   ...caravanActiveCouriers()
  ]);
  const scientists=(village?.people||[]).filter(p=>
-  p.job==='savant'&&Number(p.age)>=16&&Number(p.health)>20&&
+  ['savant','érudit des flammes'].includes(p.job)&&Number(p.age)>=16&&Number(p.health)>20&&
   !p.training_until_day&&!busy.has(String(p.id)));
  const select=$('studyWorker'),previous=select.value;
  select.replaceChildren();
@@ -6767,7 +6767,7 @@ function renderWorkshopPanel(){
  const currentKnowledge=Number(village.resources?.knowledge||0);
  const total=list.length;
  const workers=(village.people||[]).filter(p=>
-  p.job==='savant'&&Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day);
+  ['savant','érudit des flammes'].includes(p.job)&&Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day);
  const busyIds=new Set([
   ...(village.workOrders||[]).map(w=>String(w.person_id)),
   ...(village.constructionSites||[]).filter(s=>s.worker_id).map(s=>String(s.worker_id)),
@@ -7776,7 +7776,7 @@ async function loadVillage(){
  const alerts=village.people.filter(p=>p.hunger<35||p.thirst<35||p.energy<25||p.health<50);
  $('needsSummary').textContent=alerts.length?`⚠️ ${alerts.length} habitant(s) nécessitent de l'attention. Vérifie l’eau, la nourriture et les logements.`:'✅ Les habitants vont bien. Gère leurs métiers et leur logement.';
  $('quickSummary').textContent=`🏘️ ${village.people.length} habitants · 🍎 ${r.food} nourriture · 💧 ${r.water||0} eau · ${alerts.length?'⚠️ '+alerts.length+' alertes':'Tout va bien'}`;
- const jobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur',village.culture?.specialty].filter(Boolean);if(village.culture?.specialty){const c=village.culture;codexJobs[c.specialty]=[c.specialty,`Métier exclusif des ${c.label}. Production de base : +${c.specialtyOutput} ${c.resource} par jour de jeu actif ; +1 supplémentaire après la recherche culturelle. Formation obligatoire de 3 jours.`]}const jobCodex=$('jobCodex');jobCodex.replaceChildren();for(const j of jobs){const b=document.createElement('button');b.textContent=j+' ⓘ';b.style.cssText='font-size:11px;padding:5px 7px;margin:2px';b.onclick=()=>codexOpen('job',j);jobCodex.append(b)}
+ const jobs=village.availableJobs||['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur',village.culture?.specialty].filter(j=>j&&j!==(village.race==='human'?'bûcheron':village.culture?.passiveJob));if(village.culture?.specialty){const c=village.culture;codexJobs[c.specialty]=[c.specialty,`Métier exclusif des ${c.label}. Production de base : +${c.specialtyOutput} ${c.resource} par jour de jeu actif ; +1 supplémentaire après la recherche culturelle. Formation obligatoire de 3 jours.`]}const jobCodex=$('jobCodex');jobCodex.replaceChildren();for(const j of jobs){const b=document.createElement('button');b.textContent=j+' ⓘ';b.style.cssText='font-size:11px;padding:5px 7px;margin:2px';b.onclick=()=>codexOpen('job',j);jobCodex.append(b)}
  const names=new Map(village.people.map(q=>[String(q.id),q.name]));
  // Préserver les fiches ouvertes après les mises à jour serveur.
  for(const row of $('people').querySelectorAll('.person[data-citizen-id]')){
@@ -7823,7 +7823,7 @@ async function loadVillage(){
   for(const [icon,label,value,limit] of [['🍎','Faim',p.hunger,35],[vitalIcon(),coralPeople()?'Besoin en corail':'Soif',p.thirst,35],['💤','Énergie',p.energy,25],['❤️','Santé',p.health,50]]){const b=document.createElement('span');b.className=Number(value)<limit?'bad':'';b.title=label;b.setAttribute('aria-label',label+' '+(value??'–')+'%');b.textContent=`${icon} ${value??'–'}%`;needs.append(b)}
   row.append(needs);
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
-  const specializedMissionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
+  const specializedMissionKind=({'explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study','érudit des flammes':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
   const basicGrid=document.createElement('div');basicGrid.className='citizen-basic-grid';
   const actions=[...(specializedMissionKind?[{kind:specializedMissionKind,basic:false}]:[]),...['wood','stone','food','water'].map(kind=>({kind,basic:true}))];
   for(const action of actions){

@@ -148,6 +148,18 @@ const CULTURES=Object.freeze({
  troll:{label:'Trolls',specialty:'cueilleur des marais',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'},
  fairy:{label:'Fées',specialty:'herboriste féerique',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'}
 });
+function replacedJob(race){return race==='human'?'bûcheron':CULTURES[race]?.passiveJob}
+function racialJob(race,job){return job===replacedJob(race)?CULTURES[race].specialty:job}
+function baseRacialJob(race,job){return job===CULTURES[race]?.specialty?replacedJob(race):job}
+function allowedJobs(race){return [...professions.filter(j=>j!==replacedJob(race)),CULTURES[race]?.specialty].filter(Boolean)}
+async function normalizeRacialJobs(client,id,race){
+ const old=replacedJob(race),next=CULTURES[race]?.specialty;if(!old||!next)return;
+ await client.query("UPDATE origins_people SET job=CASE WHEN job=$2 THEN $3 ELSE job END,training_job=CASE WHEN training_job=$2 THEN $3 ELSE training_job END WHERE player_id=$1 AND (job=$2 OR training_job=$2)",[id,old,next]);
+ await client.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT person_id,player_id,$3,xp FROM origins_profession_xp WHERE player_id=$1 AND job=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp",[id,old,next]);
+ await client.query("DELETE FROM origins_profession_xp WHERE player_id=$1 AND job=$2",[id,old]);
+ await client.query("UPDATE origins_work_orders SET job=$3 WHERE player_id=$1 AND job=$2 AND completed_at IS NULL",[id,old,next]);
+ await client.query("UPDATE origins_stranger_encounters SET job=$3 WHERE player_id=$1 AND job=$2 AND resolved_at IS NULL",[id,old,next]);
+}
 const CULTURE_RESEARCH_COST=30;
 const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
@@ -244,8 +256,8 @@ async function finishWorkshopResearch(client,playerId){
   if(!tech)continue;
   if(r.scholar_id){
    const scholar=(await client.query("SELECT name,job FROM origins_people WHERE id=$1 AND player_id=$2",[r.scholar_id,playerId])).rows[0];
-   if(scholar?.job==='savant')
-    await grantProfessionXp(client,playerId,r.scholar_id,'savant',30+Math.round(tech.cost.knowledge/2),scholar.name);
+   if(['savant','érudit des flammes'].includes(scholar?.job))
+    await grantProfessionXp(client,playerId,r.scholar_id,scholar.job,30+Math.round(tech.cost.knowledge/2),scholar.name);
   }
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
    [playerId,'research','📚 Recherche terminée : '+tech.name+'. '+tech.effect,worldDay()]);
@@ -1614,22 +1626,22 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const workers=[];
  const jobCounts={};
  for(const p of people){
-  const job=p.job;
+  const job=p.job,baseJob=baseRacialJob(player.race,job);
   jobCounts[job]=(jobCounts[job]||0)+1;
   if(!citizenFitForWork(p)||p.training_until_day||busy.has(String(p.id)))continue;
   let key=production[job],amount=job==='porteur d’eau'?12:job==='chasseur'?2:job==='pêcheur'?3:1;
   if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput}
-  if(!key||(job==='pêcheur'&&!buildingCounts.port)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
-  if(job===culture.passiveJob&&key===culture.passiveResource)amount++;
+  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
+  if(baseJob===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
   if(job===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
-  if(job==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
-  if(job==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
-  if(job==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
-  if(job==='tailleur de pierre'||job==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
-  if(job==='savant')amount+=bonuses.workerBonus.scholar;
+  if(baseJob==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
+  if(baseJob==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
+  if(baseJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+  if(baseJob==='tailleur de pierre'||job==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
+  if(baseJob==='savant')amount+=bonuses.workerBonus.scholar;
   if(job==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
-  if(job==='pêcheur')amount+=bonuses.workerBonus.fisher;
+  if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
   amount+=Number(p.skill?.bonus||0);
   amount=citizenDailyOutput(amount,p);
   daily[key]+=amount;
@@ -2077,7 +2089,7 @@ function strangerForTrip(trip,population,race,usedNames=[]){
  const pool=citizenNames(race,sex,ARRIVAL_NAMES);
  const available=pool.filter(name=>!usedNames.includes(name));
  const names=available.length?available:pool;
- return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:aquaticRace(race)?['sans métier','pêcheur','cueilleur','tailleur de pierre','savant','porteur d’eau'][v[4]%6]:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length],biome:biome(Number(trip.x),Number(trip.y))};
+ return {name:names[v[2]%names.length],sex,age:19+v[3]%24,job:racialJob(race,aquaticRace(race)?['sans métier','pêcheur','cueilleur','tailleur de pierre','savant','porteur d’eau'][v[4]%6]:ARRIVAL_JOBS[v[4]%ARRIVAL_JOBS.length]),biome:biome(Number(trip.x),Number(trip.y))};
 }
 // On bloque toute parenté enregistrée : parent/enfant, fratrie, cousins,
 // ascendants et ancêtres communs aussi éloignés que la généalogie le permet.
@@ -2271,7 +2283,7 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
 const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur',water:'porteur d’eau',study:'savant'};
 function qualifiedHarvestJob(kind,job,race){
  const culture=CULTURES[race]||CULTURES.human;
- return job===WORK_REQUIRED_JOB[kind]||(!['water','study'].includes(kind)&&job===culture.specialty&&culture.resource===kind);
+ return baseRacialJob(race,job)===WORK_REQUIRED_JOB[kind]||(!['water','study'].includes(kind)&&job===culture.specialty&&culture.resource===kind);
 }
 const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes',water:'puise de l’eau',study:'étudie les vestiges'};
 function workDuration(kind,level,distance){
@@ -2297,13 +2309,13 @@ async function completeWorkOrders(client,playerId,caps){
    const owner=(await client.query('SELECT knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[playerId])).rows[0];
    const capacity=caps.knowledge;
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
-    WHERE person_id=$1 AND player_id=$2 AND job='savant'`,[work.person_id,playerId])).rows[0]?.xp||0;
+    WHERE person_id=$1 AND player_id=$2 AND job=$3`,[work.person_id,playerId,work.job||'savant'])).rows[0]?.xp||0;
    const studyTechs=await activeWorkshopTechs(client,playerId);
    const potential=base+Math.floor((professionLevel(xp)-1)/3)+(studyTechs.has('field_methods')?1:0)+(studyTechs.has('survey_methods')?2:0);
    const gained=Math.min(potential,Math.max(0,capacity-Number(owner.knowledge||0)));
    if(gained>0)await client.query('UPDATE origins_players SET knowledge=knowledge+$2 WHERE id=$1',[playerId,gained]);
    const gainedXp=35+gained*5;
-   await grantProfessionXp(client,playerId,work.person_id,'savant',gainedXp,work.name);
+   await grantProfessionXp(client,playerId,work.person_id,work.job||'savant',gainedXp,work.name);
    await client.query(`INSERT INTO origins_research_sites(player_id,x,y,last_day) VALUES($1,$2,$3,$4)
     ON CONFLICT(player_id,x,y) DO UPDATE SET last_day=EXCLUDED.last_day`,
     [playerId,work.x,work.y,worldDay()]);
@@ -2632,6 +2644,7 @@ async function syncVillage(id){
     const player=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
     if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
     const syncDay=worldDay();
+    await normalizeRacialJobs(client,id,player.race);
     await syncColony(client,id,worldDay);
     if(player.water_started_day==null){
       await client.query('UPDATE origins_players SET water_started_day=$2 WHERE id=$1',[id,worldDay()]);
@@ -2847,19 +2860,20 @@ async function syncVillage(id){
         const working=workingPeople.has(String(person.id));
         const active=citizenFitForWork(person)&&!working;
         const culture=CULTURES[player.race]||CULTURES.human;
+        const baseJob=baseRacialJob(player.race,effectiveJob);
         let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
         if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
-        if(active && key && (effectiveJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
-          if(effectiveJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
+        if(active && key && (baseJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
+          if(baseJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
           if(effectiveJob===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
-          if(effectiveJob==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
-          if(effectiveJob==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
-          if(effectiveJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
-          if(effectiveJob==='tailleur de pierre'||effectiveJob==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
-          if(effectiveJob==='savant')amount+=bonuses.workerBonus.scholar;
+          if(baseJob==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
+          if(baseJob==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
+          if(baseJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+          if(baseJob==='tailleur de pierre'||effectiveJob==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
+          if(baseJob==='savant')amount+=bonuses.workerBonus.scholar;
           if(effectiveJob==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
-          if(effectiveJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
+          if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
           amount+=professionSkill(professionXp).bonus;
           amount=citizenDailyOutput(amount,person);
@@ -3215,7 +3229,7 @@ async function syncVillage(id){
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
-    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
+    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals),waterUpkeep:waterRate(currentPeople.length,animals),slaughterYields:MEAT,scouting,knownTribes,
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
@@ -3229,7 +3243,7 @@ app.post('/api/rename',auth,throttle('rename',30,60*1000),async(req,res)=>{
 });
 app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),job=req.body?.job;
-  if(!Number.isSafeInteger(id)||(!professions.includes(job)&&job!==(CULTURES[req.player.race]||CULTURES.human).specialty))return res.status(400).json({error:'Métier invalide ou réservé à un autre peuple'});
+  if(!Number.isSafeInteger(id)||!allowedJobs(req.player.race).includes(job))return res.status(400).json({error:'Métier invalide ou réservé à un autre peuple'});
   await syncVillage(req.player.id);
   const client=await pool.connect();
   try{
@@ -3249,10 +3263,10 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     if((await client.query("SELECT 1 FROM origins_caravans WHERE courier_id=$1 AND sender_id=$2 AND status<>'completed'",[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
     if(job==='colonisateur' && worldDay()-Number(person.city_joined_day??person.born_day)<COLONIZER_RESIDENCY_DAYS)throw Object.assign(Error('Le colonisateur doit vivre dans sa ville depuis au moins 30 jours de jeu'),{status:409});
-    await requireDiscoveredTech(client,req.player.id,job,JOB_RESEARCH);
+    await requireDiscoveredTech(client,req.player.id,baseRacialJob(req.player.race,job),JOB_RESEARCH);
      if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
-    if(job==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
+    if(baseRacialJob(req.player.race,job)==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const trainingDays=job==='colonisateur'?COLONIZER_TRAINING_DAYS:TRAINING_DAYS;
     const until=job==='sans métier'?null:worldDay()+trainingDays;
     const r=(await client.query('UPDATE origins_people SET job=$1,training_job=$2,training_until_day=$3 WHERE id=$4 RETURNING id,name,job,training_job,training_until_day',['sans métier',until?job:null,until,id])).rows[0];
@@ -3421,7 +3435,7 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
    await client.query(`INSERT INTO origins_people
      (player_id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
      VALUES($1,$2,$3,$4,$5,NULL,NULL,$6,$6,FALSE,$7)`,
-     [req.player.id,encounter.name,encounter.age,encounter.sex,encounter.job,worldDay(),hut?.id||null]);
+     [req.player.id,encounter.name,encounter.age,encounter.sex,racialJob(req.player.race,encounter.job),worldDay(),hut?.id||null]);
   }
   await client.query('UPDATE origins_stranger_encounters SET resolved_at=now(),decision=$2 WHERE id=$1',[eid,decision]);
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
@@ -4093,7 +4107,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
   const missing=tech.requires.filter(id=>!completed.has(id));
   if(missing.length)throw Object.assign(Error('Recherches préalables manquantes : '+missing.map(id=>WORKSHOP_BY_ID.get(id)?.name||id).join(', ')),{status:409});
   const scientists=(await client.query(`SELECT p.id,p.name FROM origins_people p
-   WHERE p.player_id=$1 AND p.job='savant' AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
+   WHERE p.player_id=$1 AND p.job IN ('savant','érudit des flammes') AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
     AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)

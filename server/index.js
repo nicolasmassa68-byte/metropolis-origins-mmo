@@ -914,6 +914,14 @@ async function init(){
     PRIMARY KEY(player_id,target_player_id),
     CHECK(player_id<>target_player_id)
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_diplomacy (
+    a BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    b BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    reputation INTEGER NOT NULL DEFAULT 0 CHECK(reputation BETWEEN -100 AND 100),
+    treaty TEXT NOT NULL DEFAULT 'none' CHECK(treaty IN ('none','alliance')),
+    proposed_by BIGINT, last_greeting_a INTEGER, last_greeting_b INTEGER,
+    PRIMARY KEY(a,b), CHECK(a<b), CHECK(proposed_by IS NULL OR proposed_by IN (a,b))
+  )`);
   // V54 : migration non destructive, couples exclusifs et événements persistants.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_couples(
     id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -3147,9 +3155,16 @@ async function syncVillage(id){
     for(const contact of newContacts)await client.query(
       'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
       [id,'scout','🤝 Premier contact : '+contact.name+' a été découvert sur le territoire exploré. Les échanges sont désormais possibles.',worldDay()]);
-    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at
+    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at,
+      COALESCE(d.reputation,0) AS reputation,COALESCE(d.treaty,'none') AS treaty,d.proposed_by,
+      CASE WHEN $1=d.a THEN d.last_greeting_a ELSE d.last_greeting_b END AS last_greeting_day,
+      EXISTS(SELECT 1 FROM origins_known_tribes other WHERE other.player_id=p.id AND other.target_player_id=$1) AS mutual
       FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
+      LEFT JOIN origins_diplomacy d ON d.a=LEAST($1::bigint,p.id) AND d.b=GREATEST($1::bigint,p.id)
       WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
+    const diplomacyClue=Boolean((await client.query(`SELECT 1 FROM origins_players p WHERE p.id<>$1
+      AND NOT EXISTS(SELECT 1 FROM origins_known_tribes k WHERE k.player_id=$1 AND k.target_player_id=p.id)
+      AND EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x BETWEEN p.x-4 AND p.x+4 AND v.y BETWEEN p.y-4 AND p.y+4) LIMIT 1`,[id])).rowCount);
     const expeditions=(await client.query(`SELECT e.id,e.x,e.y,e.started_at,e.outward_ms,e.stay_ms,
       e.return_ms,e.person_id,e.horse_id,p.name AS person_name
       FROM origins_expeditions e LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
@@ -3256,10 +3271,42 @@ async function syncVillage(id){
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
-    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals,player.race),waterUpkeep:waterRate(currentPeople.length,animals,player.race),slaughterYields:MEAT,scouting,knownTribes,
+    },statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals,player.race),waterUpkeep:waterRate(currentPeople.length,animals,player.race),slaughterYields:MEAT,scouting,knownTribes,diplomacyClue,
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
+app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),async(req,res)=>{
+ const me=Number(req.player.id),target=Number(req.body?.targetId),action=req.body?.action;
+ if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+  const known=(await client.query(`SELECT p.name,EXISTS(SELECT 1 FROM origins_known_tribes k2 WHERE k2.player_id=$2 AND k2.target_player_id=$1) AS mutual
+   FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id WHERE k.player_id=$1 AND k.target_player_id=$2`,[me,target])).rows[0];
+  if(!known)throw Object.assign(Error('Civilisation inconnue'),{status:404});
+  const a=Math.min(me,target),b=Math.max(me,target);
+  await client.query('INSERT INTO origins_diplomacy(a,b) VALUES($1,$2) ON CONFLICT DO NOTHING',[a,b]);
+  const d=(await client.query('SELECT * FROM origins_diplomacy WHERE a=$1 AND b=$2 FOR UPDATE',[a,b])).rows[0];
+  const day=worldDay(),field=me===a?'last_greeting_a':'last_greeting_b';
+  let message='';
+  if(action==='greet'){
+   if(d[field]!==null&&day-Number(d[field])<3)throw Object.assign(Error('Attends trois jours de jeu entre deux salutations'),{status:409});
+   await client.query('UPDATE origins_diplomacy SET reputation=LEAST(100,reputation+5),'+field+'=$3 WHERE a=$1 AND b=$2',[a,b,day]);message='🤝 Signe de paix adressé à '+known.name+'.';
+  }else if(action==='observe'||action==='leave'){message=action==='observe'?'🔭 Observation pacifique de '+known.name+'.':'Le contact avec '+known.name+' reste sans engagement.';
+  }else if(action==='propose'){
+   if(!known.mutual||d.reputation<40||d.treaty!=='none'||d.proposed_by!==null)throw Object.assign(Error('Alliance : découverte mutuelle, réputation 40 et aucune proposition en cours requises'),{status:409});
+   await client.query('UPDATE origins_diplomacy SET proposed_by=$3 WHERE a=$1 AND b=$2',[a,b,me]);message='📜 Proposition d’alliance envoyée à '+known.name+'.';
+  }else if(action==='accept'||action==='decline'){
+   if(Number(d.proposed_by)!==target||d.treaty!=='none')throw Object.assign(Error('Aucune proposition à traiter'),{status:409});
+   await client.query('UPDATE origins_diplomacy SET proposed_by=NULL,treaty=$3 WHERE a=$1 AND b=$2',[a,b,action==='accept'?'alliance':'none']);message=action==='accept'?'🤝 Alliance conclue avec '+known.name+'.':'Alliance refusée.';
+  }else{
+   if(d.treaty!=='alliance')throw Object.assign(Error('Aucune alliance active'),{status:409});
+   await client.query("UPDATE origins_diplomacy SET treaty='none',proposed_by=NULL,reputation=GREATEST(-100,reputation-20) WHERE a=$1 AND b=$2",[a,b]);message='Alliance rompue avec '+known.name+'.';
+  }
+  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[me,'diplomacy',message,day]);
+  if(known.mutual&&!['observe','leave'].includes(action)){const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[target,'diplomacy','Diplomatie avec '+actor.name+' : '+({greet:'signe de paix',propose:'proposition d’alliance',accept:'alliance acceptée',decline:'alliance refusée',break:'alliance rompue'})[action],day]);}
+  await client.query('COMMIT');res.json({ok:true,message});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Action diplomatique impossible'});}finally{client.release()}
+});
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
 app.post('/api/rename',auth,throttle('rename',30,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),name=req.body?.name?.trim();
@@ -3910,6 +3957,10 @@ app.post('/api/caravans/decide',auth,throttle('caravan-decide',40,60000),async(r
      throw Object.assign(Error('Stockage insuffisant pour les marchandises'),{status:409});
    for(const resource of Object.keys(changes))
      await client.query('UPDATE origins_players SET '+resource+'=$2 WHERE id=$1',[target.id,changes[resource]]);
+  }
+  if(decision==='accept'&&Number(shipment.sender_id)!==Number(target.id)){
+   const a=Math.min(Number(shipment.sender_id),Number(target.id)),b=Math.max(Number(shipment.sender_id),Number(target.id));
+   await client.query(`INSERT INTO origins_diplomacy(a,b,reputation) VALUES($1,$2,$3) ON CONFLICT(a,b) DO UPDATE SET reputation=LEAST(100,origins_diplomacy.reputation+EXCLUDED.reputation)`,[a,b,shipment.kind==='gift'?8:4]);
   }
   const returning=decision==='decline'?'returning_refund':shipment.kind==='gift'?'returning_gift':'returning_trade';
   await client.query('UPDATE origins_caravans SET status=$2,return_started_at=now() WHERE id=$1',[shipment.id,returning]);

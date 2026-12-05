@@ -3,7 +3,7 @@ export const SECTOR=8;
 const kinds={iron:{name:'Fer',icon:'⛓️',reward:'stone',rate:4},gold:{name:'Or',icon:'🟡',reward:'wood',rate:5},crystal:{name:'Cristal arcanique',icon:'💎',reward:'knowledge',rate:3},amber:{name:'Ambre ancien',icon:'🟠',reward:'knowledge',rate:2},salt:{name:'Sel rare',icon:'🧂',reward:'food',rate:5},pearl:{name:'Perles abyssales',icon:'🦪',reward:'knowledge',rate:3},obsidian:{name:'Obsidienne',icon:'🪨',reward:'stone',rate:5}};
 function hash(x,y){let n=Math.imul(x+12345,374761393)^Math.imul(y+6789,668265263);n=Math.imul(n^(n>>>13),1274126177);return (n^(n>>>16))>>>0;}
 export function rareDeposit(sx,sy,biome){const n=hash(sx,sy);if(n%100>=32)return null;const x=sx*8+2+(n>>>8)%4,y=sy*8+2+(n>>>16)%4;const b=biome(x,y);const options=({water:['pearl','salt'],rock:['iron','gold','obsidian'],highland:['iron','gold','crystal'],snowrock:['iron','crystal'],tundra:['crystal','salt'],desert:['salt','gold'],drygrass:['salt','iron'],enchanted:['crystal','amber'],forest:['amber','iron'],pine:['amber','iron'],rainforest:['amber','gold'],marsh:['amber','salt'],grass:['iron','amber']})[b]||['iron'];const kind=options[(n>>>24)%options.length];return {x,y,kind,...kinds[kind]};}
-export async function installTerritories({app,pool,auth,throttle,worldDay,biome,raceTerrainAllowed,playerStorageCaps}){
+export async function installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_territories(sx int NOT NULL,sy int NOT NULL,owner_id bigint NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,claimed_day int NOT NULL,last_extract_day int NOT NULL DEFAULT -1,PRIMARY KEY(sx,sy));
  CREATE INDEX IF NOT EXISTS origins_territories_owner ON origins_territories(owner_id);
  CREATE TABLE IF NOT EXISTS origins_rare_inventory(player_id bigint REFERENCES origins_players(id) ON DELETE CASCADE,kind text NOT NULL,quantity int NOT NULL DEFAULT 0 CHECK(quantity>=0),PRIMARY KEY(player_id,kind));
@@ -25,10 +25,11 @@ export async function installTerritories({app,pool,auth,throttle,worldDay,biome,
  const capacityBreakdown=ctx=>({base:3,settlements:ctx.own.length*3,population:Math.floor(ctx.stats.population/5),chief:Math.max(0,ctx.stats.chief_level-1)*2,technology:Math.floor(ctx.stats.technologies/4)});
  const cap=ctx=>Math.min(40,Object.values(capacityBreakdown(ctx)).reduce((a,b)=>a+b,0));
  async function read(c,id){const ctx=await context(c,id),sectors=await visible(c,id),map=new Map(ctx.claimed.map(t=>[key(t.sx,t.sy),t]));
+ const clock=worldClock?.();const day=clock?.day??worldDay();const nextDayAt=clock?clock.serverTimeMs+(1440-clock.minuteOfDay)*clock.dayLengthMs/1440:null;
  const out=[];for(const s of sectors){const t=map.get(key(s.sx,s.sy)),p=protection(ctx,s.sx,s.sy),dep=rareDeposit(s.sx,s.sy,biome);const deposit=dep&&await known(c,id,dep.x,dep.y)?dep:null;
  const owner=p?{id:p.id,name:p.name}:t?{id:t.owner_id,name:t.owner_name}:null;
- const mine=owner&&String(owner.id)===String(id);out.push({...s,owner,mine:!!mine,protected:!!p,adjacent:adjacent(ctx,s.sx,s.sy),deposit,extractable:!!(mine&&t&&!p&&deposit&&t.last_extract_day<worldDay())});}
- return {sectors:out,limit:cap(ctx),capacityBreakdown:capacityBreakdown(ctx),development:ctx.stats,owned:ctx.claimed.filter(t=>String(t.owner_id)===String(id)).length,inventory:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1 ORDER BY kind',[id])).rows,catalog:kinds};}
+ const mine=owner&&String(owner.id)===String(id);out.push({...s,owner,mine:!!mine,protected:!!p,adjacent:adjacent(ctx,s.sx,s.sy),deposit,extractable:!!(mine&&t&&!p&&deposit&&t.last_extract_day<day),nextExtractAt:mine&&t&&!p&&deposit&&t.last_extract_day>=day&&nextDayAt?Math.ceil(nextDayAt+(t.last_extract_day-day)*clock.dayLengthMs):null});}
+ return {serverTimeMs:clock?.serverTimeMs??Date.now(),sectors:out,limit:cap(ctx),capacityBreakdown:capacityBreakdown(ctx),development:ctx.stats,owned:ctx.claimed.filter(t=>String(t.owner_id)===String(id)).length,inventory:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1 ORDER BY kind',[id])).rows,catalog:kinds};}
  app.get('/api/territories',auth,throttle('territory-read',60,60000),async(req,res)=>tx(res,c=>read(c,req.player.id)));
  app.post('/api/territories/action',auth,throttle('territory-action',20,60000),async(req,res)=>tx(res,async c=>{
  const id=req.player.id,{action,sx,sy,kind}=req.body||{};

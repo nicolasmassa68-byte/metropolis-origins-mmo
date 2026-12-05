@@ -1525,7 +1525,7 @@ body{background:#0b1c16}
   <div><h2>🛡️ Centre d'administration</h2><p class="micro" id="adminIdentity"></p><p class="micro">Gestion du monde, des tribus et de l'économie · Accès réservé aux administrateurs.</p></div>
   <div class="admin-heading-actions"><button type="button" id="adminBackGame">↩️ Retour au jeu</button><button type="button" id="adminRefresh">↻ Actualiser</button></div>
  </div>
- <div id="adminStats"></div><section class="admin-section"><h3>🤖 Observatoire des bots</h3><div id="botSummary" class="admin-summary">Chargement…</div><div class="admin-form-row"><label>Bots par peuple<input id="botCount" type="number" min="0" max="10" value="2"></label><label>Actifs<input id="botEnabled" type="checkbox" checked></label><button id="botSave" type="button">Appliquer</button><button id="botRefresh" type="button">Actualiser</button></div><div id="botRows" style="overflow:auto"></div></section>
+ <div id="adminStats"></div><section class="admin-section"><h3>🤖 Observatoire des bots</h3><div id="botSummary" class="admin-summary">Chargement…</div><div class="admin-form-row"><label>Bots par peuple<input id="botCount" type="number" min="0" max="10" value="2"></label><label>Actifs<input id="botEnabled" type="checkbox" checked></label><button id="botSave" type="button">Appliquer</button><button id="botRefresh" type="button">Actualiser</button></div><div id="botRows" style="overflow:auto"></div></section><section class="admin-section"><h3>📊 Laboratoire d’équilibrage</h3><div id="analyticsSummary" class="admin-summary">Relevés toutes les 15 minutes réelles</div><button id="analyticsRefresh" type="button">↻ Actualiser les statistiques</button><div id="analyticsRaces" style="overflow:auto;margin:10px 0"></div><label>Évolution de la population <select id="analyticsRace"></select></label><div id="analyticsGraph"></div><h4>Exporter les données</h4><label>Monde <select id="analyticsEpoch"></select></label><label>Type <select id="analyticsKind"><option value="samples">Relevés des bots</option><option value="events">Actions, événements, échanges et combats</option></select></label><div class="admin-form-row"><button id="analyticsCSV" type="button">⬇ CSV (Excel)</button><button id="analyticsJSON" type="button">⬇ JSON</button></div><p id="analyticsStatus" role="status"></p></section>
  <div id="adminNotice" class="admin-summary" role="status" aria-live="polite">🛡️ Choisis une tribu pour l’administrer.</div>
  <section class="admin-section"><h3>🌍 Monde et tribus</h3>
   <div id="adminWorldStatus" class="micro"></div>
@@ -8533,6 +8533,39 @@ async function loadAdminTribe(){
   +' · Jour '+data.world.day+' · '+data.world.season;
  sites.append(activity);
 }
+let analyticsData=null,analyticsBusy=false;
+function analyticsGraph(){
+ const root=$('analyticsGraph');root.replaceChildren();if(!analyticsData)return;
+ const race=$('analyticsRace').value,points=analyticsData.history.filter(p=>p.race===race);
+ if(!points.length){root.textContent='Pas encore de relevés.';return;}
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 320 145');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Évolution de la population sur 48 heures');
+ const max=Math.max(1,...points.map(p=>Number(p.population))),times=points.map(p=>Date.parse(p.bucket)),span=Math.max(1,times.at(-1)-times[0]);
+ const path=document.createElementNS(ns,'polyline');path.setAttribute('points',points.map((p,i)=>(20+(times[i]-times[0])/span*280)+','+(120-Number(p.population)/max*100)).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke','#a2d8a4');path.setAttribute('stroke-width','2.5');svg.append(path);
+ const label=document.createElementNS(ns,'text');label.setAttribute('x','20');label.setAttribute('y','14');label.setAttribute('fill','currentColor');label.setAttribute('font-size','12');label.textContent='Population max : '+max;svg.append(label);root.append(svg);
+ const p=document.createElement('p');p.textContent='Dernier relevé : '+points.at(-1).population+' habitants · '+points.length+' relevés sur 48 h';root.append(p);
+}
+async function loadAnalytics(){
+ const d=await call('/api/admin/analytics');analyticsData=d;
+ $('analyticsSummary').textContent=d.latest?'Dernier relevé : '+new Date(d.latest).toLocaleString('fr-FR')+' · '+d.races.length+' peuples':'En attente du premier relevé.';
+ const root=$('analyticsRaces');root.replaceChildren();const table=document.createElement('table');table.style.width='100%';
+ const head=table.createTHead().insertRow();for(const t of ['Peuple','Vivants / bots','Habitants','Santé','Score moyen','Technos','Cases','Victoires']){const c=document.createElement('th');c.textContent=t;head.append(c);}
+ const body=table.createTBody();for(const r of d.races){const row=body.insertRow();for(const v of [raceLabels[r.race]||r.race,r.alive+' / '+r.bots,r.population,r.health+' %',r.score,r.technologies,r.discovered,r.victories])row.insertCell().textContent=v;}
+ root.append(table);
+ const race=$('analyticsRace'),selected=race.value;race.replaceChildren();for(const r of d.races)race.add(new Option(raceLabels[r.race]||r.race,r.race));if([...race.options].some(o=>o.value===selected))race.value=selected;
+ const epoch=$('analyticsEpoch'),old=epoch.value;epoch.replaceChildren(new Option('Monde actuel',d.epoch));for(const a of d.archives)epoch.add(new Option('Archive du '+new Date(a.archived_at).toLocaleString('fr-FR'),a.world_started_at));if([...epoch.options].some(o=>o.value===old))epoch.value=old;
+ analyticsGraph();
+}
+async function exportAnalytics(format){
+ if(analyticsBusy)return;analyticsBusy=true;$('analyticsStatus').textContent='Export en cours…';
+ try{const epoch=$('analyticsEpoch').value,kind=$('analyticsKind').value;let offset=0,rows=[];
+ do{const d=await call('/api/admin/analytics/export?epoch='+encodeURIComponent(epoch)+'&kind='+kind+'&offset='+offset);rows.push(...d.rows);offset=d.nextOffset;}while(offset!==null);
+ const keys=Object.keys(rows[0]||{}),escape=v=>{let t=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);if(/^[=+@\-\t\r]/.test(t)&&typeof v!=='number')t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+ const data=format==='csv'?'\uFEFF'+[keys.map(escape).join(';'),...rows.map(r=>keys.map(k=>escape(r[k])).join(';'))].join('\r\n'):JSON.stringify({epoch,kind,rows},null,2);
+ const url=URL.createObjectURL(new Blob([data],{type:format==='csv'?'text/csv;charset=utf-8':'application/json'})),a=document.createElement('a');a.href=url;a.download='metropolis-'+kind+'-'+epoch.slice(0,10)+'.'+format;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);$('analyticsStatus').textContent=rows.length+' lignes exportées.';
+ }catch(e){$('analyticsStatus').textContent='⚠️ '+e.message;}finally{analyticsBusy=false;}
+}
+$('analyticsRefresh').onclick=()=>loadAnalytics().catch(e=>{$('analyticsSummary').textContent=e.message;});
+$('analyticsRace').onchange=analyticsGraph;$('analyticsCSV').onclick=()=>exportAnalytics('csv');$('analyticsJSON').onclick=()=>exportAnalytics('json');
 async function loadBotStats(){
  const data=await call('/api/admin/bots');$('botCount').value=data.config.per_race;$('botEnabled').checked=data.config.enabled;
  const bots=data.bots||[],alive=bots.filter(b=>Number(b.population)>0);
@@ -8552,7 +8585,7 @@ async function showAdmin(){
  $('login').hidden=true;$('game').hidden=true;$('adminView').hidden=false;
  $('adminIdentity').textContent=accountInfo?.email||'Administration';
  $('adminBackGame').hidden=!accountInfo?.player_id;
- $('adminStats').replaceChildren();loadBotStats().catch(e=>{$('botSummary').textContent=e.message;});
+ $('adminStats').replaceChildren();loadAnalytics().catch(e=>{$('analyticsSummary').textContent=e.message;});loadBotStats().catch(e=>{$('botSummary').textContent=e.message;});
  for(const [key,label] of [['players','Tribus'],['accounts','Comptes'],['people','Habitants'],['buildings','Bâtiments'],['animals','Animaux']]){
   const el=document.createElement('div'),heading=document.createElement('strong'),small=document.createElement('div');
   heading.textContent=String(stats[key]);small.textContent=label;el.append(heading,small);$('adminStats').append(el);

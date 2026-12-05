@@ -6109,9 +6109,9 @@ function renderHudActivities(){
  list.replaceChildren();$('overviewActivityList')?.replaceChildren();
  const workCapacity=$('hudWorkCapacity');if(workCapacity)workCapacity.textContent='Missions de travail : '+(village.workOrders||[]).length+'/'+workMissionCapacity();
  let entries=0;
- const addActivity=(title,detail,panel,timedType=null,timedId=null)=>{
+ const addActivity=(title,detail,panel,timedType=null,timedId=null,estimatedMs=Infinity)=>{
   const card=document.createElement('button');
-  card.type='button';card.className='hud-activity-card';
+  card.type='button';card.className='hud-activity-card';card.dataset.sortRemaining=String(estimatedMs);
   const heading=document.createElement('strong');heading.textContent=title;card.append(heading);
   const description=document.createElement('span');description.className='hud-activity-sub';
   description.textContent=detail;card.append(description);
@@ -6162,7 +6162,7 @@ function renderHudActivities(){
   if(person.training_until_day===null||person.training_until_day===undefined||Number(person.training_until_day)<=day)continue;
   const remaining=Math.max(0,Number(person.training_until_day)-day);
   addActivity('📚 Formation de '+person.name,
-   'Métier : '+person.training_job+' · '+remaining+' jour(s) de jeu restant(s)','villagers');
+   'Métier : '+person.training_job+' · '+remaining+' jour(s) de jeu restant(s)','villagers',null,null,remaining*1800000);
  }
  const names=new Map((village.people||[]).map(person=>[String(person.id),person.name]));
  for(const couple of village.couples||[]){
@@ -6171,7 +6171,7 @@ function renderHudActivities(){
   const time=Math.max(0,Number(couple.due_day)-day);
   addActivity('🤰 '+parent+' attend '+(couple.expecting_twins?'des jumeaux':'un enfant'),
    'Naissance prévue vers le jour '+couple.due_day+(time?' · dans '+time+' jour(s) de jeu':' · conditions à vérifier'),
-   'familyPanel');
+   'familyPanel',null,null,time>0?time*1800000:Infinity);
  }
  const traps=village.rabbitTraps||[];
  if(traps.length){
@@ -6221,7 +6221,7 @@ function updateHudActivityTimers(){
    remaining=left??0;
    stage=shipment.status==='travel'?'🚶 Aller':shipment.status==='awaiting'?'📬 En attente':
     shipment.status==='completed'?'✅ Livré':'🏠 Retour';
-   if(left===null){started=Date.now();all=1;remaining=1;}
+   if(left===null){started=Date.now();all=1;remaining=Infinity;}
   }else if(card.dataset.hudTimerType==='scout'){
    const scout=village.scouting;
    if(!scout||String(scout.id)!==card.dataset.hudTimerId)continue;
@@ -6246,11 +6246,18 @@ function updateHudActivityTimers(){
    remaining=all-workElapsedMs(work);
    stage=workStage(work);
   }else continue;
+  card.dataset.sortRemaining=String(Number.isFinite(remaining)?Math.max(0,remaining):Infinity);
   const timer=card.querySelector('.hud-activity-timer');
   const progress=card.querySelector('progress');
-  if(timer){const value=stage+' · '+(remaining<=0?'Synchronisation du retour…':timeLabel(remaining)+' restantes');if(timer.textContent!==value)timer.textContent=value;}
+  if(timer){const value=stage+' · '+(!Number.isFinite(remaining)?'Attente sans durée définie':remaining<=0?'Synchronisation du retour…':timeLabel(remaining)+' restantes');if(timer.textContent!==value)timer.textContent=value;}
   if(progress)progress.value=Number.isFinite(started)&&all>0
    ?Math.max(0,Math.min(100,Math.round((Date.now()-started)/all*100))):0;
+ }
+ for(const list of [$('hudActivityList'),$('overviewActivityList')]){
+  if(!list)continue;
+  const cards=[...list.querySelectorAll(':scope > .hud-activity-card')];
+  const sorted=[...cards].sort((a,b)=>{const x=Number(a.dataset.sortRemaining),y=Number(b.dataset.sortRemaining);return x===y?0:x<y?-1:1;});
+  if(sorted.some((card,i)=>card!==cards[i])){const scroll=list.scrollTop;for(const card of sorted)list.append(card);list.scrollTop=scroll;}
  }
 }
 

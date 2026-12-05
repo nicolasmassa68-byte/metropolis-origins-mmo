@@ -1823,7 +1823,7 @@ body{background:#0b1c16}
 </section>
 <div id="tradeOutgoing" aria-live="polite"></div>
  <p class="note">Les dons demandent l'accord du destinataire. Une offre refusée revient avec ses marchandises. Si les réserves sont pleines au retour, le chargement reste en attente.</p>
-</div></div><div id="leaderboardPanel" class="card panel" aria-label="Classement mondial"><div class="panel-head"><h2>🏆 Classement mondial</h2><button class="close-panel" type="button" aria-label="Fermer">✕</button></div><div class="guide">Compare les civilisations humaines et les bots. Les scores sont calculés par le serveur.</div><div id="leaderboardTabs"><button type="button" data-rank="population">👥 Habitants</button><button type="button" data-rank="technology">📚 Technologies</button><button type="button" data-rank="exploration">🗺️ Cases</button><button type="button" data-rank="military">⚔️ Victoires</button></div><div id="leaderboardCombat" hidden><label>Type de victoire <select id="leaderboardCombatType"><option value="military">Toutes</option><option value="pvp">Joueurs</option><option value="barbarian">Barbares</option><option value="npc">Autres PNJ</option></select></label></div><div id="leaderboardSelf" class="guide" aria-live="polite"></div><button id="leaderboardRefresh" type="button">↻ Actualiser</button><div id="leaderboardRows" aria-live="polite"></div></div><div id="statisticsPanel" class="card panel" aria-label="Statistiques complètes de la tribu">
+</div></div><div id="leaderboardPanel" class="card panel" aria-label="Classement mondial"><div class="panel-head"><h2>🏆 Classement mondial</h2><button class="close-panel" type="button" aria-label="Fermer">✕</button></div><div class="guide">Compare les civilisations humaines et les bots. Les scores sont calculés par le serveur.</div><div id="leaderboardTabs"><button type="button" data-rank="global" style="grid-column:1/-1">🌍 Global</button><button type="button" data-rank="population">👥 Habitants</button><button type="button" data-rank="technology">📚 Technologies</button><button type="button" data-rank="exploration">🗺️ Cases</button><button type="button" data-rank="military">⚔️ Victoires</button></div><div id="leaderboardCombat" hidden><label>Type de victoire <select id="leaderboardCombatType"><option value="military">Toutes</option><option value="pvp">Joueurs</option><option value="barbarian">Barbares</option><option value="npc">Autres PNJ</option></select></label></div><div id="leaderboardGlobalInfo" class="guide" hidden>Score global sur 1 000 : quatre catégories de 250 points chacune, calculées proportionnellement au meilleur score mondial de chaque catégorie. Une catégorie sans résultat vaut 0. Le score évolue avec les autres civilisations.</div><div id="leaderboardSelf" class="guide" aria-live="polite"></div><button id="leaderboardRefresh" type="button">↻ Actualiser</button><div id="leaderboardRows" aria-live="polite"></div></div><div id="statisticsPanel" class="card panel" aria-label="Statistiques complètes de la tribu">
  <div class="panel-head"><h2>📊 Statistiques de la tribu</h2><button class="close-panel" type="button" aria-label="Fermer les statistiques">✕</button></div>
  <div id="statsUpdated" class="stats-note">Calcul des statistiques…</div>
  <div class="stats-toolbar"><button id="statsRefresh" type="button">↻ Actualiser</button><button id="statsPeople" type="button">👥 Habitants</button><button id="statsFarms" type="button">🌱 Champs</button></div>
@@ -2233,23 +2233,25 @@ button('Actualiser',loadMilitary);
 for(const f of factions){line((f.kind==='city'?'🏛️ ':'⚔️ ')+f.name+' · '+(f.specialty||'Force '+f.strength)+' · '+f.x+', '+f.y+(f.kind==='city'?' · Influence '+f.influence+'/100':''));button(f.kind==='city'?'Offrir 10 nourriture':'Repousser la bande',()=>act(f.kind==='city'?'influence':'attack',{targetId:Number(f.id)}));}
 if(!factions.length)line('Explore la carte pour découvrir les factions indépendantes.');
 }
-let leaderboardCategory='population',leaderboardRequest=0;
+let leaderboardCategory='global',leaderboardRequest=0;
 async function loadLeaderboard(){
  if(!player)return;
  const request=++leaderboardRequest,owner=String(player.id),category=leaderboardCategory,root=$('leaderboardRows'),self=$('leaderboardSelf');
  document.querySelectorAll('[data-rank]').forEach(b=>b.classList.toggle('active',b.dataset.rank===category||(b.dataset.rank==='military'&&['pvp','barbarian','npc'].includes(category))));
  $('leaderboardCombat').hidden=!['military','pvp','barbarian','npc'].includes(category);
+ $('leaderboardGlobalInfo').hidden=category!=='global';
  root.textContent='Chargement du classement…';self.textContent='';
  try{const data=await call('/api/leaderboard?category='+encodeURIComponent(category));
  if(request!==leaderboardRequest||String(player?.id)!==owner)return;
  root.replaceChildren();
  const metric=data.metric,format=n=>Number(n||0).toLocaleString('fr-FR');
- self.textContent=data.mine?'Ta position : '+format(data.mine.rank)+' / '+format(data.total)+' · '+format(data.mine[metric])+' points':'Aucune position disponible';
+ self.textContent=data.mine?'Ta position : '+format(data.mine.rank)+' / '+format(data.total)+' · '+format(data.mine[metric])+(category==='global'?' / 1 000 points':' points'):'Aucune position disponible';
  for(const item of data.rows||[]){
  const row=document.createElement('article');row.className='leaderboard-row'+(String(item.id)===owner?' mine':'');
  const rank=document.createElement('strong');rank.textContent=({1:'🥇',2:'🥈',3:'🥉'})[item.rank]||'#'+item.rank;
  const desc=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=item.name;meta.textContent=(raceLabels[item.race]||item.race)+' · '+(item.bot?'IA':'Joueur')+(String(item.id)===owner?' · Toi':'');desc.append(name,meta);
  if(category==='military'){const details=document.createElement('small');details.textContent='Joueurs : '+format(item.pvp)+' · Barbares : '+format(item.barbarian)+' · PNJ : '+format(item.npc);desc.append(details);}
+ if(category==='global'){const details=document.createElement('small');details.textContent='👥 '+format(item.population)+' · 📚 '+format(item.technology)+' · 🗺️ '+format(item.exploration)+' · ⚔️ '+format(item.victories);desc.append(details);const points=document.createElement('small');const f=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:1});points.textContent='Points : '+[item.population_points,item.technology_points,item.exploration_points,item.military_points].map(f).join(' + ');desc.append(points);}
  const score=document.createElement('span');score.className='leaderboard-score';score.textContent=format(item[metric]);row.append(rank,desc,score);root.append(row);}
  if(!root.children.length)root.textContent='Aucune civilisation classée.';
  }catch(e){if(request===leaderboardRequest)root.textContent='Classement indisponible : '+e.message;}

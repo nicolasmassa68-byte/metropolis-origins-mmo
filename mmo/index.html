@@ -2979,7 +2979,7 @@ function animateCaravans(){
 function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.46));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();
 scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();let lastSceneFrame=0;(function animate(now=performance.now()){requestAnimationFrame(animate);
    if(document.hidden||$('game').hidden)return;
-   const overlayOpen=!$('overview').hidden||Boolean(document.querySelector('#game .bottom .panel.active'));
+   const overlayOpen=Boolean($('overview')&&!$('overview').hidden)||Boolean(document.querySelector('#game .bottom .panel.active'));
    const frameInterval=overlayOpen?1000/10:activeGraphics==='mobile'?1000/30:1000/60;
    if(now-lastSceneFrame<frameInterval-1)return;lastSceneFrame=now-((now-lastSceneFrame)%frameInterval);
    // Use the same server-synchronized world clock as the tribe HUD.
@@ -6195,7 +6195,7 @@ function renderHudActivities(){
 }
 function updateHudActivityTimers(){
  if(!village)return;
- const hudVisible=$('villageCard').classList.contains('expanded'),overviewVisible=!$('overview').hidden;
+ const hudVisible=$('villageCard').classList.contains('expanded'),overviewVisible=Boolean($('overview')&&!$('overview').hidden);
  if(!hudVisible&&!overviewVisible)return;
  const exps=activeExpeditions();
  const jobs=village.workOrders||[];
@@ -9421,7 +9421,7 @@ if(token&&api)(async()=>{
 </script><script src="start-tutorial.js?v=62.4" defer></script><script src="civilization-center.js?v=122" defer></script><script>
 (()=>{const el=id=>document.getElementById(id);
 function updateOverviewExtras(){
- if(el('overview')?.hidden||el('game')?.hidden)return;
+ if(!el('overview')||el('overview').hidden||el('game')?.hidden)return;
  const set=(id,v)=>{const e=el(id);if(e&&e.textContent!==v)e.textContent=v};
  const num=t=>{const m=String(t||'').replace(/\u2212/g,'-').replace(/\s/g,'').match(/-?\d+(?:[.,]\d+)?/);return m?Number(m[0].replace(',','.')):null};
  for(const [key,name] of [['wood','Wood'],['stone','Stone'],['knowledge','Knowledge']]){

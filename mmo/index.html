@@ -1754,7 +1754,7 @@ body{background:#0b1c16}
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
  </div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
  <div class="panel-head"><h2 id="researchFacilityTitle">🏛️ Recherches de civilisation</h2><button class="close-panel" type="button" aria-label="Fermer l’atelier">✕</button></div>
- <div id="workshopSummary" class="workshop-summary">Chargement des recherches…</div>
+ <section id="equipmentWorkshop" hidden></section><div id="workshopSummary" class="workshop-summary">Chargement des recherches…</div>
  <div id="workshopActive" class="workshop-active" hidden></div>
  <div class="workshop-section-heading"><strong>🌳 Découvertes et technologies</strong><small>Les connaissances sont conservées dans ta tribu.</small></div>
  <div id="workshopTabs" class="workshop-tabs" role="group" aria-label="Filtrer les branches de recherche"></div>
@@ -7004,6 +7004,43 @@ function updateWorkshopTimer(){
    .catch(e=>status('⚠️ Recherche : '+e.message));
  }
 }
+let equipmentOffers=[],equipmentUiBusy=false;
+async function equipmentAction(body){if(equipmentUiBusy)return;equipmentUiBusy=true;try{await call('/api/equipment/action','POST',body);await loadVillage();status('✅ Équipement : action effectuée');}catch(e){status('⚠️ '+e.message)}finally{equipmentUiBusy=false;renderEquipment();}}
+async function loadEquipmentMarket(){try{equipmentOffers=(await call('/api/equipment/market')).offers||[];renderEquipment();}catch(e){status('⚠️ '+e.message)}}
+function renderEquipment(){
+ const root=$('equipmentWorkshop');if(!root)return;
+ root.hidden=researchFacility!=='work';if(root.hidden)return;
+ root.replaceChildren();
+ const data=village?.equipment;if(!data){root.textContent='Équipement indisponible sur cette version du serveur.';return;}
+ const add=(parent,tag,value)=>{const node=document.createElement(tag);node.textContent=value;parent.append(node);return node};
+ const btn=(parent,label,fn,disabled=false)=>{const b=add(parent,'button',label);b.type='button';b.disabled=disabled||equipmentUiBusy;b.onclick=fn;return b};
+ const block=()=>{const el=document.createElement('div');el.className='guide';root.append(el);return el};
+ add(root,'h3','⚒️ Fabrication');
+ const learned=new Set(village.workshop?.researched||[]),items=data.items||[],catalog=data.catalog||{};
+ const active=items.find(i=>i.ready_at);
+ if(active){const p=block();add(p,'strong',catalog[active.kind]?.name||active.kind);add(p,'p','Fin prévue : '+new Date(active.ready_at).toLocaleTimeString('fr-FR'));btn(p,'Actualiser',()=>loadVillage());}
+ for(const [kind,d] of Object.entries(catalog)){
+ const p=block();add(p,'strong',d.icon+' '+d.name);add(p,'p',d.wood+' bois · '+d.stone+' pierre · '+d.minutes+' min · '+Object.entries(d.bonus||{}).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · '));
+ btn(p,learned.has('equipment_'+kind)?'Fabriquer':'🔒 Plan à rechercher',()=>equipmentAction({action:'craft',kind}),!learned.has('equipment_'+kind)||!!active||!village.workshop?.hasAtelier);
+ }
+ add(root,'h3','🎒 Inventaire et équipement');
+ for(const i of items.filter(i=>!i.ready_at)){
+ const d=catalog[i.kind];if(!d)continue;const p=block();add(p,'strong',d.icon+' '+d.name+' · '+i.durability+' %');
+ const person=(village.people||[]).find(x=>String(x.id)===String(i.person_id));
+ add(p,'p',i.price?'En vente : '+i.price+' bois':i.garrison?'Affecté à la garnison':person?'Équipé : '+person.name:'En réserve');
+ if(i.price||i.person_id||i.garrison){btn(p,i.price?'Retirer la vente':'Ranger',()=>equipmentAction({action:'unequip',itemId:i.id}));continue;}
+ if(i.durability<=0)continue;
+ const select=document.createElement('select');p.append(select);
+ for(const person of (village.people||[]).filter(x=>Number(x.age)>=16&&Number(x.health)>0)){const o=add(select,'option',person.name+' — '+person.job);o.value=person.id;}
+ btn(p,'Équiper',()=>equipmentAction({action:'equip',itemId:i.id,personId:select.value}),!select.options.length);
+ if(['weapon','shield','armor'].includes(d.slot)&&i.kind!=='bow')btn(p,'Affecter à la garnison',()=>equipmentAction({action:'garrison',itemId:i.id}));
+ btn(p,'Vendre',()=>{const price=Number(prompt('Prix en bois :','10'));if(Number.isSafeInteger(price)&&price>0)equipmentAction({action:'sell',itemId:i.id,price});});
+ }
+ add(root,'h3','⚖️ Marché des équipements');
+ btn(root,'Actualiser les offres',loadEquipmentMarket);
+ for(const i of equipmentOffers){const p=block();add(p,'strong',(catalog[i.kind]?.name||i.kind)+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
+}
+
 function renderWorkshopPanel(){
  const panel=$('workshopPanel');
  if(!panel||!village)return;
@@ -7020,6 +7057,7 @@ function renderWorkshopPanel(){
  const list=allTechs.filter(t=>(t.facility==='work')===equipment),completed=new Set(workshop.researched||[]);
  $('researchFacilityTitle').textContent=equipment?'⚒️ Atelier — équipements':'🏛️ Centre de civilisation — recherches';
  legacy.parentElement.hidden=equipment;
+ renderEquipment();
  const active=workshop.active,hasBuilding=equipment?Boolean(workshop.hasAtelier):Boolean(workshop.hasChief??village.buildings?.chief);
  const currentKnowledge=Number(village.resources?.knowledge||0);
  const total=list.length;

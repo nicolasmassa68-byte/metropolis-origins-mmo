@@ -1,10 +1,14 @@
+import {tradeDecision,chooseTrade,rankShortages} from './bot-policy.js';
 // Live autonomous tribes; all gameplay actions use authenticated public routes.
-export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races,names,arrivalNames,terrain,raceTerrainAllowed,waterSourceInfo,costs,port,secret}){
+export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races,names,arrivalNames,terrain,raceTerrainAllowed,waterSourceInfo,costs,crops,season,port,secret}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bots(player_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE,race TEXT NOT NULL,slot INTEGER NOT NULL,profile TEXT NOT NULL,token TEXT NOT NULL,created_day INTEGER NOT NULL,last_tick TIMESTAMPTZ,last_action TEXT,last_error TEXT,UNIQUE(race,slot))`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_metrics(player_id BIGINT REFERENCES origins_bots(player_id) ON DELETE CASCADE,day INTEGER,population INTEGER,wood INTEGER,stone INTEGER,food INTEGER,water INTEGER,knowledge INTEGER,buildings INTEGER,technologies INTEGER,discovered INTEGER,average_health REAL,PRIMARY KEY(player_id,day))`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled BOOLEAN NOT NULL DEFAULT TRUE,per_race INTEGER NOT NULL DEFAULT 2 CHECK(per_race BETWEEN 0 AND 10))`);
  await pool.query('INSERT INTO origins_bot_settings(id) VALUES(1) ON CONFLICT DO NOTHING');
+ await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_actions(id BIGSERIAL PRIMARY KEY,player_id BIGINT REFERENCES origins_bots(player_id) ON DELETE CASCADE,day INTEGER NOT NULL,action TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT now())`);
+ await pool.query('CREATE INDEX IF NOT EXISTS origins_bot_actions_owner ON origins_bot_actions(player_id,day)');
  let running=false,cursor=0;
+ const tradeKeys=['wood','stone','food','knowledge'];
  const settings=async()=> (await pool.query('SELECT enabled,per_race FROM origins_bot_settings WHERE id=1')).rows[0];
  const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr']};
  async function seed(cfg){
@@ -34,20 +38,25 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const v=await syncVillage(bot.player_id);await snapshot(bot,v);
    const p=v.people||[],r=v.resources||{},b=v.buildings||{};
    if(!p.length){last='tribu éteinte';return;}
-   const busy=new Set([...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id].filter(Boolean).map(String));
-   const free=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&!x.training_until_day&&!busy.has(String(x.id)));
-   const available=(job)=>free.find(x=>x.job===job)||free[0];
-   const attempt=async(label,path,body)=>{try{await action(bot,path,body);last=label;return true;}catch(e){error=e.message;return false;}};
+   const caps=v.buildingBonuses?.storageCaps||{}, forecasts=v.initiatives?.projected||[];
+   const busy=new Set([...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id,...(v.caravansOutgoing||[]).filter(c=>c.status!=='completed').map(c=>c.courier_id)].filter(Boolean).map(String));
+   const free=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&Number(x.energy)>22&&Number(x.hunger)>18&&Number(x.thirst)>18&&!x.secondary_city_id&&!x.training_until_day&&!busy.has(String(x.id)));
+   const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
+   const attempt=async(label,path,body)=>{try{await action(bot,path,body);last=label;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
    if(v.strangers?.length&&p.length<30&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
+   const incoming=(v.caravansIncoming||[]).find(c=>c.status==='awaiting'||(c.status==='travel'&&Date.parse(c.started_at)+Number(c.outward_ms)<=Date.now()));
+   if(incoming){const decision=tradeDecision(incoming,r,caps,p.length,forecasts);if(await attempt('commerce '+decision,'/api/caravans/decide',{id:Number(incoming.id),decision}))return;}
+   for(const farm of v.farmPlots||[]){const body={buildingId:Number(farm.building_id),slot:Number(farm.slot||1)},crop=crops[farm.crop];if(crop&&Number(farm.progress)>=crop.days&&await attempt('récolte agricole','/api/farms/harvest',body))return;if(crop&&Number(farm.watered_day)!==worldDay()&&await attempt('arrosage','/api/farms/water',body))return;if(!farm.crop&&Number(r.food)>p.length*4){const choice=Object.entries(crops).filter(([,c])=>c.seasons.includes(season())).sort((a,b)=>b[1].yield/b[1].days-a[1].yield/a[1].days)[0];if(choice&&await attempt('semis '+choice[0],'/api/farms/plant',{...body,crop:choice[0]}))return;}}
    if(!free.length)return;
+   for(const shortage of rankShortages(r,caps,p.length,forecasts)){if(shortage.urgent&&await harvest(shortage.kind,available(({food:'cueilleur',water:'porteur d’eau',wood:'bûcheron',stone:'tailleur de pierre'})[shortage.kind])))return;}
    if(Number(r.food)<Math.max(14,p.length*3)&&await harvest('food',available('cueilleur')))return;
    if(Number(r.water)<Math.max(18,p.length*3)&&await harvest('water',available('porteur d’eau')))return;
    const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
    const built=(v.buildingLevels||[]).concat(v.constructionSites||[]);
    const build=async(kind)=>{
     if(!costs[kind]||(v.constructionSites||[]).length||Object.keys(costs[kind]).some(k=>Number(r[k]||0)<Number(costs[kind][k]||0)))return false;
-    const valid=cells.filter(c=>raceTerrainAllowed(bot.race,Number(c.x),Number(c.y))&&!built.some(d=>Math.hypot(Number(d.x)-Number(c.x),Number(d.y)-Number(c.y))<3));
+    const valid=cells.filter(c=>raceTerrainAllowed(bot.race,Number(c.x),Number(c.y))&&(kind!=='port'||bot.race==='mermaid'||[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>terrain(Number(c.x)+dx,Number(c.y)+dy)==='water'))&&!built.some(d=>Math.hypot(Number(d.x)-Number(c.x),Number(d.y)-Number(c.y))<3));
     for(const c of valid.slice(0,5))if(await attempt('construction '+kind,'/api/build',{kind,x:Number(c.x),y:Number(c.y),rotation:0}))return true;
     return false;
    };
@@ -65,7 +74,37 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
     if(worker&&await attempt('formation ressource vitale','/api/job',{id:Number(worker.id),job:'porteur d’eau'}))return;
    }
    if(!b.store&&Number(r.wood)>35&&await build('store'))return;
-   if(!(v.expeditions||[]).length){
+   const safe=Number(r.food)>p.length*4&&Number(r.water)>p.length*4;
+   if(safe&&p.length>=4){
+    const trained=new Set(p.flatMap(q=>[q.job,q.training_job]).filter(Boolean));
+    const jobs=[v.culture?.specialty,'porteur d’eau','cueilleur','bûcheron','tailleur de pierre'].filter(j=>v.availableJobs?.includes(j)&&!trained.has(j));
+    const worker=free.find(q=>q.job==='sans métier')||free.find(q=>!['explorateur','savant','érudit des flammes','sculpteur runique',v.culture?.specialty,'porteur d’eau'].includes(q.job)&&p.filter(a=>a.job===q.job).length>1);
+    if(worker&&jobs.length&&await attempt('spécialisation '+jobs[0],'/api/job',{id:Number(worker.id),job:jobs[0]}))return;
+    if(!b.farm&&bot.race!=='mermaid'&&await build('farm'))return;
+    if(!b.gather&&await build('gather'))return;
+    if(!b.sawmill&&await build('sawmill'))return;
+    if(!b.quarry&&await build('quarry'))return;
+    if(!b.port&&['mermaid','toad','penguin'].includes(bot.race)&&await build('port'))return;
+    const outgoing=(v.caravansOutgoing||[]).filter(c=>c.status!=='completed');
+    const contacts=v.knownTribes||[];
+    if(contacts.length&&outgoing.length<Math.min(2,Math.floor(p.length/3))){
+     const proposal=chooseTrade(r,caps,p.length,forecasts);
+     if(proposal){
+      const target=contacts.filter(c=>!outgoing.some(o=>String(o.target_id)===String(c.id))).sort((a,b)=>Math.hypot(Number(a.x)-bot.x,Number(a.y)-bot.y)-Math.hypot(Number(b.x)-bot.x,Number(b.y)-bot.y))[0];
+      if(target&&await attempt('convoi commercial '+proposal.offeredKind+' contre '+proposal.requestedKind,'/api/caravans/send',{...proposal,kind:'trade',targetId:Number(target.id),courierId:Number(free[0].id)}))return;
+     }
+    }
+    if(!v.scouting&&contacts.length<Math.min(8,Math.floor(p.length/2))&&p.length>=5){
+     const targets=(await pool.query('SELECT id FROM origins_players WHERE id<>$1 AND NOT EXISTS(SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=origins_players.id) ORDER BY id DESC LIMIT 50',[bot.player_id])).rows;
+     const target=targets[(worldDay()+Number(bot.player_id))%Math.max(1,targets.length)];
+     if(target&&await attempt('reconnaissance commerciale','/api/scout',{targetId:Number(target.id),personId:Number(available('explorateur').id)}))return;
+    }
+    if(p.length>=6&&Number(r.wood)>55&&Number(r.stone)>45&&!(v.constructionSites||[]).length){
+     const target=(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
+     if(target&&await attempt('amélioration '+target.kind,'/api/buildings/upgrade',{id:Number(target.id),buildingId:Number(target.id)}))return;
+    }
+   }
+   if((v.expeditions||[]).length<Math.max(1,Math.min(3,p.filter(q=>q.job==='explorateur'&&!q.training_until_day).length))&&free.some(q=>q.job==='explorateur')){
     const guide=available('explorateur'),known=new Set(cells.map(c=>c.x+','+c.y));
     for(let i=0;i<8;i++){
      const angle=(worldDay()+Number(bot.player_id)+i)*2.399963,dist=6+Math.min(18,Math.floor(worldDay()-bot.created_day)/3);
@@ -91,14 +130,14 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const cfg=await settings();if(!cfg.enabled)return;
    await seed(cfg);
    const bots=(await pool.query('SELECT b.*,p.x,p.y FROM origins_bots b JOIN origins_players p ON p.id=b.player_id WHERE b.slot<=$1 ORDER BY b.player_id',[cfg.per_race])).rows;
-   for(let i=0;i<Math.min(3,bots.length);i++){const bot=bots[cursor++%bots.length];await play(bot);}
+   for(let i=0;i<Math.min(5,bots.length);i++){const bot=bots[cursor++%bots.length];await play(bot);}
   }catch(e){console.error('Bot tick:',e.message);}finally{await lock.query('SELECT pg_advisory_unlock(511109)').catch(()=>{});lock.release();running=false;}
  }
  app.get('/api/admin/bots',adminAuth,async(req,res)=>{
   const config=await settings();
   const bots=(await pool.query(`SELECT b.player_id,b.race,b.slot,b.profile,b.created_day,b.last_tick,b.last_action,b.last_error,p.name,p.x,p.y,m.day,m.population,m.wood,m.stone,m.food,m.water,m.knowledge,m.buildings,m.technologies,m.discovered,m.average_health FROM origins_bots b JOIN origins_players p ON p.id=b.player_id LEFT JOIN LATERAL(SELECT * FROM origins_bot_metrics WHERE player_id=b.player_id ORDER BY day DESC LIMIT 1)m ON TRUE ORDER BY b.race,b.slot`)).rows;
-  res.json({config,bots,day:worldDay(),history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
+  res.json({config,bots,day:worldDay(),activity:(await pool.query("SELECT action,count(*)::int AS count FROM origins_bot_actions WHERE day >= $1 GROUP BY action ORDER BY count DESC LIMIT 20",[worldDay()-7])).rows,history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
  });
  app.post('/api/admin/bots/settings',adminAuth,async(req,res)=>{const n=req.body?.perRace,enabled=req.body?.enabled;if(!Number.isInteger(n)||n<0||n>10||typeof enabled!=='boolean')return res.status(400).json({error:'Réglages invalides'});await pool.query('UPDATE origins_bot_settings SET per_race=$1,enabled=$2 WHERE id=1',[n,enabled]);res.json({ok:true});});
- return {start(){const timer=setInterval(()=>void tick(),20000);timer.unref();void tick();}};
+ return {start(){const timer=setInterval(()=>void tick(),12000);timer.unref();void tick();}};
 }

@@ -8403,7 +8403,7 @@ async function loadBotStats(){
  const data=await call('/api/admin/bots');$('botCount').value=data.config.per_race;$('botEnabled').checked=data.config.enabled;
  const bots=data.bots||[],alive=bots.filter(b=>Number(b.population)>0);
  $('botSummary').textContent='Jour '+data.day+' · '+bots.length+' / '+(data.config.per_race*15)+' tribus créées · '+alive.length+' vivantes · '+bots.reduce((s,b)=>s+Number(b.population||0),0)+' habitants';
- const root=$('botRows');root.replaceChildren();
+ const root=$('botRows');root.replaceChildren();const activity=document.createElement('p');activity.textContent='Activité sur 7 jours : '+(data.activity||[]).map(a=>a.action+' ×'+a.count).join(' · ');root.append(activity);
  for(const race of [...new Set(bots.map(b=>b.race))]){
  const group=bots.filter(b=>b.race===race),d=document.createElement('details'),head=document.createElement('summary');head.textContent=(raceLabels[race]||race)+' · '+group.filter(b=>Number(b.population)>0).length+'/'+group.length+' vivantes · '+group.reduce((s,b)=>s+Number(b.population||0),0)+' habitants';d.append(head);
  for(const b of group){const row=document.createElement('p');row.textContent=b.name+' · '+b.profile+' · '+(b.population??'—')+' habitants · Bois '+(b.wood??'—')+' · Pierre '+(b.stone??'—')+' · Nourriture '+(b.food??'—')+' · '+(race==='mermaid'?'Corail':'Eau')+' '+(b.water??'—')+' · Savoir '+(b.knowledge??'—')+' · Bâtiments '+(b.buildings??'—')+' · Recherches '+(b.technologies??'—')+' · '+(b.last_action||'initialisation')+(b.last_error?' · '+b.last_error:'');d.append(row);}root.append(d);

@@ -1598,7 +1598,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:123,release:'123.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:125,release:'125.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
   const client=await pool.connect();
   try{
@@ -3754,7 +3754,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:123,release:'123.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:125,release:'125.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -4650,7 +4650,8 @@ app.use((err,req,res,next)=>{
 // par METROPOLIS_RESET_ONCE sur Render. Le journal reste après TRUNCATE,
 // empêchant tout effacement lors des futurs redémarrages.
 async function applyOneTimeWorldReset(){
-  const resetId='full-accounts-reset-20261205-v108-biomes'; // Explicit one-time reset; journal prevents repeats.
+  let resetId='full-accounts-reset-20261205-v108-biomes'; // Legacy one-time reset; journal prevents repeats.
+  let preserveAdmins=false;
   if(!resetId)return;
   if(!/^[A-Za-z0-9._-]{8,100}$/.test(resetId))throw new Error('METROPOLIS_RESET_ONCE invalide');
   const client=await pool.connect();
@@ -4663,6 +4664,9 @@ async function applyOneTimeWorldReset(){
       id INTEGER PRIMARY KEY CHECK(id=1), started_at TIMESTAMPTZ NOT NULL
     )`);
     await client.query('SELECT pg_advisory_xact_lock(51003151)');
+    await client.query(`CREATE TABLE IF NOT EXISTS metropolis_pending_reset(id INTEGER PRIMARY KEY CHECK(id=1),reset_id TEXT NOT NULL,preserve_admins BOOLEAN NOT NULL,requested_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    const pending=(await client.query('SELECT * FROM metropolis_pending_reset WHERE id=1 FOR UPDATE')).rows[0];
+    if(pending){resetId=pending.reset_id;preserveAdmins=pending.preserve_admins;}
     const prior=await client.query('SELECT 1 FROM metropolis_reset_journal WHERE reset_id=$1',[resetId]);
     if(!prior.rowCount){
       const rows=await client.query(`SELECT tablename FROM pg_tables
@@ -4672,7 +4676,6 @@ async function applyOneTimeWorldReset(){
       if(names.some(v=>!/^origins_[a-z0-9_]+$/.test(v)))throw new Error('Nom de table inattendu');
       if(names.length){
         const list=names.map(n=>`public."${n}"`).join(',');
-        const preserveAdmins=false;
         if(preserveAdmins)await client.query("CREATE TEMP TABLE reset_admin_accounts ON COMMIT DROP AS SELECT email,password_hash,role,created_at FROM origins_accounts WHERE role='admin'");
         await client.query(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
         if(preserveAdmins)await client.query("INSERT INTO origins_accounts(email,password_hash,role,created_at) SELECT email,password_hash,role,created_at FROM reset_admin_accounts ON CONFLICT(email) DO NOTHING");
@@ -4682,6 +4685,7 @@ async function applyOneTimeWorldReset(){
         ON CONFLICT(id) DO UPDATE SET started_at=excluded.started_at`);
       console.log('METROPOLIS: remise a zero du monde terminee (une seule fois).');
     }else console.log('METROPOLIS: remise a zero deja appliquee, progression conservee.');
+    if(pending)await client.query('DELETE FROM metropolis_pending_reset WHERE id=1');
     await client.query('COMMIT');
   }catch(e){await client.query('ROLLBACK');throw e}
   finally{client.release()}
@@ -4755,6 +4759,16 @@ async function migrateExistingBuildingClearances(){
 
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
+app.post('/api/admin/world/reset',adminAuth,throttle('world-reset',3,60000),async(req,res)=>{
+ if(req.body?.confirmation!=='REINITIALISER LE MONDE'||typeof req.body?.preserveAdmins!=='boolean'||req.body?.acknowledged!==true)return res.status(400).json({error:'Confirmation complète obligatoire.'});
+ if(!req.body.preserveAdmins&&!(ADMIN_EMAIL&&emailOk(ADMIN_EMAIL)&&passwordOk(ADMIN_PASSWORD)))return res.status(409).json({error:'Conserve les administrateurs : aucun compte administrateur de secours configuré.'});
+ const resetId='admin-reset-'+crypto.randomUUID();
+ const result=await pool.query('INSERT INTO metropolis_pending_reset(id,reset_id,preserve_admins) VALUES(1,$1,$2) ON CONFLICT(id) DO NOTHING RETURNING reset_id',[resetId,req.body.preserveAdmins]);
+ if(!result.rowCount)return res.status(409).json({error:'Une remise à zéro est déjà programmée.'});
+ res.status(202).json({ok:true,message:'Remise à zéro enregistrée. Elle sera appliquée au prochain démarrage du serveur.',resetId});
+ res.once('finish',()=>setTimeout(()=>process.exit(0),1000));
+});
+
 await init();
 await initializeCities(pool);
 await migrateExistingBuildingClearances();

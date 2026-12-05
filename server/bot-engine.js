@@ -44,6 +44,20 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
    const attempt=async(label,path,body)=>{try{await action(bot,path,body);last=label;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
+   // Buy only useful lots at acceptable rates, preserving survival reserves.
+   const marketFloor={food:Math.max(18,p.length*4),water:Math.max(24,p.length*4),wood:24,stone:20,knowledge:10};
+   const marketValue=k=>k==='knowledge'?3:1;
+   const offers=(await pool.query("SELECT * FROM origins_market_offers WHERE status='open' AND seller_id<>$1 ORDER BY id DESC LIMIT 300",[bot.player_id])).rows;
+   const useful=offers.filter(o=>Number(r[o.offered_kind])<marketFloor[o.offered_kind]*1.3&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(r[o.offered_kind])+Number(o.offered_amount)<=Number(caps[o.offered_kind])&&Number(o.offered_amount)*marketValue(o.offered_kind)>=Number(o.requested_amount)*marketValue(o.requested_kind)*.85).sort((a,b)=>Number(r[a.offered_kind])/marketFloor[a.offered_kind]-Number(r[b.offered_kind])/marketFloor[b.offered_kind]);
+   if(useful[0]&&await attempt('achat au marché mondial','/api/market/buy',{id:Number(useful[0].id)}))return;
+   const myOffers=(await pool.query("SELECT * FROM origins_market_offers WHERE seller_id=$1 AND status='open'",[bot.player_id])).rows;
+   const stale=myOffers.find(o=>Number(r[o.offered_kind])<marketFloor[o.offered_kind]||Date.now()-Date.parse(o.created_at)>3600000);
+   if(stale&&await attempt('retrait annonce marché','/api/market/cancel',{id:Number(stale.id)}))return;
+   if(myOffers.length<3){
+    const proposal=chooseTrade(r,caps,p.length,forecasts);
+    if(proposal&&!myOffers.some(o=>o.offered_kind===proposal.offeredKind&&o.requested_kind===proposal.requestedKind)&&await attempt('publication marché mondial','/api/market/post',proposal))return;
+   }
+
    if(v.strangers?.length&&p.length<30&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
    const incoming=(v.caravansIncoming||[]).find(c=>c.status==='awaiting'||(c.status==='travel'&&Date.parse(c.started_at)+Number(c.outward_ms)<=Date.now()));
    if(incoming){const decision=tradeDecision(incoming,r,caps,p.length,forecasts);if(await attempt('commerce '+decision,'/api/caravans/decide',{id:Number(incoming.id),decision}))return;}
@@ -93,15 +107,6 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
     if(!b.sawmill&&await build('sawmill'))return;
     if(!b.quarry&&await build('quarry'))return;
     if(!b.port&&['mermaid','toad','penguin'].includes(bot.race)&&await build('port'))return;
-    const outgoing=(v.caravansOutgoing||[]).filter(c=>c.status!=='completed');
-    const contacts=v.knownTribes||[];
-    if(contacts.length&&outgoing.length<Math.min(2,Math.floor(p.length/3))){
-     const proposal=chooseTrade(r,caps,p.length,forecasts);
-     if(proposal){
-      const target=contacts.filter(c=>!outgoing.some(o=>String(o.target_id)===String(c.id))).sort((a,b)=>Math.hypot(Number(a.x)-bot.x,Number(a.y)-bot.y)-Math.hypot(Number(b.x)-bot.x,Number(b.y)-bot.y))[0];
-      if(target&&await attempt('convoi commercial '+proposal.offeredKind+' contre '+proposal.requestedKind,'/api/caravans/send',{...proposal,kind:'trade',targetId:Number(target.id),courierId:Number(free[0].id)}))return;
-     }
-    }
     if(p.length>=6&&Number(r.wood)>55&&Number(r.stone)>45&&!(v.constructionSites||[]).length){
      const target=(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
      if(target&&await attempt('amélioration '+target.kind,'/api/buildings/upgrade',{id:Number(target.id),buildingId:Number(target.id)}))return;

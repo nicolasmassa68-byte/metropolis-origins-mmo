@@ -52,6 +52,14 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    for(const shortage of rankShortages(r,caps,p.length,forecasts)){if(shortage.urgent&&await harvest(shortage.kind,available(({food:'cueilleur',water:'porteur d’eau',wood:'bûcheron',stone:'tailleur de pierre'})[shortage.kind])))return;}
    if(Number(r.food)<Math.max(14,p.length*3)&&await harvest('food',available('cueilleur')))return;
    if(Number(r.water)<Math.max(18,p.length*3)&&await harvest('water',available('porteur d’eau')))return;
+   // Diplomatie après les besoins vitaux, seulement avec les contacts connus.
+   const diplomaticContacts=v.knownTribes||[];
+   const invitation=diplomaticContacts.find(t=>t.mutual&&String(t.proposed_by)===String(t.id)&&t.treaty!=='alliance');
+   if(invitation&&await attempt('diplomatie réponse alliance','/api/diplomacy/action',{targetId:Number(invitation.id),action:Number(invitation.reputation)>=40?'accept':'decline'}))return;
+   const ally=diplomaticContacts.find(t=>t.mutual&&Number(t.reputation)>=40&&t.treaty!=='alliance'&&!t.proposed_by);
+   if(ally&&await attempt('diplomatie proposition alliance','/api/diplomacy/action',{targetId:Number(ally.id),action:'propose'}))return;
+   const greeting=diplomaticContacts.find(t=>Number(t.reputation)<40&&(t.last_greeting_day==null||worldDay()-Number(t.last_greeting_day)>=3));
+   if(greeting&&await attempt('diplomatie signe de paix','/api/diplomacy/action',{targetId:Number(greeting.id),action:'greet'}))return;
    const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
    const built=(v.buildingLevels||[]).concat(v.constructionSites||[]);
    const build=async(kind)=>{

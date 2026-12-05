@@ -1976,6 +1976,13 @@ function vitalIcon(){return coralPeople()?'🪸':'💧'}
 function vitalName(){return coralPeople()?'Corail':'Eau'}
 function vitalJob(job){return coralPeople()&&job==='porteur d’eau'?'Récolteur de corail':job}
 const vitalDefaults={building:buildNames.reservoir,guide:buildingGuide.reservoir,resource:codexResources.water,job:codexJobs['porteur d’eau'],codex:codexBuildings.reservoir};
+function renderRacialBalance(){
+ const profile=config?.racialBalance?.[village?.race||player?.race];if(!profile)return;
+ const node=$('cultureDetails');if(!node)return;
+ const names={training:'durée des formations',stone:'production de pierre',wood:'production de bois',knowledge:'production de savoir',foodNeed:'besoin alimentaire',hunt:'chasse',crop:'récoltes agricoles',health:'récupération de santé',travel:'vitesse des expéditions',fish:'pêche',waterNeed:'besoin vital',arrival:'rencontres',build:'durée des constructions'};
+ const values=Object.entries(profile[1]).map(([k,v])=>names[k]+' '+(v>=1?'+':'')+Math.round((v-1)*100)+' %');
+ if(values.length)node.textContent+=' · Équilibre racial : '+values.join(' · ');
+}
 function applyVitalCulture(){
  const coral=coralPeople();
  buildNames.reservoir=coral?'Réservoir de corail':vitalDefaults.building;
@@ -7414,6 +7421,7 @@ async function loadVillage(){
  const c=village.culture||{};const rs=village.resources||{};
  $('cultureSummary').textContent=`${raceLabels[village.race]||'🧑 Humains'} · Spécialité : ${c.specialty||'Artisan polyvalent'}`;
  $('cultureDetails').textContent=`Bonus permanent : +1 ${c.passiveResource||'nourriture'}/jour pour chaque ${c.passiveJob||'cueilleur'} actif. Métier culturel : +${c.specialtyOutput||2} ${c.resource||'bois'}/jour. ${rs.heritage_researched?'✅ Tradition maîtrisée : +1 production/jour des spécialistes.':'📜 Recherche culturelle : 30 savoir pour +1 production/jour des spécialistes.'}`;
+ renderRacialBalance();
  $('researchHeritage').disabled=Boolean(rs.heritage_researched)||Number(rs.knowledge)<30;
  $('researchHeritage').textContent=rs.heritage_researched?'✅ Tradition maîtrisée':'📜 Étudier notre tradition (30 savoir)';
  const r=village.resources;

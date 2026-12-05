@@ -6,7 +6,8 @@ export function rareDeposit(sx,sy,biome){const n=hash(sx,sy);if(n%100>=32)return
 export async function installTerritories({app,pool,auth,throttle,worldDay,biome,raceTerrainAllowed,playerStorageCaps}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_territories(sx int NOT NULL,sy int NOT NULL,owner_id bigint NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,claimed_day int NOT NULL,last_extract_day int NOT NULL DEFAULT -1,PRIMARY KEY(sx,sy));
  CREATE INDEX IF NOT EXISTS origins_territories_owner ON origins_territories(owner_id);
- CREATE TABLE IF NOT EXISTS origins_rare_inventory(player_id bigint REFERENCES origins_players(id) ON DELETE CASCADE,kind text NOT NULL,quantity int NOT NULL DEFAULT 0 CHECK(quantity>=0),PRIMARY KEY(player_id,kind));`);
+ CREATE TABLE IF NOT EXISTS origins_rare_inventory(player_id bigint REFERENCES origins_players(id) ON DELETE CASCADE,kind text NOT NULL,quantity int NOT NULL DEFAULT 0 CHECK(quantity>=0),PRIMARY KEY(player_id,kind));
+ CREATE TABLE IF NOT EXISTS origins_territory_growth(player_id bigint PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE,last_day int NOT NULL);`);
  const fail=(message,status=409)=>Object.assign(Error(message),{status});
  const tx=async(res,fn)=>{const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('territory',e);res.status(e.status||500).json({error:e.status?e.message:'Action territoriale indisponible'});}finally{c.release();}};
  const valid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<256&&y<256;
@@ -15,17 +16,19 @@ export async function installTerritories({app,pool,auth,throttle,worldDay,biome,
  async function context(c,id){const p=(await c.query('SELECT id,x,y,race,wood,stone,food,created_at FROM origins_players WHERE id=$1',[id])).rows[0];if(!p)throw fail('Tribu introuvable',404);
  const capitals=(await c.query('SELECT id,name,x,y FROM origins_players UNION ALL SELECT player_id AS id,name,x,y FROM origins_secondary_cities')).rows;
  const own=capitals.filter(q=>String(q.id)===String(id));const claimed=(await c.query('SELECT t.*,p.name owner_name FROM origins_territories t JOIN origins_players p ON p.id=t.owner_id')).rows;
- return {p,capitals,own,claimed};}
+ const stats=(await c.query(`SELECT (SELECT count(*)::int FROM origins_people WHERE player_id=$1 AND health>0) population,(SELECT COALESCE(max(level),1)::int FROM origins_buildings WHERE player_id=$1 AND kind='chief') chief_level,(SELECT count(DISTINCT tech_id)::int FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL) technologies`,[id])).rows[0];
+ return {p,capitals,own,claimed,stats};}
  function protection(ctx,sx,sy){return ctx.capitals.find(q=>Math.floor(q.x/8)===sx&&Math.floor(q.y/8)===sy);}
  function adjacent(ctx,sx,sy){return [...ctx.own.map(q=>({sx:Math.floor(q.x/8),sy:Math.floor(q.y/8)})),...ctx.claimed.filter(q=>String(q.owner_id)===String(ctx.p.id))].some(q=>Math.abs(q.sx-sx)+Math.abs(q.sy-sy)===1);}
  async function visible(c,id){return (await c.query('SELECT DISTINCT x/8 AS sx,y/8 AS sy FROM origins_discoveries WHERE player_id=$1',[id])).rows;}
  async function known(c,id,x,y){return (await c.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[id,x,y])).rowCount>0;}
- const cap=ctx=>Math.min(24,3+Math.floor(ctx.own.length*3));
+ const capacityBreakdown=ctx=>({base:3,settlements:ctx.own.length*3,population:Math.floor(ctx.stats.population/5),chief:Math.max(0,ctx.stats.chief_level-1)*2,technology:Math.floor(ctx.stats.technologies/4)});
+ const cap=ctx=>Math.min(40,Object.values(capacityBreakdown(ctx)).reduce((a,b)=>a+b,0));
  async function read(c,id){const ctx=await context(c,id),sectors=await visible(c,id),map=new Map(ctx.claimed.map(t=>[key(t.sx,t.sy),t]));
  const out=[];for(const s of sectors){const t=map.get(key(s.sx,s.sy)),p=protection(ctx,s.sx,s.sy),dep=rareDeposit(s.sx,s.sy,biome);const deposit=dep&&await known(c,id,dep.x,dep.y)?dep:null;
  const owner=p?{id:p.id,name:p.name}:t?{id:t.owner_id,name:t.owner_name}:null;
  const mine=owner&&String(owner.id)===String(id);out.push({...s,owner,mine:!!mine,protected:!!p,adjacent:adjacent(ctx,s.sx,s.sy),deposit,extractable:!!(mine&&t&&!p&&deposit&&t.last_extract_day<worldDay())});}
- return {sectors:out,limit:cap(ctx),owned:ctx.claimed.filter(t=>String(t.owner_id)===String(id)).length,inventory:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1 ORDER BY kind',[id])).rows,catalog:kinds};}
+ return {sectors:out,limit:cap(ctx),capacityBreakdown:capacityBreakdown(ctx),development:ctx.stats,owned:ctx.claimed.filter(t=>String(t.owner_id)===String(id)).length,inventory:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1 ORDER BY kind',[id])).rows,catalog:kinds};}
  app.get('/api/territories',auth,throttle('territory-read',60,60000),async(req,res)=>tx(res,c=>read(c,req.player.id)));
  app.post('/api/territories/action',auth,throttle('territory-action',20,60000),async(req,res)=>tx(res,async c=>{
  const id=req.player.id,{action,sx,sy,kind}=req.body||{};
@@ -53,5 +56,23 @@ export async function installTerritories({app,pool,auth,throttle,worldDay,biome,
  await c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'player',$2,$3) ON CONFLICT DO NOTHING",[id,t.owner_id,'territory:'+sx+':'+sy+':'+worldDay()]);await event(c,t.owner_id,'Territoire '+sx+','+sy+' perdu au combat.');}
  await c.query('UPDATE origins_players SET wood=wood-12,stone=stone-8,food=food-5 WHERE id=$1',[id]);await event(c,id,'Territoire '+sx+','+sy+' '+(action==='claim'?'revendiqué':'conquis')+'.');return {ok:true,message:action==='claim'?'Territoire revendiqué':'Territoire conquis'};
  }));
- return {read};
+ // Natural growth: one free ordinary sector every 5 in-game days, only for developed
+ // settlements. Deposits remain manual strategic targets and require normal claim costs.
+ let growthBusy=false,growthCursor=0;
+ async function grow(){
+ if(growthBusy)return;growthBusy=true;let c;
+ try{const ids=(await pool.query("SELECT id FROM origins_players WHERE created_at<now()-interval '150 minutes' ORDER BY id")).rows;if(!ids.length)return;
+ for(let i=0;i<Math.min(6,ids.length);i++){
+ const id=ids[growthCursor++%ids.length].id;c=await pool.connect();try{await c.query('BEGIN');
+ const got=(await c.query('SELECT pg_try_advisory_xact_lock(511129) ok')).rows[0].ok;if(!got){await c.query('ROLLBACK');continue;}
+ const locked=(await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE SKIP LOCKED',[id])).rows[0];if(!locked){await c.query('ROLLBACK');continue;}
+ const ctx=await context(c,id),day=worldDay();const old=(await c.query('SELECT last_day FROM origins_territory_growth WHERE player_id=$1',[id])).rows[0];
+ if(ctx.stats.population<5||ctx.stats.chief_level<2&&ctx.stats.technologies<4||ctx.p.food<ctx.stats.population*4||ctx.claimed.filter(q=>String(q.owner_id)===String(id)).length>=cap(ctx)||old&&day-old.last_day<5){await c.query('COMMIT');continue;}
+ const candidates=(await visible(c,id)).filter(t=>!protection(ctx,t.sx,t.sy)&&!ctx.claimed.some(q=>q.sx===t.sx&&q.sy===t.sy)&&adjacent(ctx,t.sx,t.sy)&&raceTerrainAllowed(ctx.p.race,t.sx*8+4,t.sy*8+4)&&!rareDeposit(t.sx,t.sy,biome)).sort((a,b)=>Math.hypot(a.sx*8+4-ctx.p.x,a.sy*8+4-ctx.p.y)-Math.hypot(b.sx*8+4-ctx.p.x,b.sy*8+4-ctx.p.y));
+ const t=candidates[0];if(t){await c.query('INSERT INTO origins_territories(sx,sy,owner_id,claimed_day,last_extract_day) VALUES($1,$2,$3,$4,$4)',[t.sx,t.sy,id,day]);await c.query('INSERT INTO origins_territory_growth(player_id,last_day) VALUES($1,$2) ON CONFLICT(player_id) DO UPDATE SET last_day=EXCLUDED.last_day',[id,day]);await event(c,id,'Expansion naturelle : secteur '+t.sx+','+t.sy+' intégré au territoire.');}
+ await c.query('COMMIT');}catch(e){await c.query('ROLLBACK').catch(()=>{});console.error('territory growth',e.message);}finally{c.release();c=null;}
+ }
+ }catch(e){console.error('territory growth',e.message);}finally{growthBusy=false;}
+ }
+ return {read,start(){const timer=setInterval(()=>void grow(),60000);timer.unref();void grow();}};
 }

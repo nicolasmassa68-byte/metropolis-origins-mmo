@@ -1942,6 +1942,7 @@ let scoutTargets=[],scoutDirectoryLoaded=false,scoutDirectoryOwner=null,scoutBus
 let codexSelect=null;
 const buildNames={barracks:'Caserne',hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',reservoir:'Réservoir d’eau',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
 const codexJobs={
+ 'forgeron':['Forgeron','Formation de 3 jours avec un atelier. Fabrique et répare les équipements ; gagne 35 XP par travail terminé. Vitesse jusqu’à +40 %.'],
  'sans métier':['Sans métier','Aucune production. Disponible pour une formation de métier.'],
  'bûcheron':['Bûcheron','Produit du bois chaque jour actif. Gagne de l’expérience en travaillant et en accomplissant des missions chronométrées de coupe. Les niveaux améliorent la production et la vitesse.'],
  'cueilleur':['Cueilleur','Produit de la nourriture et peut cueillir les plantes sauvages sur la carte lors de missions chronométrées. Gagne de l’XP en pratiquant.'],
@@ -2701,6 +2702,7 @@ function caravanActiveCouriers(){
 }
 function busyCitizenIds(){
  return new Set([
+ ...(village?.equipment?.items||[]).filter(i=>i.ready_at&&i.smith_id).map(i=>String(i.smith_id)),
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
   ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id)),
   ...activeExpeditions().filter(e=>e.person_id).map(e=>String(e.person_id)),
@@ -3122,7 +3124,9 @@ function citizenActionCountdown(p){
  const exp=activeExpeditions().find(matches),work=(village.workOrders||[]).find(matches);
  const scout=village.scouting,caravan=(village.caravansOutgoing||[]).find(c=>String(c.courier_id)===id&&c.status!=='completed');
  let remaining=null;
- if(site)remaining=constructionProgress(site).remaining;
+ const forge=(village.equipment?.items||[]).find(i=>i.ready_at&&String(i.smith_id)===id);
+ if(forge)remaining=Date.parse(forge.ready_at)-Date.now();
+ else if(site)remaining=constructionProgress(site).remaining;
  else if(exp)remaining=new Date(exp.started_at).getTime()+Number(exp.outward_ms)+Number(exp.stay_ms)+Number(exp.return_ms)-Date.now();
  else if(scout&&matches(scout))remaining=scoutTime(scout).remaining;
  else if(caravan){remaining=tradeTimeLeft(caravan);if(remaining===null)return '📬 En attente de réponse';}
@@ -3559,6 +3563,7 @@ function citizenDayFraction(){
  return minutes===null ? .5 : ((minutes%1440)+1440)%1440/1440;
 }
 function citizenBusyActivity(person){
+ if((village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(person.id)))return {type:'task',label:'⚒️ Travaille à la forge'};
  const id=String(person.id);
  if((village?.constructionSites||[]).some(a=>String(a.worker_id)===id))return {type:'construction',label:'🏗️ Sur un chantier'};
  if((village?.workOrders||[]).some(a=>String(a.person_id)===id))return {type:'task',label:'🧺 En mission de travail'};
@@ -6885,7 +6890,7 @@ function citizenMatchesFilter(p,filter){
  const people=village?.people||[];
  const day=Number(village?.world?.day)||0;
  const training=Boolean(p.training_until_day&&Number(p.training_until_day)>day);
- const busy=training||
+ const busy=training||(village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||
   (village?.constructionSites||[]).some(s=>String(s.worker_id)===String(p.id))||
   (village?.workOrders||[]).some(s=>String(s.person_id)===String(p.id))||
   activeExpeditions().some(e=>String(e.person_id)===String(p.id))||
@@ -7046,10 +7051,14 @@ function renderEquipment(){
  add(root,'h3','⚒️ Fabrication');
  const learned=new Set(village.workshop?.researched||[]),items=data.items||[],catalog=data.catalog||{};
  const active=items.find(i=>i.ready_at);
- if(active){const p=block();add(p,'strong',catalog[active.kind]?.name||active.kind);add(p,'p','Fin prévue : '+new Date(active.ready_at).toLocaleTimeString('fr-FR'));btn(p,'Actualiser',()=>loadVillage());}
+ const smiths=(village.people||[]).filter(p=>p.job==='forgeron'&&citizenMatchesFilter(p,'available'));
+ const smithSelect=document.createElement('select');root.append(smithSelect);smithSelect.setAttribute('aria-label','Forgeron responsable');
+ for(const p of smiths){const o=add(smithSelect,'option',p.name+' · niveau '+(p.skill?.level||1));o.value=p.id;}
+ if(!smiths.length)add(root,'p','🔒 Aucun forgeron libre. Forme un adulte depuis Habitants.');
+ if(active){const p=block();add(p,'strong',catalog[active.kind]?.name||active.kind);add(p,'p',(active.repairing?'Réparation':'Fabrication')+' · '+((village.people||[]).find(x=>String(x.id)===String(active.smith_id))?.name||'Forgeron')+' · Fin : '+new Date(active.ready_at).toLocaleTimeString('fr-FR'));btn(p,'Actualiser',()=>loadVillage());}
  for(const [kind,d] of Object.entries(catalog)){
  const p=block();add(p,'strong',d.icon+' '+d.name);add(p,'p',d.wood+' bois · '+d.stone+' pierre · '+d.minutes+' min · '+Object.entries(d.bonus||{}).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · '));
- btn(p,learned.has('equipment_'+kind)?'Fabriquer':'🔒 Plan à rechercher',()=>equipmentAction({action:'craft',kind}),!learned.has('equipment_'+kind)||!!active||!village.workshop?.hasAtelier);
+ btn(p,learned.has('equipment_'+kind)?'Fabriquer':'🔒 Plan à rechercher',()=>equipmentAction({action:'craft',kind,personId:smithSelect.value}),!learned.has('equipment_'+kind)||!!active||!smiths.length||!village.workshop?.hasAtelier);
  }
  add(root,'h3','🎒 Inventaire et équipement');
  for(const i of items.filter(i=>!i.ready_at)){
@@ -7058,6 +7067,7 @@ function renderEquipment(){
  add(p,'p',i.price?'En vente : '+i.price+' bois':i.garrison?'Affecté à la garnison':person?'Équipé : '+person.name:'En réserve');
  if(i.person_id){add(p,'small','À gérer depuis Habitants.');continue;}
  if(i.price||i.garrison){btn(p,i.price?'Retirer la vente':'Ranger',()=>equipmentAction({action:'unequip',itemId:i.id}));continue;}
+ if(i.durability<100){const wood=Math.max(1,Math.ceil(d.wood*(100-i.durability)/200)),stone=Math.max(1,Math.ceil(d.stone*(100-i.durability)/200));btn(p,'Réparer · '+wood+' bois / '+stone+' pierre',()=>equipmentAction({action:'repair',itemId:i.id,personId:smithSelect.value}),!!active||!smiths.length||!village.workshop?.hasAtelier);}
  if(i.durability<=0)continue;
  add(p,'small','Disponible dans les fiches des habitants.');
  if(['weapon','shield','armor'].includes(d.slot)&&i.kind!=='bow')btn(p,'Affecter à la garnison',()=>equipmentAction({action:'garrison',itemId:i.id}));
@@ -8117,7 +8127,7 @@ async function loadVillage(){
   const onExploration=activeExpeditions().some(e=>String(e.person_id)===String(p.id));
   const onCaravan=caravanActiveCouriers().includes(String(p.id));
   const job=document.createElement('select');
-  job.disabled=p.age<16||inTraining||Boolean(currentSite)||onScout||onExploration||onCaravan||(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id))||String(village.workshop?.active?.scholar_id??'')===String(p.id);
+  job.disabled=(village.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||p.age<16||inTraining||Boolean(currentSite)||onScout||onExploration||onCaravan||(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id))||String(village.workshop?.active?.scholar_id??'')===String(p.id);
   if(currentSite)job.title='En chantier : changement de métier disponible après les travaux';
   else if(onScout)job.title='En repérage : changement de métier disponible au retour';
   else if(onExploration)job.title='En expédition : changement de métier disponible au retour';
@@ -8300,6 +8310,7 @@ async function loadVillage(){
    row.append(family);
   }
   const care=document.createElement('small');care.className='citizen-care';care.textContent=citizenCareStatus(p)||'Soins individuels : prochain cycle de besoins';row.append(care);
+  if(p.job==='forgeron'){const forgeButton=document.createElement('button');forgeButton.type='button';forgeButton.textContent='⚒️ Ouvrir la forge';forgeButton.onclick=()=>openResearchFacility('work');row.append(forgeButton);}
   row.append(citizenEquipmentSection(p),changeJob,changeHome);
   // Une fiche compacte par défaut : déployer seulement le citoyen que l'on souhaite gérer.
   const body=document.createElement('div');body.className='citizen-card-body';

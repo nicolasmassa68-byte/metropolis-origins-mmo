@@ -3050,7 +3050,7 @@ function animateCaravans(){
  }
 }
 
-function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);scene.add(new THREE.AmbientLight(0xe4eeed,.46));const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();
+function setup3d(){if(renderer)return;const cv=$('canvas');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;scene=new THREE.Scene();scene.background=new THREE.Color(0xa6bfc2);scene.fog=new THREE.FogExp2(0x536d57,.0045);camera=new THREE.PerspectiveCamera(44,1,.1,135);raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();const skyLight=new THREE.HemisphereLight(0xffeed5,0x455744,1.75);scene.add(skyLight);const ambientLight=new THREE.AmbientLight(0xe4eeed,.46);scene.add(ambientLight);const sun=new THREE.DirectionalLight(0xffd6a4,2.4);sun.position.set(-22,40,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=1;sun.shadow.camera.far=90;sun.shadow.bias=-.0015;scene.add(sun);graphicsSun=sun;graphicsSky=skyLight;sun.shadow.normalBias=.018;applyGraphics();
 scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THREE.Group();scene.add(worldGroup);startGlbLoading();startCitizenLoading();loadEnvironmentModels();const resize=()=>{const r=$('viewport').getBoundingClientRect();const w=Math.max(r.width,100),h=Math.max(r.height,180);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe($('viewport'));resize();updateCam();let lastSceneFrame=0;(function animate(now=performance.now()){requestAnimationFrame(animate);
    if(document.hidden||$('game').hidden)return;
    const overlayOpen=Boolean($('overview')&&!$('overview').hidden)||Boolean(document.querySelector('#game .bottom .panel.active'));
@@ -3059,16 +3059,16 @@ scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THR
    // Use the same server-synchronized world clock as the tribe HUD.
    // Keep the map readable at night while giving dawn, daylight and night distinct moods.
    const minuteOfDay=worldMinutesSinceSync()??(Date.now()/1800000*1440%1440);
-   const hour=minuteOfDay/60;
+   const hour=((minuteOfDay%1440)+1440)%1440/60;
    const smooth=(x)=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
    const daylight=smooth((hour-4.8)/2.5)*(1-smooth((hour-17.8)/2.8));
    const phase=minuteOfDay/1440;
    const hourAngle=phase*2*Math.PI-Math.PI/2;
    sun.position.set(anchor.x-20+Math.cos(hourAngle)*15,18+daylight*34,anchor.z+16+Math.sin(hourAngle)*12);
    sun.target.position.set(anchor.x,0,anchor.z);sun.target.updateMatrixWorld();
-   sun.intensity=1.05+daylight*1.95;skyLight.intensity=1.18+daylight*.82;
-   sun.color.setHSL(.105+daylight*.025,.24+daylight*.24,.72);
-   scene.background.setRGB(.19+daylight*.15,.27+daylight*.16,.23+daylight*.15);
+   sun.intensity=.22+daylight*2.78;skyLight.intensity=.48+daylight*1.52;ambientLight.intensity=.16+daylight*.30;
+   sun.color.setHSL(.61-daylight*.48,.30+daylight*.18,.72);skyLight.color.setHSL(.61-daylight*.49,.26+daylight*.12,.72+daylight*.24);
+   scene.background.setRGB(.045+daylight*.295,.065+daylight*.365,.105+daylight*.275);
    scene.fog.color.copy(scene.background);
    animateVillagers();animateAnimals();animateCaravans();if(graphicsTick++%2===0)animateEnvironment(performance.now()/1000);renderer.render(scene,camera)})();let gestureStart=null,gestureRotated=false,lastTapAt=0;
  // V53.2 : déplacer la carte au doigt sans pivoter autour du QG.
@@ -3663,7 +3663,8 @@ function citizenYieldEfficiency(person){
 function citizenRoutineName(person,phase=citizenDayFraction()){
  const mission=citizenBusyActivity(person);
  if(mission)return mission.label;
- if(phase<.19||phase>=.9)return person.home_building_id?'💤 Dort dans son logement':'🌙 Se repose sans logement';
+ if(phase<.25||phase>=.875)return person.home_building_id?'💤 Dort dans son logement':'🌙 Se repose sans logement';
+ if(phase>=.79&&phase<.875)return person.home_building_id?'🚶 Rentre dans sa hutte':'🌙 Cherche un lieu de repos';
  const need=citizenNeedDecision(person);
  if(need.kind==='training')return need.label;
  if(need.kind!=='normal'){
@@ -4008,7 +4009,7 @@ function spawnVillagers(){
   'savant':['work','chief'],'érudit des flammes':['work','chief'],
   'herboriste féerique':['gather','farm'],'éleveur':['pen'],
   'pêcheur':['port'],'pêcheur des marais':['port','gather'],'pêcheur des récifs':['port','gather'],'porteur d’eau':['reservoir'],
-  'explorateur':['guard','chief']
+  'explorateur':['guard','chief'],'forgeron':['work','chief']
  };
  npcGroup=new THREE.Group();worldGroup.add(npcGroup);
  const race=raceIds.includes(village.race)?village.race:'human';
@@ -4025,7 +4026,8 @@ function spawnVillagers(){
   const variant=visualCitizenVariant(person);
   if(race!=='dwarf'||blender3DPreview)ensureCitizenModel(race,variant);
   const trained=Boolean(person.training_until_day&&person.training_until_day>village.world.day);
-  const home=myBuildings.find(b=>String(b.id)===String(person.home_building_id))||center;
+  const assignedHome=myBuildings.find(b=>b.kind==='hut'&&String(b.id)===String(person.home_building_id));
+  const home=assignedHome||center;
   const candidates=myBuildings.filter(b=>(trained?['work','chief']:(child?['chief','hut','farm']:targets[person.job]||['chief','gather'])).includes(b.kind));
   let destination=candidates[i%Math.max(1,candidates.length)]||center;
   // Les bâtisseurs et travailleurs en mission locale se rendent à leur vraie parcelle.
@@ -4129,7 +4131,7 @@ function spawnVillagers(){
   model.userData.citizenRace=race;model.userData.citizenVariant=variant;
   npcGroup.add(model);
   const now=performance.now()/1000;
-  npcs.push({id:String(person.id),person,model,home:workRoute[0],goal:workRoute[workRoute.length-1],
+  npcs.push({id:String(person.id),person,model,hasHome:Boolean(assignedHome),home:workRoute[0],goal:workRoute[workRoute.length-1],
    workRoute,socialRoute,needRoute,patrols,needKind:need.kind,training:trained,child,busy:Boolean(mission),phase:(i*1.73)%6.28,
    last:now,mixer,actions,currentClip:'Idle',prev:null});
  }
@@ -4162,11 +4164,12 @@ function animateVillagers(){
    return citizenRouteAt(points,back?1-position:position);
   }
   // Les habitants se reposent près de leur logement pendant la nuit.
-  const asleep=dayPart<.19||dayPart>=.90;
+  const asleep=dayPart<.25||dayPart>=.875;
   // Sur la carte extérieure, le repos se représente debout près du logement.
   n.model.visible=true;
   const needsAttention=n.needKind==='rest'||n.needKind==='food'||n.needKind==='water';
-  if(asleep){point=n.home}
+  if(n.busy){point={...n.goal};clip='Work';}
+  else if(asleep){point=n.home;clip='Sleep';if(n.hasHome){n.model.visible=false;n.last=now;n.prev=null;continue;}}
   else if(needsAttention){
    if(n.needKind==='rest'){
     // Repos : le citoyen reste à proximité de son propre logement.
@@ -4176,7 +4179,7 @@ function animateVillagers(){
    }else if(dayPart<.79){
     point=citizenRouteAt(n.needRoute,1);clip='Idle';
    }else{
-    point=travel(n.needRoute,.79,.90,true);
+    point=travel(n.needRoute,.79,.875,true);
    }
   }
   else if(dayPart<.28){point=n.home;clip='Idle'}
@@ -4198,17 +4201,13 @@ function animateVillagers(){
    }
   }else if(dayPart<.79){
    point=travel(fairy&&roaming?n.socialRoute:n.workRoute,.69,.79,true);
-  }else if(dayPart<.835){
-   point=travel(n.socialRoute,.79,.835);
-  }else if(dayPart<.855){
-   point=citizenRouteAt(n.socialRoute,1);clip='Idle';
   }else{
-   point=travel(n.socialRoute,.855,.90,true);
+   point=n.home;clip='Idle';
   }
   // Pour les missions locales ou la formation, conserver la cohérence avec les affectations serveur.
   const studying=n.training&&dayPart>=.38&&dayPart<.69;
   if(studying)clip='Idle';
-  if(fairy&&clip!=='Walk'&&!studying){
+  if(fairy&&clip!=='Walk'&&!studying&&!asleep&&!n.busy){
    const patrol=n.patrols.get(point.x+','+point.z);
    if(patrol&&patrol.length>.001){
     const duration=patrol.length/(asleep?.52:.81),pause=clip==='Work'?4:asleep?2:1;

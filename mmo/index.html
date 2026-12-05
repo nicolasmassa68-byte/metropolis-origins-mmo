@@ -2235,7 +2235,7 @@ if(!factions.length)line('Explore la carte pour découvrir les factions indépen
 }
 let territoryData=null,territorySelected=null,territoryBusy=false;
 async function loadTerritories(){try{territoryData=await call('/api/territories');renderTerritories();}catch(e){$('territoryStatus').textContent='⚠️ '+e.message;}}
-async function territoryAction(action,body={}){if(territoryBusy)return;territoryBusy=true;try{const r=await call('/api/territories/action','POST',{action,...body});$('territoryStatus').textContent=r.message;await loadTerritories();await loadVillage();}catch(e){$('territoryStatus').textContent='⚠️ '+e.message;}finally{territoryBusy=false;}}
+async function territoryAction(action,body={}){if(territoryBusy)return;territoryBusy=true;try{const r=await call('/api/territories/action','POST',{action,...body});$('territoryStatus').textContent=r.message;await loadTerritories();await loadVillage();if(chunk)await chunkAt(focus.cx,focus.cy,{keepWorld:true});}catch(e){$('territoryStatus').textContent='⚠️ '+e.message;}finally{territoryBusy=false;}}
 function territoryButton(root,label,action,body,disabled=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.onclick=()=>territoryAction(action,body);root.append(b);}
 function renderTerritories(){
  const d=territoryData;if(!d)return;$('territorySummary').textContent='Secteurs revendiqués : '+d.owned+' / '+d.limit+' · '+d.sectors.length+' secteurs explorés';
@@ -2517,13 +2517,14 @@ $('barterConfirm').onclick=async()=>{
  finally{barterBusy=false;renderBarter()}
 };
 let marketData={offers:[],mine:[]},marketTab='browse',marketLoading=false,marketBusy=false,marketOwner=null;
-const marketNames={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:'💧 Eau',knowledge:'📚 Savoir'};
+const marketNames={wood:'🪵 Bois',stone:'🪨 Pierre',food:'🍎 Nourriture',water:'💧 Eau',knowledge:'📚 Savoir',iron:'⛓️ Fer',gold:'🟡 Or',crystal:'💎 Cristal arcanique',amber:'🟠 Ambre',salt:'🧂 Sel rare',pearl:'🦪 Perles',obsidian:'🪨 Obsidienne'};
+for(const id of ['marketGive','marketWant','marketFilter','marketPayFilter']){const el=$(id);for(const [k,v] of Object.entries(marketNames))if(![...el.options].some(o=>o.value===k))el.add(new Option(v,k));}
 function marketLabel(k,n){return n+' '+(marketNames[k]||k);}
 function setMarketTab(tab){marketTab=tab;for(const [key,id] of [['browse','marketBrowse'],['post','marketPost'],['mine','marketMine']])$(id).hidden=key!==tab;document.querySelectorAll('[data-market-tab]').forEach(b=>b.classList.toggle('active',b.dataset.marketTab===tab));renderMarket();}
 async function loadMarket(){if(!player||marketLoading)return;const owner=String(player.id);if(marketOwner!==owner){marketData={offers:[],mine:[]};marketOwner=owner;renderMarket();}marketLoading=true;try{const data=await call('/api/market');if(String(player?.id)!==owner)return;marketData=data;renderMarket();}catch(e){if(String(player?.id)===owner)$('marketOffers').textContent='Marché indisponible : '+e.message;}finally{marketLoading=false;}}
 async function marketAction(action,body){if(marketBusy)return;marketBusy=true;renderMarket();try{const result=await call('/api/market/'+action,'POST',body);status(result.message);await refresh(false,true);await loadMarket();}catch(e){status('⚠️ '+e.message);await loadMarket();}finally{marketBusy=false;renderMarket();}}
 function renderMarket(){if(!$('marketOffers'))return;
- const root=$('marketOffers'),history=$('marketHistory'),stock=village?.resources||{};root.replaceChildren();history.replaceChildren();
+ const root=$('marketOffers'),history=$('marketHistory'),stock={...(village?.resources||{}),...Object.fromEntries((marketData.rare||[]).map(r=>[r.kind,Number(r.quantity)]))};root.replaceChildren();history.replaceChildren();
  const filter=$('marketFilter').value,pay=$('marketPayFilter').value,sort=$('marketSort').value;
  const offers=(marketData.offers||[]).filter(o=>(!filter||o.offered_kind===filter)&&(!pay||o.requested_kind===pay));
  if(sort==='unit')offers.sort((a,b)=>a.offered_kind.localeCompare(b.offered_kind)||a.requested_kind.localeCompare(b.requested_kind)||a.requested_amount/a.offered_amount-b.requested_amount/b.offered_amount);
@@ -5187,6 +5188,28 @@ function milFaction(f){
  }else for(let i=0;i<Math.min(5,Math.max(1,Number(f.strength)));i++){const soldier=milFigure(0x9a4839,true);soldier.position.set((i%3-1)*.24,0,Math.floor(i/3)*.25-.13);g.add(soldier);}
  addCompactBuildingLabel(g,f.kind==='city'?f.name+' · '+f.specialty:'Barbares · '+f.strength);return g;
 }
+function drawTerritoryBorders(terrain,discovered){
+ const owned=new Map((chunk.territories||[]).map(t=>[t.sx+','+t.sy,String(t.owner_id)])),ox=Math.round(chunk.cx*32),oy=Math.round(chunk.cy*32);
+ const lines=[[],[]],fills=[[],[]];const color=[0x63c98a,0xe68870];
+ const point=(x,y)=>[x-16,terrain.pathSurface(x,y)+.045,y-16];
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+ const wx=ox+x,wy=oy+y;if(!discovered.has(wx+','+wy))continue;
+ const owner=owned.get(Math.floor(wx/8)+','+Math.floor(wy/8));if(!owner)continue;const i=owner===String(player.id)?0:1;
+ const a=point(x,y),b=point(x+1,y),c=point(x+1,y+1),d=point(x,y+1);fills[i].push(...a,...b,...c,...a,...c,...d);
+ for(const [dx,dy,p,q] of [[-1,0,a,d],[1,0,b,c],[0,-1,a,b],[0,1,d,c]]){
+ const nx=wx+dx,ny=wy+dy;const other=owned.get(Math.floor(nx/8)+','+Math.floor(ny/8));if(owner!==other)lines[i].push(...p,...q);
+ }
+ }
+ for(let i=0;i<2;i++){
+ if(fills[i].length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(fills[i],3));const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:color[i],transparent:true,opacity:.13,depthWrite:false,side:THREE.DoubleSide}));worldGroup.add(mesh);landscapeVisuals.push(mesh);}
+ if(lines[i].length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(lines[i],3));const mesh=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:color[i],transparent:true,opacity:.95,depthWrite:false}));worldGroup.add(mesh);landscapeVisuals.push(mesh);}
+ }
+ for(const dep of chunk.deposits||[]){const x=dep.x-ox+.5,y=dep.y-oy+.5;if(x<0||y<0||x>=32||y>=32)continue;const g=new THREE.Group();g.position.set(x-16,terrain.pathSurface(x,y)+.16,y-16);worldGroup.add(g);
+ const tint=({iron:0x9ca9ad,gold:0xe9bf48,crystal:0x9e8cff,amber:0xe59a3d,salt:0xf0f0df,pearl:0xc2e6ef,obsidian:0x51436c})[dep.kind]||0xe6c767;
+ for(let j=0;j<3;j++){const geo=new THREE.OctahedronGeometry(.15+j*.025,0),m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:tint,emissive:tint,emissiveIntensity:.18,roughness:.45}));m.position.set((j-1)*.19,.12+(j%2)*.12,0);m.rotation.z=(j-1)*.3;g.add(m);landscapeVisuals.push(m);}
+ addCompactBuildingLabel(g,dep.icon+' '+dep.name);
+ }
+}
 function drawMilitaryWorld(terrain,discovered){
  milActors.length=0;const next=new Map();
  for(const f of chunk.factions||[]){const lx=f.x-chunk.cx*32,ly=f.y-chunk.cy*32;if(lx<0||lx>=32||ly<0||ly>=32||!discovered.has(f.x+','+f.y))continue;
@@ -5664,6 +5687,7 @@ addMesh(yard,cylinder,material(0x6e4d31),-.85,.14,.9,.10,.3,.10);
 }}
 addVillagePaths();
 drawMilitaryWorld(terrain,discovered);
+drawTerritoryBorders(terrain,discovered);
 // Pirogues visibles près du port du joueur (indication visuelle ; trajet maritime simulé côté serveur).
 if(village?.resources?.boats>0){const p=chunk.buildings.find(b=>b.kind==='port'&&String(b.player_id)===String(player.id));if(p){const bx=p.x-chunk.cx*32-15.5,bz=p.y-chunk.cy*32-15.5;for(let n=0;n<Math.min(3,Number(village.resources.boats));n++){const boat=new THREE.Group();boat.position.set(bx+.45+n*.32,.39,bz+1.05+n*.19);worldGroup.add(boat);
  if(blender3DPreview&&(player.race==='fairy'||hasFactionBuildingLevels('port',player.race))){

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RACIAL_TECHS,racialCatalog,canResearchRacial,applyRacialBonuses} from '../racial-techs.js';
-const races=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad','mermaid','centaur','naga','penguin','golem','ant'];
+const races=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad','mermaid','centaur','naga','penguin','golem','ant','myconid'];
 const fresh=()=>({storageCaps:{wood:160,stone:120,food:100,knowledge:80,water:144},storageCap:160,workerBonus:{},dailyHealth:0,dailyEnergy:0,cropYieldBonus:0});
-test('225 unique racial technologies, 15 per people and 3 branches of 5 levels',()=>{
- assert.equal(RACIAL_TECHS.length,225);
- assert.equal(new Set(RACIAL_TECHS.map(t=>t.id)).size,225);
+test('240 unique racial technologies, 15 per people and 3 branches of 5 levels',()=>{
+ assert.equal(RACIAL_TECHS.length,240);
+ assert.equal(new Set(RACIAL_TECHS.map(t=>t.id)).size,240);
  for(const race of races){const list=racialCatalog(RACIAL_TECHS,race);assert.equal(list.length,15);assert.equal(new Set(list.map(t=>t.branch)).size,3);
   for(let tier=1;tier<=5;tier++)assert.equal(list.filter(t=>t.tier===tier).length,3);
   for(const t of list){assert.ok(t.id.length<=40);assert.ok(t.requires.filter(x=>x.startsWith('racial_')).every(id=>list.some(p=>p.id===id&&p.tier<t.tier)));}}

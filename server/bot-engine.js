@@ -1,6 +1,6 @@
 import {tradeDecision,chooseTrade,rankShortages} from './bot-policy.js';
 // Live autonomous tribes; all gameplay actions use authenticated public routes.
-export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races,names,arrivalNames,terrain,raceTerrainAllowed,waterSourceInfo,costs,crops,season,port,secret}){
+export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races,names,arrivalNames,terrain,raceTerrainAllowed,waterSourceInfo,costs,crops,myconidCrops,season,port,secret}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bots(player_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE,race TEXT NOT NULL,slot INTEGER NOT NULL,profile TEXT NOT NULL,token TEXT NOT NULL,created_day INTEGER NOT NULL,last_tick TIMESTAMPTZ,last_action TEXT,last_error TEXT,UNIQUE(race,slot))`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_metrics(player_id BIGINT REFERENCES origins_bots(player_id) ON DELETE CASCADE,day INTEGER,population INTEGER,wood INTEGER,stone INTEGER,food INTEGER,water INTEGER,knowledge INTEGER,buildings INTEGER,technologies INTEGER,discovered INTEGER,average_health REAL,PRIMARY KEY(player_id,day))`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled BOOLEAN NOT NULL DEFAULT TRUE,per_race INTEGER NOT NULL DEFAULT 2 CHECK(per_race BETWEEN 0 AND 10))`);
@@ -10,7 +10,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
  let running=false,cursor=0;
  const tradeKeys=['wood','stone','food','knowledge'];
  const settings=async()=> (await pool.query('SELECT enabled,per_race FROM origins_bot_settings WHERE id=1')).rows[0];
- const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr']};
+ const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr'],myconid:['Myco','Spora']};
  async function seed(cfg){
   const existing=(await pool.query('SELECT race,slot FROM origins_bots')).rows;const keys=new Set(existing.map(r=>r.race+':'+r.slot));
   // One new tribe per pass keeps startup and database load bounded.
@@ -47,7 +47,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    if(v.strangers?.length&&p.length<30&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
    const incoming=(v.caravansIncoming||[]).find(c=>c.status==='awaiting'||(c.status==='travel'&&Date.parse(c.started_at)+Number(c.outward_ms)<=Date.now()));
    if(incoming){const decision=tradeDecision(incoming,r,caps,p.length,forecasts);if(await attempt('commerce '+decision,'/api/caravans/decide',{id:Number(incoming.id),decision}))return;}
-   for(const farm of v.farmPlots||[]){const body={buildingId:Number(farm.building_id),slot:Number(farm.slot||1)},crop=crops[farm.crop];if(crop&&Number(farm.progress)>=crop.days&&await attempt('récolte agricole','/api/farms/harvest',body))return;if(crop&&Number(farm.watered_day)!==worldDay()&&await attempt('arrosage','/api/farms/water',body))return;if(!farm.crop&&Number(r.food)>p.length*4){const choice=Object.entries(crops).filter(([,c])=>c.seasons.includes(season())).sort((a,b)=>b[1].yield/b[1].days-a[1].yield/a[1].days)[0];if(choice&&await attempt('semis '+choice[0],'/api/farms/plant',{...body,crop:choice[0]}))return;}}
+   for(const farm of v.farmPlots||[]){const availableCrops=bot.race==='myconid'?myconidCrops:crops;const body={buildingId:Number(farm.building_id),slot:Number(farm.slot||1)},crop=availableCrops[farm.crop];if(crop&&Number(farm.progress)>=crop.days&&await attempt('récolte agricole','/api/farms/harvest',body))return;if(crop&&Number(farm.watered_day)!==worldDay()&&await attempt('arrosage','/api/farms/water',body))return;if(!farm.crop&&Number(r.food)>p.length*4){const choice=Object.entries(availableCrops).filter(([,c])=>c.seasons.includes(season())).sort((a,b)=>b[1].yield/b[1].days-a[1].yield/a[1].days)[0];if(choice&&await attempt('semis '+choice[0],'/api/farms/plant',{...body,crop:choice[0]}))return;}}
    if(!free.length)return;
    for(const shortage of rankShortages(r,caps,p.length,forecasts)){if(shortage.urgent&&await harvest(shortage.kind,available(({food:'cueilleur',water:'porteur d’eau',wood:'bûcheron',stone:'tailleur de pierre'})[shortage.kind])))return;}
    if(Number(r.food)<Math.max(14,p.length*3)&&await harvest('food',available('cueilleur')))return;

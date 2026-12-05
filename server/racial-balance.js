@@ -1,4 +1,5 @@
 export const RACIAL_BALANCE=Object.freeze({
+ myconid:[[55,65,60],{crop:1.25,waterNeed:1.25,stone:.8}],
   "human": [
     [
       50,

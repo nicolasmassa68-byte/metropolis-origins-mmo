@@ -77,7 +77,7 @@ const fairyPenFootprint=[6,4];
 const UPGRADE_BUILDINGS=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
-const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65]};
+const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65],myconid:[2.85,2.65]};
 const FOOTPRINTS=Object.freeze({
  human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
  dwarf:{chief:[3.10,3.42],hut:[2.54,3.14],store:[2.39,2.22],work:[2.39,2.19],guard:[2.21,2.21],pen:[2.31,2.31],fire:[1.87,1.66],port:[2.09,2.72],palisade:[2.55,.63],farm:[2.04,1.94],gather:[2.02,1.52]},
@@ -92,6 +92,7 @@ const FOOTPRINTS=Object.freeze({
  penguin:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  golem:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  ant:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
+ myconid:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  troll:{chief:[3.31,3.19],hut:[2.72,2.59],store:[2.48,2.33],work:[2.70,2.54],guard:[2.26,2.13],pen:[2.70,2.46],fire:[1.96,1.88],port:[2.53,2.56],palisade:[2.76,.70],farm:[2.38,2.16],gather:[2.30,2.13]},
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:fairyPenFootprint,fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
@@ -144,6 +145,7 @@ function worldClock(){
 }
 const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur'];
 const CULTURES=Object.freeze({
+ myconid:{label:'Myconides',specialty:'cultivateur de spores',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'},
 naga:{"label":"Nagas","specialty":"chercheur de gemmes","resource":"stone","specialtyOutput":3,"passiveJob":"tailleur de pierre","passiveResource":"stone"},penguin:{"label":"Hommes-pingouins","specialty":"pêcheur polaire","resource":"food","specialtyOutput":3,"passiveJob":"pêcheur","passiveResource":"food"},golem:{"label":"Golems","specialty":"sculpteur runique","resource":"knowledge","specialtyOutput":3,"passiveJob":"savant","passiveResource":"knowledge"},ant:{"label":"Hommes-fourmis","specialty":"ouvrière nourricière","resource":"food","specialtyOutput":3,"passiveJob":"cueilleur","passiveResource":"food"},
 
  human:{label:'Humains',specialty:'artisan polyvalent',resource:'wood',specialtyOutput:2,passiveJob:'cueilleur',passiveResource:'food'},
@@ -329,6 +331,12 @@ const BASIC_CROPS=Object.freeze({
  potato:{name:'Pommes de terre',icon:'🥔',seasons:['Printemps','Été','Automne'],days:4,seedCost:3,yield:23},
  cabbage:{name:'Choux',icon:'🥬',seasons:['Automne','Hiver'],days:3,seedCost:2,yield:15}
 });
+const MYCONID_CROPS=Object.freeze({
+ ...BASIC_CROPS,
+ oyster:{name:'Pleurotes',icon:'🍄',seasons:['Printemps','Automne','Hiver'],days:3,seedCost:3,yield:18},
+ glowcap:{name:'Champignons-lanternes',icon:'🍄',seasons:['Printemps','Été','Automne'],days:4,seedCost:4,yield:25},
+ morel:{name:'Morilles',icon:'🍄',seasons:['Printemps','Automne'],days:2,seedCost:3,yield:12}
+});
 const FAIRY_CROPS=Object.freeze({
  ...BASIC_CROPS,
  lettuce:{name:'Laitue',icon:'🥬',seasons:['Printemps','Automne'],days:2,seedCost:2,yield:10},
@@ -348,7 +356,7 @@ const FAIRY_CROPS=Object.freeze({
  peach:{name:'Pêche',icon:'🍑',seasons:['Printemps','Été'],days:4,seedCost:3,yield:24},
  grape:{name:'Raisin',icon:'🍇',seasons:['Été','Automne'],days:4,seedCost:3,yield:24}
 });
-const CROPS=FAIRY_CROPS;
+const CROPS=Object.freeze({...FAIRY_CROPS,...MYCONID_CROPS});
 const farmSlotCount=(race,level)=>race==='fairy'?Math.max(1,Math.min(5,Math.trunc(Number(level))||1)):1;
 const validFarmSlot=slot=>Number.isSafeInteger(slot)&&slot>=1&&slot<=5;
 const seasonOfDay=day=>seasons[Math.floor((Math.max(1,day)-1)/30)%4];
@@ -436,7 +444,7 @@ function vitalSourceInfo(x,y,race){
  return {...source,type:'coral',label:'Récif de corail',saltwater:false,shore:true,woodCost:0,yield:15};
 }
 function raceTerrainAllowed(race,x,y){return (terrain(x,y)==='water')===aquaticRace(race)}
-const SPAWN_BIOMES={human:['grass'],dwarf:['highland','rock'],elf:['forest','rainforest'],dragon:['rock','highland'],orc:['drygrass','grass'],fairy:['enchanted'],troll:['marsh','highland'],tree:['forest','rainforest'],toad:['marsh'],mermaid:['water'],centaur:['grass','drygrass'],naga:['desert','drygrass'],penguin:['tundra','snowrock'],golem:['highland','rock'],ant:['grass','drygrass','forest']};
+const SPAWN_BIOMES={human:['grass'],dwarf:['highland','rock'],elf:['forest','rainforest'],dragon:['rock','highland'],orc:['drygrass','grass'],fairy:['enchanted'],troll:['marsh','highland'],tree:['forest','rainforest'],toad:['marsh'],mermaid:['water'],centaur:['grass','drygrass'],naga:['desert','drygrass'],penguin:['tundra','snowrock'],golem:['highland','rock'],ant:['grass','drygrass','forest'],myconid:['rainforest','marsh','enchanted']};
 function preferredRaceBiome(race,x,y){return (SPAWN_BIOMES[race]||SPAWN_BIOMES.human).includes(biome(x,y))}
 function spawnCandidate(count,i,race){
  const salt=Object.keys(SPAWN_BIOMES).indexOf(race)+1;
@@ -523,7 +531,7 @@ function elevation(x,y){
  const h=Math.sin(x*.051+y*.023)*.44+Math.cos(y*.071-x*.015)*.34+Math.sin(x*.009-y*.013)*.55+(['highland','snowrock'].includes(b)?.9:0);
   return Math.round(Math.max(0,Math.min(3,1.2+h))*10)/10;
 }
-const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre',toad:'Hommes-crapauds',mermaid:'Sirènes',centaur:'Centaures',naga:"Nagas",penguin:"Hommes-pingouins",golem:"Golems",ant:"Hommes-fourmis"});
+const RACES=Object.freeze({human:'Humains',dwarf:'Nains',elf:'Elfes',dragon:'Draconiens',orc:'Orcs',fairy:'Fées',troll:'Trolls',tree:'Peuple-arbre',toad:'Hommes-crapauds',mermaid:'Sirènes',centaur:'Centaures',naga:"Nagas",penguin:"Hommes-pingouins",golem:"Golems",ant:"Hommes-fourmis",myconid:"Myconides"});
 async function init(){
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_players (
     id BIGSERIAL PRIMARY KEY, name VARCHAR(25) NOT NULL, token_hash CHAR(64) UNIQUE NOT NULL,
@@ -1579,7 +1587,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:111,release:'111.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:112,release:'112.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
   const client=await pool.connect();
   try{
@@ -1815,6 +1823,7 @@ const WILDLIFE_BY_BIOME=Object.freeze({
 });
 
 const RACIAL_NAMES={
+ myconid:{"M":["Mykor","Sporen","Fongar","Mucor","Hyphon","Bolet","Lichen","Tramor","Myrkel","Cordyl","Rhizon","Velor"],"F":["Mycélia","Spora","Luméa","Fongia","Mucéa","Hypha","Boleta","Lichéna","Traméa","Myrka","Rhiza","Vélia"]},
  tree:{M:['Aulne','Cèdre','Hêtre','Orme','Sureau','Sycomore','Tilleul','Yves'],F:['Aubépine','Bruyère','Églantine','Fougère','Iris','Prunelle','Sauge','Viorne']},
  naga:{"M":["Sethar","Nashir","Zahak","Rashan","Kheton","Ssarok","Azir","Nekhar"],"F":["Nashara","Sethira","Zahira","Ssyra","Khetra","Azara","Nefira","Rashia"]},penguin:{"M":["Nanu","Piko","Kimo","Taku","Noro","Siku","Ivalo","Pakku"],"F":["Nuna","Pika","Kima","Tala","Nora","Sika","Ivala","Pakka"]},golem:{"M":["Basalt","Granit","Rhun","Obsid","Karn","Dolmen","Orik","Quartz"],"F":["Mica","Opale","Jaspa","Runa","Agate","Onyxa","Silexa","Grena"]},ant:{"M":["Formik","Myrak","Kitar","Tarak","Zarik","Myrkon","Tikran","Chitin"],"F":["Formia","Myria","Kitara","Taria","Zaria","Myrka","Tikra","Chitia"]},
  mermaid:{"M":["Nérian","Kaïros","Thalor","Océon","Maréos","Néris","Aqual","Coralin"],"F":["Néréa","Ondine","Maréa","Thalassa","Coralia","Naïa","Océane","Sélénia"]},
@@ -3633,8 +3642,8 @@ app.post('/api/farms/plant',auth,throttle('farm-plant',30,60*1000),async(req,res
   const player=(await client.query('SELECT id,food,race FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
   const plot=await lockedFarm(client,player.id,buildingId,slot);
   if(plot.crop)throw Object.assign(Error('Ce champ possède déjà une culture. Récolte ou arrache-la avant de replanter.'),{status:409});
-  if(player.race!=='fairy'&&!Object.hasOwn(BASIC_CROPS,crop))
-   throw Object.assign(Error('Cette culture est réservée aux fées'),{status:403});
+  if(!Object.hasOwn(player.race==='fairy'?FAIRY_CROPS:player.race==='myconid'?MYCONID_CROPS:BASIC_CROPS,crop))
+   throw Object.assign(Error('Cette culture est réservée à un autre peuple'),{status:403});
   const seedCost=CROPS[crop].seedCost;
   if(Number(player.food)<seedCost)throw Object.assign(Error('Réserves de nourriture insuffisantes pour les semences'),{status:409});
   await client.query('UPDATE origins_players SET food=food-$2 WHERE id=$1',[player.id,seedCost]);
@@ -3712,7 +3721,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:111,release:'111.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:112,release:'112.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -4786,5 +4795,5 @@ await init();
 await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});
-const botEngine=await installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,season,port:PORT,secret:internalBotSecret});
+const botEngine=await installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,myconidCrops:MYCONID_CROPS,season,port:PORT,secret:internalBotSecret});
 app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();});

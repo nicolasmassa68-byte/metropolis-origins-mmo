@@ -1,6 +1,7 @@
 // Technologies culturelles : trois branches par peuple, cinq paliers par branche.
 // IDs stables, bonus additifs, aucun changement de schéma PostgreSQL.
 const PEOPLE = {
+ myconid:{"label":"Myconides","icon":"🍄","branches":[["Culture des spores","basketry","food",[["Sélection des spores","cultural",1],["Mycélium fertile","crop",2],["Greniers mycéliens","food",30],["Symbiose nourricière","gatherer",2],["Réseau des spores","cultural",2]]],["Forêt humide","pottery","wood",[["Rosée recueillie","water",30],["Collecteurs de brume","watercarrier",1],["Baumes fongiques","health",1],["Citernes vivantes","water",60],["Filaments hydriques","watercarrier",2]]],["Mémoire du mycélium","writing","stone",[["Racines sensibles","scholar",1],["Archives de spores","knowledge",25],["Repos symbiotique","energy",1],["Conscience des filaments","scholar",2],["Mémoire des âges","knowledge",50]]]]},
   "human": {
     "label": "Humains",
     "icon": "🧑",

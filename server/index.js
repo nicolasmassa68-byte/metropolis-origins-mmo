@@ -4105,7 +4105,9 @@ app.get('/api/chunk',auth,async(req,res)=>{
   const studied=(await pool.query(`SELECT x,y,last_day FROM origins_research_sites
     WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
     [req.player.id,x0,x0+31,y0,y0+31])).rows.filter(p=>visible.has(p.x+','+p.y));
-  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied});
+  const factions=(await pool.query('SELECT id,kind,name,specialty,x,y,strength FROM origins_factions WHERE strength>0 AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4',[x0,x0+31,y0,y0+31])).rows.filter(f=>visible.has(f.x+','+f.y));
+  const army=(await pool.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[req.player.id])).rows[0]||{soldiers:0};
+  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied,factions,army});
 });
 // V58.23 : une recherche active par tribu ; prérequis, temps et coûts protégés par transaction.
 app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),async(req,res)=>{

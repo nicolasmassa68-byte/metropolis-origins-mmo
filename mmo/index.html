@@ -2469,12 +2469,13 @@ function codexOpen(category,key){
     const cacheKey='studio:'+race+':'+key+':'+shown;
     (async()=>{
      const dwarfArt=dwarfBuildingArt(key,race);
-     if(dwarfArt){image.onerror=()=>{image.onerror=null;image.src='./art/'+race+'-'+key+'-level-'+shown+'.png'};image.src=dwarfArt;return}
+     const factionModel=hasFactionBuildingLevels(key,race);
+     if(dwarfArt&&!(race==='myconid'&&factionModel)){image.onerror=()=>{image.onerror=null;image.src='./art/'+race+'-'+key+'-level-'+shown+'.png'};image.src=dwarfArt;return}
      const cached=realBuildPreview.renderCache.get(cacheKey);
      if(cached){image.src=cached;return}
      const id=race+'_'+key+'_level_'+shown;
-     let model=isNewPeople(race)?makeNewPeopleBuilding(key,shown,race):null;
-     for(const folder of (hasFactionBuildingLevels(key,race)?['./models/','./blender-staging/models/']:['./blender-staging/models/','./models/'])){
+     let model=isNewPeople(race)&&!factionModel?makeNewPeopleBuilding(key,shown,race):null;
+     for(const folder of (factionModel?['./models/','./blender-staging/models/']:['./blender-staging/models/','./models/'])){
       if(!image.isConnected)return;
       if(model)break;
       try{model=neolithicModels.has(id)?neolithicModels.get(id).clone(true):(await glbLoader.loadAsync(folder+id+'.glb')).scene;break}catch(e){}
@@ -2490,7 +2491,7 @@ function codexOpen(category,key){
       }catch(e){}finally{if(!realBuildPreview.busy)releaseConstructionPreviewRenderer()}
      }
      image.onerror=()=>{image.onerror=null;image.hidden=true;const note=document.createElement('p');note.textContent='Aperçu graphique du niveau '+shown+' indisponible.';frame.after(note)};
-     image.src='./art/'+race+'-'+key+'-level-'+shown+'.png';
+     image.src=dwarfArt||'./art/'+race+'-'+key+'-level-'+shown+'.png';
     })();
     const dots=document.createElement('div');dots.className='codex-level-dots';
     for(let n=1;n<=maxLevel;n++){const btn=document.createElement('button');btn.type='button';btn.textContent=n;btn.setAttribute('aria-pressed',String(n===level));btn.className='codex-level-dot';btn.onclick=()=>{level=n;render()};dots.append(btn)}body.append(dots);
@@ -4850,7 +4851,7 @@ const factionBuildingKinds=new Set(raceModelTypes.filter(kind=>kind!=='decor'));
 const factionFallbackParts=new WeakMap();
 function buildingVisualLevel(level){return Math.min(5,Math.max(1,Math.trunc(Number(level))||1))}
 function hasFactionBuildingLevels(kind,race){
- return (race==='dwarf'&&factionBuildingKinds.has(kind))||
+ return (['dwarf','myconid'].includes(race)&&factionBuildingKinds.has(kind))||
   (['dragon','orc','troll','tree','toad'].includes(race)&&(factionBuildingKinds.has(kind)||kind==='rabbit_trap'));
 }
 function usesFactionBuilding(kind,race){return blender3DPreview&&hasFactionBuildingLevels(kind,race)}
@@ -5032,7 +5033,7 @@ function animateBuildings(time){
 function attachBuildingClone(container,id,template){
  const model=template.clone(true);
  container.add(model);
- if(/^(fairy|dwarf|dragon|orc|troll|tree|toad)_boat_level_/.test(id))carriedBoats.set(container,model);
+ if(/^(fairy|dwarf|dragon|orc|troll|tree|toad|myconid)_boat_level_/.test(id))carriedBoats.set(container,model);
  if(id.startsWith('fairy_fire_level_')&&container.userData.fireActor)container.userData.fireActor.flame=model.getObjectByName('FairyHearthFlame');
  if(id.startsWith('fairy_reservoir_level_')){
   const water=model.getObjectByName('ReservoirWater');
@@ -5057,7 +5058,7 @@ function attachBuildingClone(container,id,template){
  mixer.setTime((performance.now()/1000+Math.abs(container.position.x*1.67+container.position.z*2.39))%duration);
 }
 function ensureBuildingModel(id){
- const [,factionRace,factionKind]=id?.match(/^(dwarf|dragon|orc|troll|tree|toad)_(.+)_level_[1-5]$/)||[];
+ const [,factionRace,factionKind]=id?.match(/^(dwarf|dragon|orc|troll|tree|toad|myconid)_(.+)_level_[1-5]$/)||[];
  const fairyHutLevel=id?.startsWith('fairy_hut_level_');
  const fairyChiefLevel=id?.startsWith('fairy_chief_level_');
  const fairyReservoirLevel=id?.startsWith('fairy_reservoir_level_');
@@ -5191,7 +5192,7 @@ function ensureBuildingModel(id){
  const failed=error=>{console.warn('Modèle GLB indisponible '+id,error);modelWaiters.delete(id)};
  if(factionKind){
   glbLoader.load('./models/'+id+'.glb',ready,undefined,error=>{
-   if(factionKind==='boat'||factionRace==='toad')failed(error);
+   if(factionKind==='boat'||['toad','myconid'].includes(factionRace))failed(error);
    else if(factionKind==='rabbit_trap')glbLoader.load('./models/rabbit_trap.glb',ready,undefined,failed);
    else{
     const legacy=(['troll','tree'].includes(factionRace)?'human':factionRace)+'_'+factionKind;
@@ -5802,11 +5803,17 @@ function structure(kind,x,y,z,own,race='human',level=1,rotation=0){
  g.rotation.y=(Number(rotation)||0)*Math.PI/180;
  if(kind==='smelter'){const rock=material(0x696660),brick=material(0x8c5841),metal=material(0x403b35);addMesh(g,cube,rock,0,.12,0,2,.24,2);const n=Math.min(5,Math.max(1,Number(level)||1));for(let i=0;i<n;i++){const x=(i%3-1)*.58,z=(Math.floor(i/3)-.3)*.65;addMesh(g,new THREE.CylinderGeometry(.24,.32,.78+i*.06,12),brick,x,.53+i*.03,z);addMesh(g,new THREE.SphereGeometry(.14,10,8),new THREE.MeshBasicMaterial({color:0xff9a32}),x,.38,z+.29);addMesh(g,new THREE.CylinderGeometry(.12,.17,.5,10),metal,x,1.12+i*.06,z);}return g;}
  if(kind==='barracks'){g.add(barracksModel(race,level));return g;}
- if(isNewPeople(race)){g.add(makeNewPeopleBuilding(kind,level,race));return g;}
  if(kind==='port'&&blender3DPreview&&(race==='fairy'||hasFactionBuildingLevels(kind,race))){
   const [dx,dz]=portWaterDirection(x,z);
   g.rotation.y-=Math.atan2(dz,dx);
   if(race==='fairy'){g.position.x+=dx*.31;g.position.z+=dz*.31;}
+ }
+ if(isNewPeople(race)){
+  if(usesFactionBuilding(kind,race)){
+   if(attachGlb(g,kind,race,level))return g;
+   g.userData.glbFallback=true;
+  }
+  g.add(makeNewPeopleBuilding(kind,level,race));return g;
  }
  if(race==='toad'){
   if(usesFactionBuilding(kind,race)){
@@ -10182,13 +10189,14 @@ window.MORaceShowcase=(race)=>{if(!Object.hasOwn(raceShowcasePalette,race))retur
 
 function constructionPreviewModel(kind,race){
  if(kind==='barracks')return Promise.resolve(barracksModel(race,1));
- if(isNewPeople(race))return Promise.resolve(makeNewPeopleBuilding(kind,1,race));
  if(hasFactionBuildingLevels(kind,race)){
   return glbLoader.loadAsync('./models/'+race+'_'+kind+'_level_1.glb').then(gltf=>gltf.scene).catch(error=>{
    if(race==='toad')return makeToadBuilding(kind,1);
+   if(isNewPeople(race))return makeNewPeopleBuilding(kind,1,race);
    throw error;
   });
  }
+ if(isNewPeople(race))return Promise.resolve(makeNewPeopleBuilding(kind,1,race));
  if(race==='toad')return Promise.resolve(makeToadBuilding(kind,1));
  if(blender3DPreview&&race==='fairy'&&['hut','reservoir','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind)){
   const id='fairy_'+kind+'_level_1',template=neolithicModels.get(id);
@@ -10412,7 +10420,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=170').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=171').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

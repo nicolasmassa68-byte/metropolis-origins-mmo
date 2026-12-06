@@ -8020,6 +8020,7 @@ function updateBuildingNavigation(){
   if(!available&&$(panel)?.classList.contains('active')&&(panel!=='workshopPanel'||researchFacility==='work'))closePanels();
  }
 }
+window.addEventListener('mo:tutorial-api',e=>{const d=e.detail;if(!d||!['/api/tutorial','/api/tutorial/claim'].includes(d.path))return;d.accept();call(d.path,d.method,d.body).then(async v=>{if(d.method==='POST'){try{await loadVillage()}catch(err){console.warn('Tutorial refresh',err)}}d.resolve(v)}).catch(d.reject)});
 async function loadVillage(){
  const previousEvent=village?.eventLog?.[0]?.id;
  village=await call('/api/village');
@@ -10040,7 +10041,7 @@ if(token&&api)(async()=>{
  }
  if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}
 }},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
-</script><script src="start-tutorial.js?v=62.4" defer></script><script src="civilization-center.js?v=124" defer></script><script>
+</script><script src="start-tutorial.js?v=125" defer></script><script src="civilization-center.js?v=124" defer></script><script>
 (()=>{const el=id=>document.getElementById(id);
 function updateOverviewExtras(){
  if(!el('overview')||el('overview').hidden||el('game')?.hidden)return;

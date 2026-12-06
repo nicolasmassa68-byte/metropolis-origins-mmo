@@ -2899,7 +2899,12 @@ function tripView(trips){
  b.style.display='block';
 }
 let toastTimeout=null;function status(s){$('status').textContent=s;$('loginStatus').textContent=s;if(!$('game').hidden){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,1800)}}
+function collapseCitizenCards(){
+ document.querySelectorAll('#people details[open]').forEach(details=>{details.open=false;});
+ expandedCitizenIds.clear();
+}
 function closePanels(){
+ collapseCitizenCards();
  if($('mailPanel').classList.contains('active'))villageMail.close();
  document.querySelectorAll('.panel,[data-panel]').forEach(x=>x.classList.remove('active'));
  document.querySelectorAll('[data-panel][aria-expanded="true"]').forEach(button=>button.setAttribute('aria-expanded','false'));
@@ -2911,6 +2916,7 @@ function showPanel(id,keepOpen=false){
  if(id==='animalsPanel')$('enclosureFocus').hidden=true;
  const active=document.querySelector('.bottom .panel.active')?.id;
  if(!id||(active===id&&!keepOpen)){closePanels();return}
+ if(id!==active||familySection)collapseCitizenCards();
  if(active==='mailPanel' && id!==active)villageMail.close();
  document.querySelectorAll('.bottom .panel').forEach(e=>e.classList.toggle('active',e.id===id));
  document.querySelectorAll('[data-panel]').forEach(e=>{
@@ -8900,7 +8906,7 @@ function wmZoom(factor,px,py){const r=$('worldMapCanvas').getBoundingClientRect(
 function wmHome(){worldMapView.x=Number(player?.x??1024);worldMapView.y=Number(player?.y??1024);worldMapView.zoom=16;wmBounds();wmDraw();}
 function wmSelect(x,y){worldMapView.selected={x:wmClamp(Math.floor(x),0,2047),y:wmClamp(Math.floor(y),0,2047)};$('wmX').value=worldMapView.selected.x;$('wmY').value=worldMapView.selected.y;wmDraw();}
 $('worldMapClose').onclick=()=>{$('worldMapOverlay').hidden=true;worldMapView.pointers.clear();};
-$('worldMapOpen').onclick=async()=>{try{const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
+$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
 $('wmPlus').onclick=()=>wmZoom(1.5);$('wmMinus').onclick=()=>wmZoom(1/1.5);$('wmHome').onclick=wmHome;$('wmAll').onclick=()=>{worldMapView.zoom=1;worldMapView.x=worldMapView.y=1024;wmDraw();};
 $('wmLocate').onclick=()=>{const x=Number($('wmX').value),y=Number($('wmY').value);if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>2047||y>2047)return;worldMapView.x=x;worldMapView.y=y;worldMapView.zoom=Math.max(16,worldMapView.zoom);wmBounds();wmSelect(x,y);};
 $('wmGo').onclick=async()=>{const p=worldMapView.selected;if(!p)return;$('worldMapOverlay').hidden=true;try{await chunkAt(Math.floor(p.x/32),Math.floor(p.y/32),{recenter:true});anchor.set(p.x-focus.cx*32-15.5,.85,p.y-focus.cy*32-15.5);updateCam();}catch(e){status('⚠️ '+e.message)}};

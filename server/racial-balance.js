@@ -76,7 +76,7 @@ export const RACIAL_BALANCE=Object.freeze({
       60
     ],
     {
-      "crop": 1.3,
+      "crop": 1.15,
       "stone": 0.85
     }
   ],

@@ -2854,7 +2854,7 @@ async function syncVillage(id){
         if(match){
           await client.query(`INSERT INTO origins_animal_pregnancies(mother_id,player_id,father_id,family,conceived_day,due_day)
             VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(mother_id) DO NOTHING`,
-            [match.mother.id,id,match.father.id,family,today,today+gestation[family]]);
+            [match.mother.id,id,match.father.id,family,today,today+Math.max(1,Math.round(gestation[family]*racialFactor(player.race,'gestation')))]);
           expecting.add(String(match.mother.id));
         }
       }
@@ -2874,7 +2874,7 @@ async function syncVillage(id){
       const until=Number(cow.lactation_until_day)||0;
       const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
       const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
-      const potential=activeBreeder&&healthy?days*(2+Number(bonuses.milkYieldBonus||0)):0;
+      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonuses.milkYieldBonus||0))*racialFactor(player.race,'milk')):0;
       const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
       stockMilk+=gained;
       if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
@@ -3634,7 +3634,7 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
       [req.player.id,id])).rowCount))
       throw Object.assign(Error('Ce cheval est en mission. Attends son retour avant toute décision.'),{status:409});
     const maxFood=(await playerStorageCaps(client,req.player.id)).food;
-    const potential=Number(MEAT[animal.species]||0);
+    const potential=Math.round(Number(MEAT[animal.species]||0)*racialFactor(req.player.race,'meat'));
     const gained=Math.min(potential,Math.max(0,maxFood-Number(owner.food)));
     if(gained<=0)throw Object.assign(Error('Réserves de nourriture pleines. Libère de la place avant l’abattage.'),{status:409});
     await client.query('UPDATE origins_animal_registry SET death_day=$3,death_reason=$4 WHERE animal_id=$1 AND player_id=$2',

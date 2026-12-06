@@ -9288,7 +9288,7 @@ const upgradeDescriptions={chief:'Débloque les recherches du niveau corresponda
  guard:'❤️ +1 santé par jour pour les habitants par niveau'
 };
 function upgradePrice(kind,level){
- if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level,[racialMaterialByRace[player?.race||village?.race||'human']]:3*level};
+ if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level,...(village?.chiefTradeCosts?.[level]||config?.chiefTradeCosts?.[player?.race||village?.race||'human']?.[level]||{})};
  const base=config?.costs?.[kind];
  if(!base)return null;
  const multiplier=1+level*.65;
@@ -9365,7 +9365,7 @@ function renderSelectedBuildingUpgrade(building,targetId='buildingDetailUpgrade'
  const cost=upgradePrice(building.kind,level),resources=village?.resources||{};
  const price=document.createElement('div');price.className='building-upgrade-cost';
  price.textContent=free?'✨ Amélioration immédiate et gratuite':cost?'Coût du niveau '+(level+1)+' : 🪵 '+cost.wood+' · 🪨 '+cost.stone+' · 🍎 '+cost.food+(cost.knowledge?' · 📚 '+cost.knowledge:''):'Coût indisponible';
- if(!free&&cost&&building.kind==='chief'){const material=racialMaterialByRace[player?.race||village?.race];price.textContent+=' · '+marketLabel(material,cost[material]);}
+ if(!free&&cost&&building.kind==='chief'){for(const [material,amount] of Object.entries(cost).filter(([k])=>!['wood','stone','food','knowledge'].includes(k)))price.textContent+=' · '+marketLabel(material,amount);}
  target.append(price);
  const timeInfo=document.createElement('small');timeInfo.className='building-upgrade-time';
  const baseMinutes=Number(config?.constructionMinutes?.[building.kind]||6);

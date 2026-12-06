@@ -1845,6 +1845,16 @@ document.addEventListener('DOMContentLoaded',function(){var login=document.getEl
 #game:not([hidden]) #villagers .citizen-roster-toolbar{padding:7px!important;gap:6px!important;margin:5px 0 8px!important;background:var(--realm-panel,#14242c)!important;border-color:var(--realm-line,#807053)!important}
 #game:not([hidden]) #villagers .citizen-roster-toolbar button{min-height:32px!important;padding:5px 8px!important;font-size:11px!important}
 #game:not([hidden]) #villagers #citizenFilterBar:empty{display:none!important}
+</style><style id="citizen-gallery-v170">
+#game:not([hidden]) #villagers #people .person .citizen-card-summary{grid-template-rows:auto auto!important;isolation:isolate!important}
+#game:not([hidden]) #villagers #people .person .citizen-tile-stage{position:relative!important;aspect-ratio:1/1!important;height:auto!important;max-height:none!important;min-height:0!important;align-self:stretch!important;isolation:auto!important}
+#game:not([hidden]) #villagers #people .person .citizen-tile-stage>.citizen-portrait,#game:not([hidden]) #villagers #people .person .citizen-tile-stage>.citizen-portrait.faction-avatar{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;flex:none!important;display:block!important;overflow:hidden!important;padding:0!important;margin:0!important;z-index:1!important}
+#game:not([hidden]) #villagers #people .person .citizen-tile-stage>.citizen-portrait>img{display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-position:center!important;object-fit:cover!important}
+#game:not([hidden]) #villagers #people .person .citizen-card-summary>strong{grid-area:1/1!important;align-self:end!important;z-index:4!important;padding:32px 5px 23px!important;background:linear-gradient(transparent,#07101ce8 65%)!important;color:#fff4df!important;text-shadow:0 1px 3px #000!important}
+#game:not([hidden]) #villagers #people .person .citizen-tile-job-caption{position:absolute!important;z-index:5!important;bottom:5px!important;left:0!important;right:0!important;max-width:none!important;width:auto!important;color:#fff4df!important;font-size:12px!important;font-weight:650!important;text-shadow:0 1px 4px #000!important;background:transparent!important}
+#game:not([hidden]) #villagers #people .person .citizen-tile-stage>.citizen-job-symbol{position:absolute!important;z-index:6!important;top:7px!important;right:7px!important;width:28px!important;height:28px!important;background:#101b2cbb!important;border-radius:6px!important;padding:3px!important;color:var(--realm-gold,#f3c477)!important}
+#game:not([hidden]) #villagers #people .person:has(>.citizen-card-details[open]) .citizen-tile-stage{aspect-ratio:1/1!important;max-height:300px!important}
+#game:not([hidden]) #villagers #people .person:has(>.citizen-card-details[open]) .citizen-tile-stage>.citizen-portrait>img{object-fit:contain!important}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="realm-seal" aria-hidden="true">♜</div><div class="micro">Metropolis Origins · MMO fantasy</div><h2>Un monde · Seize peuples · Ton histoire</h2><p>Deux habitants, un premier feu et une civilisation à inventer. Explore un monde persistant, fais prospérer ton village et forge des alliances avec les autres peuples.</p><div class="realm-features"><div><b>01</b> Choisis ton peuple et ses talents uniques</div><div><b>02</b> Construis, explore et développe tes technologies</div><div><b>03</b> Commerce et évolue au fil des générations</div></div></div>
@@ -3821,7 +3831,7 @@ function loadFactionCitizenAvatar(node,p,race){
  if(node.dataset.portraitReady===key||node.dataset.avatarPending===key)return;
  if(node.dataset.avatarFailed===key&&Date.now()-Number(node.dataset.avatarRetry||0)<15000)return;
  node.dataset.avatarPending=key;
- const img=new Image();img.alt='';img.style.cssText='width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important';
+ const img=new Image();img.alt='';img.className='faction-avatar-image';img.style.cssText='width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;object-position:center!important';
  img.onload=()=>{if(node.dataset.avatarPending!==key)return;delete node.dataset.avatarPending;delete node.dataset.avatarFailed;node.replaceChildren(img);node.dataset.portraitReady=key;node.classList.add('faction-avatar')};
  img.onerror=()=>{if(node.dataset.avatarPending!==key)return;delete node.dataset.avatarPending;node.dataset.avatarFailed=key;node.dataset.avatarRetry=String(Date.now())};
  img.src=url;
@@ -8984,6 +8994,7 @@ async function loadVillage(){
   countdown.textContent=citizenActionCountdown(p)||(citizenMatchesFilter(p,'available')?'✓ Disponible':'Au repos');countdown.hidden=false;
   const portraitStage=document.createElement('span');portraitStage.className='citizen-tile-stage';
   const portrait=citizenPortraitNode(p);portraitStage.style.background=portrait.style.background;
+  for(const prop of ['width','min-width','max-width','height','min-height','flex'])portrait.style.removeProperty(prop);
   portrait.style.background='transparent';
   const jobCaption=document.createElement('span');jobCaption.className='citizen-tile-job-caption';jobCaption.textContent=capitalizeCitizenJob(vitalJob(p.job||'sans métier'));portraitStage.append(jobSymbol,portrait,jobCaption);
   const footer=document.createElement('span');footer.className='citizen-tile-footer';footer.append(countdown,state);
@@ -10321,7 +10332,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=169').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=170').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

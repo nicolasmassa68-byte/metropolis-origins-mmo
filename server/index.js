@@ -40,7 +40,7 @@ app.disable('x-powered-by');
 app.set('trust proxy',1);
 const webRoot=fileURLToPath(new URL('../',import.meta.url));
 app.use(helmet());
-const gameHeaders=helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'","https://cdn.jsdelivr.net"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'","data:","blob:"],connectSrc:["'self'","https://cdn.jsdelivr.net"],workerSrc:["'self'","blob:"]}},crossOriginEmbedderPolicy:false});
+const gameHeaders=helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'","https://cdn.jsdelivr.net"],styleSrc:["'self'","'unsafe-inline'","https://fonts.googleapis.com"],fontSrc:["'self'","https://fonts.gstatic.com"],imgSrc:["'self'","data:","blob:"],connectSrc:["'self'","https://cdn.jsdelivr.net"],workerSrc:["'self'","blob:"]}},crossOriginEmbedderPolicy:false});
 app.get('/',(req,res)=>res.redirect('/mmo/'));
 // Approved Metropolis game icons (versioned URLs avoid old home-screen caches).
 app.get(['/game-icon-192.png','/game-icon-512.png'],(req,res)=>res.sendFile(path.join(webRoot,req.path.slice(1))));

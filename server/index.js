@@ -2353,10 +2353,16 @@ function qualifiedHarvestJob(kind,job,race){
  return baseRacialJob(race,job)===WORK_REQUIRED_JOB[kind]||(!['water','study'].includes(kind)&&job===culture.specialty&&culture.resource===kind);
 }
 const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes',water:'puise de l’eau',study:'étudie les vestiges'};
+// Tirage serveur unique au retour, sous le verrou transactionnel de la mission.
+function randomHarvestYield(level,basic=false){
+ if(basic)return crypto.randomInt(3,6);
+ const factor=1+Math.max(0,Math.min(24,Number(level)-1))*.02;
+ return Math.round(crypto.randomInt(10,16)*factor);
+}
 function workDuration(kind,level,distance){
  const factor=1;
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
- const workMs=Math.round(({wood:600,stone:720,food:300,water:180,study:1200}[kind]||600)*1000*factor);
+ const workMs=Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor);
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
 }
 async function completeWorkOrders(client,playerId,caps){
@@ -2400,12 +2406,12 @@ async function completeWorkOrders(client,playerId,caps){
    const capacity=caps.water;
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
      WHERE person_id=$1 AND player_id=$2 AND job='porteur d’eau'`,[work.person_id,playerId])).rows[0]?.xp||0;
-   const skillBonus=professionLevel(xp)*.02;
-   const potential=source?(work.job==='sans métier'?5:Math.round(Number(source.yield)*(1+skillBonus))):0;
+   const waterBasic=work.job==='sans métier';
+   const potential=source?randomHarvestYield(professionLevel(xp),waterBasic):0;
    const gained=Math.min(potential,Math.max(0,capacity-Number(waterStock.water||0)));
    if(gained>0){
     await client.query('UPDATE origins_players SET water=water+$2 WHERE id=$1',[playerId,gained]);
-    if(work.job!=='sans métier')await grantProfessionXp(client,playerId,work.person_id,'porteur d’eau',25+gained*3,work.name);
+    if(!waterBasic)await grantProfessionXp(client,playerId,work.person_id,'porteur d’eau',25+gained*3,work.name);
    }
    await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
    const message=aquaticRace(ownerRace)?(gained>0?'🪸 '+work.name+' rapporte +'+gained+' corail.':'🪸 '+work.name+' revient sans corail stocké.') : gained>0
@@ -2424,14 +2430,14 @@ async function completeWorkOrders(client,playerId,caps){
   const skill=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,
     [work.person_id,playerId,work.job||WORK_REQUIRED_JOB[kind]])).rows[0];
-  const bonus=professionLevel(skill?.xp||0)*.02;
+  const harvestLevel=professionLevel(skill?.xp||0);
   const owner=(await client.query('SELECT wood,stone,food FROM origins_players WHERE id=$1',[playerId])).rows[0];
   const storageCap=caps[kind];
   const free=Math.max(0,storageCap-Number(owner[kind]||0));
   const beginner=work.job==='sans métier';
   const hunting=kind==='food'&&['chasseur','traqueur de guerre','chasseur des plaines'].includes(work.job);
-  const baseYield=beginner?(kind==='food'?4:5):(rule.yield+(hunting?4:0))*(1+bonus);
-  const equipmentBonus=free>0&&current.remaining>0?await harvestEquipment(client,playerId,work.person_id,kind,hunting):0;
+  const baseYield=randomHarvestYield(harvestLevel,beginner);
+  const equipmentBonus=!beginner&&free>0&&current.remaining>0?await harvestEquipment(client,playerId,work.person_id,kind,hunting):0;
   const gained=Math.min(current.remaining,Math.round(baseYield*(1+equipmentBonus)),free);
   if(gained>0){
    await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
@@ -4528,8 +4534,8 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const level=professionLevel(xp);
   const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
   const duration=workDuration(kind,level,distance);
-  if(hunt)duration.work_ms=15*60*1000;
-  if(basic)duration.work_ms=Math.round(duration.work_ms*1.35);
+  // Même durée de travail pour la chasse et les récoltes.
+  // La spécialisation change le rendement, pas le temps de travail.
   const work=(await client.query(`INSERT INTO origins_work_orders
     (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)

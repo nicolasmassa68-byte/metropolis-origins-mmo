@@ -1554,6 +1554,7 @@ body{background:#0b1c16}
 #game #villagers #people .person .citizen-tile-footer>.citizen-tile-timer{color:#ecd19a;font-size:clamp(10px,2.7vw,13px);font-weight:700;line-height:1.25;overflow-wrap:anywhere}
 #game #villagers #people .person .citizen-tile-footer>.citizen-card-state{max-width:100%!important;text-align:center;font-size:10px;color:#d4decf;line-height:1.2}
 #game #villagers #people .person .citizen-tile-stage>.citizen-job-symbol{width:53%;height:88%;right:2%;opacity:.48;filter:none;color:#dfc58e;display:flex;align-items:center;justify-content:center}
+#game #villagers #people .person .citizen-tile-job-caption{position:absolute;z-index:2;right:2px;bottom:3px;max-width:66%;padding:2px 4px;border-radius:4px;background:#10291fca;color:#f2dfb6;font-size:clamp(9px,2.4vw,12px);font-weight:600;line-height:1.15;text-align:center;overflow-wrap:anywhere;pointer-events:none}
 #game #villagers #people .person .citizen-job-symbol svg{width:100%;height:100%;max-width:100%;max-height:100%;overflow:visible}
 #game #villagers .citizen-job-buttons button{display:inline-flex;align-items:center;gap:5px}
 #game #villagers .citizen-job-buttons button svg{width:16px;height:16px;flex-shrink:0}
@@ -8606,7 +8607,8 @@ async function loadVillage(){
   countdown.textContent=citizenActionCountdown(p)||(citizenMatchesFilter(p,'available')?'✓ Disponible':'Au repos');countdown.hidden=false;
   const portraitStage=document.createElement('span');portraitStage.className='citizen-tile-stage';
   const portrait=citizenPortraitNode(p);portraitStage.style.background=portrait.style.background;
-  portrait.style.background='transparent';portraitStage.append(jobSymbol,portrait);
+  portrait.style.background='transparent';
+  const jobCaption=document.createElement('span');jobCaption.className='citizen-tile-job-caption';jobCaption.textContent=vitalJob(p.job||'sans métier');portraitStage.append(jobSymbol,portrait,jobCaption);
   const footer=document.createElement('span');footer.className='citizen-tile-footer';footer.append(countdown,state);
   summary.append(title,portraitStage,footer);
   details.append(summary,body);

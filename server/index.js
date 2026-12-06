@@ -33,6 +33,9 @@ if (!DATABASE_URL || !FRONTEND_ORIGIN) {
   console.error('DATABASE_URL and FRONTEND_ORIGIN must be configured.');
   process.exit(1);
 }
+const SIMULATION_SPEED=Number(process.env.SIMULATION_SPEED||30);
+if(SIMULATION_SPEED!==30||Number(process.env.SIMULATION_BOTS_PER_RACE)!==10||Number(process.env.SIMULATION_DURATION_HOURS)!==24||new URL(DATABASE_URL).pathname!=='/metropolis_simulation_db')throw Error('Simulation requires dedicated database and 30/10/24 settings');
+const simMs=ms=>Math.max(1,Math.round(ms/SIMULATION_SPEED));
 const pool = new pg.Pool({connectionString:DATABASE_URL,ssl:process.env.PGSSL==='false'?false:{rejectUnauthorized:false}});
 const app = express();
 app.disable('x-powered-by');
@@ -45,6 +48,11 @@ app.use('/mmo',gameHeaders,express.static(path.join(webRoot,'mmo')));
 app.use('/solo',gameHeaders,express.static(path.join(webRoot,'solo')));
 app.use(cors({origin:FRONTEND_ORIGIN.split(',').map(v=>v.trim())}));
 app.use(express.json({limit:'16kb'}));
+app.use((req,res,next)=>{
+ if(req.path==='/api/join'||req.path==='/api/accounts/register'||req.path==='/api/admin/world/reset')return res.status(403).json({error:'Laboratoire réservé aux bots'});
+ if(req.method!=='GET'&&Date.now()>=EPOCH+86400000)return res.status(403).json({error:'Simulation terminée'});
+ next();
+});
 installAsyncRouteSafety(app);
 const WORLD=2048, CHUNK=32;
 const ACCOUNT_SESSION_DAYS=30;
@@ -131,7 +139,7 @@ function throttle(label,max,windowMs){return (req,res,next)=>{
  next();
 }}
 
-let EPOCH=Date.UTC(2026,10,18); const DAY_MS=30*60*1000;
+let EPOCH=Date.now(); const DAY_MS=simMs(30*60*1000);
 const worldDay=()=>Math.max(1,Math.floor((Date.now()-EPOCH)/DAY_MS)+1);
 const seasons=['Printemps','Été','Automne','Hiver'];
 const season=()=>seasons[Math.floor((worldDay()-1)/30)%4];
@@ -2363,7 +2371,7 @@ function workDuration(kind,level,distance){
  const factor=1;
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
  const workMs=Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor);
- return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
+ return {outward_ms:simMs(eachLeg),work_ms:simMs(workMs),return_ms:simMs(eachLeg)};
 }
 async function completeWorkOrders(client,playerId,caps){
  const orders=(await client.query(`SELECT w.*,p.name
@@ -2461,7 +2469,7 @@ const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
  hut:6,store:6,reservoir:5,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
 });
-const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*60*1000;
+const constructionDurationMs=kind=>simMs((BUILD_TIME_MINUTES[kind]||6)*60*1000);
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
 // Un chantier d'amélioration utilise les mêmes verrous et le même chronomètre
 // que les constructions neuves ; aucun niveau ni bonus avant sa finalisation.
@@ -2988,7 +2996,7 @@ async function syncVillage(id){
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
     const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
-    const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
+    const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000*SIMULATION_SPEED));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
     const remainder=Math.max(0,Math.min(.999999999,totalDue-due));
@@ -3003,7 +3011,7 @@ async function syncVillage(id){
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
     const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
-    const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000));
+    const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000*SIMULATION_SPEED));
     const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
     const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
     const waterRemainder=Math.max(0,Math.min(.999999999,totalWaterDue-dueWater));
@@ -4214,7 +4222,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
    const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,key,amount]);
    if(!spent.rowCount)throw Object.assign(Error('Ressource rare insuffisante : '+key),{status:409});
   }
-  const durationMs=Math.max(60*1000,Math.round(tech.minutes*60*1000*(1-Math.min(.3,scientists.length*.1))));
+  const durationMs=simMs(Math.max(60*1000,Math.round(tech.minutes*60*1000*(1-Math.min(.3,scientists.length*.1)))));
   await client.query(`UPDATE origins_players SET knowledge=knowledge-$2,wood=wood-$3,stone=stone-$4,food=food-$5
     WHERE id=$1`,[req.player.id,costs.knowledge||0,costs.wood||0,costs.stone||0,costs.food||0]);
   const started=(await client.query(`INSERT INTO origins_workshop_research(player_id,tech_id,duration_ms,scholar_id)
@@ -4331,9 +4339,9 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const baseLeg=Math.max(60*1000,Math.min(120*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
     if(horse&&terrain(x,y)==='water')throw Object.assign(Error('🐎 Les chevaux ne peuvent pas explorer une parcelle aquatique, même près d’une rive'),{status:409});
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
-    const eachLeg=travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus));
+    const eachLeg=simMs(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus)));
     const stay=10*60*1000;
-    const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
+    const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,simMs(stay),guide.id,horse?.id||null])).rows[0];
     await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
@@ -4973,4 +4981,8 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
 const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
+app.get('/api/simulation/status',async(req,res)=>{
+ const n=await pool.query('SELECT count(*)::int AS bots FROM origins_bots');
+ res.json({speed:SIMULATION_SPEED,targetBots:160,bots:n.rows[0].bots,startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000});
+});
 app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});

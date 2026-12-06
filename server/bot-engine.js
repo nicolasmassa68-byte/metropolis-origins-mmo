@@ -125,7 +125,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    if(Number(r.stone)<15&&await harvest('stone',available('tailleur de pierre')))return;
    if(b.work&&!v.workshop?.active){
     const done=new Set(v.workshop?.researched||[]);
-    const tech=(v.workshop?.catalog||[]).find(t=>!done.has(t.id)&&(t.requires||[]).every(k=>done.has(k))&&Object.entries(t.cost||{}).every(([k,n])=>Number(r[k]??v.equipment?.materials?.find(m=>m.kind===k)?.quantity??0)>=Number(n)));
+    const tech=(v.workshop?.catalog||[]).find(t=>Number(t.facility==='work'?v.workshop?.atelierLevel:v.workshop?.chiefLevel)>=Number(t.requiredBuildingLevel||t.tier||1)&&!done.has(t.id)&&(t.requires||[]).every(k=>done.has(k))&&Object.entries(t.cost||{}).every(([k,n])=>Number(r[k]??v.equipment?.materials?.find(m=>m.kind===k)?.quantity??0)>=Number(n)));
     if(tech&&await attempt('recherche '+tech.id,'/api/workshop/research',{techId:tech.id}))return;
    }
    if(p.length>=3&&!p.some(x=>x.job==='porteur d’eau'||x.training_job==='porteur d’eau')){
@@ -147,7 +147,11 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
     if(!b.quarry&&await build('quarry'))return;
     if(!b.port&&['mermaid','toad','penguin'].includes(bot.race)&&await build('port'))return;
     if(p.length>=6&&Number(r.wood)>55&&Number(r.stone)>45&&!(v.constructionSites||[]).length){
-     const target=(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work','smelter'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
+     const ownMaterial=({fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'})[bot.race];
+     const chief=(v.buildingLevels||[]).find(x=>x.kind==='chief'&&Number(x.level)<5);
+     const level=Number(chief?.level||0),rare=Number(v.equipment?.materials?.find(m=>m.kind===ownMaterial)?.quantity||0);
+     const canChief=chief&&rare>=3*level&&Number(r.wood)>=30*level+24&&Number(r.stone)>=25*level+20&&Number(r.food)>=10*level+p.length*4&&Number(r.knowledge)>=10*level;
+     const target=canChief?chief:(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work','smelter'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
      if(target&&await attempt('amélioration '+target.kind,'/api/buildings/upgrade',{id:Number(target.id),buildingId:Number(target.id)}))return;
     }
    }

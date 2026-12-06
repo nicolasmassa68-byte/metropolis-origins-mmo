@@ -1567,7 +1567,20 @@ body{background:#0b1c16}
 #worldMapOverlay #wmCenter,#worldMapOverlay #wmCursor{font-variant-numeric:tabular-nums}
 #worldMapOverlay #worldMapHint{color:#a7c0b9;font-size:10px}
 @media(max-height:500px){#worldMapCanvas{width:min(48dvh,92vw);max-height:48dvh}}
-</style><style>#botRows .bot-observer-card{padding:10px;margin:6px 0;border:1px solid #6b8a7855;border-radius:10px;background:#1a352b}#botRows .bot-observer-card strong,#botRows .bot-observer-card small{display:block;line-height:1.45}#botRows .bot-observer-card small{color:#c6d9cd;font-size:12px}#botRows .bot-observer-card p{margin:5px 0 0;font-size:12px;line-height:1.4}#botRows .bot-status-summary{font-weight:700;line-height:1.6}</style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+</style><style>#botRows .bot-observer-card{padding:10px;margin:6px 0;border:1px solid #6b8a7855;border-radius:10px;background:#1a352b}#botRows .bot-observer-card strong,#botRows .bot-observer-card small{display:block;line-height:1.45}#botRows .bot-observer-card small{color:#c6d9cd;font-size:12px}#botRows .bot-observer-card p{margin:5px 0 0;font-size:12px;line-height:1.4}#botRows .bot-status-summary{font-weight:700;line-height:1.6}</style><style id="bot-dashboard-v2">
+#botRows{overflow:visible!important}#botRows .bot-dashboard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+#botRows .bot-kpi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:9px 2px;min-width:0;background:#203d32;border:1px solid #6c9079;border-radius:10px;color:#e5eee4;white-space:normal}
+#botRows .bot-kpi.selected{border-color:#e4c78e;box-shadow:inset 0 0 0 1px #e4c78e}
+#botRows .bot-kpi strong{font-size:23px;line-height:1.1}#botRows .bot-kpi span{font-size:11px}
+#botRows .bot-list-count{color:#c6d9cd;font-size:12px;margin:8px 0}#botRows .bot-card-list{display:grid;gap:8px}
+#botRows .bot-observer-card{margin:0;padding:12px;border:1px solid #6b8a7888;background:#1a352b;border-radius:12px;min-width:0}
+#botRows .bot-card-head{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+#botRows .bot-card-name{font-size:15px;color:#f4dfb6}#botRows .bot-card-status{font-size:11px;padding:4px 7px;background:#10291e;border-radius:20px}
+#botRows .bot-card-profile{margin:4px 0 8px}#botRows .bot-card-action,#botRows .bot-card-timing{font-size:12px;line-height:1.5;color:#e7d4a9;overflow-wrap:anywhere}
+#botRows .bot-card-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+#botRows .bot-stat-cell{background:#10291e;padding:5px 2px;text-align:center;border-radius:5px;min-width:0}#botRows .bot-stat-cell strong{font-size:13px}#botRows .bot-stat-cell small{font-size:9px;overflow-wrap:anywhere}
+#botRows .bot-card-error{font-size:11px;color:#ffb0a7;margin-top:6px;overflow-wrap:anywhere}#botRows .bot-activity-details{margin-top:12px}#botRows .bot-action-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;border-bottom:1px solid #ffffff15}
+</style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">Stratégie fantasy · Monde persistant</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village, explore de nouveaux territoires et façonne ta civilisation au fil des générations.</p></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -9022,22 +9035,44 @@ async function exportAnalytics(format){
 }
 $('analyticsRefresh').onclick=()=>loadAnalytics().catch(e=>{$('analyticsSummary').textContent=e.message;});
 $('analyticsRace').onchange=analyticsGraph;$('analyticsCSV').onclick=()=>exportAnalytics('csv');$('analyticsJSON').onclick=()=>exportAnalytics('json');
+let botStatusFilter='all';
 async function loadBotStats(){
  const data=await call('/api/admin/bots');$('botCount').value=data.config.per_race;$('botEnabled').checked=data.config.enabled;
- const bots=data.bots||[],alive=bots.filter(b=>Number(b.population)>0);
- const stateLabels={online:'🟢 En ligne',rest:'🟠 En repos',offline:'⚪ Hors ligne',blocked:'🔴 Bloqué'};
+ const bots=(data.bots||[]).map(b=>({...b,state:b.population!=null&&Number(b.population)===0?'extinct':b.state||'offline'}));
+ const alive=bots.filter(b=>Number(b.population)>0);
+ const states={online:['En ligne','#83d9a1'],rest:['En repos','#f0b660'],offline:['Hors ligne','#b9c9c4'],blocked:['Bloqué','#f18c8c'],extinct:['Éteinte','#b8a5ba']};
  const botTime=t=>t?new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
- const counts=Object.fromEntries(Object.keys(stateLabels).map(k=>[k,bots.filter(b=>b.state===k).length]));
  $('botSummary').textContent='Jour '+data.day+' · '+bots.length+' / '+(data.config.per_race*raceIds.length)+' tribus créées · '+alive.length+' vivantes · '+bots.reduce((s,b)=>s+Number(b.population||0),0)+' habitants';
- const root=$('botRows');root.replaceChildren();const activity=document.createElement('p');activity.textContent='Activité sur 7 jours : '+(data.activity||[]).map(a=>a.action+' ×'+a.count).join(' · ');root.append(activity);
- const statusLine=document.createElement('p');statusLine.className='bot-status-summary';statusLine.textContent=Object.entries(stateLabels).map(([k,label])=>label+' '+counts[k]).join(' · ');root.prepend(statusLine);
- for(const race of [...new Set(bots.map(b=>b.race))]){
- const group=bots.filter(b=>b.race===race),d=document.createElement('details'),head=document.createElement('summary');head.textContent=(raceLabels[race]||race)+' · '+group.filter(b=>Number(b.population)>0).length+'/'+group.length+' vivantes · '+group.reduce((s,b)=>s+Number(b.population||0),0)+' habitants';d.append(head);
- for(const b of group){const row=document.createElement('div');row.className='bot-observer-card';
- const title=document.createElement('strong');title.textContent=b.name+' · '+(stateLabels[b.state]||'État indisponible');row.append(title);
- const timing=document.createElement('small');timing.textContent='Profil : '+(b.playtime?.type||b.profile)+' · '+(b.playtime?.chronotype||'—')+' · Dernière action : '+botTime(b.last_action_at)+' · Dernier passage : '+botTime(b.last_tick)+' · '+(b.state==='offline'?'Connexion non prévue':b.state==='online'?'Fin de session : '+botTime(b.playtime?.sessionEnd):'Prochaine session : '+botTime(b.playtime?.nextConnection));row.append(timing);
- const info=document.createElement('p');info.textContent=b.name+' · '+b.profile+' · '+(b.population??'—')+' habitants · Bois '+(b.wood??'—')+' · Pierre '+(b.stone??'—')+' · Nourriture '+(b.food??'—')+' · '+(race==='mermaid'?'Corail':'Eau')+' '+(b.water??'—')+' · Savoir '+(b.knowledge??'—')+' · Bâtiments '+(b.buildings??'—')+' · Recherches '+(b.technologies??'—')+' · '+(b.last_action||'initialisation')+(b.last_error?' · '+b.last_error:'');row.append(info);d.append(row);}root.append(d);
+ const root=$('botRows');root.replaceChildren();
+ const make=(tag,cls,label)=>{const e=document.createElement(tag);e.className=cls;if(label!=null)e.textContent=label;return e;};
+ const dashboard=make('div','bot-dashboard');root.append(dashboard);
+ const list=make('div','bot-card-list');const summary=make('p','bot-list-count');
+ function renderList(){
+  list.replaceChildren();const order={online:0,blocked:1,rest:2,offline:3,extinct:4};
+  const visible=bots.filter(b=>botStatusFilter==='all'||b.state===botStatusFilter).sort((a,b)=>(order[a.state]??9)-(order[b.state]??9)||String(a.name).localeCompare(String(b.name),'fr'));
+  summary.textContent=visible.length+' tribu(s) affichée(s)';
+  for(const button of dashboard.children){const selected=button.dataset.state===botStatusFilter;button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));}
+  for(const b of visible){
+   const state=states[b.state]||states.offline,row=make('article','bot-observer-card'),head=make('div','bot-card-head');
+   head.append(make('strong','bot-card-name',b.name));const badge=make('span','bot-card-status',state[0]);badge.style.color=state[1];head.append(badge);row.append(head);
+   row.append(make('small','bot-card-profile',(raceLabels[b.race]||b.race)+' · '+(b.playtime?.type||b.profile||'—')+' · '+(b.playtime?.chronotype||'—')));
+   row.append(make('div','bot-card-action','Dernière action : '+(b.last_action||'Initialisation')+' · '+botTime(b.last_action_at)));
+   row.append(make('div','bot-card-timing',b.state==='extinct'?'Tribu éteinte · aucune prochaine connexion':b.state==='offline'?'Connexion non prévue':b.state==='online'?'Fin de session : '+botTime(b.playtime?.sessionEnd):'Prochaine session : '+botTime(b.playtime?.nextConnection)));
+   const stats=make('div','bot-card-stats');
+   for(const [label,value] of [['Habitants',b.population],['Bois',b.wood],['Pierre',b.stone],['Nourriture',b.food],[b.race==='mermaid'?'Corail':'Eau',b.water],['Savoir',b.knowledge],['Bâtiments',b.buildings],['Recherches',b.technologies]]){const cell=make('div','bot-stat-cell');cell.append(make('strong','',value??'—'),make('small','',label));stats.append(cell);}row.append(stats);
+   if(b.last_error){const err=make('div','bot-card-error','Dernière erreur : '+b.last_error);row.append(err);}
+   list.append(row);
+  }
+  if(!visible.length)list.append(make('p','bot-list-count','Aucune tribu dans cette catégorie.'));
  }
+ for(const [key,label,color] of [['all','Toutes','#efdbad'],...Object.entries(states).map(([k,v])=>[k,...v])]){
+  const button=make('button','bot-kpi');button.type='button';button.dataset.state=key;
+  const value=make('strong','',key==='all'?bots.length:bots.filter(b=>b.state===key).length);value.style.color=color;
+  button.append(value,make('span','',label));button.onclick=()=>{botStatusFilter=key;renderList()};dashboard.append(button);
+ }
+ root.append(summary,list);renderList();
+ const activity=make('details','bot-activity-details');activity.append(make('summary','','Activité sur 7 jours'));
+ const actions=make('div','bot-action-list');for(const a of data.activity||[]){const item=make('div','bot-action-row');item.append(make('span','',a.action),make('strong','','×'+a.count));actions.append(item);}activity.append(actions);root.append(activity);
 }
 $('botRefresh').onclick=()=>loadBotStats().catch(e=>adminFlash(e.message,true));
 $('botSave').onclick=async()=>{try{await call('/api/admin/bots/settings','POST',{perRace:Number($('botCount').value),enabled:$('botEnabled').checked});await loadBotStats();}catch(e){adminFlash(e.message,true)}};

@@ -2310,6 +2310,8 @@ function codexOpen(category,key){
     const shown=level;
     const cacheKey='studio:'+race+':'+key+':'+shown;
     (async()=>{
+     const dwarfArt=dwarfBuildingArt(key,race);
+     if(dwarfArt){image.src=dwarfArt;return}
      const cached=realBuildPreview.renderCache.get(cacheKey);
      if(cached){image.src=cached;return}
      const id=race+'_'+key+'_level_'+shown;
@@ -10127,9 +10129,12 @@ async function processConstructionPreviews(){
   if(state.queue.length)processConstructionPreviews();
  }
 }
+function dwarfBuildingArt(kind,race){return race==='dwarf'&&'barracks chief farm fire forge guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/dwarf-'+kind+'.webp?v=1':null}
 function showRealBuildingImage(img,kind,race){
  img.onload=null;img.onerror=null;
  img.removeAttribute('src');img.dataset.realModel='false';img.alt='Chargement du modèle 3D…';
+ const dwarfArt=dwarfBuildingArt(kind,race);
+ if(dwarfArt){img.onload=()=>{img.dataset.realModel='true';img.alt=buildNames[kind]||kind};img.onerror=()=>{img.onerror=null;img.removeAttribute('src');queueConstructionPreview(img,kind,race)};img.src=dwarfArt;return}
  const factionArt=hasFactionBuildingLevels(kind,race)||race==='dwarf'&&kind==='rabbit_trap';
  const fairyArt=blender3DPreview&&race==='fairy'&&['hut','gather','work','store','quarry','pen','port','fire','farm','sawmill','palisade','guard'].includes(kind);
  if(factionArt||fairyArt){

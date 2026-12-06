@@ -1,3 +1,4 @@
+import {installPlayerProfiles} from './player-profiles.js';
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
 import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
@@ -4975,4 +4976,5 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
 const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
+await installPlayerProfiles({app,pool,auth,throttle});
 app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});

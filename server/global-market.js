@@ -15,6 +15,7 @@ export async function installMarket({app,pool,auth,throttle,playerStorageCaps,sy
  CHECK(offered_kind<>requested_kind));
  CREATE INDEX IF NOT EXISTS origins_market_open ON origins_market_offers(status,created_at);
  CREATE INDEX IF NOT EXISTS origins_market_seller ON origins_market_offers(seller_id,status);`);
+ await pool.query("ALTER TABLE origins_market_offers ADD COLUMN IF NOT EXISTS is_order boolean NOT NULL DEFAULT false");
  await pool.query("ALTER TABLE origins_market_offers DROP CONSTRAINT IF EXISTS origins_market_offers_offered_kind_check, DROP CONSTRAINT IF EXISTS origins_market_offers_requested_kind_check");
  await pool.query("ALTER TABLE origins_market_offers ADD CONSTRAINT origins_market_offers_offered_kind_check CHECK(offered_kind IN ("+MARKET_KEYS.map(k=>"'"+k+"'").join(',')+")), ADD CONSTRAINT origins_market_offers_requested_kind_check CHECK(requested_kind IN ("+MARKET_KEYS.map(k=>"'"+k+"'").join(',')+"))");
  const balance=async(c,p,k)=>RARE.includes(k)?Number((await c.query('SELECT quantity FROM origins_rare_inventory WHERE player_id=$1 AND kind=$2',[p.id,k])).rows[0]?.quantity||0):Number(p[k]);
@@ -26,20 +27,20 @@ export async function installMarket({app,pool,auth,throttle,playerStorageCaps,sy
  async function tx(res,fn){const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('market',e);res.status(e.status||500).json({error:e.status?e.message:'Marché indisponible'});}finally{c.release()}}
  app.get('/api/market',auth,throttle('market-list',120,60000),async(req,res)=>{
  const id=req.player.id;
- const offers=(await pool.query(`SELECT o.id,o.seller_id,o.offered_kind,o.requested_kind,o.offered_amount,o.requested_amount,o.created_at,p.name AS seller_name,p.race FROM origins_market_offers o JOIN origins_players p ON p.id=o.seller_id WHERE o.status='open' ORDER BY o.created_at DESC,o.id DESC LIMIT 500`)).rows;
+ const offers=(await pool.query(`SELECT o.id,o.seller_id,o.offered_kind,o.requested_kind,o.offered_amount,o.requested_amount,o.created_at,o.is_order,p.name AS seller_name,p.race FROM origins_market_offers o JOIN origins_players p ON p.id=o.seller_id WHERE o.status='open' ORDER BY o.created_at DESC,o.id DESC LIMIT 500`)).rows;
  const mine=(await pool.query("SELECT * FROM origins_market_offers WHERE seller_id=$1 OR buyer_id=$1 ORDER BY id DESC LIMIT 100",[id])).rows;
  const rare=(await pool.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1',[id])).rows;
  res.json({offers,mine,rare});
  });
  app.post('/api/market/post',auth,throttle('market-post',20,60000),async(req,res)=>{
- const id=req.player.id,{offeredKind,requestedKind,offeredAmount,requestedAmount}=req.body||{};
+ const id=req.player.id,{offeredKind,requestedKind,offeredAmount,requestedAmount,isOrder}=req.body||{};
  if(!valid(offeredKind)||!valid(requestedKind)||offeredKind===requestedKind||!quantity(offeredAmount)||!quantity(requestedAmount))return res.status(400).json({error:'Choisis deux ressources différentes et des quantités de 1 à 1000'});
  await syncVillage(id);
  return tx(res,async c=>{const p=(await c.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
  if(await balance(c,p,offeredKind)<offeredAmount)throw fail('Stock insuffisant');
  const n=Number((await c.query("SELECT count(*)::int AS n FROM origins_market_offers WHERE seller_id=$1 AND status='open'",[id])).rows[0].n);if(n>=10)throw fail('Maximum 10 annonces actives');
  await change(c,id,offeredKind,-offeredAmount);
- const o=(await c.query('INSERT INTO origins_market_offers(seller_id,offered_kind,requested_kind,offered_amount,requested_amount) VALUES($1,$2,$3,$4,$5) RETURNING id',[id,offeredKind,requestedKind,offeredAmount,requestedAmount])).rows[0];return {ok:true,id:o.id,message:'Annonce publiée, lot réservé'};});
+ const o=(await c.query('INSERT INTO origins_market_offers(seller_id,offered_kind,requested_kind,offered_amount,requested_amount,is_order) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[id,offeredKind,requestedKind,offeredAmount,requestedAmount,isOrder===true])).rows[0];return {ok:true,id:o.id,message:isOrder===true?'Commande publiée, récompense réservée':'Annonce publiée, lot réservé'};});
  });
  app.post('/api/market/buy',auth,throttle('market-buy',30,60000),async(req,res)=>{
  const id=req.player.id,offerId=Number(req.body?.id);if(!Number.isSafeInteger(offerId)||offerId<1)return res.status(400).json({error:'Annonce invalide'});

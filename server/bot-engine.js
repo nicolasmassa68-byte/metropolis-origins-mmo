@@ -37,7 +37,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
   const schedule=botPlaySchedule(bot.player_id);
   if(!schedule.active)return;
   if(bot.last_tick&&Date.now()-Date.parse(bot.last_tick)<schedule.cooldown)return;
-  const played=Number((await pool.query('SELECT count(*)::int AS n FROM origins_bot_actions WHERE player_id=$1 AND created_at >= $2',[bot.player_id,new Date(schedule.dayStart)])).rows[0].n);
+  let played=Number((await pool.query('SELECT count(*)::int AS n FROM origins_bot_actions WHERE player_id=$1 AND created_at >= $2',[bot.player_id,new Date(schedule.dayStart)])).rows[0].n);
   if(played>=schedule.dailyLimit)return;
   let last='aucune action',error=null;
   try{
@@ -48,7 +48,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const busy=new Set([...(v.miningJobs||[]).map(x=>x.worker_id),...(v.equipment?.smeltingJobs||[]).map(x=>x.worker_id),...(v.equipment?.items||[]).filter(x=>x.ready_at).map(x=>x.smith_id),...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id,...(v.caravansOutgoing||[]).filter(c=>c.status!=='completed').map(c=>c.courier_id)].filter(Boolean).map(String));
    const free=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&Number(x.energy)>22&&Number(x.hunger)>18&&Number(x.thirst)>18&&!x.secondary_city_id&&!x.training_until_day&&!busy.has(String(x.id)));
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
-   const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active)return false;await action(bot,path,body);last=label;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
+   const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active||played>=schedule.dailyLimit)return false;await action(bot,path,body);last=label;played++;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
    // Buy only useful lots at acceptable rates, preserving survival reserves.
    const marketFloor={food:Math.max(18,p.length*4),water:Math.max(24,p.length*4),wood:24,stone:20,knowledge:10};
@@ -199,8 +199,13 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
  }
  app.get('/api/admin/bots',adminAuth,async(req,res)=>{
   const config=await settings();
-  const bots=(await pool.query(`SELECT b.player_id,b.race,b.slot,b.profile,b.created_day,b.last_tick,b.last_action,b.last_error,p.name,p.x,p.y,m.day,m.population,m.wood,m.stone,m.food,m.water,m.knowledge,m.buildings,m.technologies,m.discovered,m.average_health FROM origins_bots b JOIN origins_players p ON p.id=b.player_id LEFT JOIN LATERAL(SELECT * FROM origins_bot_metrics WHERE player_id=b.player_id ORDER BY day DESC LIMIT 1)m ON TRUE ORDER BY b.race,b.slot`)).rows;
-  res.json({config,bots:bots.map(b=>({...b,playtime:botPlaySchedule(b.player_id)})),day:worldDay(),activity:(await pool.query("SELECT action,count(*)::int AS count FROM origins_bot_actions WHERE day >= $1 GROUP BY action ORDER BY count DESC LIMIT 20",[worldDay()-7])).rows,history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
+  const bots=(await pool.query(`SELECT b.player_id,b.race,b.slot,b.profile,b.created_day,b.last_tick,b.last_action,b.last_error,(SELECT max(a.created_at) FROM origins_bot_actions a WHERE a.player_id=b.player_id) AS last_action_at,p.name,p.x,p.y,m.day,m.population,m.wood,m.stone,m.food,m.water,m.knowledge,m.buildings,m.technologies,m.discovered,m.average_health FROM origins_bots b JOIN origins_players p ON p.id=b.player_id LEFT JOIN LATERAL(SELECT * FROM origins_bot_metrics WHERE player_id=b.player_id ORDER BY day DESC LIMIT 1)m ON TRUE ORDER BY b.race,b.slot`)).rows;
+  res.json({config,bots:bots.map(b=>{const playtime=botPlaySchedule(b.player_id),eligible=config.enabled&&Number(b.slot)<=config.per_race,age=b.last_tick?Date.now()-Date.parse(b.last_tick):Infinity;
+   const state=!eligible||b.population===0?'offline':!playtime.active?'rest':age>Math.max(300000,playtime.cooldown*3)||Boolean(b.last_error)?'blocked':'online';
+   // An active window may just have started: allow time for the scheduler to visit the tribe.
+   const window=playtime.sessions.find(s=>playtime.localMinute>=s.start&&playtime.localMinute<s.end);
+   const grace=window&&playtime.localMinute-window.start<5;
+   return {...b,playtime,state:state==='blocked'&&grace&&!b.last_error?'online':state};}),day:worldDay(),activity:(await pool.query("SELECT action,count(*)::int AS count FROM origins_bot_actions WHERE day >= $1 GROUP BY action ORDER BY count DESC LIMIT 20",[worldDay()-7])).rows,history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
  });
  app.post('/api/admin/bots/settings',adminAuth,async(req,res)=>{const n=req.body?.perRace,enabled=req.body?.enabled;if(!Number.isInteger(n)||n<0||n>10||typeof enabled!=='boolean')return res.status(400).json({error:'Réglages invalides'});await pool.query('UPDATE origins_bot_settings SET per_race=$1,enabled=$2 WHERE id=1',[n,enabled]);res.json({ok:true});});
  return {start(){const timer=setInterval(()=>void tick(),12000);timer.unref();void tick();}};

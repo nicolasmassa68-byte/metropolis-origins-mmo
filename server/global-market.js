@@ -1,6 +1,6 @@
 // V118 global exchange: one listing is one indivisible lot, prepaid escrow.
 const BASIC=['wood','stone','food','water','knowledge'];
-const RARE=['iron','gold','crystal','amber','salt','pearl','obsidian','copper','tin','bronze_ingot','iron_ingot','gold_ingot','coin','fairy_essence'];
+const RARE=['iron','gold','crystal','amber','salt','pearl','obsidian','copper','tin','bronze_ingot','iron_ingot','gold_ingot','coin','fairy_essence','dragon_fire','mermaid_scale','naga_venom'];
 export const MARKET_KEYS=[...BASIC,...RARE];
 export async function installMarket({app,pool,auth,throttle,playerStorageCaps,syncVillage}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_market_offers(

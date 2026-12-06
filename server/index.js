@@ -2947,6 +2947,7 @@ async function syncVillage(id){
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
           amount+=professionSkill(professionXp).bonus;
           amount=citizenDailyOutput(amount,person)*productionFactor(player.race,key,baseJob);
+          if(baseJob==='pêcheur'&&key==='food'){const nets=(await client.query("SELECT enchantment_level,quality FROM origins_equipment WHERE player_id=$1 AND person_id=$2 AND kind='mermaid_net' AND durability>0 AND ready_at IS NULL",[id,person.id])).rows;if(nets.length){amount*=1+.30*({ordinary:1,fine:1.10,superior:1.20,masterwork:1.35,legendary:1.50}[nets[0].quality]||1)+.05*Number(nets[0].enchantment_level||0);await client.query("UPDATE origins_equipment SET durability=GREATEST(0,durability-$3) WHERE player_id=$1 AND person_id=$2 AND kind='mermaid_net' AND ready_at IS NULL",[id,person.id,activeDays]);}}
           gain[key]+=activeDays*amount;
           if(activeDays>0)await grantProfessionXp(client,id,person.id,effectiveJob,activeDays*12,person.name);
         }

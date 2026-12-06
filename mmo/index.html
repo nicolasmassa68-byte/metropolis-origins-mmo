@@ -1588,7 +1588,26 @@ body{background:#0b1c16}
 #game #people .citizen-vitals .vital-amount{position:absolute;inset:0;display:grid;place-items:center;font-size:12px!important;font-weight:800;line-height:1;color:white;text-shadow:0 1px 3px #000,0 -1px 3px #000,1px 0 2px #000,-1px 0 2px #000;font-variant-numeric:tabular-nums;white-space:nowrap;z-index:2}
 #game #people .citizen-vitals .bad .vital-amount{color:#ffb4a5}
 </style>
-</head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
+<style id="unified-window-resources">
+#worldMapOverlay{background:#081711b8!important;backdrop-filter:blur(5px);padding:10px!important;overflow:auto;box-sizing:border-box}
+#worldMapOverlay .world-map-card{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:6px;width:min(760px,100%);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;padding:12px;background:linear-gradient(155deg,#1b3c30,#10271e);border:1px solid #d5bd85;border-radius:22px;box-shadow:inset 0 0 0 5px #b6d2a50b,0 16px 48px #0009;color:#f1e4c8}
+#worldMapOverlay h2{color:#e8c68b;margin:4px 0;font-size:clamp(16px,4.4vw,25px);text-align:center}
+#worldMapOverlay #worldMapCanvas{display:block;flex:none;width:min(100%,58dvh);height:auto;max-height:none;aspect-ratio:1;border:1px solid #c6ab76;border-radius:14px;touch-action:none!important}
+#worldMapOverlay .wm-controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px;width:100%}
+#worldMapOverlay .wm-controls button{min-height:34px;padding:6px 10px!important;background:linear-gradient(155deg,#42654c,#203e30)!important;border:1px solid #ac9a70!important;border-radius:11px;color:#f4e3bf;font-size:clamp(11px,3.2vw,15px)}
+#worldMapOverlay .wm-controls input{width:clamp(45px,15vw,80px);box-sizing:border-box;background:#112c21;color:#f4e3bf;border:1px solid #769779;border-radius:9px;padding:6px}
+#worldMapOverlay #wmGo:not(:disabled){background:linear-gradient(150deg,#a99055,#6e623d)!important;color:#fff0cd}
+#worldMapOverlay #wmGo:disabled{opacity:.5}
+#worldMapOverlay #wmCenter,#worldMapOverlay #wmCursor,#worldMapOverlay #wmSelected{font-size:12px;color:#e3ddc8}
+#worldMapOverlay #worldMapHint{text-align:center;font-size:10px;color:#a8c6b3}
+.window-resource-strip{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;box-sizing:border-box;width:100%;padding:5px;margin:0 0 6px;border:1px solid #afbd8c40;border-radius:10px;background:#152f25;color:#f5e3b8;flex:none}
+.window-resource-strip .window-stock{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;font-size:clamp(9px,2.7vw,12px);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.3}
+.window-resource-strip .window-stock strong{font:inherit;font-weight:700;color:inherit}
+.window-resource-strip .window-stock.low{color:#ffb1a1}
+#game .bottom .panel>.window-resource-strip{position:sticky;top:0;z-index:8}
+@media(max-height:500px){#worldMapOverlay #worldMapCanvas{width:min(100%,45dvh)}}
+</style>
+</head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">Stratégie fantasy · Monde persistant</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village, explore de nouveaux territoires et façonne ta civilisation au fil des générations.</p></div>
 <div class="login-form"><h3>Rejoindre le monde</h3><label for="endpoint">Serveur du monde</label><input id="endpoint" type="url" placeholder="https://metropolis-origins-mmo.onrender.com" autocomplete="url"><div class="login-tabs"><button id="tabLogin" class="primary" type="button">Se connecter</button><button id="tabRegister" type="button">Créer un compte</button></div>
@@ -8060,6 +8079,16 @@ async function loadVillage(){
   }
   const counter=$('buildRes'+key.charAt(0).toUpperCase()+key.slice(1));
   if(counter)counter.textContent=ratio;
+ }
+ // Shared compact resource summary, updated with authoritative village stock.
+ const stockTargets=[...document.querySelectorAll('#game .bottom .panel'),document.querySelector('#worldMapOverlay .world-map-card'),document.querySelector('#buildConfirm .build-sheet')].filter(Boolean);
+ for(const target of stockTargets){
+  let strip=target.querySelector(':scope > .window-resource-strip');
+  if(!strip){strip=document.createElement('div');strip.className='window-resource-strip';strip.setAttribute('aria-label','Ressources de la tribu');target.prepend(strip);}
+  const stocks=[['wood','🪵','Bois'],['stone','🪨','Pierre'],['food','🍎','Nourriture'],['knowledge','📚','Savoir'],['water',vitalIcon(),vitalName()]];
+  const formatStock=n=>new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:1}).format(n);
+  const signature=JSON.stringify(stocks.map(([key,icon,label])=>[key,icon,label,Number(r[key])||0,storageCaps[key]]));
+  if(strip.dataset.stockSignature!==signature){strip.dataset.stockSignature=signature;strip.replaceChildren();for(const [key,icon,label] of stocks){const cell=document.createElement('div');const amount=Math.max(0,Number(r[key])||0);cell.className='window-stock'+((key==='food'&&amount<10||key==='water'&&amount<4)?' low':'');cell.title=label+' : '+amount+'/'+(storageCaps[key]??'—');cell.setAttribute('aria-label',cell.title);const symbol=document.createElement('span');symbol.textContent=icon;symbol.setAttribute('aria-hidden','true');const count=document.createElement('strong');count.textContent=formatStock(amount);cell.append(symbol,count);strip.append(cell);}}
  }
  $('resFood').closest('button')?.classList.toggle('resource-low',Number(r.food)<10);
  $('resWater').closest('button')?.classList.toggle('resource-low',Number(r.water)<Math.max(4,Number(village.waterUpkeep?.total||0)*2));

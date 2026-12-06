@@ -54,14 +54,26 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const marketFloor={food:Math.max(18,p.length*4),water:Math.max(24,p.length*4),wood:24,stone:20,knowledge:10};
    const marketValue=k=>k==='knowledge'?3:1;
    const offers=(await pool.query("SELECT * FROM origins_market_offers WHERE status='open' AND seller_id<>$1 ORDER BY id DESC LIMIT 300",[bot.player_id])).rows;
-   const useful=offers.filter(o=>Number(r[o.offered_kind])<marketFloor[o.offered_kind]*1.3&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(r[o.offered_kind])+Number(o.offered_amount)<=Number(caps[o.offered_kind])&&Number(o.offered_amount)*marketValue(o.offered_kind)>=Number(o.requested_amount)*marketValue(o.requested_kind)*.85).sort((a,b)=>Number(r[a.offered_kind])/marketFloor[a.offered_kind]-Number(r[b.offered_kind])/marketFloor[b.offered_kind]);
+   const useful=offers.filter(o=>!o.is_order&&Number(r[o.offered_kind])<marketFloor[o.offered_kind]*1.3&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(r[o.offered_kind])+Number(o.offered_amount)<=Number(caps[o.offered_kind])&&Number(o.offered_amount)*marketValue(o.offered_kind)>=Number(o.requested_amount)*marketValue(o.requested_kind)*.85).sort((a,b)=>Number(r[a.offered_kind])/marketFloor[a.offered_kind]-Number(r[b.offered_kind])/marketFloor[b.offered_kind]);
    if(useful[0]&&await attempt('achat au marché mondial','/api/market/buy',{id:Number(useful[0].id)}))return;
+   const rareBalances=Object.fromEntries((v.equipment?.materials||[]).map(m=>[m.kind,Number(m.quantity)]));
+   const chiefNeeds=v.chiefTradeCosts?.[Number(v.workshop?.chiefLevel||1)]||{};
+   const reserve=k=>Math.max(Number(marketFloor[k]||0),Number(chiefNeeds[k]||0),Object.hasOwn(rareBalances,k)?2:0);
+   const stock=k=>Number(r[k]??rareBalances[k]??0);
+   const value=k=>Object.hasOwn(marketFloor,k)?marketValue(k):6;
+   const deliveries=offers.filter(o=>o.is_order&&stock(o.requested_kind)-Number(o.requested_amount)>=reserve(o.requested_kind)&&stock(o.offered_kind)+Number(o.offered_amount)<=Number(caps[o.offered_kind]??1000)&&Number(o.offered_amount)*value(o.offered_kind)>=Number(o.requested_amount)*value(o.requested_kind)*.85);
+   if(deliveries[0]&&await attempt('livraison commande achat','/api/market/buy',{id:Number(deliveries[0].id)}))return;
    const myOffers=(await pool.query("SELECT * FROM origins_market_offers WHERE seller_id=$1 AND status='open'",[bot.player_id])).rows;
-   const stale=myOffers.find(o=>Number(r[o.offered_kind])<marketFloor[o.offered_kind]||Date.now()-Date.parse(o.created_at)>3600000);
+   const stale=myOffers.find(o=>!o.is_order&&(Number(r[o.offered_kind])<marketFloor[o.offered_kind]||Date.now()-Date.parse(o.created_at)>3600000)||o.is_order&&Date.now()-Date.parse(o.created_at)>86400000);
    if(stale&&await attempt('retrait annonce marché','/api/market/cancel',{id:Number(stale.id)}))return;
    if(myOffers.length<3){
+    const missing=Object.entries(chiefNeeds).find(([k,n])=>stock(k)<n&&!myOffers.some(o=>o.is_order&&o.requested_kind===k)&&!offers.some(o=>!o.is_order&&o.offered_kind===k));
+    if(missing){const [requestedKind,needed]=missing,requestedAmount=needed-stock(requestedKind),offeredAmount=requestedAmount*6;
+     const pay=['wood','stone','food','water'].sort((a,b)=>(stock(b)-reserve(b))-(stock(a)-reserve(a))).find(k=>stock(k)-reserve(k)>=offeredAmount);
+     if(pay&&await attempt('commande matériau civilisation','/api/market/post',{isOrder:true,offeredKind:pay,offeredAmount,requestedKind,requestedAmount}))return;
+    }
     const proposal=chooseTrade(r,caps,p.length,forecasts);
-    if(proposal&&Number(i.quantity)>Number(nextChiefCost[i.kind]||0)&&!myOffers.some(o=>o.offered_kind===proposal.offeredKind&&o.requested_kind===proposal.requestedKind)&&await attempt('publication marché mondial','/api/market/post',proposal))return;
+    if(proposal&&!myOffers.some(o=>o.offered_kind===proposal.offeredKind&&o.requested_kind===proposal.requestedKind)&&await attempt('publication marché mondial','/api/market/post',proposal))return;
    }
 
    if(v.strangers?.length&&p.length<30&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
@@ -79,7 +91,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
      if(response.ok){const t=await response.json();
       const rareKeys=Object.keys(t.catalog),rareStock=Object.fromEntries(t.inventory.map(i=>[i.kind,Number(i.quantity)]));
       const nextChiefCost=v.chiefTradeCosts?.[Number(v.workshop?.chiefLevel||1)]||{};
-      const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<(Math.max(3,Number(nextChiefCost[o.offered_kind]||0),...(v.workshop?.catalog||[]).filter(tech=>!(v.workshop?.researched||[]).includes(tech.id)).map(tech=>Number(tech.cost?.[o.offered_kind]||0))))&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
+      const rareOffers=offers.filter(o=>!o.is_order&&rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<(Math.max(3,Number(nextChiefCost[o.offered_kind]||0),...(v.workshop?.catalog||[]).filter(tech=>!(v.workshop?.researched||[]).includes(tech.id)).map(tech=>Number(tech.cost?.[o.offered_kind]||0))))&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
       if(rareOffers[0]&&await attempt('achat ressource stratégique','/api/market/buy',{id:Number(rareOffers[0].id)}))return;
       const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(['fairy_essence','dragon_fire','mermaid_scale','naga_venom',"human_parchment","dwarf_rune","elf_heartwood","orc_fang","troll_resin","tree_sap","toad_mucus","centaur_hair","penguin_ice","golem_core","ant_chitin","myconid_spore"].includes(i.kind)?8:['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
       if(surplus&&myOffers.length<3){const rule=t.catalog[surplus.kind];if(await attempt('vente ressource stratégique','/api/market/post',{offeredKind:surplus.kind,requestedKind:rule.reward,offeredAmount:1,requestedAmount:Math.ceil(rule.rate*1.5)}))return;}
@@ -99,7 +111,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
       }
       const claim=t.sectors.filter(x=>x.adjacent&&!x.owner&&x.deposit).sort((a,b)=>Math.hypot(a.sx*8+4-bot.x,a.sy*8+4-bot.y)-Math.hypot(b.sx*8+4-bot.x,b.sy*8+4-bot.y))[0];
       if(claim&&t.owned<t.limit&&await attempt('revendication stratégique','/api/territories/action',{action:'claim',sx:claim.sx,sy:claim.sy}))return;
-      const item=t.inventory.find(i=>t.catalog[i.kind]&&!['iron','gold','copper','tin'].includes(i.kind)&&Number(i.quantity)>0&&Number(r[t.catalog[i.kind].reward])<Number(caps[t.catalog[i.kind].reward])*.6);
+      const item=t.inventory.find(i=>t.catalog[i.kind]&&!['iron','gold','copper','tin'].includes(i.kind)&&Number(i.quantity)>Math.max(3,Number(nextChiefCost[i.kind]||0))&&!['fairy_essence','dragon_fire','mermaid_scale','naga_venom','human_parchment','dwarf_rune','elf_heartwood','orc_fang','troll_resin','tree_sap','toad_mucus','centaur_hair','penguin_ice','golem_core','ant_chitin','myconid_spore'].includes(i.kind)&&Number(r[t.catalog[i.kind].reward])<Number(caps[t.catalog[i.kind].reward])*.6);
       if(item&&await attempt('conversion ressource rare','/api/territories/action',{action:'exchange',kind:item.kind}))return;
      }
     }catch(e){error=e.message;}

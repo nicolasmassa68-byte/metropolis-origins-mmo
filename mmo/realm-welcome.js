@@ -39,10 +39,10 @@ const key=select.value,d=races[key];if(!d)return;
 gallery.querySelectorAll('button').forEach(b=>{b.classList.toggle('chosen',b.dataset.race===key);b.setAttribute('aria-pressed',String(b.dataset.race===key))});
 detail.replaceChildren();detail.style.setProperty('--race-accent',d[7]);
 const head=el('div',null,'realm-race-heading');const words=el('div');words.append(el('h3',d[0]),el('small',d[1]));head.append(words);const scene=el('div',null,'realm-race-stage');scene.append(raceArt(key,true),head);detail.append(scene,el('p',d[3]));
-const info=el('div',null,'realm-race-info');for(const [a,b] of [['Habitat',d[2]],['Métier unique',d[4]],['Objet racial',d[5]],['Talents',d[8]]]){const n=el('div');n.append(el('small',a),el('strong',b));info.append(n)}detail.append(info);
+const more=el('details',null,'race-more');more.append(el('summary','Caractéristiques, bonus et ressources'));detail.append(more);const info=el('div',null,'realm-race-info');for(const [a,b] of [['Habitat',d[2]],['Métier unique',d[4]],['Objet racial',d[5]],['Talents',d[8]]]){const n=el('div');n.append(el('small',a),el('strong',b));info.append(n)}more.append(info);
 const mods=el('div',null,'realm-race-mods');mods.append(el('h4','Bonus et contraintes'));
-for(const [k,v] of Object.entries(balance[key][1])){const n=el('div');const p=Math.round((v-1)*100);const good=lowerBetter.has(k)?p<0:p>0;n.append(el('span',labels[k]||k),el('b',(p>0?'+':'')+p+' %',k==='arrival'?'':good?'positive':'negative'));mods.append(n)}detail.append(mods);
-const [w,s,f]=balance[key][0];const stock=el('div',null,'realm-stock');stock.append(el('h4','Ressources de départ'));for(const [label,value] of [['🪵 Bois',w],['🪨 Pierre',s],['🍖 Nourriture',f],['💧 Eau / corail',120]]){const item=el('span',label+' : '+value);stock.append(item)}detail.append(stock);
+for(const [k,v] of Object.entries(balance[key][1])){const n=el('div');const p=Math.round((v-1)*100);const good=lowerBetter.has(k)?p<0:p>0;n.append(el('span',labels[k]||k),el('b',(p>0?'+':'')+p+' %',k==='arrival'?'':good?'positive':'negative'));mods.append(n)}more.append(mods);
+const [w,s,f]=balance[key][0];const stock=el('div',null,'realm-stock');stock.append(el('h4','Ressources de départ'));for(const [label,value] of [['🪵 Bois',w],['🪨 Pierre',s],['🍖 Nourriture',f],['💧 Eau / corail',120]]){const item=el('span',label+' : '+value);stock.append(item)}more.append(stock);
 }
 for(const opt of select.options){const d=races[opt.value];if(!d)continue;const b=el('button',null,'realm-race-option');b.type='button';b.dataset.race=opt.value;b.append(raceArt(opt.value),el('span',d[0],'race-name'));b.onclick=()=>{select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}))};gallery.append(b)}
 select.addEventListener('change',paint);paint();

@@ -1,0 +1,363 @@
+/* Presentation layer for the existing Metropolis Origins interface. */
+:root {
+  --realm-ink: #0c171c;
+  --realm-panel: #14242c;
+  --realm-raised: #203339;
+  --realm-gold: #e8c184;
+  --realm-text: #f5ebd6;
+  --realm-muted: #c0cdc9;
+  --realm-line: #807053;
+  --realm-heading: Georgia, 'Times New Roman', serif;
+}
+
+body { background: #0c171c; color: var(--realm-text); }
+.shell > .top {
+  min-height: 67px !important;
+  padding-inline: max(24px, env(safe-area-inset-left));
+  background: #101e26 !important;
+  border-color: #bca07048;
+}
+.shell > .top h1 {
+  font: 700 clamp(13px, 2vw, 21px)/1.2 var(--realm-heading) !important;
+  color: var(--realm-gold);
+  letter-spacing: .13em;
+}
+.shell > .top small { color: var(--realm-muted); }
+
+#login.login {
+  width: min(1320px, calc(100% - 56px)) !important;
+  max-width: none !important;
+  margin: clamp(18px, 4vw, 52px) auto !important;
+  padding: 0 !important;
+  background: #15252e !important;
+  border: 1px solid #aa8b5a85 !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  box-shadow: 0 24px 80px #020508a0;
+}
+#login .login-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(325px, 1fr);
+  align-items: stretch;
+  gap: 0;
+}
+#login .login-hero {
+  isolation: isolate;
+  position: relative;
+  min-height: 565px;
+  padding: clamp(24px, 4.5vw, 65px) !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: #263d43 url('./strategy-citadel.webp') 56% center / cover no-repeat !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+#login .login-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg,#101d24 0%,#101d24e0 21%,#101d2455 58%,transparent 80%);
+}
+#login .login-hero .micro {
+  color: #f2cf95;
+  text-transform: uppercase;
+  letter-spacing: .2em;
+  font-size: 10px;
+  font-weight: 750;
+}
+#login .login-hero h2 {
+  max-width: 13ch;
+  margin: 11px 0 14px;
+  color: #fff1d2;
+  font: 500 clamp(32px, 4.9vw, 74px)/.99 var(--realm-heading) !important;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+  text-shadow: 0 3px 14px #10191e;
+}
+#login .login-hero p { color: #f2e8d6; max-width: 49ch; line-height: 1.55; margin: 0; }
+#login .login-form {
+  border: none !important;
+  border-left: 1px solid #aa8b5a70 !important;
+  border-radius: 0 !important;
+  background: radial-gradient(ellipse at 100% 0, #263d46, transparent 70%), #15252e !important;
+  padding: clamp(22px, 3.2vw, 48px) !important;
+  min-width: 0;
+}
+#login .login-form h3 { font: 500 clamp(25px, 2.8vw, 39px)/1.06 var(--realm-heading); color: #fff0cf; margin: 4px 0 24px; }
+#login .login-form label { color: var(--realm-muted); font-weight: 650; }
+#login input:not([type=checkbox]), #login select {
+  min-height: 44px;
+  background: #0f1c24 !important;
+  border: 1px solid #6f7a76 !important;
+  border-radius: 6px !important;
+  color: #fff1d3 !important;
+}
+#login input::placeholder { color: #a4b3b0; }
+#login .login-tabs { gap: 7px; margin: 16px 0 19px; }
+#login .login-tabs > button { min-height: 44px !important; height: auto !important; margin: 0 !important; }
+#login .login-tabs button, #login .drawer, #login #forgotPassword {
+  min-height: 44px;
+  background: #1c3038 !important;
+  border: 1px solid #8e7c5e !important;
+  border-radius: 7px !important;
+  color: #f6e5c4 !important;
+}
+#login .login-tabs button.primary, #login button.primary, #game .bottom .panel button.primary,
+#game .build-sheet .primary {
+  background: linear-gradient(180deg, #f1d096, #d4a866) !important;
+  color: #191c18 !important;
+  border: 1px solid #f3d9a1 !important;
+  box-shadow: inset 0 1px #fff0bf66;
+  font-weight: 750;
+}
+#login .login-form button { min-height: 44px; }
+#login :is(#accountLogin, #accountRegister) { width: 100%; margin-top: 12px; }
+
+#game:not([hidden]) .viewport {
+  background: radial-gradient(ellipse at 50% 30%, #33535b, #0d1b25) !important;
+}
+#game .hud {
+  top: max(12px, env(safe-area-inset-top)) !important;
+  left: max(13px, env(safe-area-inset-left)) !important;
+  right: max(13px, env(safe-area-inset-right)) !important;
+  padding: 0 !important;
+}
+#game:not([hidden]) .hud #villageCard.pill {
+  color: var(--realm-text) !important;
+  background: linear-gradient(145deg,#20363e,#112027 67%) !important;
+  border: 1px solid var(--realm-line) !important;
+  border-radius: 9px !important;
+  box-shadow: 0 8px 26px #05090ab0, inset 0 1px #ddbd7840 !important;
+}
+#game:not([hidden]) .hud #villageCard #identity {
+  font: 600 clamp(17px, 2vw, 26px)/1.1 var(--realm-heading) !important;
+  color: #ffe4ab !important;
+}
+#game:not([hidden]) .hud #villageCard #raceIdentity {
+  background: transparent !important;
+  color: #d3ded7 !important;
+  border: 0 !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+}
+#game:not([hidden]) .hud #villageCard :is(#climate,#clockTime) {
+  color: var(--realm-muted) !important;
+  font-size: 11px !important;
+}
+#game:not([hidden]) .hud #villageCard #hudExpand {
+  min-width: 44px !important;
+  width: 44px !important;
+  min-height: 44px !important;
+}
+#game:not([hidden]) .hud #villageCard #hudCompactActions {
+  min-height: 44px !important;
+  margin: 0 !important;
+  padding: 4px 9px !important;
+  color: #ffe6b7 !important;
+  background: #29343a !important;
+  border: 1px solid #847255 !important;
+}
+#game:not([hidden]) #villageCard #resourceHud.resource-hud > button {
+  min-height: 53px !important;
+  height: auto !important;
+  background: #17292fe8 !important;
+  border: 1px solid #7d8c784d !important;
+  border-radius: 6px !important;
+  color: #f8edda !important;
+}
+#game:not([hidden]) #villageCard #resourceHud.resource-hud > button.resource-low {
+  background: #58332d !important;
+  border-color: #d09679 !important;
+}
+#game:not([hidden]) #villageCard #resourceHud.resource-hud > button strong {
+  font-size: 13px !important;
+  color: #fff1d4 !important;
+  font-variant-numeric: tabular-nums;
+}
+#game:not([hidden]) #villageCard #resourceHud.resource-hud > button.population-tile {
+  display: grid !important;
+  grid-template-columns: auto auto;
+  justify-content: center !important;
+  align-content: center;
+  column-gap: 4px !important;
+}
+#game:not([hidden]) #villageCard #resourceHud.resource-hud #populationFree {
+  grid-column: 1 / -1;
+  max-width: 100%;
+  white-space: normal !important;
+  font-size: 9px !important;
+  text-align: center;
+}
+#game:not([hidden]) #villageCard #resourceHud.resource-hud > button .rate-gain { color: #b2dfb6 !important; }
+#game:not([hidden]) #villageCard #resourceHud.resource-hud > button .rate-cost { color: #f1af9b !important; }
+#game .hud #villageCard #hudExpand {
+  min-height: 44px !important;
+  min-width: 44px !important;
+  width: 44px !important;
+  background: #17282f !important;
+  color: var(--realm-gold) !important;
+  border: 1px solid var(--realm-line) !important;
+  border-radius: 7px !important;
+}
+#game .strategy-icon { display: block; width: 21px; height: 21px; flex: none; margin: auto; }
+#game .hud .actions button .strategy-icon { width: 20px; height: 20px; }
+#game:not([hidden]) nav.dock[aria-label="Navigation du village"] {
+  bottom: max(13px, env(safe-area-inset-bottom)) !important;
+  padding: 6px 7px !important;
+  background: linear-gradient(180deg,#22363e,#102027) !important;
+  border: 1px solid var(--realm-line) !important;
+  border-radius: 9px !important;
+  box-shadow: 0 9px 30px #071014b3, inset 0 1px #e4c48749 !important;
+  scrollbar-color: #b79b71 #14242c !important;
+}
+#game:not([hidden]) nav.dock:is([aria-label]) :is(button,a.dock-gallery) {
+  min-height: 51px !important;
+  padding: 4px 7px !important;
+  color: #e5e5d6 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+}
+#game:not([hidden]) nav.dock:is([aria-label]) :is(button,a.dock-gallery):is(.active,:hover,:focus-visible) {
+  color: #ffe4af !important;
+  background: #35403c !important;
+  border-color: #ac8d60 !important;
+}
+#game:not([hidden]) nav.dock .dock-symbol { color: #e8c184; }
+#game:not([hidden]) nav.dock .dock-label { font-size: 11px !important; white-space: nowrap; }
+
+#game .bottom .panel.active, #game #overview, #game #hudActivities, #game #tileSelection,
+#game .build-sheet, #game #resourceDetail {
+  background: linear-gradient(145deg,#233840,#14252d 50%) !important;
+  color: var(--realm-text) !important;
+  border-color: #9c845e !important;
+  box-shadow: 0 12px 36px #071014a8 !important;
+}
+#game .bottom .panel.active { border-radius: 10px !important; }
+#game .bottom .panel :is(h2,h3), #game #overview h2, #game .build-sheet h2 {
+  font-family: var(--realm-heading) !important;
+  color: #ffe0a6 !important;
+}
+#game .bottom .panel :is(.guide,.person,.construction-card,.panel-head) {
+  border-color: #8d845d80 !important;
+}
+#game .bottom .panel :is(button,select), #game .build-sheet :is(button,select) { min-height: 44px; }
+#game .bottom .panel :is(button,select):not(.primary), #game .build-sheet button:not(.primary) {
+  background-color: #20363a;
+  border-color: #8a7959;
+}
+#game #toast { background: #152c32 !important; border-color: #b89a65 !important; color: #fff1d5 !important; }
+#game .mo-tutorial-launch { bottom: calc(86px + env(safe-area-inset-bottom)) !important; }
+:is(#game,#login) :is(button,a,select,input,summary):focus-visible {
+  outline: 2px solid #ffe4a9 !important;
+  outline-offset: 2px;
+}
+
+@media (min-width: 900px) {
+  #game:not([hidden]) .hud #villageCard.pill:not(.expanded) {
+    display: grid !important;
+    grid-template-columns: minmax(152px, .7fr) minmax(390px, 2fr) auto;
+    grid-template-areas: 'title resources activity' 'calendar resources clock';
+    width: min(950px, calc(100vw - 130px)) !important;
+    max-width: none !important;
+    align-items: center;
+    column-gap: 13px;
+    row-gap: 0;
+    padding: 9px 12px !important;
+  }
+  #game #villageCard:not(.expanded) .village-card-head { grid-area: title; min-width: 0; gap: 4px; }
+  #game #villageCard:not(.expanded) #climate { grid-area: calendar; margin: 0 !important; }
+  #game #villageCard:not(.expanded) #clockTime { grid-area: clock; margin: 0 !important; justify-self: center; }
+  #game #villageCard:not(.expanded) #hudCompactActions { grid-area: activity; }
+  #game:not([hidden]) #villageCard.pill:not(.expanded) #resourceHud.resource-hud {
+    grid-area: resources;
+    grid-template-columns: repeat(6,minmax(0,1fr)) !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+  #game:not([hidden]) #villageCard.pill:not(.expanded) #resourceHud.resource-hud > button {
+    grid-column: auto !important;
+    grid-row: auto !important;
+  }
+}
+
+@media (max-width: 899px) {
+  #game:not([hidden]) .hud #villageCard.pill:not(.expanded) {
+    width: min(380px, calc(100vw - 122px)) !important;
+    max-width: none !important;
+    padding: 7px !important;
+  }
+  #game:not([hidden]) .hud #villageCard.pill:not(.expanded) #resourceHud.resource-hud {
+    grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+    margin-top: 5px !important;
+  }
+  #game:not([hidden]) .hud #villageCard.pill:not(.expanded) #resourceHud.resource-hud > button {
+    grid-column: auto !important; grid-row: auto !important;
+    min-height: 47px !important;
+  }
+  #game:not([hidden]) nav.dock[aria-label] {
+    width: calc(100vw - 14px) !important;
+    max-width: none !important;
+    bottom: max(7px, env(safe-area-inset-bottom)) !important;
+    background-attachment: local !important;
+    padding-inline: 5px !important;
+  }
+  #game:not([hidden]) nav.dock[aria-label] :is(button,a.dock-gallery) {
+    min-width: 66px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell > .top { min-height: 54px !important; }
+  #login.login { width: calc(100% - 22px) !important; }
+  #login .login-grid { grid-template-columns: minmax(0,1fr); }
+  #login .login-hero { min-height: clamp(230px, 56vw, 345px); background-position: 50% 48% !important; }
+  #login .login-hero h2 { max-width: 18ch; }
+  #login .login-form { border-left: 0 !important; border-top: 1px solid #aa8b5a70 !important; }
+}
+@media (max-width: 370px) {
+  #game:not([hidden]) .hud #villageCard #resourceHud.resource-hud > button strong { font-size: 11px !important; }
+  #game:not([hidden]) .hud #villageCard #identity { font-size: 16px !important; }
+}
+
+#game:not([hidden]) .viewport .hud .actions > button {
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  background: #17282f !important;
+  color: var(--realm-gold) !important;
+  border: 1px solid var(--realm-line) !important;
+  border-radius: 7px !important;
+}
+#game:not([hidden]) .viewport .hud .actions {
+  grid-template-columns: repeat(2, 44px) !important;
+  gap: 6px !important;
+}
+#worldMapOverlay h2 { font-family: var(--realm-heading); color: var(--realm-gold); }
+#worldMapOverlay .wm-controls button { min-height: 44px; border-color: var(--realm-line); background: var(--realm-panel); }
+#worldMapOverlay #worldMapCanvas { border-color: var(--realm-line); }
+
+#game:not([hidden]) > .bottom > .panel.active {
+  background: linear-gradient(155deg,#233840,#14252d 50%) !important;
+  border: 1px solid #9c845e !important;
+  border-radius: 10px !important;
+}
+#game:not([hidden]) > .bottom > .panel.active .panel-head {
+  color: #ffe0a6 !important;
+  background: #20333b !important;
+  border-color: #9c845e77 !important;
+}
+
+@media (min-width: 1100px) {
+  #game:not([hidden]):has(.bottom > :is(#construction,#villagers,#actions).active) > .bottom {
+    top: max(115px, env(safe-area-inset-top)) !important;
+    bottom: max(90px, calc(77px + env(safe-area-inset-bottom))) !important;
+    right: 16px !important;
+    left: auto !important;
+    width: clamp(450px, 42vw, 670px) !important;
+    transform: none !important;
+  }
+}

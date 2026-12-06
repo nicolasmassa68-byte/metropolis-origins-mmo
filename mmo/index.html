@@ -8518,7 +8518,7 @@ async function loadVillage(){
    const missionKind=action.kind,basic=action.basic;
    const mission=document.createElement('button');mission.type='button';mission.className=basic?'citizen-basic-mission':'primary citizen-nearby-mission';
    mission.textContent=({explore:'🧭 Explorer une parcelle proche',wood:'🪓 Couper du bois au plus proche',stone:'⛏️ Extraire de la pierre au plus proche',food:'🧺 Cueillir au plus proche',hunt:'🏹 Partir chasser au plus proche',water:coralPeople()?'🪸 Récolter du corail au plus proche':'💧 Collecter de l’eau au plus proche',study:'🔬 Étudier une parcelle proche'})[missionKind];
-   if(basic){mission.textContent=({wood:'🪵 Bois',stone:'🪨 Pierre',food:'🌿 Plantes',water:vitalIcon()+' '+vitalName()})[missionKind]+' · '+(missionKind==='food'?4:5);mission.title='Récolte basique sans bonus de métier';}
+   if(basic){mission.textContent=({wood:'🪵 Bois',stone:'🪨 Pierre',food:'🌿 Plantes',water:vitalIcon()+' '+vitalName()})[missionKind]+' · 3–5';mission.title='Récolte basique aléatoire, sans bonus de métier';}
    mission.disabled=!citizenMatchesFilter(p,'available')||(missionKind!=='explore'&&(village.workOrders||[]).length>=workMissionCapacity());
    if(mission.disabled)mission.title='Habitant indisponible';
    mission.onclick=async()=>{

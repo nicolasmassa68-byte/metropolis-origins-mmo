@@ -24,6 +24,10 @@ ant:'<circle cx="40" cy="28" r="10"/><ellipse cx="40" cy="45" rx="8" ry="11"/><e
 myconid:'<path d="M13 40C13 13 67 13 67 40H13Zm21 3h12l4 24H30Z"/><circle cx="27" cy="30" r="4" fill="#f3e7dd"/><circle cx="47" cy="24" r="5" fill="#f3e7dd"/>'};
 const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><radialGradient id="g"><stop stop-color="'+color+'" stop-opacity=".35"/><stop offset="1" stop-color="#101c19"/></radialGradient></defs><rect width="80" height="80" rx="13" fill="url(#g)"/><circle cx="40" cy="40" r="33" fill="none" stroke="'+color+'" stroke-opacity=".6"/><path d="M40 5 75 40 40 75 5 40Z" fill="none" stroke="'+color+'" stroke-opacity=".2"/><g fill="'+color+'" color="'+color+'">'+shapes[key]+'</g></svg>';
 const img=el('img');img.src='data:image/svg+xml,'+encodeURIComponent(svg);img.alt='Blason '+d[0];return img}
+function renderScene(img,key,status){
+ const apply=()=>{if(!window.MORaceShowcase){if(status)status.textContent='Aperçu 3D indisponible sur cet appareil';return}window.MORaceShowcase(key).then(url=>{if(img.isConnected){img.src=url;img.alt='Personnage et bâtiment du peuple '+races[key][0];if(status)status.textContent=''}}).catch(()=>{if(status&&img.isConnected)status.textContent='Modèle 3D indisponible · blason de secours'})};
+ if(window.MORaceShowcase)apply();else{let retries=0;const timer=setInterval(()=>{if(!img.isConnected||window.MORaceShowcase||++retries>=30){clearInterval(timer);if(img.isConnected)apply()}},300)}
+}
 function init(){
 const select=$('regRace');if(!select||$('realmRaceGallery'))return;
 const gallery=el('div',null,'realm-race-gallery');gallery.id='realmRaceGallery';gallery.setAttribute('role','group');gallery.setAttribute('aria-label','Choisir ton peuple');
@@ -33,13 +37,13 @@ function paint(){
 const key=select.value,d=races[key];if(!d)return;
 gallery.querySelectorAll('button').forEach(b=>{b.classList.toggle('chosen',b.dataset.race===key);b.setAttribute('aria-pressed',String(b.dataset.race===key))});
 detail.replaceChildren();detail.style.setProperty('--race-accent',d[7]);
-const head=el('div',null,'realm-race-heading');const words=el('div');words.append(el('small',d[1]),el('h3',d[0]));head.append(crest(key),words);detail.append(head,el('p',d[3]));
+const head=el('div',null,'realm-race-heading');const words=el('div');words.append(el('small',d[1]),el('h3',d[0]));head.append(words);const scene=el('div',null,'realm-race-stage'),art=crest(key),loading=el('small','Chargement du village 3D…','scene-status');scene.append(art,loading);detail.append(scene,head,el('p',d[3]));renderScene(art,key,loading);const thumb=gallery.querySelector('button[data-race="'+key+'"] img');if(thumb)renderScene(thumb,key);
 const info=el('div',null,'realm-race-info');for(const [a,b] of [['Habitat',d[2]],['Métier unique',d[4]],['Objet racial',d[5]],['Talents',d[8]]]){const n=el('div');n.append(el('small',a),el('strong',b));info.append(n)}detail.append(info);
 const mods=el('div',null,'realm-race-mods');mods.append(el('h4','Bonus et contraintes'));
 for(const [k,v] of Object.entries(balance[key][1])){const n=el('div');const p=Math.round((v-1)*100);const good=lowerBetter.has(k)?p<0:p>0;n.append(el('span',labels[k]||k),el('b',(p>0?'+':'')+p+' %',k==='arrival'?'':good?'positive':'negative'));mods.append(n)}detail.append(mods);
 const [w,s,f]=balance[key][0];detail.append(el('small','Départ : '+w+' bois · '+s+' pierre · '+f+' nourriture · 120 eau/corail','realm-stock'));
 }
-for(const opt of select.options){const d=races[opt.value];if(!d)continue;const b=el('button',null,'realm-race-option');b.type='button';b.dataset.race=opt.value;b.append(crest(opt.value),el('span',d[0]));b.onclick=()=>{select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}))};gallery.append(b)}
+for(const opt of select.options){const d=races[opt.value];if(!d)continue;const b=el('button',null,'realm-race-option');b.type='button';b.dataset.race=opt.value;const thumb=crest(opt.value);b.append(thumb,el('span',d[0]));if('IntersectionObserver'in window){const obs=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){obs.disconnect();renderScene(thumb,opt.value)}},{rootMargin:'0px',threshold:.15});obs.observe(thumb)}else renderScene(thumb,opt.value);b.onclick=()=>{select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}))};gallery.append(b)}
 select.addEventListener('change',paint);paint();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

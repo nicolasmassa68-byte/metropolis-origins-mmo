@@ -257,6 +257,18 @@ const WORKSHOP_TECHS=Object.freeze([
  {id:'equipment_mermaid_trident',name:'Trident des récifs',icon:'🔱',tier:2,category:'Armement',facility:'work',minutes:8,cost:{knowledge:30,mermaid_scale:3},requires:['equipment_stone_spear'],description:'Étudie les écailles des Sirènes.',effect:'Débloque le trident des récifs.'},
  {id:'equipment_naga_blade',name:'Lame venimeuse',icon:'🐍',tier:2,category:'Armement',facility:'work',minutes:8,cost:{knowledge:30,naga_venom:3},requires:['equipment_bronze_work'],description:'Maîtrise les propriétés du venin naga dans la forge.',effect:'Débloque la lame venimeuse.'},
  {id:'equipment_mermaid_net',name:'Filet des marées',icon:'🌊',tier:2,category:'Outillage',facility:'work',minutes:8,cost:{knowledge:25,mermaid_scale:2},requires:['equipment_stone_axe'],description:'Apprends à renforcer les filets avec des écailles.',effect:'Débloque le filet des marées.'},
+ {"id":"rare_human_parchment","name":"Archives des guildes","icon":"📜","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"human_parchment":6},"requires":["writing"],"description":"Étudie parchemin des guildes pour exploiter son potentiel.","effect":"+2 savoir par savant actif et par jour"},
+ {"id":"rare_dwarf_rune","name":"Runes de précision","icon":"⚒️","tier":2,"category":"Savoirs interculturels","facility":"work","minutes":10,"cost":{"knowledge":35,"dwarf_rune":6},"requires":["equipment_bronze_work"],"description":"Étudie rune de forge pour exploiter son potentiel.","effect":"−10 % de durée de fabrication"},
+ {"id":"rare_elf_heartwood","name":"Sylviculture fine","icon":"🌿","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"elf_heartwood":6},"requires":["carpentry"],"description":"Étudie bois de cœur elfique pour exploiter son potentiel.","effect":"+2 bois par bûcheron actif et par jour"},
+ {"id":"rare_orc_fang","name":"Pistage des clans","icon":"🦷","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"orc_fang":6},"requires":["basketry"],"description":"Étudie croc orc pour exploiter son potentiel.","effect":"+2 nourriture par chasseur actif et par jour"},
+ {"id":"rare_troll_resin","name":"Baumes régénérants","icon":"🪨","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"troll_resin":6},"requires":["herbalism"],"description":"Étudie résine régénérante pour exploiter son potentiel.","effect":"+2 récupération de santé par jour"},
+ {"id":"rare_tree_sap","name":"Vergers vivants","icon":"🌳","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"tree_sap":6},"requires":["basketry"],"description":"Étudie sève ancestrale pour exploiter son potentiel.","effect":"+2 nourriture par cueilleur actif et par jour"},
+ {"id":"rare_toad_mucus","name":"Filtration amphibienne","icon":"🐸","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"toad_mucus":6},"requires":["pottery"],"description":"Étudie gel filtrant amphibien pour exploiter son potentiel.","effect":"+3 eau par porteur actif et par jour"},
+ {"id":"rare_centaur_hair","name":"Soins des troupeaux","icon":"🐎","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"centaur_hair":6},"requires":["animal_care"],"description":"Étudie crin des steppes pour exploiter son potentiel.","effect":"+1 lait par vache en lactation et par jour"},
+ {"id":"rare_penguin_ice","name":"Conservation polaire","icon":"❄️","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"penguin_ice":6},"requires":["food_preservation"],"description":"Étudie cristal de givre pour exploiter son potentiel.","effect":"+60 capacité de stockage alimentaire"},
+ {"id":"rare_golem_core","name":"Taille des monolithes","icon":"🗿","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"golem_core":6},"requires":["masonry"],"description":"Étudie fragment de cœur minéral pour exploiter son potentiel.","effect":"+2 pierre par tailleur actif et par jour"},
+ {"id":"rare_ant_chitin","name":"Assemblage collectif","icon":"🐜","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"ant_chitin":6},"requires":["carpentry"],"description":"Étudie chitine renforcée pour exploiter son potentiel.","effect":"−10 % de durée de construction"},
+ {"id":"rare_myconid_spore","name":"Symbiose des cultures","icon":"🍄","tier":2,"category":"Savoirs interculturels","facility":"chief","minutes":10,"cost":{"knowledge":35,"myconid_spore":6},"requires":["irrigation"],"description":"Étudie spore fertile pour exploiter son potentiel.","effect":"+3 nourriture par récolte"},
  ...RACIAL_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
@@ -310,20 +322,21 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
   workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
    food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
-  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('stone_yards')?25:0),food:(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('smokehouses')?40:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)+(has('field_notebooks')?40:0)+(has('great_library')?100:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)+(has('water_jars')?40:0)+(has('deep_reserves')?100:0)},
+  storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('stone_yards')?25:0),food:(has('rare_penguin_ice')?60:0)+(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('smokehouses')?40:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)+(has('field_notebooks')?40:0)+(has('great_library')?100:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)+(has('water_jars')?40:0)+(has('deep_reserves')?100:0)},
   storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0), // compatibilité anciens clients
 
   dailyEnergy:2*Math.min(n('fire'),2)+extra('fire')+(has('weaving')?1:0)+(has('public_health')?1:0)+(has('rest_shelters')?1:0),
-  dailyHealth:Math.min(n('guard'),2)+extra('guard')+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0)+(has('water_filters')?1:0)+(has('herbal_remedies')?2:0)+(has('public_health')?2:0),
+  dailyHealth:(has('rare_troll_resin')?2:0)+Math.min(n('guard'),2)+extra('guard')+(n('palisade')>0?1:0)+(has('herbalism')?1:0)+(has('healing')?1:0)+(has('water_filters')?1:0)+(has('herbal_remedies')?2:0)+(has('public_health')?2:0),
   workerBonus:{
-   woodcutter:(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0)+(has('master_craftsmen')?2:0)+(has('forest_management')?1:0),
-   stonecutter:2*Math.min(3,n('quarry'))+extra('quarry')+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0)+(has('stone_cutting')?2:0)+(has('master_craftsmen')?2:0),
-   scholar:(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0)+(has('observations')?1:0)+(has('scribal_schools')?2:0)+(has('knowledge_centers')?3:0)+(has('field_notebooks')?1:0)+(has('great_library')?2:0),
+   woodcutter:(has('rare_elf_heartwood')?2:0)+(n('sawmill')>0?1:0)+(has('stone_tools')?1:0)+(has('advanced_tools')?1:0)+(has('master_craftsmen')?2:0)+(has('forest_management')?1:0),
+   stonecutter:(has('rare_golem_core')?2:0)+2*Math.min(3,n('quarry'))+extra('quarry')+(has('stone_tools')?1:0)+(has('masonry')?2:0)+(has('advanced_tools')?2:0)+(has('stone_cutting')?2:0)+(has('master_craftsmen')?2:0),
+   scholar:(has('rare_human_parchment')?2:0)+(n('work')>0?1:0)+extra('work')+(has('writing')?1:0)+(has('archives')?2:0)+(has('observations')?1:0)+(has('scribal_schools')?2:0)+(has('knowledge_centers')?3:0)+(has('field_notebooks')?1:0)+(has('great_library')?2:0),
    fisher:(n('port')>0?1:0)+(has('fishing_nets')?2:0)+(has('maritime_fishing')?3:0),
-   watercarrier:(has('pottery')?2:0)+(has('aqueducts')?4:0)+(has('wells')?2:0)+(has('water_distribution')?3:0)+(has('water_engineering')?5:0)
+   hunter:has('rare_orc_fang')?2:0,gatherer:has('rare_tree_sap')?2:0,
+   watercarrier:(has('rare_toad_mucus')?3:0)+(has('pottery')?2:0)+(has('aqueducts')?4:0)+(has('wells')?2:0)+(has('water_distribution')?3:0)+(has('water_engineering')?5:0)
   },
-  cropYieldBonus:(has('irrigation')?3:0)+(has('rotation')?4:0)+(has('seed_selection')?2:0)+(has('field_terraces')?3:0)+(has('intensive_farming')?5:0)+(has('orchard_tools')?2:0),
-  milkYieldBonus:(has('animal_care')?1:0)+(has('herd_selection')?1:0)+(has('pasture_management')?1:0)+(has('organized_livestock')?2:0),
+  cropYieldBonus:(has('rare_myconid_spore')?3:0)+(has('irrigation')?3:0)+(has('rotation')?4:0)+(has('seed_selection')?2:0)+(has('field_terraces')?3:0)+(has('intensive_farming')?5:0)+(has('orchard_tools')?2:0),
+  milkYieldBonus:(has('rare_centaur_hair')?1:0)+(has('animal_care')?1:0)+(has('herd_selection')?1:0)+(has('pasture_management')?1:0)+(has('organized_livestock')?2:0),
   animalCapacity:n('pen')*8
  },techs);
 }
@@ -2959,7 +2972,7 @@ async function syncVillage(id){
       gain.wood+=bonuses.passive.wood*elapsed;
       gain.food+=bonuses.passive.food*elapsed;
       gain.knowledge+=bonuses.passive.knowledge*elapsed;
-      const racialRare={fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom'}[player.race];
+      const racialRare={fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'}[player.race];
       if(racialRare){
         const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
         const daily=adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0;
@@ -4169,7 +4182,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
    if(Number(owner[key]||0)<Number(costs[key]||0))throw Object.assign(
     Error('Ressource insuffisante : '+({knowledge:'savoir',wood:'bois',stone:'pierre',food:'nourriture'}[key])+
      ' (besoin de '+costs[key]+')'),{status:409});
-  for(const key of ['dragon_fire','mermaid_scale','naga_venom','fairy_essence']){
+  for(const key of ['dragon_fire','mermaid_scale','naga_venom','fairy_essence','human_parchment','dwarf_rune','elf_heartwood','orc_fang','troll_resin','tree_sap','toad_mucus','centaur_hair','penguin_ice','golem_core','ant_chitin','myconid_spore']){
    const amount=Number(costs[key]||0);if(!amount)continue;
    const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,key,amount]);
    if(!spent.rowCount)throw Object.assign(Error('Ressource rare insuffisante : '+key),{status:409});
@@ -4604,7 +4617,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
   for(const key of ['wood','stone','food','knowledge'])if(Number(payer[key]||0)<cost[key])
    throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
      ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
-  const durationMs=Math.round(upgradeDurationMs(building.kind,level)*racialFactor(player.race,'build'));
+  const durationMs=Math.round(upgradeDurationMs(building.kind,level)*racialFactor(player.race,'build')*((await activeWorkshopTechs(client,player.id)).has('rare_ant_chitin')?.9:1));
   const table=localCity?'origins_city_economies':'origins_players',key=localCity?'city_id':'id';
   await client.query('UPDATE '+table+' SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5 WHERE '+key+'=$1',
     [localCity?localCity.id:req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
@@ -4688,7 +4701,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     if(!builder)throw Object.assign(Error('Tous les citoyens adultes sont occupés. Attends un retour de mission ou la fin d’un chantier avant de construire.'),{status:409});
     if(localCity)await client.query('UPDATE origins_city_economies SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE city_id=$1',[localCity.id,cost.wood,cost.stone,cost.food]);
     else await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food]);
-    const durationMs=Math.round(constructionDurationMs(kind)*racialFactor(player.race,'build'));
+    const durationMs=Math.round(constructionDurationMs(kind)*racialFactor(player.race,'build')*((await activeWorkshopTechs(client,player.id)).has('rare_ant_chitin')?.9:1));
     const construction=(await client.query(`INSERT INTO origins_construction_sites(player_id,x,y,kind,duration_ms,worker_id,rotation)
       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,x,y,kind,started_at,duration_ms,worker_id,rotation`,
       [req.player.id,x,y,kind,durationMs,builder.id,rotation])).rows[0];

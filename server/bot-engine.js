@@ -61,7 +61,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    if(stale&&await attempt('retrait annonce marché','/api/market/cancel',{id:Number(stale.id)}))return;
    if(myOffers.length<3){
     const proposal=chooseTrade(r,caps,p.length,forecasts);
-    if(proposal&&!myOffers.some(o=>o.offered_kind===proposal.offeredKind&&o.requested_kind===proposal.requestedKind)&&await attempt('publication marché mondial','/api/market/post',proposal))return;
+    if(proposal&&Number(i.quantity)>Number(nextChiefCost[i.kind]||0)&&!myOffers.some(o=>o.offered_kind===proposal.offeredKind&&o.requested_kind===proposal.requestedKind)&&await attempt('publication marché mondial','/api/market/post',proposal))return;
    }
 
    if(v.strangers?.length&&p.length<30&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
@@ -78,7 +78,8 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
      const response=await fetch('http://127.0.0.1:'+port+'/api/territories',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
      if(response.ok){const t=await response.json();
       const rareKeys=Object.keys(t.catalog),rareStock=Object.fromEntries(t.inventory.map(i=>[i.kind,Number(i.quantity)]));
-      const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<(Math.max(3,...(v.workshop?.catalog||[]).filter(tech=>!(v.workshop?.researched||[]).includes(tech.id)).map(tech=>Number(tech.cost?.[o.offered_kind]||0))))&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
+      const nextChiefCost=v.chiefTradeCosts?.[Number(v.workshop?.chiefLevel||1)]||{};
+      const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<(Math.max(3,Number(nextChiefCost[o.offered_kind]||0),...(v.workshop?.catalog||[]).filter(tech=>!(v.workshop?.researched||[]).includes(tech.id)).map(tech=>Number(tech.cost?.[o.offered_kind]||0))))&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
       if(rareOffers[0]&&await attempt('achat ressource stratégique','/api/market/buy',{id:Number(rareOffers[0].id)}))return;
       const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(['fairy_essence','dragon_fire','mermaid_scale','naga_venom',"human_parchment","dwarf_rune","elf_heartwood","orc_fang","troll_resin","tree_sap","toad_mucus","centaur_hair","penguin_ice","golem_core","ant_chitin","myconid_spore"].includes(i.kind)?8:['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
       if(surplus&&myOffers.length<3){const rule=t.catalog[surplus.kind];if(await attempt('vente ressource stratégique','/api/market/post',{offeredKind:surplus.kind,requestedKind:rule.reward,offeredAmount:1,requestedAmount:Math.ceil(rule.rate*1.5)}))return;}
@@ -150,7 +151,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
      const ownMaterial=({fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'})[bot.race];
      const chief=(v.buildingLevels||[]).find(x=>x.kind==='chief'&&Number(x.level)<5);
      const level=Number(chief?.level||0),rare=Number(v.equipment?.materials?.find(m=>m.kind===ownMaterial)?.quantity||0);
-     const canChief=chief&&rare>=3*level&&Number(r.wood)>=30*level+24&&Number(r.stone)>=25*level+20&&Number(r.food)>=10*level+p.length*4&&Number(r.knowledge)>=10*level;
+     const canChief=chief&&Object.entries(v.chiefTradeCosts?.[level]||{}).every(([k,n])=>Number(v.equipment?.materials?.find(m=>m.kind===k)?.quantity||0)>=n)&&Number(r.wood)>=30*level+24&&Number(r.stone)>=25*level+20&&Number(r.food)>=10*level+p.length*4&&Number(r.knowledge)>=10*level;
      const target=canChief?chief:(v.buildingLevels||[]).filter(x=>['hut','store','reservoir','work','smelter'].includes(x.kind)&&Number(x.level)<5).sort((a,b)=>Number(a.level)-Number(b.level))[0];
      if(target&&await attempt('amélioration '+target.kind,'/api/buildings/upgrade',{id:Number(target.id),buildingId:Number(target.id)}))return;
     }

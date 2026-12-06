@@ -80,7 +80,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
       const rareKeys=Object.keys(t.catalog),rareStock=Object.fromEntries(t.inventory.map(i=>[i.kind,Number(i.quantity)]));
       const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<3&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
       if(rareOffers[0]&&await attempt('achat ressource stratégique','/api/market/buy',{id:Number(rareOffers[0].id)}))return;
-      const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(['fairy_essence','dragon_fire','mermaid_scale','naga_venom'].includes(i.kind)?8:['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
+      const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(['fairy_essence','dragon_fire','mermaid_scale','naga_venom',"human_parchment","dwarf_rune","elf_heartwood","orc_fang","troll_resin","tree_sap","toad_mucus","centaur_hair","penguin_ice","golem_core","ant_chitin","myconid_spore"].includes(i.kind)?8:['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
       if(surplus&&myOffers.length<3){const rule=t.catalog[surplus.kind];if(await attempt('vente ressource stratégique','/api/market/post',{offeredKind:surplus.kind,requestedKind:rule.reward,offeredAmount:1,requestedAmount:Math.ceil(rule.rate*1.5)}))return;}
       const miner=free.find(x=>['mineur','mineur des profondeurs'].includes(x.job));const extract=t.sectors.filter(x=>x.extractable&&!x.mining).sort((a,b)=>Number(rareStock[a.deposit.kind]||0)-Number(rareStock[b.deposit.kind]||0))[0];
       if(miner&&extract&&await attempt('exploitation '+extract.deposit.kind,'/api/territories/action',{action:'extract',sx:extract.sx,sy:extract.sy,personId:Number(miner.id)}))return;
@@ -125,7 +125,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    if(Number(r.stone)<15&&await harvest('stone',available('tailleur de pierre')))return;
    if(b.work&&!v.workshop?.active){
     const done=new Set(v.workshop?.researched||[]);
-    const tech=(v.workshop?.catalog||[]).find(t=>!done.has(t.id)&&(t.requires||[]).every(k=>done.has(k))&&Object.entries(t.cost||{}).every(([k,n])=>Number(r[k]||0)>=Number(n)));
+    const tech=(v.workshop?.catalog||[]).find(t=>!done.has(t.id)&&(t.requires||[]).every(k=>done.has(k))&&Object.entries(t.cost||{}).every(([k,n])=>Number(r[k]??v.equipment?.materials?.find(m=>m.kind===k)?.quantity??0)>=Number(n)));
     if(tech&&await attempt('recherche '+tech.id,'/api/workshop/research',{techId:tech.id}))return;
    }
    if(p.length>=3&&!p.some(x=>x.job==='porteur d’eau'||x.training_job==='porteur d’eau')){

@@ -169,17 +169,9 @@ function setupConstructionFilters(){
  modeTools.before(title,search,filters);modeTools.after(noResults);
  apply();
 }
-function setupCitizensSearch(){
- const panel=byId('villagers'),people=byId('people');if(!panel||!people||byId('moCitizenSearch'))return;
- const search=el('input','mo-citizen-search');search.id='moCitizenSearch';search.type='search';search.placeholder='🔎 Rechercher un habitant ou un métier…';search.setAttribute('aria-label','Rechercher un habitant');
- people.before(search);
- const apply=()=>{const q=search.value.trim().toLocaleLowerCase('fr');people.querySelectorAll('.person').forEach(p=>p.hidden=Boolean(q&&!p.textContent.toLocaleLowerCase('fr').includes(q)))};
- search.addEventListener('input',apply);
- const obs=new MutationObserver(()=>{if(search.value)apply()});obs.observe(people,{childList:true});
-}
 function start(){
  if(!byId('game'))return;
- setupConstructionFilters();setupCitizensSearch();
+ setupConstructionFilters();
  window.setInterval(()=>{if(!document.hidden){renderAlerts();if(state.open)updateMetrics()}},10000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();

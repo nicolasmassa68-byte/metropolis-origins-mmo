@@ -519,3 +519,50 @@ body { background: #0c171c; color: var(--realm-text); }
 @media (min-width: 1050px) {
   #game:not([hidden]) .viewport .hud { justify-content: flex-start !important; }
 }
+
+#game #villagers .citizen-job-filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: #ffe1a3;
+  font-weight: 650;
+}
+#game #villagers #citizenJobFilter {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+}
+#game #villagers #people {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  align-items: start;
+}
+#game #villagers #people .person:has(> .citizen-card-details[open]) {
+  grid-column: 1 / -1;
+}
+#game #villagers #people .person .citizen-card-summary {
+  grid-template-columns: 39px minmax(0, 1fr) auto !important;
+  gap: 5px 7px !important;
+  padding: 8px !important;
+}
+#game #villagers #people .person .citizen-card-summary > .citizen-portrait {
+  grid-column: 1;
+  grid-row: 1;
+  width: 39px;
+  height: 47px;
+  border-radius: 7px;
+  font-size: 19px;
+}
+#game #villagers #people .person .citizen-card-summary > .citizen-card-identity {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  overflow-wrap: anywhere;
+}
+#game #villagers #people .person .citizen-card-summary > .citizen-card-state {
+  grid-column: 1 / 3;
+  grid-row: 2;
+  max-width: none !important;
+  text-align: left;
+}
+#game #villagers #people .person .citizen-card-summary::after { line-height: 1; }

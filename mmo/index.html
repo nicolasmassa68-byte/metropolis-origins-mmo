@@ -3790,9 +3790,9 @@ function makeCitizenPortrait(p){
 function citizenPortraitNode(p){
  const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];return node;
 }
-function dwarfAvatarUrl(p){
+function factionAvatarUrl(p,race){
  const variant=visualCitizenVariant(p),counts={male:14,female:20,child_male:6,child_female:8};
- return './art/dwarf-'+variant+'-'+String(1+citizenPortraitSeed(p)%counts[variant]).padStart(2,'0')+'.webp?v=1';
+ return './art/'+race+'-'+variant+'-'+String(1+citizenPortraitSeed(p)%counts[variant]).padStart(2,'0')+'.webp?v=1';
 }
 function updateCitizenPortraits(){
  if(!village||!$('villagers').classList.contains('active'))return;
@@ -3800,8 +3800,9 @@ function updateCitizenPortraits(){
  const people=new Map((village.people||[]).map(p=>[String(p.id),p]));
  for(const node of document.querySelectorAll('[data-citizen-portrait]')){
   const p=people.get(node.dataset.citizenPortrait);if(!p)continue;
-  if((village?.race||player?.race)==='dwarf'){
-   const url=dwarfAvatarUrl(p),key='dwarf-avatar:'+url;
+  const avatarRace=village?.race||player?.race;
+  if(['dwarf','myconid'].includes(avatarRace)){
+   const url=factionAvatarUrl(p,avatarRace),key='faction-avatar:'+url;
    if(node.dataset.portraitReady!==key&&node.dataset.avatarPending!==key&&node.dataset.avatarFailed!==key){
     const img=new Image();node.dataset.avatarPending=key;
     img.alt='';img.style.cssText='width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important';
@@ -10298,7 +10299,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=166').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=167').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

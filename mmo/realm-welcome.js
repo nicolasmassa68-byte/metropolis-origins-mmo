@@ -58,7 +58,15 @@ if(login&&nameStep&&founding){
  #login .founding-race-hero[hidden]{display:none!important}
  #login.founding-mode.race-founding-art:not([hidden]){position:relative;isolation:isolate;min-height:calc(100dvh - 70px)}
  #login.founding-mode.race-founding-art::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#091c20bb,#091c20aa),var(--founding-race-image) center/cover no-repeat;filter:blur(12px)}
- #login.founding-mode.race-founding-art .login-form{position:relative;background:linear-gradient(145deg,#16392de8,#081c17d9)!important;border:1px solid #aa956b80!important;border-radius:16px!important}
+ #login.founding-mode.race-founding-art .login-form{position:relative;box-sizing:border-box;width:100%;max-width:520px;margin:0 auto;background:linear-gradient(145deg,rgba(22,57,45,.60),rgba(8,28,23,.64))!important;border:1px solid #aa956b70!important;border-radius:14px!important;padding:10px 12px!important;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+ #login.founding-mode.race-founding-art .founding-step-label{margin:2px 0 8px!important;font-size:11px!important}
+ #login.founding-mode.race-founding-art #nameStep label{margin:5px 0 3px!important;font-size:12px!important;line-height:1.25}
+ #login.founding-mode.race-founding-art #nameStep input:not([type=checkbox]){min-height:38px!important;height:38px!important;padding:6px 9px!important;margin:0!important;font-size:16px!important;background:rgba(12,27,34,.76)!important}
+ #login.founding-mode.race-founding-art #nameStep button:not(#accountRegister){min-height:38px!important;padding:6px 10px!important;font-size:13px!important;margin-top:3px!important}
+ #login.founding-mode.race-founding-art #accountRegister{min-height:42px!important;padding:9px 12px!important;margin-top:8px!important;font-size:15px!important}
+ #login.founding-mode.race-founding-art #leaveFounding{min-height:36px!important;padding:6px 10px!important;margin-top:6px!important;font-size:13px!important}
+ #login.founding-mode.race-founding-art #foundingFields label:has(input[type=checkbox]){margin:8px 0!important;padding:0!important;font-size:12px!important;min-height:24px!important}
+ #login.founding-mode.race-founding-art #nameStep input[type=checkbox]{width:19px!important;height:19px!important;min-height:0!important}
  #login .founding-race-hero{position:relative;margin:10px auto 0;width:100%;overflow:hidden;border-radius:14px;min-height:0}
  #login .founding-race-hero img{display:block;width:100%!important;height:auto!important;max-height:none!important;object-fit:contain!important;object-position:center!important;border-radius:14px;mask-image:linear-gradient(to bottom,transparent 0%,black 7%,black 94%,transparent 100%)}
  #login .founding-race-hero strong{position:absolute;bottom:8%;left:0;right:0;text-align:center;color:#ffe4ad;font-family:Cinzel,Georgia,serif;font-size:clamp(19px,5vw,32px);text-shadow:0 2px 6px #000,0 0 15px #000}

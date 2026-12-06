@@ -27,7 +27,7 @@ async function copyEvents(db,epoch){
 export async function collectAnalytics(db,day,force=false){
  const epoch=(await db.query('SELECT started_at FROM metropolis_world_meta WHERE id=1')).rows[0]?.started_at;
  if(!epoch||!await has(db,'origins_bots'))return;
- const bucket=new Date(Math.floor(Date.now()/900000)*900000);
+ const bucket=new Date(Math.floor(Date.now()/300000)*300000);
  if(!force&&(await db.query('SELECT 1 FROM metropolis_bot_samples WHERE world_started_at=$1 AND bucket=$2 LIMIT 1',[epoch,bucket])).rowCount)return;
  const combat=await has(db,'origins_combat_victories');
  const rows=(await db.query(`WITH pop AS (SELECT player_id,count(*) FILTER(WHERE health>0)::int n,avg(health) FILTER(WHERE health>0)::real hp FROM origins_people GROUP BY player_id),

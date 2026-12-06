@@ -1,5 +1,6 @@
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
+import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
 import {installMilitary} from './military-world.js';
@@ -974,6 +975,7 @@ async function init(){
     kind VARCHAR(24) NOT NULL,message TEXT NOT NULL,created_day INTEGER NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`);
+  await pool.query('ALTER TABLE origins_village_events ADD COLUMN IF NOT EXISTS details JSONB');
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_strangers_pending ON origins_stranger_encounters(player_id,resolved_at)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_village_events_owner ON origins_village_events(player_id,id DESC)`);
   // V56 : compétence distincte et durable pour chaque habitant et métier.
@@ -1623,7 +1625,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:131,release:'131.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:132,release:'132.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
   const client=await pool.connect();
   try{
@@ -2149,22 +2151,8 @@ const ARRIVAL_NAMES={
  F:['Lina','Mira','Elyna','Soraya','Maëlys','Nora','Aïna','Elora','Alyss','Sélène','Naïa','Ysé']
 };
 const ARRIVAL_JOBS=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant'];
-// Peuplement de début de partie : chaque expédition terrestre peut rencontrer
-// un citoyen, avec une probabilité qui baisse à mesure que la tribu grandit.
-// On compte aussi les inconnus en attente pour éviter les files de recrutement.
-function strangerChance(population){
- if(population>=30)return 0;
- if(population<=2)return 1;    // Première rencontre garantie avec les 2 fondateurs.
- if(population<6)return 1;
- if(population<=6)return .70;
- if(population<=9)return .55;
- if(population<=14)return .35;
- return .22;                   // Chance historique pour les grandes tribus.
-}
-function strangerForTrip(trip,population,race,usedNames=[]){
- if(!raceTerrainAllowed(race,Number(trip.x),Number(trip.y)))return null;
+function strangerForTrip(trip,race,usedNames=[]){
  const v=crypto.createHash('sha256').update('stranger:'+trip.id+':'+trip.x+':'+trip.y).digest();
- if(v[0]/256>=strangerChance(population)*(population>2?racialFactor(race,'arrival'):1))return null;
  const sex=v[1]%2===0?'F':'M';
  const pool=citizenNames(race,sex,ARRIVAL_NAMES);
  const available=pool.filter(name=>!usedNames.includes(name));
@@ -2329,7 +2317,6 @@ function encounterForTrip(trip){
   const options=WILDLIFE_BY_BIOME[b]||[];
   if(!options.length)return null;
   const v=crypto.createHash('sha256').update(`wild:${trip.id}:${trip.x}:${trip.y}`).digest();
-  if(v[0]>=110)return null;
   const found=options[v[1]%options.length],sex=v[2]%2===0?'M':'F';
   return {species:found==='vache'&&sex==='M'?'taureau':found,sex,biome:b};
 }
@@ -3163,29 +3150,42 @@ async function syncVillage(id){
           await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
             [id,Number(trip.x)+dx,Number(trip.y)+dy]);
       }
-      const wildlife=encounterForTrip(trip);
-      if(wildlife)await client.query(`INSERT INTO origins_animal_encounters(player_id,expedition_id,species,sex,biome)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT (expedition_id) DO NOTHING`,
-        [id,trip.id,wildlife.species,wildlife.sex,wildlife.biome]);
+      const locationBiome=biome(tx,ty);
       const pending=Number((await client.query(
         'SELECT COUNT(*)::int AS n FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL',[id]
       )).rows[0].n);
-      const newcomer=strangerForTrip(trip,currentPeople.length+pending,player.race,currentPeople.map(p=>p.name));
-      if(newcomer){
-        const added=await client.query(`INSERT INTO origins_stranger_encounters
-          (player_id,expedition_id,name,age,sex,job,biome)
-          VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(expedition_id) DO NOTHING RETURNING id`,
-          [id,trip.id,newcomer.name,newcomer.age,newcomer.sex,newcomer.job,newcomer.biome]);
-        if(added.rowCount)await client.query(
-          'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
-          [id,'stranger','👤 '+newcomer.name+', '+newcomer.age+' ans, rencontré(e) par un explorateur. Accueille ou refuse.',worldDay()]);
+      const population=currentPeople.length+pending;
+      const travelerWeight=raceTerrainAllowed(player.race,tx,ty)
+        ? travelerRate(population,population>2?racialFactor(player.race,'arrival'):1) : 0;
+      const draw=expeditionRoll(trip);
+      const kind=expeditionOutcome(draw.roll,travelerWeight,Boolean(WILDLIFE_BY_BIOME[locationBiome]?.length));
+      const wildlife=kind==='wildlife'?encounterForTrip(trip):null;
+      if(wildlife)await client.query(`INSERT INTO origins_animal_encounters(player_id,expedition_id,species,sex,biome)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT (expedition_id) DO NOTHING`,
+        [id,trip.id,wildlife.species,wildlife.sex,wildlife.biome]);
+      const newcomer=kind==='traveler'?strangerForTrip(trip,player.race,currentPeople.map(p=>p.name)):null;
+      if(newcomer)await client.query(`INSERT INTO origins_stranger_encounters
+        (player_id,expedition_id,name,age,sex,job,biome)
+        VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(expedition_id) DO NOTHING`,
+        [id,trip.id,newcomer.name,newcomer.age,newcomer.sex,newcomer.job,newcomer.biome]);
+      const explorer=currentPeople.find(person=>String(person.id)===String(trip.person_id));
+      if(explorer?.job==='explorateur')
+        await grantProfessionXp(client,id,explorer.id,'explorateur',30,explorer.name);
+      const report=expeditionReport({kind,...draw,maritime,newcomer,wildlife});
+      if(report.resource){
+        const {resource,found}=report;
+        report.stored=storableReward(found,Number(updated[resource]),bonuses.storageCaps[resource]);
+        if(report.stored){
+          // The column comes from the fixed expedition reward catalog.
+          await client.query(`UPDATE origins_players SET ${resource}=${resource}+$2 WHERE id=$1`,[id,report.stored]);
+          updated[resource]=Number(updated[resource])+report.stored;
+        }
       }
-      if(trip.person_id){
-        const explorer=(await client.query(
-          'SELECT id,name,job FROM origins_people WHERE id=$1 AND player_id=$2',[trip.person_id,id])).rows[0];
-        if(explorer?.job==='explorateur')
-          await grantProfessionXp(client,id,explorer.id,'explorateur',30,explorer.name);
-      }
+      const guide=explorer?.name||'Explorateur du village';
+      await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day,details)
+        VALUES($1,'expedition',$2,$3,$4)`,
+        [id,`🧭 ${guide} · ${report.title}. ${report.story}`,worldDay(),
+          {...report,guide,x:tx,y:ty,biome:locationBiome}]);
       await client.query('UPDATE origins_expeditions SET completed_at=now() WHERE id=$1',[trip.id]);
     }
     // Un contact est créé uniquement lorsqu'une parcelle de colonie a été découverte.
@@ -3251,7 +3251,7 @@ async function syncVillage(id){
     }
     await client.query('COMMIT');
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
-    const eventLog=(await client.query('SELECT id,kind,message,created_day FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
+    const eventLog=(await client.query('SELECT id,kind,message,created_day,details FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
@@ -3808,7 +3808,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:131,release:'131.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60],smelter:[2.2,2.2]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,chiefTradeCosts:CHIEF_TRADE_COSTS,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:132,release:'132.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60],smelter:[2.2,2.2]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,chiefTradeCosts:CHIEF_TRADE_COSTS,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','expedition-reports','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{

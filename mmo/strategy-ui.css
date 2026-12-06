@@ -420,3 +420,47 @@ body { background: #0c171c; color: var(--realm-text); }
   .realm-glyph-text { position: static; clip-path: none; }
   .realm-icon { display: none; }
 }
+
+#game #latestExpeditionReport:not([hidden]) { margin: 0 0 14px; }
+#game #openExpeditionReport { min-height: 44px; margin-block: 0 8px; }
+#game .expedition-report {
+  display: grid;
+  grid-template-columns: minmax(155px, 2fr) minmax(0, 3fr);
+  margin: 0 0 9px;
+  overflow: hidden;
+  border: 1px solid #aa8d60;
+  border-radius: 10px;
+  background: #192b32;
+  color: #f5ebd6;
+  scroll-margin-block: 68px 12px;
+}
+#game .expedition-report:focus-visible { outline: 2px solid #f5d89d; outline-offset: -2px; }
+#game .expedition-report > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 168px;
+  object-fit: cover;
+  background: #2a4140;
+}
+#game .expedition-report-body { padding: clamp(12px, 2vw, 21px); }
+#game .expedition-report-body :is(h3,p) { margin: 0; }
+#game .expedition-report-body h3 { margin: 5px 0; font-size: clamp(19px, 2.4vw, 27px); }
+#game .expedition-report-body p { line-height: 1.5; }
+#game .expedition-report-meta { color: #e9c890; font-size: 11px; }
+#game .expedition-report-guide { color: #b7cac4; margin-block-end: 8px !important; }
+#game .expedition-report-result {
+  margin-top: 11px;
+  padding: 8px 10px;
+  border: 1px solid #8e765255;
+  border-radius: 6px;
+  background: #273938;
+  color: #ffe4ae;
+  font-weight: 650;
+}
+#game .expedition-report-result small { display: block; color: #e3c9b3; font-weight: 400; }
+
+@media (max-width: 600px) {
+  #game .expedition-report { grid-template-columns: 1fr; }
+  #game .expedition-report > img { height: clamp(108px, 36vw, 190px); min-height: 0; }
+}

@@ -47,6 +47,19 @@ const [w,s,f]=balance[key][0];const stock=el('div',null,'realm-stock');stock.app
 }
 for(const opt of select.options){const d=races[opt.value];if(!d)continue;const b=el('button',null,'realm-race-option');b.type='button';b.dataset.race=opt.value;b.append(raceArt(opt.value),el('span',d[0],'race-name'));b.onclick=()=>{select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}))};gallery.append(b)}
 select.addEventListener('change',paint);paint();
+// The final founding step uses the selected civilization's existing HD artwork.
+const login=$('login'), nameStep=$('nameStep'), founding=$('foundingFields');
+if(login&&nameStep&&founding){
+ const style=el('style');style.textContent=`
+ #login.founding-mode.race-founding-art:not([hidden]){position:relative;isolation:isolate;min-height:calc(100dvh - 70px)}
+ #login.founding-mode.race-founding-art::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(to bottom,rgba(8,24,24,.82) 0%,rgba(8,24,24,.52) 48%,rgba(8,24,24,.06) 80%),var(--founding-race-image);background-size:cover,cover;background-position:center,center 72%;background-repeat:no-repeat}
+ #login.founding-mode.race-founding-art .login-form{background:linear-gradient(145deg,rgba(22,57,45,.94),rgba(8,28,23,.85))!important;border:1px solid #aa956b80!important;border-radius:16px!important}
+ @media(max-width:720px){#login.founding-mode.race-founding-art::before{background-size:cover,auto 65%;background-position:center,center bottom;background-color:#101d20}}
+ `;document.head.append(style);
+ const syncFoundingArt=()=>{const key=select.value;const active=login.classList.contains('founding-mode')&&!login.hidden&&!founding.hidden&&!nameStep.hidden&&artOrder.includes(key);if(active)login.style.setProperty('--founding-race-image','url("race-art-hd/'+key+'.webp")');login.classList.toggle('race-founding-art',active)};
+ const observer=new MutationObserver(syncFoundingArt);observer.observe(login,{attributes:true,attributeFilter:['class','hidden']});observer.observe(nameStep,{attributes:true,attributeFilter:['hidden']});observer.observe(founding,{attributes:true,attributeFilter:['hidden']});select.addEventListener('change',syncFoundingArt);syncFoundingArt();
+}
+
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

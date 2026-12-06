@@ -1209,6 +1209,18 @@ app.post('/api/accounts/register',throttle('register',6,60*60*1000),async(req,re
   const token=await issueSession(a.rows[0].id);res.status(201).json({token,account:a.rows[0]});
  }catch(e){if(e.code==='23505')return res.status(409).json({error:'E-mail déjà enregistré ou village déjà associé à un compte'});console.error(e);res.status(500).json({error:'Inscription impossible'})}
 });
+// Two-stage registration: an account may exist without a village.
+app.post('/api/accounts/create',throttle('register',6,60*60*1000),async(req,res)=>{
+ const email=String(req.body?.email||'').trim().toLowerCase(),password=req.body?.password;
+ if(!emailOk(email)||!passwordOk(password))return res.status(400).json({error:'E-mail invalide ou mot de passe invalide'});
+ try{const secret=await passwordHash(password);const a=(await pool.query('INSERT INTO origins_accounts(email,password_hash) VALUES($1,$2) RETURNING id,email,role,player_id',[email,secret])).rows[0];res.status(201).json({token:await issueSession(a.id),account:a});}
+ catch(e){if(e.code==='23505')return res.status(409).json({error:'E-mail déjà enregistré. Connecte-toi pour continuer.'});throw e}
+});
+app.post('/api/accounts/found',accountAuth,throttle('found',6,60*60*1000),async(req,res)=>{
+ const {name,race,femaleName,maleName}=req.body||{};
+ if(![name,femaleName,maleName].every(v=>typeof v==='string'&&nameOk(v.trim()))||typeof race!=='string'||!Object.hasOwn(RACES,race))return res.status(400).json({error:'Vérifie les noms et le peuple'});
+ try{const result=await createStartingTribe({name:name.trim(),race,femaleName:femaleName.trim(),maleName:maleName.trim(),accountId:req.account.id});res.status(201).json({account:{...req.account,player_id:result.player.id}})}catch(e){if(!e.status)console.error(e);res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'})}
+});
 app.post('/api/accounts/login',throttle('login',15,15*60*1000),async(req,res)=>{
  const email=String(req.body?.email||'').trim().toLowerCase(),password=req.body?.password;
  if(!emailOk(email)||typeof password!=='string')return res.status(401).json({error:'Identifiants invalides'});
@@ -1629,11 +1641,12 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:133,release:'133.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
-async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
+async function createStartingTribe({name,race,femaleName,maleName,bot=null,accountId=null}){
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(894011)');
+    if(accountId!==null){const a=(await client.query('SELECT player_id FROM origins_accounts WHERE id=$1 AND suspended_at IS NULL FOR UPDATE',[accountId])).rows[0];if(!a||a.player_id)throw Object.assign(Error('Ce compte possède déjà une tribu ou est indisponible'),{status:409});}
     const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_players')).rows[0].n);
     if(count>=2000)throw Object.assign(Error('Monde complet'),{status:409});
     let x,y,found=false;
@@ -1660,7 +1673,8 @@ async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
       ($1,$3,24,'explorateur',$2,$2,'F'),($1,$4,26,'savant',$2,$2,'M')`,[p.id,worldDay(),femaleName,maleName]);
     if(bot)await client.query('INSERT INTO origins_bots(player_id,race,slot,profile,token,created_day) VALUES($1,$2,$3,$4,$5,$6)',[p.id,race,bot.slot,bot.profile,token,worldDay()]);
-    await client.query('COMMIT');return {token,player:p,worldSize:WORLD};
+    if(accountId!==null){await client.query('UPDATE origins_accounts SET player_id=$1 WHERE id=$2',[p.id,accountId]);await client.query('UPDATE origins_players SET token_hash=$2 WHERE id=$1',[p.id,hash(crypto.randomBytes(32).toString('hex'))]);}
+    await client.query('COMMIT');return {token:accountId===null?token:undefined,player:p,worldSize:WORLD};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{

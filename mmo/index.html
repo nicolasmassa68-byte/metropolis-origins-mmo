@@ -1553,6 +1553,10 @@ body{background:#0b1c16}
 #game #villagers #people .person .citizen-tile-footer{grid-row:3;grid-column:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:5px 2px;border:1px solid #79917b88;border-radius:9px;background:#1a382ed9}
 #game #villagers #people .person .citizen-tile-footer>.citizen-tile-timer{color:#ecd19a;font-size:clamp(10px,2.7vw,13px);font-weight:700;line-height:1.25;overflow-wrap:anywhere}
 #game #villagers #people .person .citizen-tile-footer>.citizen-card-state{max-width:100%!important;text-align:center;font-size:10px;color:#d4decf;line-height:1.2}
+#game #villagers #people .person .citizen-tile-stage>.citizen-job-symbol{width:53%;height:88%;right:2%;opacity:.48;filter:none;color:#dfc58e;display:flex;align-items:center;justify-content:center}
+#game #villagers #people .person .citizen-job-symbol svg{width:100%;height:100%;max-width:100%;max-height:100%;overflow:visible}
+#game #villagers .citizen-job-buttons button{display:inline-flex;align-items:center;gap:5px}
+#game #villagers .citizen-job-buttons button svg{width:16px;height:16px;flex-shrink:0}
 @media(min-width:700px){#game #villagers #people .person .citizen-tile-stage{height:130px}}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
@@ -3511,6 +3515,14 @@ function citizenLabel(person){
 function visualCitizenVariant(person){
  const variant=citizenSex(person)==='F'?'female':'male';
  return Number(person.age)<16?'child_'+variant:variant;
+}
+function citizenJobIcon(job){
+ const key=String(job||'').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const art=[["explor","<circle cx=\"32\" cy=\"32\" r=\"26\"/><path d=\"M32 2v8m0 44v8M2 32h8m44 0h8M43 14 35 35 21 50l8-21z\"/><path d=\"m43 14-14 15 6 6z\" fill=\"currentColor\"/>"],["bucher|bois","<path d=\"m16 54 28-37 5 4-28 37z\" fill=\"currentColor\"/><path d=\"m33 9 10 5 8-7 9 16-13 9-14-12z\" fill=\"currentColor\"/><circle cx=\"13\" cy=\"42\" r=\"9\"/><circle cx=\"13\" cy=\"42\" r=\"4\"/>"],["sculpt|tailleur","<path d=\"m8 48 13-15 17 4 8 15-12 8H15zM25 42l9 10m-9 0 9-10\"/><path d=\"m32 32 19-25 6 5-19 25-8 5z\" fill=\"currentColor\"/><path d=\"m8 8 15 9-5 8-15-9zM18 22l13 15\"/>"],["mine|pierre","<path d=\"M7 23Q25 1 54 14l5 8Q34 10 12 30z\" fill=\"currentColor\"/><path d=\"m30 19 6 4-21 34-6-4z\" fill=\"currentColor\"/><path d=\"m37 54 9-13 13 13z\"/>"],["forg|fond","<path d=\"M3 19h58L49 31H39v10l10 8v6H15v-6l10-8V31H15z\" fill=\"currentColor\"/><path d=\"M23 7h20\"/>"],["pech|marin","<path d=\"M7 53 37 8q18 0 18 18v12M55 38v8q0 8-8 8l-4-5\"/><path d=\"M6 38q12-12 24 0Q18 50 6 38l-5 6v-12z\"/><circle cx=\"24\" cy=\"37\" r=\"1\" fill=\"currentColor\"/>"],["chass|trapp|traqu","<path d=\"M11 5q45 27 0 54L24 32zM5 32h51m-12-8 12 8-12 8\"/><path d=\"m5 25 7 7-7 7\"/>"],["savant|cherch|erudit|savoir|mag","<path d=\"M4 13q15-6 28 5 13-11 28-5v38q-15-6-28 5Q19 45 4 51zM32 18v38M10 24l15 4m-15 7 15 4m14-11 15-4m-15 15 15-4\"/>"],["elev|betail","<path d=\"M12 24 4 12l18 6h20l18-6-8 12v20l-10 12H22L12 44zM21 39h22v12H21z\"/><circle cx=\"22\" cy=\"30\" r=\"2\" fill=\"currentColor\"/><circle cx=\"42\" cy=\"30\" r=\"2\" fill=\"currentColor\"/>"],["eau|corail","<path d=\"M32 4Q9 32 9 43a23 23 0 0 0 46 0Q55 32 32 4zM18 43q0 12 12 13\"/>"],["cultiv|agric|ferm|cueill|herbor|verger","<path d=\"M32 59V12M32 25Q9 25 8 8q24 0 24 17M32 38q23 0 24-17-24 0-24 17M32 49Q9 49 8 32q24 0 24 17M32 16Q44 0 51 6q0 16-19 19\"/>"],["colon","<path d=\"M3 55 32 8l29 47zM22 55l10-25 10 25M32 8V2m0 0h20l-5 5 5 5H34\"/>"],["soldat|guerr","<path d=\"M32 4 55 13v20Q55 49 32 60 9 49 9 33V13zM32 15v31M18 31h28\"/>"],["construct|macon|artisan","<path d=\"m12 54 25-29 6 6-25 29z\" fill=\"currentColor\"/><path d=\"m26 13 12-10 22 20-12 12z\" fill=\"currentColor\"/><path d=\"M4 8h13v13H4z\"/>"],["commerce|marchand","<path d=\"M32 7v49M13 57h38M8 16h48M15 16 4 39h22zM49 16 38 39h22z\"/><circle cx=\"32\" cy=\"8\" r=\"4\"/>"]];
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 64 64');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','3.5');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+ svg.innerHTML=art.find(([pattern])=>new RegExp(pattern).test(key))?.[1]||'<circle cx="32" cy="19" r="12"/><path d="M8 58v-6a24 24 0 0 1 48 0v6z"/>';
+ return svg;
 }
 function citizenProfession(job){
  const j=String(job||'').toLocaleLowerCase('fr');
@@ -7101,7 +7113,7 @@ function applyCitizenListFilter(){
  if(citizenJobButtons.dataset.signature!==JSON.stringify(jobChoices)){
   citizenJobButtons.dataset.signature=JSON.stringify(jobChoices);
   citizenJobButtons.replaceChildren(...jobChoices.map(([value,label])=>{
-   const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.job=value;
+   const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.job=value;if(value)b.prepend(citizenJobIcon(value));
    b.onclick=()=>{citizenJobFilter.value=citizenJobFilter.value===value?'':value;applyCitizenListFilter()};return b;
   }));
  }
@@ -8588,9 +8600,7 @@ async function loadVillage(){
     onScout?'🔭 Repérage':onCaravan?'📦 Transport':activeOrder?'🧺 Mission':
     inTraining?'📚 Formation':!p.home_building_id?'⛺ Sans logement':'✓ Au village';
   const jobSymbol=document.createElement('span');jobSymbol.className='citizen-job-symbol';jobSymbol.setAttribute('aria-label',vitalJob(p.job||'sans métier'));jobSymbol.title=vitalJob(p.job||'sans métier');
-  const jobKey=String(p.job||'').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const jobSymbols=[[/explor/,'🧭'],[/bucher/,'🪓'],[/pech/,'🎣'],[/chass|trapp/,'🏹'],[/mine/,'⛏️'],[/forg|fond/,'⚒️'],[/sculpt|tailleur/,'🪨'],[/savant|cherch/,'🔬'],[/elev/,'🐄'],[/eau|corail/,'💧'],[/cultiv|agric|fermi/,'🌾'],[/colon/,'🏕️'],[/soldat|guerr/,'⚔️'],[/construct|macon/,'🔨'],[/commerce|marchand/,'⚖️'],[/cueill/,'🌿']];
-  jobSymbol.textContent=jobSymbols.find(([pattern])=>pattern.test(jobKey))?.[1]||'👤';jobSymbol.setAttribute('aria-hidden','true');
+  jobSymbol.append(citizenJobIcon(p.job));jobSymbol.setAttribute('aria-hidden','true');
   summary.setAttribute('aria-label',p.name+' — '+vitalJob(p.job||'sans métier'));
   countdown.classList.add('citizen-tile-timer');
   countdown.textContent=citizenActionCountdown(p)||(citizenMatchesFilter(p,'available')?'✓ Disponible':'Au repos');countdown.hidden=false;

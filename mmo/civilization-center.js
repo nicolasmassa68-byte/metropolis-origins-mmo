@@ -14,7 +14,7 @@ const sections=[
  {id:'workshopPanel',cat:'science',icon:'🔬',name:'Recherches',desc:'Atelier et progression technologique'},
  {id:'tradePanel',cat:'territoire',icon:'📦',name:'Commerce et dons',desc:'Échanges entre joueurs'},
  {id:'statisticsPanel',cat:'gestion',icon:'📊',name:'Statistiques',desc:'Production, consommation et tendances'},
- {id:'eventsPanel',cat:'gestion',icon:'📜',name:'Chronique',desc:'Événements et rencontres'},
+ {id:'eventsPanel',cat:'gestion',icon:'📜',name:'Notifications',desc:'Alertes et rencontres du village'},
  {id:'settingsPanel',cat:'gestion',icon:'⚙️',name:'Options',desc:'Graphismes et compte'},
  {id:'startTutorial',cat:'gestion',icon:'❔',name:'Guide de départ',desc:'Revoir les six étapes du tutoriel'}
 ];

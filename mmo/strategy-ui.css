@@ -260,7 +260,7 @@ body { background: #0c171c; color: var(--realm-text); }
     display: grid !important;
     grid-template-columns: minmax(152px, .7fr) minmax(390px, 2fr) auto;
     grid-template-areas: 'title resources activity' 'calendar resources clock';
-    width: min(950px, calc(100vw - 130px)) !important;
+    width: min(875px, calc(100vw - 130px)) !important;
     max-width: none !important;
     align-items: center;
     column-gap: 13px;
@@ -285,7 +285,7 @@ body { background: #0c171c; color: var(--realm-text); }
 
 @media (max-width: 899px) {
   #game:not([hidden]) .hud #villageCard.pill:not(.expanded) {
-    width: min(380px, calc(100vw - 122px)) !important;
+    width: min(355px, calc(100vw - 128px)) !important;
     max-width: none !important;
     padding: 7px !important;
   }
@@ -421,7 +421,6 @@ body { background: #0c171c; color: var(--realm-text); }
   .realm-icon { display: none; }
 }
 
-#game #latestExpeditionReport:not([hidden]) { margin: 0 0 14px; }
 #game #openExpeditionReport { min-height: 44px; margin-block: 0 8px; }
 #game .expedition-report {
   display: grid;
@@ -463,4 +462,60 @@ body { background: #0c171c; color: var(--realm-text); }
 @media (max-width: 600px) {
   #game .expedition-report { grid-template-columns: 1fr; }
   #game .expedition-report > img { height: clamp(108px, 36vw, 190px); min-height: 0; }
+}
+
+#game .hud #eventsDock {
+  position: relative;
+  grid-column: 1 / -1;
+  width: 100% !important;
+  justify-self: stretch;
+}
+#game #mailDock { position: relative; }
+#game .village-unread-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 16px;
+  padding: 1px 3px;
+  border-radius: 12px;
+  background: #d66b51;
+  color: #141d22;
+  font: 800 10px/1.35 system-ui;
+  text-align: center;
+}
+#game #notificationSound { margin-bottom: 10px; }
+#game .notification-mail-link { width: 100%; text-align: left; }
+#game .mail-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+#game .mail-toolbar button { min-height: 44px; }
+#game .mail-toolbar button[aria-pressed=true] {
+  background: #6a5336 !important;
+  color: #fff3da;
+  border-color: #e6ba72;
+}
+#game .mail-list { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+#game .mail-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 26px minmax(0,1fr) auto;
+  gap: 7px;
+  width: 100%;
+  min-height: 56px !important;
+  text-align: left;
+}
+#game .mail-row:hover { border-color: #dfb46c; }
+#game .mail-row.mail-unread { border-inline-start: 4px solid #e8bb76; }
+#game .mail-row-text { min-width: 0; overflow-wrap: anywhere; }
+#game .mail-row-text strong,#game .mail-row-text small { display: block; }
+#game .mail-row small { color: #c8d7ce; font-size: 11px; }
+#game .mail-letter {
+  padding: 14px;
+  border: 1px solid #8e7652;
+  border-radius: 8px;
+  background: #192b32;
+}
+#game .mail-letter h3 { margin: 4px 0 8px; }
+#game .mail-letter p { line-height: 1.5; }
+
+@media (min-width: 1050px) {
+  #game:not([hidden]) .viewport .hud { justify-content: flex-start !important; }
 }

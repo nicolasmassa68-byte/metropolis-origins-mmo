@@ -27,7 +27,8 @@ const img=el('img');img.src='data:image/svg+xml,'+encodeURIComponent(svg);img.al
 const artOrder=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad','mermaid','centaur','naga','penguin','golem','ant','myconid'];
 const sheet='race-gallery-art.webp?v=138';
 function raceArt(key,large=false){
- const n=el('div',null,'race-art '+(large?'race-art-large':'race-art-thumb'));n.setAttribute('role','img');n.setAttribute('aria-label','Illustration des '+races[key][0]);n.style.setProperty('--race-art-x',String(artOrder.indexOf(key)%4));n.style.setProperty('--race-art-y',String(Math.floor(artOrder.indexOf(key)/4)));n.style.backgroundImage='url("'+sheet+'")';return n;
+ const n=el('div',null,'race-art '+(large?'race-art-large':'race-art-thumb'));n.setAttribute('role','img');n.setAttribute('aria-label','Illustration des '+races[key][0]);n.style.setProperty('--race-art-x',String(artOrder.indexOf(key)%4));n.style.setProperty('--race-art-y',String(Math.floor(artOrder.indexOf(key)/4)));n.style.backgroundImage='url("'+sheet+'")';
+ const img=el('img');img.alt='';img.decoding='async';img.loading=large?'eager':'lazy';img.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 35%;border-radius:0;visibility:hidden';img.style.setProperty('height','100%','important');img.style.setProperty('width','100%','important');n.style.position=large?'relative':'absolute';img.onload=()=>{img.style.visibility='visible';n.style.backgroundImage='none'};img.onerror=()=>img.remove();img.src='race-art-hd/'+key+(large?'':'-thumb')+'.webp';n.append(img);return n;
 }
 function init(){
 const select=$('regRace');if(!select||$('realmRaceGallery'))return;

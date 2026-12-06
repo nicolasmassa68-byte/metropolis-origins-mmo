@@ -4872,7 +4872,78 @@ app.post('/api/admin/world/reset',adminAuth,throttle('world-reset',3,60000),asyn
  res.once('finish',()=>setTimeout(()=>process.exit(0),1000));
 });
 
+
+// Tutoriel : progression persistante et récompenses calculées exclusivement au serveur.
+const tutorialSteps=[
+ {id:'welcome',reward:{food:10}},
+ {id:'people',reward:{knowledge:12,stone:4}},
+ {id:'water',reward:{water:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND completed_at IS NOT NULL AND gained>0"},
+ {id:'explore',citizen:true,sql:"SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NOT NULL"},
+ {id:'wood',reward:{wood:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='wood' AND completed_at IS NOT NULL AND gained>0"},
+ {id:'stone',reward:{stone:20},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='stone' AND completed_at IS NOT NULL AND gained>0"},
+ {id:'hut',reward:{wood:30},sql:"SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='hut'"},
+ {id:'housing',reward:{food:20},sql:"SELECT 1 FROM origins_people WHERE player_id=$1 AND health>0 AND home_building_id IS NOT NULL"},
+ {id:'food',reward:{food:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='food' AND completed_at IS NOT NULL AND gained>0"},
+ {id:'pottery',reward:{knowledge:20},sql:"SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='pottery' AND completed_at IS NOT NULL"},
+ {id:'training',reward:{food:15},sql:"SELECT 1 FROM origins_people WHERE player_id=$1 AND health>0 AND job='porteur d’eau' AND training_until_day IS NULL"},
+ {id:'specialwater',reward:{wood:25,stone:25,knowledge:15},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND job='porteur d’eau' AND completed_at IS NOT NULL AND gained>0"}
+];
+async function tutorialState(client,id){
+ const claims=(await client.query('SELECT step_id, citizen_id FROM origins_tutorial_claims WHERE player_id=$1',[id])).rows;
+ const claimed=new Set(claims.map(x=>x.step_id));
+ const step=tutorialSteps.find(x=>!claimed.has(x.id));
+ let ready=Boolean(step);
+ if(step?.sql)ready=(await client.query(step.sql+' LIMIT 1',[id])).rowCount>0;
+ if(step?.id==='housing'){
+  const recruit=claims.find(x=>x.step_id==='explore')?.citizen_id;
+  if(recruit){
+   const person=(await client.query('SELECT health,home_building_id FROM origins_people WHERE id=$1 AND player_id=$2',[recruit,id])).rows[0];
+   if(person&&Number(person.health)>0)ready=Boolean(person.home_building_id);
+  }
+ }
+ return {claimed:[...claimed],current:step?.id||null,ready,total:tutorialSteps.length};
+}
+function tutorialMain(req){return !req.account||String(req.account.player_id)===String(req.player.id)}
+app.get('/api/tutorial',auth,throttle('tutorial-read',60,60000),async(req,res)=>{
+ if(!tutorialMain(req))return res.json({disabled:true});
+ res.json(await tutorialState(pool,req.player.id));
+});
+app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(req,res)=>{
+ if(!tutorialMain(req))return res.status(403).json({error:'Le tutoriel est réservé au village principal.'});
+ const id=req.player.id;
+ await syncVillage(id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owner=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  const state=await tutorialState(client,id);
+  if(!state.ready||state.current!==req.body?.step)throw Object.assign(Error('Termine la mission avant de récupérer la récompense.'),{status:409});
+  const step=tutorialSteps.find(x=>x.id===state.current);
+  const caps=await playerStorageCaps(client,id);
+  const granted={};let citizen=null;
+  for(const [key,amount] of Object.entries(step.reward||{})){
+   const actual=Math.min(amount,Math.max(0,Number(caps[key]||0)-Number(owner[key]||0)));
+   if(actual>0)await client.query('UPDATE origins_players SET '+key+'='+key+'+$2 WHERE id=$1',[id,actual]);
+   granted[key]=actual;
+  }
+  if(step.citizen){
+   const sex=crypto.randomInt(2)?'M':'F';
+   const names=citizenNames(owner.race,sex,ARRIVAL_NAMES);
+   const used=new Set((await client.query('SELECT name FROM origins_people WHERE player_id=$1',[id])).rows.map(x=>x.name));
+   const unused=names.filter(n=>!used.has(n)),choices=unused.length?unused:names;
+   const name=choices[crypto.randomInt(choices.length)];
+   citizen=(await client.query("INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex,health,hunger,thirst,energy) VALUES($1,$2,24,$3,$4,$4,$5,100,100,100,100) RETURNING id,name,job",[id,name,racialJob(owner.race,'bûcheron'),worldDay(),sex])).rows[0];
+   await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'tutorial',$2,$3)",[id,'🪓 '+name+' rejoint ta tribu après ta première expédition !',worldDay()]);
+  }
+  await client.query('INSERT INTO origins_tutorial_claims(player_id,step_id,citizen_id) VALUES($1,$2,$3)',[id,step.id,citizen?.id||null]);
+  const next=await tutorialState(client,id);
+  await client.query('COMMIT');
+  res.json({...next,granted,citizen});
+ }catch(e){await client.query('ROLLBACK');if(e.status)return res.status(e.status).json({error:e.message});throw e}finally{client.release()}
+});
+
 await init();
+await pool.query(`CREATE TABLE IF NOT EXISTS origins_tutorial_claims(player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,step_id TEXT NOT NULL,citizen_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(player_id,step_id))`);
 await installEquipment({app,pool,auth,throttle,worldDay});
 await initializeCities(pool);
 await migrateExistingBuildingClearances();

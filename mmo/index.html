@@ -1989,7 +1989,7 @@ const codexJobs={
  'pêcheur':['Pêcheur','Produit +3 nourritures par jour de jeu actif, uniquement si la tribu possède un port.'],
  'éleveur':['Éleveur','Nécessite un enclos et des animaux. Gagne de l’expérience grâce aux soins quotidiens, améliore progressivement leur faim, leur soif et leur santé. Dès le niveau 3, peut apprivoiser les chevaux sauvages trouvés pendant une expédition (6 nourritures et 4 eaux).'],
  'explorateur':['Explorateur','Gagne de l’XP lorsqu’une expédition revient. Bonus de durée : 25 % avec un explorateur entraîné, puis 35 % avec deux ou 45 % avec trois ; ses niveaux ajoutent de la vitesse jusqu’au plafond de 65 %.'],
- 'colonisateur':['Colonisateur','Formation de 10 jours de jeu après au moins 30 jours de résidence dans la ville. La fondation de colonies par ce métier sera activée lors de la prochaine étape.'],
+ 'colonisateur':['Colonisateur','Formation de 10 jours de jeu après au moins 30 jours de résidence. Centre de civilisation niveau 3 et 6 unités de la ressource raciale requis.'],
  'porteur d’eau':['Porteur d’eau','Après 3 jours de formation, ce citoyen remplit les réservoirs : 12 eaux par jour de jeu, plus son bonus de compétence. Son travail est interrompu en cas de chantier ou mission.']};
 const codexBuildings={
  hut:'Logement de 3 habitants au niveau 1, améliorable jusqu’à 7 places au niveau 5. Améliore leur récupération d’énergie et les protège des intempéries.',
@@ -7305,7 +7305,9 @@ function renderWorkshopPanel(){
   const requirements=(tech.requires||[]).filter(id=>!completed.has(id));
   const missingResources=Object.entries(tech.cost||{}).filter(([key,n])=>
    Number(village.resources?.[key]??village.equipment?.materials?.find(m=>m.kind===key)?.quantity??0)<Number(n||0));
-  const ready=hasBuilding&&free.length>0&&!active&&!learned&&!requirements.length&&!missingResources.length;
+  const facilityLevel=Number(equipment?workshop.atelierLevel:workshop.chiefLevel)||Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind===(equipment?'work':'chief')).map(b=>Number(b.level)||1));
+  const requiredLevel=Number(tech.requiredBuildingLevel||tech.tier||1),levelOK=facilityLevel>=requiredLevel;
+  const ready=hasBuilding&&levelOK&&free.length>0&&!active&&!learned&&!requirements.length&&!missingResources.length;
   const card=document.createElement('article');
   card.className='workshop-tech'+(learned?' mastered':isActive?' researching':ready?' ready':' locked');
   card.id='tech-'+tech.id;
@@ -7332,7 +7334,7 @@ function renderWorkshopPanel(){
    ].filter(Boolean).join(' · ');card.append(unlock);
   }
   const price=document.createElement('div');price.className='workshop-tech-price';
-  price.textContent=workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min avant bonus des savants';card.append(price);
+  price.textContent='🏛️ Bâtiment niv. '+requiredLevel+' · '+workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min avant bonus des savants';card.append(price);
   const prerequisites=document.createElement('div');prerequisites.className='workshop-tech-requirements';
   if((tech.requires||[]).length){
    prerequisites.textContent='Prérequis : '+tech.requires.map(id=>{
@@ -7359,7 +7361,7 @@ function renderWorkshopPanel(){
   }
   const button=document.createElement('button');button.type='button';button.className='workshop-start';
   const state=learned?'✅ Recherche maîtrisée':isActive?'🔬 En cours':active?'⏳ Recherche en cours':
-   !hasBuilding?(equipment?'⚒️ Atelier requis':'🏛️ Centre requis'):requirements.length?'🔒 Prérequis manquants':
+   !hasBuilding?(equipment?'⚒️ Atelier requis':'🏛️ Centre requis'):!levelOK?'🔒 Bâtiment niveau '+requiredLevel+' requis':requirements.length?'🔒 Prérequis manquants':
    missingResources.length?'📦 Ressources insuffisantes':!free.length?'👨‍🔬 Savant disponible requis':'📚 Lancer la recherche';
   button.textContent=state;
   button.disabled=!ready||workshopBusy;
@@ -9267,9 +9269,10 @@ function updateConstructionOverview(){
  write('constructStores',Number(counts.store)||0);
 }
 /* V60.2 — niveau persistant et améliorations sécurisées via l'API du MMO. */
-const upgradeKinds=new Set(['hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
+const racialMaterialByRace={fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'};
+const upgradeKinds=new Set(['chief','hut','sawmill','gather','quarry','work','store','reservoir','fire','guard','palisade']);
 let activeUpgradeBuildingId=null;
-const upgradeDescriptions={barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 soldats selon le niveau.',
+const upgradeDescriptions={chief:'Débloque les recherches du niveau correspondant ; niveau 3 requis pour former un colonisateur.',barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 soldats selon le niveau.',
  palisade:'🌿 Palissade renforcée à chaque niveau',
  farm:'🌱 +1 emplacement indépendant à planter et récolter par niveau',
  port:'🌿 Ponton et barques des fées évoluent à chaque niveau',
@@ -9285,6 +9288,7 @@ const upgradeDescriptions={barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 
  guard:'❤️ +1 santé par jour pour les habitants par niveau'
 };
 function upgradePrice(kind,level){
+ if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level,[racialMaterialByRace[player?.race||village?.race||'human']]:3*level};
  const base=config?.costs?.[kind];
  if(!base)return null;
  const multiplier=1+level*.65;
@@ -9361,12 +9365,13 @@ function renderSelectedBuildingUpgrade(building,targetId='buildingDetailUpgrade'
  const cost=upgradePrice(building.kind,level),resources=village?.resources||{};
  const price=document.createElement('div');price.className='building-upgrade-cost';
  price.textContent=free?'✨ Amélioration immédiate et gratuite':cost?'Coût du niveau '+(level+1)+' : 🪵 '+cost.wood+' · 🪨 '+cost.stone+' · 🍎 '+cost.food+(cost.knowledge?' · 📚 '+cost.knowledge:''):'Coût indisponible';
+ if(!free&&cost&&building.kind==='chief'){const material=racialMaterialByRace[player?.race||village?.race];price.textContent+=' · '+marketLabel(material,cost[material]);}
  target.append(price);
  const timeInfo=document.createElement('small');timeInfo.className='building-upgrade-time';
  const baseMinutes=Number(config?.constructionMinutes?.[building.kind]||6);
  timeInfo.textContent=free?'Le nouveau niveau prend effet à la confirmation.':'⏳ Durée prévue : '+Math.max(3,Math.round(baseMinutes*(0.7+0.45*level)*10)/10)+' min · 1 bâtisseur mobilisé · niveau actif à la fin.';
  target.append(timeInfo);
- const affordable=free||Boolean(cost&&['wood','stone','food','knowledge'].every(k=>Number(resources[k]||0)>=cost[k]));
+ const affordable=free||Boolean(cost&&Object.entries(cost).every(([k,n])=>Number(resources[k]??village?.equipment?.materials?.find(m=>m.kind===k)?.quantity??0)>=n));
  const button=document.createElement('button');button.type='button';button.className='building-detail-upgrade-button';
  button.disabled=!affordable;button.textContent=free?'Améliorer au niveau '+(level+1):affordable?'🏗️ Démarrer le chantier niveau '+(level+1):'Ressources insuffisantes';
  target.append(button);

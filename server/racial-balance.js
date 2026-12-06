@@ -1,5 +1,16 @@
 export const RACIAL_BALANCE=Object.freeze({
- myconid:[[55,65,60],{crop:1.25,waterNeed:1.25,stone:.8}],
+  "myconid": [
+    [
+      55,
+      65,
+      60
+    ],
+    {
+      "crop": 1.25,
+      "waterNeed": 1.15,
+      "stone": 0.85
+    }
+  ],
   "human": [
     [
       50,
@@ -7,7 +18,8 @@ export const RACIAL_BALANCE=Object.freeze({
       70
     ],
     {
-      "training": 0.8
+      "training": 0.8,
+      "knowledge": 1.15
     }
   ],
   "dwarf": [
@@ -17,8 +29,10 @@ export const RACIAL_BALANCE=Object.freeze({
       70
     ],
     {
-      "stone": 1.4,
-      "wood": 0.8
+      "stone": 1.05,
+      "wood": 0.9,
+      "forge": 0.8,
+      "smelt": 0.85
     }
   ],
   "elf": [
@@ -28,8 +42,8 @@ export const RACIAL_BALANCE=Object.freeze({
       70
     ],
     {
-      "wood": 1.35,
-      "stone": 0.8
+      "wood": 1.3,
+      "stone": 0.85
     }
   ],
   "dragon": [
@@ -39,8 +53,9 @@ export const RACIAL_BALANCE=Object.freeze({
       90
     ],
     {
-      "knowledge": 1.4,
-      "foodNeed": 1.25
+      "fuel": 0.67,
+      "smelt": 0.9,
+      "foodNeed": 1.15
     }
   ],
   "orc": [
@@ -50,8 +65,8 @@ export const RACIAL_BALANCE=Object.freeze({
       80
     ],
     {
-      "hunt": 1.4,
-      "knowledge": 0.75
+      "hunt": 1.3,
+      "knowledge": 0.85
     }
   ],
   "fairy": [
@@ -61,8 +76,8 @@ export const RACIAL_BALANCE=Object.freeze({
       60
     ],
     {
-      "crop": 1.35,
-      "stone": 0.7
+      "crop": 1.3,
+      "stone": 0.85
     }
   ],
   "troll": [
@@ -73,7 +88,7 @@ export const RACIAL_BALANCE=Object.freeze({
     ],
     {
       "health": 1.3,
-      "foodNeed": 1.25
+      "foodNeed": 1.15
     }
   ],
   "tree": [
@@ -83,8 +98,8 @@ export const RACIAL_BALANCE=Object.freeze({
       70
     ],
     {
-      "wood": 1.3,
-      "travel": 0.8
+      "gather": 1.25,
+      "travel": 0.85
     }
   ],
   "toad": [
@@ -94,8 +109,9 @@ export const RACIAL_BALANCE=Object.freeze({
       60
     ],
     {
-      "fish": 1.3,
-      "waterNeed": 1.25
+      "water": 1.25,
+      "fish": 1.1,
+      "waterNeed": 1.1
     }
   ],
   "mermaid": [
@@ -105,7 +121,8 @@ export const RACIAL_BALANCE=Object.freeze({
       80
     ],
     {
-      "travel": 1.3
+      "fish": 1.3,
+      "travel": 1.15
     }
   ],
   "centaur": [
@@ -115,8 +132,11 @@ export const RACIAL_BALANCE=Object.freeze({
       90
     ],
     {
-      "travel": 1.4,
-      "foodNeed": 1.25
+      "milk": 1.3,
+      "gestation": 0.8,
+      "meat": 1.15,
+      "travel": 1.1,
+      "foodNeed": 1.15
     }
   ],
   "naga": [
@@ -126,8 +146,8 @@ export const RACIAL_BALANCE=Object.freeze({
       90
     ],
     {
-      "waterNeed": 0.5,
-      "crop": 0.75
+      "waterNeed": 0.7,
+      "crop": 0.85
     }
   ],
   "penguin": [
@@ -137,8 +157,9 @@ export const RACIAL_BALANCE=Object.freeze({
       75
     ],
     {
-      "fish": 1.35,
-      "wood": 0.7
+      "fish": 1.1,
+      "foodNeed": 0.85,
+      "wood": 0.85
     }
   ],
   "golem": [
@@ -148,9 +169,11 @@ export const RACIAL_BALANCE=Object.freeze({
       80
     ],
     {
-      "knowledge": 1.3,
-      "health": 1.3,
-      "arrival": 0.7
+      "stone": 1.25,
+      "mining": 0.8,
+      "build": 0.9,
+      "travel": 0.85,
+      "arrival": 0.85
     }
   ],
   "ant": [
@@ -160,8 +183,8 @@ export const RACIAL_BALANCE=Object.freeze({
       100
     ],
     {
-      "build": 0.7,
-      "foodNeed": 1.25
+      "build": 0.75,
+      "foodNeed": 1.15
     }
   ]
 });
@@ -239,7 +262,7 @@ export const BIOME_RESOURCES=Object.freeze({
 });
 export function racialFactor(race,key){return RACIAL_BALANCE[race]?.[1]?.[key]??1}
 export function starterStocks(race){const [wood,stone,food]=(RACIAL_BALANCE[race]||RACIAL_BALANCE.human)[0];return {wood,stone,food,water:120}}
-export function productionFactor(race,resource,baseJob){return racialFactor(race,resource)*(baseJob==='chasseur'?racialFactor(race,'hunt'):baseJob==='pêcheur'?racialFactor(race,'fish'):1)}
+export function productionFactor(race,resource,baseJob){return racialFactor(race,resource)*(baseJob==='chasseur'?racialFactor(race,'hunt'):baseJob==='pêcheur'?racialFactor(race,'fish'):baseJob==='cueilleur'?racialFactor(race,'gather'):1)}
 export function resourceKind(biome,n){const [w,s,f]=BIOME_RESOURCES[biome]||BIOME_RESOURCES.grass;return n<w?'wood':n<w+s?'stone':n<w+s+f?'food':null}
 export function travelDuration(race,ms){return Math.max(30000,Math.round(ms/racialFactor(race,'travel')))}
 export function trainingDuration(race,days){return Math.max(1,Math.round(days*racialFactor(race,'training')))}

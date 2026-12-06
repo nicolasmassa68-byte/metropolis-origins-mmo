@@ -80,7 +80,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
       const rareKeys=Object.keys(t.catalog),rareStock=Object.fromEntries(t.inventory.map(i=>[i.kind,Number(i.quantity)]));
       const rareOffers=offers.filter(o=>rareKeys.includes(o.offered_kind)&&['wood','stone','food','water','knowledge'].includes(o.requested_kind)&&Number(r[o.requested_kind])-Number(o.requested_amount)>=marketFloor[o.requested_kind]&&Number(rareStock[o.offered_kind]||0)<3&&Number(o.requested_amount)<=Number(o.offered_amount)*t.catalog[o.offered_kind].rate*1.5);
       if(rareOffers[0]&&await attempt('achat ressource stratégique','/api/market/buy',{id:Number(rareOffers[0].id)}))return;
-      const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
+      const surplus=t.inventory.find(i=>t.catalog[i.kind]&&Number(i.quantity)>=(i.kind==='fairy_essence'?8:['iron','gold','copper','tin'].includes(i.kind)?8:3)&&!myOffers.some(o=>o.offered_kind===i.kind));
       if(surplus&&myOffers.length<3){const rule=t.catalog[surplus.kind];if(await attempt('vente ressource stratégique','/api/market/post',{offeredKind:surplus.kind,requestedKind:rule.reward,offeredAmount:1,requestedAmount:Math.ceil(rule.rate*1.5)}))return;}
       const miner=free.find(x=>['mineur','mineur des profondeurs'].includes(x.job));const extract=t.sectors.filter(x=>x.extractable&&!x.mining).sort((a,b)=>Number(rareStock[a.deposit.kind]||0)-Number(rareStock[b.deposit.kind]||0))[0];
       if(miner&&extract&&await attempt('exploitation '+extract.deposit.kind,'/api/territories/action',{action:'extract',sx:extract.sx,sy:extract.sy,personId:Number(miner.id)}))return;

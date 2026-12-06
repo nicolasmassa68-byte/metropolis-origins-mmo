@@ -2892,7 +2892,7 @@ async function syncVillage(id){
       const until=Number(cow.lactation_until_day)||0;
       const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
       const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
-      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonuses.milkYieldBonus||0))*racialFactor(player.race,'milk')):0;
+      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonusForBuildings({},techs).milkYieldBonus||0))*racialFactor(player.race,'milk')):0;
       const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
       stockMilk+=gained;
       if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
@@ -4617,7 +4617,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
   for(const key of ['wood','stone','food','knowledge'])if(Number(payer[key]||0)<cost[key])
    throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
      ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
-  const durationMs=Math.round(upgradeDurationMs(building.kind,level)*racialFactor(player.race,'build')*((await activeWorkshopTechs(client,player.id)).has('rare_ant_chitin')?.9:1));
+  const durationMs=Math.round(upgradeDurationMs(building.kind,level)*racialFactor(player.race,'build')*((await activeWorkshopTechs(client,req.player.id)).has('rare_ant_chitin')?.9:1));
   const table=localCity?'origins_city_economies':'origins_players',key=localCity?'city_id':'id';
   await client.query('UPDATE '+table+' SET wood=wood-$2,stone=stone-$3,food=food-$4,knowledge=knowledge-$5 WHERE '+key+'=$1',
     [localCity?localCity.id:req.player.id,cost.wood,cost.stone,cost.food,cost.knowledge]);
@@ -4701,7 +4701,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     if(!builder)throw Object.assign(Error('Tous les citoyens adultes sont occupés. Attends un retour de mission ou la fin d’un chantier avant de construire.'),{status:409});
     if(localCity)await client.query('UPDATE origins_city_economies SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE city_id=$1',[localCity.id,cost.wood,cost.stone,cost.food]);
     else await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[req.player.id,cost.wood,cost.stone,cost.food]);
-    const durationMs=Math.round(constructionDurationMs(kind)*racialFactor(player.race,'build')*((await activeWorkshopTechs(client,player.id)).has('rare_ant_chitin')?.9:1));
+    const durationMs=Math.round(constructionDurationMs(kind)*racialFactor(player.race,'build')*((await activeWorkshopTechs(client,req.player.id)).has('rare_ant_chitin')?.9:1));
     const construction=(await client.query(`INSERT INTO origins_construction_sites(player_id,x,y,kind,duration_ms,worker_id,rotation)
       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,x,y,kind,started_at,duration_ms,worker_id,rotation`,
       [req.player.id,x,y,kind,durationMs,builder.id,rotation])).rows[0];

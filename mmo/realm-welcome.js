@@ -70,6 +70,15 @@ if(login&&nameStep&&founding){
  #login .founding-race-hero{position:relative;margin:10px auto 0;width:100%;overflow:hidden;border-radius:14px;min-height:0}
  #login .founding-race-hero img{display:block;width:100%!important;height:auto!important;max-height:none!important;object-fit:contain!important;object-position:center!important;border-radius:14px;mask-image:linear-gradient(to bottom,transparent 0%,black 7%,black 94%,transparent 100%)}
  #login .founding-race-hero strong{position:absolute;bottom:8%;left:0;right:0;text-align:center;color:#ffe4ad;font-family:Cinzel,Georgia,serif;font-size:clamp(19px,5vw,32px);text-shadow:0 2px 6px #000,0 0 15px #000}
+
+ #login.founding-mode.race-founding-art .login-form{max-width:440px;background:linear-gradient(145deg,rgba(16,39,32,.32),rgba(8,24,22,.40))!important;border-color:#c3a97945!important;padding:8px 10px!important;box-shadow:none!important;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+ #login.founding-mode.race-founding-art #foundingFields,#login.founding-mode.race-founding-art #nameStep{background:transparent!important;padding:0!important;margin:0!important;box-shadow:none!important;border:0!important}
+ #login.founding-mode.race-founding-art #nameStep input:not([type=checkbox]){background:rgba(9,24,27,.56)!important;border-color:#a9b5a680!important;min-height:36px!important;height:36px!important}
+ #login.founding-mode.race-founding-art #nameStep label{margin:4px 0 2px!important;text-shadow:0 1px 3px #000}
+ #login.founding-mode.race-founding-art #nameStep button:not(#accountRegister),#login.founding-mode.race-founding-art #leaveFounding{background:rgba(26,53,43,.52)!important;box-shadow:none!important}
+ #login.founding-mode.race-founding-art #foundingFields label:has(input[type=checkbox]){margin:5px 0!important}
+ #login.founding-mode.race-founding-art::before{background:linear-gradient(#091c2080,#091c2066),var(--founding-race-image) center/cover no-repeat;filter:blur(5px)}
+ @media(max-width:849px){#login.founding-mode.race-founding-art .login-grid{display:flex!important;flex-direction:column!important;gap:0!important}#login.founding-mode.race-founding-art .founding-race-hero{margin:0 auto!important;flex:1 0 auto;width:100%;border-radius:0}#login.founding-mode.race-founding-art .founding-race-hero img{min-height:0!important;object-fit:contain!important}}
  @media(min-width:850px){#login.founding-mode.race-founding-art .login-grid{display:grid!important;grid-template-columns:1fr 1fr;align-items:center;gap:14px}#login .founding-race-hero{margin:0}}
  `;document.head.append(style);
  let lastKey='';

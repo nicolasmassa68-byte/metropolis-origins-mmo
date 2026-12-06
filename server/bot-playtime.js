@@ -5,19 +5,26 @@ const random=(key,min,max)=>min+hash(key)%(max-min+1);
 export function botPlaySchedule(id,now=Date.now()){
  const key=String(id),profile=hash(key+':profile')%10;
  const type=profile<4?'occasionnel':profile<8?'regulier':'passionne';
- // All times are real-world minutes, not accelerated game days.
+ // Stable chronotypes across the full day; sessions use real-world minutes.
  const offset=random(key+':timezone',-2,2)*60;
  const shifted=now+offset*MINUTE,day=Math.floor(shifted/DAY),minute=Math.floor((shifted-day*DAY)/MINUTE);
- const daily=key+':'+day,weekday=new Date(day*DAY).getUTCDay(),weekend=weekday===0||weekday===6;
- const windows=type==='occasionnel'?[[720,840,15,25],[1080,1320,25,40]]:type==='regulier'?[[420,540,15,25],[1080,1290,40,65]]:[[420,540,20,35],[720,840,20,35],[1050,1260,45,75]];
- const sessions=[];
- // Occasional players sometimes skip the entire day.
- if(type!=='occasionnel'||random(daily+':absence',0,6)!==0){
-  for(let i=0;i<windows.length;i++){const [lo,hi,min,max]=windows[i];const start=random(daily+':start:'+i,lo,hi),duration=random(daily+':duration:'+i,min,max)+(weekend&&i===windows.length-1?10:0);sessions.push({start,end:start+duration});}
- }
- const active=sessions.some(s=>minute>=s.start&&minute<s.end);
- const cooldown=random(daily+':cooldown',75,150)*1000;
+ const chronotype=random(key+':chronotype',0,9);
+ const phase=chronotype<3?0:chronotype<6?360:chronotype<8?720:1080;
  const dailyLimit=type==='occasionnel'?18:type==='regulier'?30:45;
- const activeMinutes=sessions.reduce((sum,s)=>sum+s.end-s.start,0);
- return {type,active,cooldown,dailyLimit,activeMinutes,sessions,dayStart:day*DAY-offset*MINUTE,localMinute:minute};
+ function sessionsFor(d){
+  const daily=key+':'+d,weekend=[0,6].includes(new Date(d*DAY).getUTCDay());
+  const windows=type==='occasionnel'?[[0,90,25,40],[600,720,30,50]]:type==='regulier'?[[0,100,30,45],[360,480,20,35],[660,780,35,60]]:[[0,100,30,50],[240,330,25,45],[480,600,30,50],[720,840,40,65]];
+  const sessions=[];
+  for(let i=0;i<windows.length;i++){const [lo,hi,min,max]=windows[i];const start=(phase+random(daily+':start:'+i,lo,hi))%1440;const duration=random(daily+':duration:'+i,min,max)+(weekend&&i===windows.length-1?10:0);
+   // Keep each daily session inside its own local day, including night profiles.
+   sessions.push({start,end:Math.min(1440,start+duration)});}
+  return sessions.sort((a,b)=>a.start-b.start);
+ }
+ const sessions=sessionsFor(day),daily=key+':'+day;
+ const current=sessions.find(s=>minute>=s.start&&minute<s.end);
+ const next=sessions.find(s=>s.start>minute);
+ const dayStart=day*DAY-offset*MINUTE;
+ const nextConnection=next?dayStart+next.start*MINUTE:dayStart+DAY+sessionsFor(day+1)[0].start*MINUTE;
+ const cooldown=random(daily+':cooldown',75,150)*1000;
+ return {type,active:Boolean(current),cooldown,dailyLimit,activeMinutes:sessions.reduce((sum,s)=>sum+s.end-s.start,0),sessions,dayStart,localMinute:minute,nextConnection:new Date(nextConnection).toISOString(),sessionEnd:current?new Date(dayStart+current.end*MINUTE).toISOString():null,chronotype:phase===0?'matinal':phase===360?'journée':phase===720?'soirée':'nocturne'};
 }

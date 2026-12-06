@@ -2322,7 +2322,7 @@ function encounterForTrip(trip){
 }
 
 
-const MAX_PROFESSION_LEVEL=10;
+const MAX_PROFESSION_LEVEL=25;
 const professionThreshold=level=>25*(level-1)*level; // Niveaux 2:50, 3:150, 4:300...
 function professionLevel(xp){
  let level=1;
@@ -2331,7 +2331,7 @@ function professionLevel(xp){
 }
 function professionSkill(xp){
  const points=Math.max(0,Number(xp)||0),level=professionLevel(points);
- return {xp:points,level,bonus:Math.floor((level-1)/2),
+ return {xp:points,level,bonus:level*2,
   nextXp:level<MAX_PROFESSION_LEVEL?professionThreshold(level+1):null,
   progressXp:points-professionThreshold(level)};
 }
@@ -2354,9 +2354,9 @@ function qualifiedHarvestJob(kind,job,race){
 }
 const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'cueille des plantes',water:'puise de l’eau',study:'étudie les vestiges'};
 function workDuration(kind,level,distance){
- const factor=1-Math.min(.42,(level-1)*.07);
+ const factor=1;
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
- const workMs=Math.round(({wood:90,stone:120,food:75,water:120,study:180}[kind]||90)*1000*factor);
+ const workMs=Math.round(({wood:600,stone:720,food:300,water:180,study:1200}[kind]||600)*1000*factor);
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
 }
 async function completeWorkOrders(client,playerId,caps){
@@ -2378,7 +2378,7 @@ async function completeWorkOrders(client,playerId,caps){
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,[work.person_id,playerId,work.job||'savant'])).rows[0]?.xp||0;
    const studyTechs=await activeWorkshopTechs(client,playerId);
-   const potential=base+Math.floor((professionLevel(xp)-1)/3)+(studyTechs.has('field_methods')?1:0)+(studyTechs.has('survey_methods')?2:0);
+   const potential=Math.round((base+(studyTechs.has('field_methods')?1:0)+(studyTechs.has('survey_methods')?2:0))*(1+professionLevel(xp)*.02));
    const gained=Math.min(potential,Math.max(0,capacity-Number(owner.knowledge||0)));
    if(gained>0)await client.query('UPDATE origins_players SET knowledge=knowledge+$2 WHERE id=$1',[playerId,gained]);
    const gainedXp=35+gained*5;
@@ -2400,8 +2400,8 @@ async function completeWorkOrders(client,playerId,caps){
    const capacity=caps.water;
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
      WHERE person_id=$1 AND player_id=$2 AND job='porteur d’eau'`,[work.person_id,playerId])).rows[0]?.xp||0;
-   const skillBonus=Math.floor((professionLevel(xp)-1)/3);
-   const potential=source?(work.job==='sans métier'?5:Number(source.yield)+skillBonus):0;
+   const skillBonus=professionLevel(xp)*.02;
+   const potential=source?(work.job==='sans métier'?5:Math.round(Number(source.yield)*(1+skillBonus))):0;
    const gained=Math.min(potential,Math.max(0,capacity-Number(waterStock.water||0)));
    if(gained>0){
     await client.query('UPDATE origins_players SET water=water+$2 WHERE id=$1',[playerId,gained]);
@@ -2424,13 +2424,13 @@ async function completeWorkOrders(client,playerId,caps){
   const skill=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,
     [work.person_id,playerId,work.job||WORK_REQUIRED_JOB[kind]])).rows[0];
-  const bonus=Math.floor((professionLevel(skill?.xp||0)-1)/3);
+  const bonus=professionLevel(skill?.xp||0)*.02;
   const owner=(await client.query('SELECT wood,stone,food FROM origins_players WHERE id=$1',[playerId])).rows[0];
   const storageCap=caps[kind];
   const free=Math.max(0,storageCap-Number(owner[kind]||0));
   const beginner=work.job==='sans métier';
   const hunting=kind==='food'&&['chasseur','traqueur de guerre','chasseur des plaines'].includes(work.job);
-  const baseYield=beginner?(kind==='food'?4:5):rule.yield+bonus+(hunting?4:0);
+  const baseYield=beginner?(kind==='food'?4:5):(rule.yield+(hunting?4:0))*(1+bonus);
   const equipmentBonus=free>0&&current.remaining>0?await harvestEquipment(client,playerId,work.person_id,kind,hunting):0;
   const gained=Math.min(current.remaining,Math.round(baseYield*(1+equipmentBonus)),free);
   if(gained>0){
@@ -2947,7 +2947,7 @@ async function syncVillage(id){
           if(effectiveJob==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
           if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
-          amount+=professionSkill(professionXp).bonus;
+          amount*=1+professionSkill(professionXp).bonus/100;
           amount=citizenDailyOutput(amount,person)*productionFactor(player.race,key,baseJob);
           if(baseJob==='pêcheur'&&key==='food'){const nets=(await client.query("SELECT enchantment_level,quality FROM origins_equipment WHERE player_id=$1 AND person_id=$2 AND kind='mermaid_net' AND durability>0 AND ready_at IS NULL",[id,person.id])).rows;if(nets.length){amount*=1+.30*({ordinary:1,fine:1.10,superior:1.20,masterwork:1.35,legendary:1.50}[nets[0].quality]||1)+.05*Number(nets[0].enchantment_level||0);await client.query("UPDATE origins_equipment SET durability=GREATEST(0,durability-$3) WHERE player_id=$1 AND person_id=$2 AND kind='mermaid_net' AND ready_at IS NULL",[id,person.id,activeDays]);}}
           gain[key]+=activeDays*amount;
@@ -3241,6 +3241,14 @@ async function syncVillage(id){
       p.name AS worker_name FROM origins_construction_sites c
       LEFT JOIN origins_people p ON p.id=c.worker_id
       WHERE c.player_id=$1 AND c.completed_at IS NULL ORDER BY c.id`,[id])).rows;
+    await client.query(`INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,job,0 FROM origins_people WHERE player_id=$1 AND job<>'sans métier' ON CONFLICT(person_id,job) DO NOTHING`,[id]);
+    const careerWork=(await client.query(`SELECT person_id,kind,COUNT(*)::int AS missions,COALESCE(SUM(gained),0)::int AS gained FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NOT NULL GROUP BY person_id,kind`,[id])).rows;
+    const careerTrips=(await client.query(`SELECT person_id,COUNT(*)::int AS total FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NOT NULL GROUP BY person_id`,[id])).rows;
+    const careerBuilds=(await client.query(`SELECT worker_id,COUNT(*)::int AS total FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NOT NULL GROUP BY worker_id`,[id])).rows;
+    for(const person of currentPeople){
+      const records=careerWork.filter(w=>String(w.person_id)===String(person.id));
+      person.career={missions:records.reduce((n,w)=>n+Number(w.missions),0),resources:Object.fromEntries(records.map(w=>[w.kind,Number(w.gained)])),expeditions:Number(careerTrips.find(w=>String(w.person_id)===String(person.id))?.total||0),construction:Number(careerBuilds.find(w=>String(w.worker_id)===String(person.id))?.total||0),children:currentPeople.filter(w=>String(w.mother_id)===String(person.id)||String(w.father_id)===String(person.id)).length};
+    }
     const allSkills=(await client.query(
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
@@ -3390,7 +3398,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
      if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(baseRacialJob(req.player.race,job)==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
-    if(job==='colonisateur'){
+    const learned=job!=='sans métier'&&(await client.query('SELECT 1 FROM origins_profession_xp WHERE person_id=$1 AND job=$2',[id,job])).rowCount>0;
+    if(job==='colonisateur'&&!learned){
       await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
       const chief=(await client.query("SELECT COALESCE(MAX(level),0) AS level FROM origins_buildings WHERE player_id=$1 AND kind='chief'",[req.player.id])).rows[0];
       if(Number(chief.level)<3)throw Object.assign(Error('Centre de civilisation niveau 3 requis'),{status:409});
@@ -3398,8 +3407,8 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
       if(!spent.rowCount)throw Object.assign(Error('Formation : 6 unités de ta ressource raciale requises'),{status:409});
     }
     const trainingDays=trainingDuration(req.player.race,job==='colonisateur'?COLONIZER_TRAINING_DAYS:TRAINING_DAYS);
-    const until=job==='sans métier'?null:worldDay()+trainingDays;
-    const r=(await client.query('UPDATE origins_people SET job=$1,training_job=$2,training_until_day=$3 WHERE id=$4 RETURNING id,name,job,training_job,training_until_day',['sans métier',until?job:null,until,id])).rows[0];
+    const until=job==='sans métier'||learned?null:worldDay()+trainingDays;
+    const r=(await client.query('UPDATE origins_people SET job=$1,training_job=$2,training_until_day=$3 WHERE id=$4 RETURNING id,name,job,training_job,training_until_day',[until?'sans métier':job,until?job:null,until,id])).rows[0];
     await client.query('COMMIT');res.json({person:r,training_days:until?trainingDays:0});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Erreur affectation'})}finally{client.release()}
 });
@@ -4317,7 +4326,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     if(horse&&terrain(x,y)==='water')throw Object.assign(Error('🐎 Les chevaux ne peuvent pas explorer une parcelle aquatique, même près d’une rive'),{status:409});
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
     const eachLeg=travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus));
-    const stay=60*1000;
+    const stay=10*60*1000;
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
     await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
@@ -4519,7 +4528,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   const level=professionLevel(xp);
   const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
   const duration=workDuration(kind,level,distance);
-  if(hunt)duration.work_ms=Math.round(duration.work_ms*1.6);
+  if(hunt)duration.work_ms=15*60*1000;
   if(basic)duration.work_ms=Math.round(duration.work_ms*1.35);
   const work=(await client.query(`INSERT INTO origins_work_orders
     (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job)

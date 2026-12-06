@@ -1855,6 +1855,43 @@ document.addEventListener('DOMContentLoaded',function(){var login=document.getEl
 #game:not([hidden]) #villagers #people .person .citizen-tile-stage>.citizen-job-symbol{position:absolute!important;z-index:6!important;top:7px!important;right:7px!important;width:28px!important;height:28px!important;background:#101b2cbb!important;border-radius:6px!important;padding:3px!important;color:var(--realm-gold,#f3c477)!important}
 #game:not([hidden]) #villagers #people .person:has(>.citizen-card-details[open]) .citizen-tile-stage{aspect-ratio:1/1!important;max-height:300px!important}
 #game:not([hidden]) #villagers #people .person:has(>.citizen-card-details[open]) .citizen-tile-stage>.citizen-portrait>img{object-fit:contain!important}
+</style><style id="fantasy-shapes-v171">
+#game{--fx-dark:#191b16;--fx-raised:#363024;--fx-accent:#e8bc69}
+#game[data-realm-theme="human"]{--fx-dark:#191b16;--fx-raised:#363024;--fx-accent:#e8bc69}
+#game[data-realm-theme="dwarf"]{--fx-dark:#111c2c;--fx-raised:#293b50;--fx-accent:#f3c477}
+#game[data-realm-theme="elf"]{--fx-dark:#10231a;--fx-raised:#294632;--fx-accent:#9ed38d}
+#game[data-realm-theme="dragon"]{--fx-dark:#251314;--fx-raised:#51262a;--fx-accent:#ff975f}
+#game[data-realm-theme="orc"]{--fx-dark:#201f12;--fx-raised:#414328;--fx-accent:#b9c46f}
+#game[data-realm-theme="fairy"]{--fx-dark:#25182e;--fx-raised:#49345a;--fx-accent:#f2a9df}
+#game[data-realm-theme="troll"]{--fx-dark:#20251d;--fx-raised:#3d4937;--fx-accent:#b5cc85}
+#game[data-realm-theme="tree"]{--fx-dark:#211a12;--fx-raised:#483725;--fx-accent:#d8b27b}
+#game[data-realm-theme="toad"]{--fx-dark:#132820;--fx-raised:#32503c;--fx-accent:#b4d37a}
+#game[data-realm-theme="mermaid"]{--fx-dark:#10252e;--fx-raised:#234852;--fx-accent:#8ce5dc}
+#game[data-realm-theme="centaur"]{--fx-dark:#292018;--fx-raised:#503b28;--fx-accent:#e5ba83}
+#game[data-realm-theme="naga"]{--fx-dark:#2b2114;--fx-raised:#594327;--fx-accent:#f2cd84}
+#game[data-realm-theme="penguin"]{--fx-dark:#152633;--fx-raised:#345367;--fx-accent:#a9e3ff}
+#game[data-realm-theme="golem"]{--fx-dark:#20232c;--fx-raised:#414652;--fx-accent:#8ed6e7}
+#game[data-realm-theme="ant"]{--fx-dark:#281b18;--fx-raised:#52362d;--fx-accent:#e9a47e}
+#game[data-realm-theme="myconid"]{--fx-dark:#21152f;--fx-raised:#34244b;--fx-accent:#e5b3ff}
+#game{--fx-border:color-mix(in srgb,var(--fx-accent) 70%,#000);--fx-light:color-mix(in srgb,var(--fx-accent) 55%,#fff);--fx-text:#fff3df;--fx-surface:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--fx-accent) 12%,transparent),transparent 65%),linear-gradient(155deg,var(--fx-raised),var(--fx-dark) 75%);--fx-metal:linear-gradient(180deg,var(--fx-light),var(--fx-accent) 18%,color-mix(in srgb,var(--fx-accent) 72%,#000) 52%,color-mix(in srgb,var(--fx-accent) 55%,#000) 54%,var(--fx-accent));--fx-ornament:linear-gradient(135deg,var(--fx-light),var(--fx-border));--realm-heading:Cinzel,Georgia,serif}
+#game:not([hidden])[data-realm-theme] :is(.bottom .panel.active,#overview,#hudActivities,#tileSelection,.build-sheet,#resourceDetail,.codex-card,.hud #villageCard.pill,nav.dock[aria-label]){background:var(--fx-surface) padding-box,var(--fx-ornament) border-box!important;border:1px solid transparent!important;border-radius:12px!important;color:var(--fx-text)!important;box-shadow:inset 0 0 0 3px var(--fx-dark),inset 0 0 0 4px var(--fx-border),0 8px 26px #0008!important}
+#game:not([hidden])[data-realm-theme] .bottom .panel.active .panel-head{background:linear-gradient(180deg,var(--fx-raised),var(--fx-dark))!important;border-bottom:1px solid var(--fx-border)!important}
+#game:not([hidden])[data-realm-theme] :is(.panel,.build-sheet,.codex-card,#overview) :is(h2,h3,h4),#game:not([hidden])[data-realm-theme] .hud #villageCard #identity{font-family:Cinzel,Georgia,serif!important;color:var(--fx-light)!important;text-shadow:0 2px 3px #000}
+#game:not([hidden])[data-realm-theme] :is(.bottom .panel,.build-sheet,.codex-card,.hud,#overview) button:not(.primary):not(.selected):not(.active):not(.build-select):not(.resource-low):not(.citizen-card-summary){background:linear-gradient(180deg,#ffffff10,#0004),var(--fx-raised)!important;border-color:var(--fx-border)!important;color:var(--fx-text)!important;box-shadow:inset 0 1px #ffffff25,0 2px 4px #0005!important;border-radius:7px!important}
+#game:not([hidden])[data-realm-theme] :is(.bottom .panel,.build-sheet,.codex-card,.hud,#overview) button:is(.primary,.selected,.active):not(.build-select):not(.resource-low):not(.citizen-card-summary),#game:not([hidden])[data-realm-theme] nav.dock[aria-label] button:is(.active,.selected){background:var(--fx-metal)!important;color:#16120f!important;border:1px solid var(--fx-light)!important;border-radius:7px!important;box-shadow:inset 0 0 0 2px #0003,0 0 9px color-mix(in srgb,var(--fx-accent) 28%,transparent),0 2px 5px #0008!important;font-weight:750!important}
+#game:not([hidden])[data-realm-theme] nav.dock[aria-label] button:is(.active,.selected) :is(.dock-symbol,.dock-label){color:#16120f!important;text-shadow:none!important}
+#game:not([hidden])[data-realm-theme] :is(.bottom,.build-sheet,.codex-card) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--fx-dark)!important;border-color:var(--fx-border)!important;color:var(--fx-text)!important;border-radius:7px!important;box-shadow:inset 0 2px 5px #0005}
+#game:not([hidden])[data-realm-theme] .bottom .panel :is(.guide,.quick-summary,.fact,.card,.drawer,details,.person,.construction-card,.build-tile,.trade-card,.research-card,.stats-card,.animal-card,.farm-card,.window-resource-strip){background-color:var(--fx-dark)!important;border-color:var(--fx-border)!important;color:var(--fx-text)!important;border-radius:10px!important}
+#game:not([hidden])[data-realm-theme] .bottom .panel .window-resource-strip{background:var(--fx-dark)!important;color:var(--fx-light)!important}
+#game:not([hidden])[data-realm-theme] .bottom .panel details summary{color:var(--fx-light)!important}
+#game:not([hidden])[data-realm-theme] #villagers #people .person .citizen-tile-job-caption{color:#fff4df!important}
+#game:not([hidden])[data-realm-theme] #villagers #people .person .citizen-card-summary>strong{color:#fff4df!important}
+#game:not([hidden])[data-realm-theme] :is(.panel-head,.window-resource-strip){border-color:var(--fx-border)!important}
+#game:not([hidden])[data-realm-theme] .panel-head{background-image:linear-gradient(var(--fx-accent),var(--fx-accent)),linear-gradient(var(--fx-accent),var(--fx-accent))!important;background-size:22px 1px,1px 14px!important;background-position:left top,left top!important;background-repeat:no-repeat!important}
+#game:not([hidden])[data-realm-theme] button:disabled{opacity:.55!important}
+#game:not([hidden])[data-realm-theme] :is(button,input,select,summary):focus-visible{outline:2px solid var(--fx-light)!important;outline-offset:2px}
+body:has(#game[data-realm-theme]:not([hidden])) #worldMapOverlay .world-map-card{border:3px double var(--fx-border,#b38a50);border-radius:12px;box-shadow:0 12px 36px #0009}
+@media(prefers-reduced-motion:reduce){#game button{transition:none!important}}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="realm-seal" aria-hidden="true">♜</div><div class="micro">Metropolis Origins · MMO fantasy</div><h2>Un monde · Seize peuples · Ton histoire</h2><p>Deux habitants, un premier feu et une civilisation à inventer. Explore un monde persistant, fais prospérer ton village et forge des alliances avec les autres peuples.</p><div class="realm-features"><div><b>01</b> Choisis ton peuple et ses talents uniques</div><div><b>02</b> Construis, explore et développe tes technologies</div><div><b>03</b> Commerce et évolue au fil des générations</div></div></div>
@@ -9154,7 +9191,7 @@ async function loadVillage(){
   finally{cityFoundBusy=false;$('foundCity').disabled=false}
  };
 
- async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;document.getElementById('game').dataset.realmTheme=['myconid','dwarf'].includes(player?.race)?player.race:'';updateConstructionPreviewRace();
+ async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;document.getElementById('game').dataset.realmTheme=player?.race||'human';updateConstructionPreviewRace();
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }

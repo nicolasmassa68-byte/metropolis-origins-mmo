@@ -103,7 +103,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  if(Number(p.wood)<def.wood||Number(p.stone)<def.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3 WHERE id=$1',[id,def.wood,def.stone]);
  const worker=await smith(c,id,personId);
- await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id,quality) VALUES($1,$2,now()+$3*interval '1 minute',$4,$5)",[id,kind,def.minutes*racialFactor(p.race,'forge')/speed(worker.xp),worker.id,rollQuality(worker.xp)]);return {ok:true};
+ await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id,quality) VALUES($1,$2,now()+$3*interval '1 minute',$4,$5)",[id,kind,def.minutes*racialFactor(p.race,'forge')*((await c.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='rare_dwarf_rune' AND completed_at IS NOT NULL",[id])).rowCount?.9:1)/speed(worker.xp),worker.id,rollQuality(worker.xp)]);return {ok:true};
  }
  const row=await owned(c,id,itemId);if(!row||row.ready_at)throw fail('Objet indisponible');
  if(action==='enchant'){

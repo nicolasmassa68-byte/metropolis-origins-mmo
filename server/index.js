@@ -80,8 +80,9 @@ const COSTS=Object.freeze({
 // partager une même parcelle. La même tolérance est transmise au client.
 const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
 const fairyPenFootprint=[6,4];
-const UPGRADE_BUILDINGS=new Set(['barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','fire','guard','palisade']);
-function buildingUpgradeCost(kind,level){const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
+const RACIAL_MATERIALS=Object.freeze({fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'});
+const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','fire','guard','palisade']);
+function buildingUpgradeCost(kind,level){if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level};const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65],myconid:[2.85,2.65]};
 const FOOTPRINTS=Object.freeze({
@@ -272,7 +273,7 @@ const WORKSHOP_TECHS=Object.freeze([
  ...RACIAL_TECHS
 ]);
 const WORKSHOP_BY_ID=new Map(WORKSHOP_TECHS.map(t=>[t.id,t]));
-const WORKSHOP_CATALOG=Object.freeze(WORKSHOP_TECHS.map(t=>({...t,unlocks:describeUnlocks(t.id)})));
+const WORKSHOP_CATALOG=Object.freeze(WORKSHOP_TECHS.map(t=>({...t,requiredBuildingLevel:Math.max(1,Math.min(5,Number(t.tier)||1)),unlocks:describeUnlocks(t.id)})));
 async function requireDiscoveredTech(client,playerId,kind,mapping){
  const required=mapping[kind];if(!required)return;
  const result=await client.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id=$2 AND completed_at IS NOT NULL',[playerId,required]);
@@ -2972,7 +2973,7 @@ async function syncVillage(id){
       gain.wood+=bonuses.passive.wood*elapsed;
       gain.food+=bonuses.passive.food*elapsed;
       gain.knowledge+=bonuses.passive.knowledge*elapsed;
-      const racialRare={fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'}[player.race];
+      const racialRare=RACIAL_MATERIALS[player.race];
       if(racialRare){
         const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
         const daily=adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0;
@@ -3304,7 +3305,7 @@ async function syncVillage(id){
       configuredTargets:updated.auto_stock_targets,
       capacities:bonuses.storageCaps
     },workshop:{
-      hasAtelier:Boolean(buildingCounts.work),hasChief:Boolean(buildingCounts.chief),
+      hasAtelier:Boolean(buildingCounts.work),hasChief:Boolean(buildingCounts.chief),chiefLevel:Math.max(0,...buildingLevels.filter(b=>b.kind==='chief').map(b=>Number(b.level))),atelierLevel:Math.max(0,...buildingLevels.filter(b=>b.kind==='work').map(b=>Number(b.level))),
       catalog:racialCatalog(WORKSHOP_CATALOG,player.race||'human'),
        eras:ERAS,
        progression:civilizationProgress(researchRows.filter(r=>r.completed_at).map(r=>r.tech_id)),
@@ -3386,6 +3387,13 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
      if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
     if(baseRacialJob(req.player.race,job)==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
+    if(job==='colonisateur'){
+      await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+      const chief=(await client.query("SELECT COALESCE(MAX(level),0) AS level FROM origins_buildings WHERE player_id=$1 AND kind='chief'",[req.player.id])).rows[0];
+      if(Number(chief.level)<3)throw Object.assign(Error('Centre de civilisation niveau 3 requis'),{status:409});
+      const material=RACIAL_MATERIALS[req.player.race];const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-6 WHERE player_id=$1 AND kind=$2 AND quantity>=6',[req.player.id,material]);
+      if(!spent.rowCount)throw Object.assign(Error('Formation : 6 unités de ta ressource raciale requises'),{status:409});
+    }
     const trainingDays=trainingDuration(req.player.race,job==='colonisateur'?COLONIZER_TRAINING_DAYS:TRAINING_DAYS);
     const until=job==='sans métier'?null:worldDay()+trainingDays;
     const r=(await client.query('UPDATE origins_people SET job=$1,training_job=$2,training_until_day=$3 WHERE id=$4 RETURNING id,name,job,training_job,training_until_day',['sans métier',until?job:null,until,id])).rows[0];
@@ -4156,9 +4164,10 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
   if(!owner)throw Object.assign(Error('Tribu introuvable'),{status:404});
   if(!canResearchRacial(tech,owner.race))throw Object.assign(Error('Recherche réservée à un autre peuple'),{status:403});
   const workshop=(await client.query(
-   "SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2",
+   "SELECT COUNT(*)::int AS n,COALESCE(MAX(level),0)::int AS level FROM origins_buildings WHERE player_id=$1 AND kind=$2",
    [req.player.id,tech.facility==='work'?'work':'chief'])).rows[0];
   if(Number(workshop.n)<1)throw Object.assign(Error(tech.facility==='work'?'Construis d’abord un Atelier terminé':'Centre de civilisation requis'),{status:409});
+  const requiredLevel=Math.max(1,Math.min(5,Number(tech.tier)||1));if(Number(workshop.level)<requiredLevel)throw Object.assign(Error('Bâtiment de recherche niveau '+requiredLevel+' requis'),{status:409});
   const records=(await client.query('SELECT tech_id,completed_at FROM origins_workshop_research WHERE player_id=$1 FOR UPDATE',[req.player.id])).rows;
   if(records.some(r=>r.tech_id===techId))throw Object.assign(Error('Cette recherche est déjà découverte ou en cours'),{status:409});
   if(records.some(r=>!r.completed_at))throw Object.assign(Error('Une autre recherche est déjà en cours dans ta tribu'),{status:409});
@@ -4614,6 +4623,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
     [req.player.id,localCity?.id||null])).rows[0];
   if(!worker)throw Object.assign(Error('Aucun citoyen adulte disponible pour améliorer ce bâtiment'),{status:409});
   const cost=buildingUpgradeCost(building.kind,level);
+  if(building.kind==='chief'){const material=RACIAL_MATERIALS[player.race];const amount=level*3;const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,material,amount]);if(!spent.rowCount)throw Object.assign(Error('Ressource raciale insuffisante : '+material+' (besoin de '+amount+')'),{status:409});cost[material]=amount;}
   for(const key of ['wood','stone','food','knowledge'])if(Number(payer[key]||0)<cost[key])
    throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
      ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});

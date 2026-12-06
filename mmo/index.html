@@ -2967,7 +2967,7 @@ $('buildingGoVillagers').onclick=()=>showPanel('villagers',true);
 $('buildingGoAnimals').onclick=()=>showPanel('animalsPanel',true);
 $('buildingGoConstruct').onclick=()=>showPanel('construction',true);
 let researchFacility='chief';
-function openResearchFacility(facility='chief'){researchFacility=facility;workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';showPanel('workshopPanel',true);}
+function openResearchFacility(facility='chief'){workshopTier=null;researchFacility=facility;workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';showPanel('workshopPanel',true);}
 $('buildingGoWorkshop').onclick=()=>openResearchFacility($('buildingGoWorkshop').dataset.facility||'chief');
 $('hudExpand').onclick=()=>{
  const expanded=$('villageCard').classList.toggle('expanded');
@@ -7221,6 +7221,7 @@ function statsParagraph(target,text){
  target.append(statsText('p',text,'stats-note'));
 }
 // V58.24 : arbre de technologies de l'Atelier, piloté par le serveur.
+let workshopTier=null;
 let workshopCategory='Toutes',workshopBusy=false,workshopRefreshFor=null,workshopSearch='',workshopStatus='Toutes';
 function workshopRemaining(research){
  if(!research)return 0;
@@ -7467,18 +7468,19 @@ function renderWorkshopPanel(){
   statusFilters.append(button);
  }
  const tiers=[1,2,3,4,5],tierNames={1:'Fondations',2:'Premiers savoir-faire',3:'Techniques spécialisées',4:'Organisation avancée',5:'Maîtrise de la civilisation'};
+ const allLevels=document.createElement('button');allLevels.type='button';allLevels.className='workshop-state'+(workshopTier===null?' selected':'');allLevels.textContent='Tous les niveaux';allLevels.style.gridColumn='1 / -1';allLevels.setAttribute('aria-pressed',String(workshopTier===null));allLevels.onclick=()=>{workshopTier=null;renderWorkshopPanel()};roadmap.append(allLevels);
  for(const tier of tiers){
   const count=list.filter(t=>t.tier===tier&&completed.has(t.id)).length;
   const total=list.filter(t=>t.tier===tier).length;
   if(!total)continue;
-  const pill=document.createElement('div');pill.className='workshop-milestone'+(count===total?' complete':'');
+  const pill=document.createElement('button');pill.type='button';pill.className='workshop-milestone'+(count===total?' complete':'');pill.style.textAlign='left';pill.style.cursor='pointer';pill.setAttribute('aria-pressed',String(workshopTier===tier));if(workshopTier===tier){pill.style.outline='2px solid #e8c879';pill.style.outlineOffset='-2px';pill.style.backgroundColor='#365846';}pill.onclick=()=>{workshopTier=workshopTier===tier?null:tier;renderWorkshopPanel()};
   const label=document.createElement('strong');label.textContent='Niveau '+tier;
   const desc=document.createElement('small');desc.textContent=tierNames[tier]+' · '+count+'/'+total;
   const bar=document.createElement('span');bar.className='workshop-milestone-bar';
   const fill=document.createElement('i');fill.style.width=(100*count/total)+'%';bar.append(fill);
   pill.append(label,desc,bar);roadmap.append(pill);
  }
- const visible=list.filter(t=>(workshopCategory==='Toutes'||t.category===workshopCategory)&&
+ const visible=list.filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||t.category===workshopCategory)&&
   (workshopStatus==='Toutes'||techState(t)===workshopStatus));
  visible.sort((a,b)=>a.tier-b.tier||Number(Boolean(b.race))-Number(Boolean(a.race))||(a.branch||'').localeCompare(b.branch||'','fr')||a.name.localeCompare(b.name,'fr'));
  const tierGroups=new Map();
@@ -7543,7 +7545,7 @@ function renderWorkshopPanel(){
     link.className='workshop-parent'+(completed.has(id)?' complete':'');
     link.textContent=(completed.has(id)?'✓ ':'↳ ')+(related?.name||id);
     link.title='Afficher la recherche préalable';
-    link.onclick=()=>{researchFacility=related?.facility==='work'?'work':'chief';workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
+    link.onclick=()=>{workshopTier=null;researchFacility=related?.facility==='work'?'work':'chief';workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
       const target=$('tech-'+id);target?.scrollIntoView({behavior:'smooth',block:'center'});
       target?.classList.add('workshop-focused');setTimeout(()=>target?.classList.remove('workshop-focused'),2500);
     };

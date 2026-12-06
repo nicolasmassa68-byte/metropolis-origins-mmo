@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {botPlaySchedule} from './bot-playtime.js';
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
@@ -4982,6 +4983,26 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
 const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
+// Laboratory-only resource telemetry; no host identifiers or secrets.
+const labReadNumber=(name)=>{try{const v=readFileSync(name,'utf8').trim();return v==='max'?null:Number(v)}catch{return null}};
+let labCpuLast=process.cpuUsage(),labTimeLast=process.hrtime.bigint(),labCpuPct=null;
+const labMemoryLimit=()=>{const v=labReadNumber('/sys/fs/cgroup/memory.max')??labReadNumber('/sys/fs/cgroup/memory/memory.limit_in_bytes');return Number.isFinite(v)&&v>0&&v<2**50?v:null};
+const labCpuLimit=()=>{try{const [q,p]=readFileSync('/sys/fs/cgroup/cpu.max','utf8').trim().split(/\s+/);if(q!=='max'&&Number(p)>0)return Number(q)/Number(p)}catch{}const q=labReadNumber('/sys/fs/cgroup/cpu/cpu.cfs_quota_us'),p=labReadNumber('/sys/fs/cgroup/cpu/cpu.cfs_period_us');return q>0&&p>0?q/p:null};
+const labSamples=[];
+function labMeasure(){
+ const now=process.hrtime.bigint(),cpu=process.cpuUsage(),elapsed=Number(now-labTimeLast)/1000;
+ if(elapsed>0)labCpuPct=100*((cpu.user-labCpuLast.user)+(cpu.system-labCpuLast.system))/elapsed;
+ labTimeLast=now;labCpuLast=cpu;
+ const m=process.memoryUsage(),limit=labMemoryLimit(),used=labReadNumber('/sys/fs/cgroup/memory.current')??labReadNumber('/sys/fs/cgroup/memory/memory.usage_in_bytes'),cores=labCpuLimit();
+ return {at:Date.now(),rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,memoryUsed:used,memoryLimit:limit,cpuOneCorePct:labCpuPct,cpuQuotaCores:cores,cpuQuotaPct:cores&&labCpuPct!==null?labCpuPct/cores:null,uptimeSeconds:process.uptime(),poolTotal:pool.totalCount,poolIdle:pool.idleCount,poolWaiting:pool.waitingCount};
+}
+function labSample(){labSamples.push(labMeasure());if(labSamples.length>120)labSamples.shift()}
+labSample();setInterval(labSample,5000).unref();
+app.get('/api/simulation/metrics',throttle('simulation-metrics',12,60000),async(req,res)=>{
+ const t=process.hrtime.bigint();let dbMs=null;
+ try{await pool.query({text:'SELECT 1',query_timeout:3000});dbMs=Number(process.hrtime.bigint()-t)/1e6}catch{}
+ res.set('Cache-Control','no-store');res.json({current:labSamples.at(-1),dbMs,history:labSamples});
+});
 app.get('/simulation',gameHeaders,(req,res)=>res.sendFile(fileURLToPath(new URL('./simulation-dashboard.html',import.meta.url))));
 app.get('/api/simulation/dashboard',throttle('simulation-dashboard',12,60000),async(req,res)=>{
  const rows=(await pool.query(`SELECT b.player_id,b.race,b.last_tick,b.last_action,b.last_error,p.name,p.wood,p.stone,p.food,p.water,p.knowledge,

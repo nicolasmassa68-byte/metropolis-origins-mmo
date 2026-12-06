@@ -1,3 +1,4 @@
+import {botPlaySchedule} from './bot-playtime.js';
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
 import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
@@ -4981,6 +4982,17 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
 const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
+app.get('/simulation',gameHeaders,(req,res)=>res.sendFile(path.join(webRoot,'mmo','simulation-dashboard.html')));
+app.get('/api/simulation/dashboard',throttle('simulation-dashboard',12,60000),async(req,res)=>{
+ const rows=(await pool.query(`SELECT b.player_id,b.race,b.last_tick,b.last_action,b.last_error,p.name,p.wood,p.stone,p.food,p.water,p.knowledge,
+ (SELECT count(*)::int FROM origins_people q WHERE q.player_id=p.id AND q.health>0) population,
+ (SELECT count(*)::int FROM origins_buildings q WHERE q.player_id=p.id) buildings,
+ (SELECT count(*)::int FROM origins_workshop_research q WHERE q.player_id=p.id AND q.completed_at IS NOT NULL) technologies
+ FROM origins_bots b JOIN origins_players p ON p.id=b.player_id ORDER BY b.race,b.slot`)).rows;
+ const history=(await pool.query(`SELECT bucket,race,sum(population)::int population,count(*) FILTER(WHERE population>0)::int alive,round(avg(global_score),1) score FROM metropolis_bot_samples WHERE world_started_at=$1 GROUP BY bucket,race ORDER BY bucket,race`,[new Date(EPOCH)])).rows;
+ res.set('Cache-Control','no-store');
+ res.json({speed:SIMULATION_SPEED,targetBots:160,day:worldDay(),startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000,bots:rows.map(b=>({...b,last_error:undefined,state:Number(b.population)===0?'dead':Date.now()>=EPOCH+86400000?'finished':!botPlaySchedule(b.player_id).active?'rest':b.last_error?'blocked':!b.last_tick||Date.now()-Date.parse(b.last_tick)>300000?'idle':'online'})),history});
+});
 app.get('/api/simulation/status',async(req,res)=>{
  const n=await pool.query('SELECT count(*)::int AS bots FROM origins_bots');
  res.json({speed:SIMULATION_SPEED,targetBots:160,bots:n.rows[0].bots,startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000});

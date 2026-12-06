@@ -1580,7 +1580,7 @@ body{background:#0b1c16}
 #botRows .bot-card-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
 #botRows .bot-stat-cell{background:#10291e;padding:5px 2px;text-align:center;border-radius:5px;min-width:0}#botRows .bot-stat-cell strong{font-size:13px}#botRows .bot-stat-cell small{font-size:9px;overflow-wrap:anywhere}
 #botRows .bot-card-error{font-size:11px;color:#ffb0a7;margin-top:6px;overflow-wrap:anywhere}#botRows .bot-activity-details{margin-top:12px}#botRows .bot-action-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;border-bottom:1px solid #ffffff15}
-</style><style>button[data-building-gated][hidden]{display:none!important}</style>
+</style><style>#game button[data-building-gated][hidden],#game nav.dock[aria-label="Navigation du village"] button[data-building-gated][hidden]{display:none!important}</style>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="micro">Stratégie fantasy · Monde persistant</div><h2>Fonde ta civilisation. Écris son histoire.</h2><p>Développe ton village, explore de nouveaux territoires et façonne ta civilisation au fil des générations.</p></div>
@@ -7974,15 +7974,17 @@ let herdSelectedSpecies='all';
 let animalProfileOpenId=null;
 function updateBuildingNavigation(){
  const counts=village?.buildings||{};
+ const hasBuilt=kind=>Array.isArray(village?.buildingLevels)?village.buildingLevels.some(b=>b.kind===kind):Number(counts[kind]||0)>0;
  const gates=[
-  [document.querySelector('.dock [data-panel="animalsPanel"]'),Number(counts.pen||0)>0,'animalsPanel'],
-  [$('farmsQuickOpen'),Number(counts.farm||0)>0,'farmPanel'],
-  [$('statsFarms'),Number(counts.farm||0)>0,'farmPanel'],
-  [$('equipmentResearchShortcut'),Number(counts.work||0)>0,'workshopPanel']
+  [document.querySelector('.dock [data-panel="animalsPanel"]'),hasBuilt('pen'),'animalsPanel'],
+  [$('farmsQuickOpen'),hasBuilt('farm'),'farmPanel'],
+  [$('statsFarms'),hasBuilt('farm'),'farmPanel'],
+  [$('equipmentResearchShortcut'),hasBuilt('work'),'workshopPanel']
  ];
  for(const [button,available,panel] of gates){
   if(!button)continue;
   button.hidden=!available;
+  if(available)button.style.removeProperty('display');else button.style.setProperty('display','none','important');
   if(!available&&$(panel)?.classList.contains('active')&&(panel!=='workshopPanel'||researchFacility==='work'))closePanels();
  }
 }

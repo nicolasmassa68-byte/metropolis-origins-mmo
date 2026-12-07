@@ -2468,7 +2468,8 @@ function codexOpen(category,key){
     const shown=level;
     const cacheKey='studio:'+race+':'+key+':'+shown;
     (async()=>{
-     const dwarfArt=dwarfBuildingArt(key,race);
+     let dwarfArt=dwarfBuildingArt(key,race);
+     if(race==='human'&&dwarfArt){const probe=new Image();probe.src=dwarfArt;try{await probe.decode()}catch(e){dwarfArt=null}if(!image.isConnected)return;}
      const factionModel=hasFactionBuildingLevels(key,race);
      if(dwarfArt&&!(race==='myconid'&&factionModel)){image.onerror=()=>{image.onerror=null;image.src='./art/'+race+'-'+key+'-level-'+shown+'.png'};image.src=dwarfArt;return}
      const cached=realBuildPreview.renderCache.get(cacheKey);
@@ -10317,7 +10318,7 @@ async function processConstructionPreviews(){
   if(state.queue.length)processConstructionPreviews();
  }
 }
-function dwarfBuildingArt(kind,race){return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
+function dwarfBuildingArt(kind,race){if(race==='human'&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port'.split(' ').includes(kind))return './art/human-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
 function showRealBuildingImage(img,kind,race){
  img.onload=null;img.onerror=null;
  img.removeAttribute('src');img.dataset.realModel='false';img.alt='Chargement du modèle 3D…';

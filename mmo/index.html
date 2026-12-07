@@ -3945,8 +3945,8 @@ function citizenPortraitNode(p){
  const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid'].includes(r));if(race)loadFactionCitizenAvatar(node,p,race);return node;
 }
 function factionAvatarUrl(p,race){
- const variant=visualCitizenVariant(p),counts=['human','elf'].includes(race)?{male:20,female:20,child_male:5,child_female:5}:{male:14,female:20,child_male:6,child_female:8};
- return './art/'+race+'-'+variant+'-'+String(1+citizenPortraitSeed(p)%counts[variant]).padStart(2,'0')+'.webp?v=168';
+ const variant=visualCitizenVariant(p),counts=['human','elf','dwarf'].includes(race)?{male:20,female:20,child_male:5,child_female:5}:{male:14,female:20,child_male:6,child_female:8};
+ return './art/'+(race==='dwarf'?'dwarf-v2':race)+'-'+variant+'-'+String(1+citizenPortraitSeed(p)%counts[variant]).padStart(2,'0')+'.webp?v=168';
 }
 function loadFactionCitizenAvatar(node,p,race){
  const url=factionAvatarUrl(p,race),key='faction-avatar:'+url;

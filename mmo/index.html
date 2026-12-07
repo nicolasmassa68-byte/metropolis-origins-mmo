@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b16"><title>METROPOLIS ORIGINS MMO V60.8 — Explorations multiples et commerce entre joueurs</title><link rel="manifest" href="manifest.webmanifest?v=2"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Metropolis"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="../game-icon-192.png"><link rel="icon" href="../game-icon-192.png"><style>
 #weatherFx{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.40}
-#weatherFx.rain{overflow:hidden;opacity:.88}
+#weatherFx.rain{overflow:hidden;opacity:.43}
 #weatherFx.rain::before,#weatherFx.rain::after{
  content:"";position:absolute;inset:-38% -22%;transform:rotate(11deg);
  background-repeat:repeat;animation:rainfall var(--fall-time) linear infinite
@@ -27,7 +27,7 @@
  radial-gradient(1.6px 8px at 230px 159px,#d8eeff77 21%,transparent),
  radial-gradient(1.6px 10px at 279px 97px,#d8eeff84 21%,transparent)
 }
-#weatherFx.storm{opacity:1}
+#weatherFx.storm{opacity:.68}
 #weatherFx.storm::before{--fall-time:.83s;transform:rotate(16deg)}
 #weatherFx.storm::after{--fall-time:.67s;transform:rotate(16deg)}
 @media(prefers-reduced-motion:reduce){#weatherFx.rain::before,#weatherFx.rain::after{animation:none}}
@@ -2409,7 +2409,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
-import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=109';
+import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=110';
 import { createVillageMail,createNotificationChime,isVillageMail } from './village-mail.js?v=174';
 import { reservoirStockFraction,setReservoirFill } from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -6043,7 +6043,7 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
    const gx=v[k][0]+16,gz=v[k][2]+16;
    normals.push(...terrainNormal(gx,gz));
    const sample=terrain.sample(gx,gz);
-   terrainData.push(sample.distance,known?sample.visibility:0);
+   terrainData.push(sample.distance,known?sample.visibility:0,sample.context);
    terrain.colorAt(gx,gz,known,worldColor);
    colors3d.push(worldColor.r,worldColor.g,worldColor.b);
   }
@@ -6053,7 +6053,7 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
 const geometry=new THREE.BufferGeometry();
 geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
 geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));
-geometry.setAttribute('worldTerrain',new THREE.Float32BufferAttribute(terrainData,2));
+geometry.setAttribute('worldTerrain',new THREE.Float32BufferAttribute(terrainData,3));
 geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
 const riverTime={value:0};
 waterWaveTimes.push(riverTime);
@@ -6140,7 +6140,7 @@ function villageVisualClearance(x,y){
  return clearings.some(([px,py,radiusSq])=>(x-px)**2+(y-py)**2<=radiusSq);
 }
 const biomeInstances=new Map();
-const biomeDecorLimit=activeGraphics==='mobile'?245:690;
+const biomeDecorLimit=activeGraphics==='mobile'?125:340;
 let biomeDecorCount=0;
 function placeNature(kind,x,y,z,scale,rot=0){
  const variation=rng(x*17,z*11);
@@ -6201,11 +6201,11 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
   biomeDecorCount++;
  };
  const forest=['forest','pine','rainforest','scrub','enchanted'].includes(type);
- if(type==='enchanted'&&n>.43){decorate('fungus',lx-15.5,ly-15.5,.68+n*.66,n*6.28);continue;}
- if(type==='marsh'&&n>.55)decorate('rush',lx-15.5,ly-15.5,.78+n*.42,n*6.28);
+ if(type==='enchanted'&&n>.71){decorate('fungus',lx-15.5,ly-15.5,.65+n*.52,n*6.28);continue;}
+ if(type==='marsh'&&n>.80)decorate('rush',lx-15.5,ly-15.5,.75+n*.30,n*6.28);
  if(type==='desert'&&n>.965)decorate('palm',lx-15.5,ly-15.5,.74+n*.29,n*6.28);
- if(forest&&n>.48){
-  const count=n>.88?2:1;
+ if(forest&&n>(type==='enchanted'?.92:.65)){
+  const count=n>.985?2:1;
   for(let k=0;k<count;k++){
    const dx=(rng(x*9+k*17,y*13)-.5)*.84,dz=(rng(x*11,y*7+k*17)-.5)*.84;
    const scale=(.62+rng(y+k*5,x)*.42),px=lx-15.5+dx,pz=ly-15.5+dz;
@@ -6213,8 +6213,8 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
    decorate(kind,px,pz,scale,rng(x+k,y+k)*6.28);
   }
  }
- if(['grass','drygrass','marsh','tundra'].includes(type)&&n>.94)decorate('sapling',lx-15.5,ly-15.5,.36+n*.15,n*6.28);
- if(['rock','highland','snowrock'].includes(type)&&n>.56)decorate(type==='snowrock'?'alpine':'boulder',lx-15.5+(n-.5)*.4,ly-15.5,.52+n*.48,n*6.28);
+ if(['grass','drygrass','marsh','tundra'].includes(type)&&n>.982)decorate('sapling',lx-15.5,ly-15.5,.36+n*.15,n*6.28);
+ if(['rock','highland','snowrock'].includes(type)&&n>.78)decorate(type==='snowrock'?'alpine':'boulder',lx-15.5+(n-.5)*.4,ly-15.5,.48+n*.39,n*6.28);
 }
 for(const [template,instances] of biomeInstances){
  const mesh=new THREE.InstancedMesh(template.geometry,template.material,instances.length);
@@ -6246,7 +6246,7 @@ const plants=(chunk.natural||[]).filter(n=>n.kind==='food'&&Number(n.remaining)>
 {
  const {geometry,material}=worldPlantMeshes();
  const scatter={berry:[],fern:[],flower:[],mushroom:[],reed:[]};
- const cap=activeGraphics==='mobile'?{fern:85,flower:46,mushroom:26,reed:40}:{fern:160,flower:78,mushroom:45,reed:68};
+ const cap=activeGraphics==='mobile'?{fern:45,flower:19,mushroom:12,reed:24}:{fern:90,flower:40,mushroom:22,reed:42};
  const addPlant=(kind,x,z,size,angle)=>{
   if(scatter[kind].length>=(cap[kind]??Infinity))return;
   scatter[kind].push({x,z,size,angle});
@@ -6280,7 +6280,7 @@ const plants=(chunk.natural||[]).filter(n=>n.kind==='food'&&Number(n.remaining)>
    addPlant('reed',x,z,.76+seed*.53,angle);
    continue;
   }
-  if(seed<.25+patch*.47){
+  if(seed<.12+patch*.31){
    const kind=seed<.12?'flower':seed<.21?'mushroom':'fern';
    addPlant(kind,x,z,.64+patch*.50,angle);
    const otherX=x+.19*Math.cos(angle),otherZ=z+.19*Math.sin(angle);
@@ -9378,6 +9378,11 @@ function wmPaint(){
  const cv=$('worldMapCanvas'),ctx=cv.getContext('2d'),n=cv.width,s=n*worldMapView.zoom/2048,left=worldMapView.x-1024/worldMapView.zoom,top=worldMapView.y-1024/worldMapView.zoom;
  const X=x=>(x-left)*s,Y=y=>(y-top)*s;
  ctx.fillStyle='#18252d';ctx.fillRect(0,0,n,n);
+ if(wmAtlas.naturalWidth){
+  ctx.globalAlpha=.38;
+  ctx.drawImage(wmAtlas,X(0),Y(0),2048*s,2048*s);
+  ctx.globalAlpha=1;
+ }
  const step=worldMapView.zoom>=32?16:worldMapView.zoom>=16?32:worldMapView.zoom>=8?64:worldMapView.zoom>=4?128:256;
  ctx.strokeStyle='#526c7655';ctx.lineWidth=1;ctx.font='20px system-ui';ctx.fillStyle='#a9c5cd';
  for(let x=Math.ceil(left/step)*step;x<=Math.min(2048,left+n/s);x+=step){const q=X(x);ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillText(String(x),Math.min(n-48,q+5),24);}
@@ -9408,7 +9413,7 @@ function wmZoom(factor,px,py){const r=$('worldMapCanvas').getBoundingClientRect(
 function wmHome(){worldMapView.x=Number(player?.x??1024);worldMapView.y=Number(player?.y??1024);worldMapView.zoom=16;wmBounds();wmDraw();}
 function wmSelect(x,y){worldMapView.selected={x:wmClamp(Math.floor(x),0,2047),y:wmClamp(Math.floor(y),0,2047)};$('wmX').value=worldMapView.selected.x;$('wmY').value=worldMapView.selected.y;wmDraw();}
 $('worldMapClose').onclick=()=>{$('worldMapOverlay').hidden=true;worldMapView.pointers.clear();};
-$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;if(!wmAtlas.getAttribute('src'))wmAtlas.src='./environment/metropolis-atlas.png?v=1';$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
+$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;if(!wmAtlas.getAttribute('src'))wmAtlas.src='./environment/metropolis-atlas.png?v=2';$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
 $('wmPlus').onclick=()=>wmZoom(1.5);$('wmMinus').onclick=()=>wmZoom(1/1.5);$('wmHome').onclick=wmHome;$('wmAll').onclick=()=>{worldMapView.zoom=1;worldMapView.x=worldMapView.y=1024;wmDraw();};
 $('wmLocate').onclick=()=>{const x=Number($('wmX').value),y=Number($('wmY').value);if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>2047||y>2047)return;worldMapView.x=x;worldMapView.y=y;worldMapView.zoom=Math.max(16,worldMapView.zoom);wmBounds();wmSelect(x,y);};
 $('wmGo').onclick=async()=>{const p=worldMapView.selected;if(!p)return;$('worldMapOverlay').hidden=true;try{await chunkAt(Math.floor(p.x/32),Math.floor(p.y/32),{recenter:true});anchor.set(p.x-focus.cx*32-15.5,.85,p.y-focus.cy*32-15.5);updateCam();}catch(e){status('⚠️ '+e.message)}};
@@ -10573,7 +10578,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=172').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=173').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

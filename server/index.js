@@ -8,6 +8,7 @@ import {installMilitary} from './military-world.js';
 import {rareDeposit,installTerritories,finishMining} from './territories.js';
 import {installMarket} from './global-market.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
+import { HYDROLOGY_RELEASE, newWaterway, keepsNaturalResource } from './world-hydrology.js';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import helmet from 'helmet';
@@ -426,13 +427,14 @@ const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','taill
 
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
-// V108: deterministic regional world, freshwater ribbons and large oceans.
-function worldRegion(x,y){
+const legacyShoreCells=new Set();
+function worldRegion(x,y,legacy=false){
  const warpX=x+55*Math.sin(y*.013)+22*Math.sin(y*.037),warpY=y+55*Math.sin(x*.011)+22*Math.cos(x*.033);
  const continent=Math.sin(warpX*.0041)+.72*Math.cos(warpY*.0053)+.46*Math.sin((warpX+warpY)*.0081);
  if(continent<-.72)return 'water';
  const river=Math.abs(Math.sin(warpX*.021+Math.sin(warpY*.009)*2.1));
  if(river<.035)return 'water';
+ if(!legacy&&!legacyShoreCells.has(y*WORLD+x)&&newWaterway(x,y,continent,warpX,warpY))return 'water';
  const climate=1-Math.abs(y-1024)/1024+.10*Math.sin(x*.009);
  const ridge=Math.sin(warpX*.018)+Math.cos(warpY*.016);
  const wet=Math.sin(warpX*.0087-warpY*.0063)+Math.cos(warpY*.011);
@@ -447,6 +449,36 @@ function worldRegion(x,y){
  return wet<-.35?'drygrass':'grass';
 }
 function biome(x,y){return worldRegion(x,y)}
+async function preserveExistingShorelines(){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(51003151)');
+  await client.query(`CREATE TABLE IF NOT EXISTS origins_world_shoreline (
+   release TEXT PRIMARY KEY, cells INTEGER[] NOT NULL
+  )`);
+  let saved=(await client.query('SELECT cells FROM origins_world_shoreline WHERE release=$1',[HYDROLOGY_RELEASE])).rows[0];
+  if(!saved){
+   const {rows}=await client.query(`SELECT x,y,7 AS radius FROM origins_players
+    UNION SELECT x,y,7 FROM origins_secondary_cities
+    UNION SELECT x,y,4 FROM origins_buildings
+    UNION SELECT x,y,4 FROM origins_construction_sites WHERE completed_at IS NULL
+    UNION SELECT x,y,1 FROM origins_work_orders WHERE completed_at IS NULL`);
+   const protectedCells=new Set();
+   for(const {x,y,radius} of rows){
+    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+     const px=x+dx,py=y+dy;
+     if(!validateCoord(px,py))continue;
+     if(worldRegion(px,py,true)!=='water'&&worldRegion(px,py)==='water')protectedCells.add(py*WORLD+px);
+    }
+   }
+   saved={cells:[...protectedCells]};
+   await client.query('INSERT INTO origins_world_shoreline(release,cells) VALUES($1,$2)',[HYDROLOGY_RELEASE,saved.cells]);
+  }
+  await client.query('COMMIT');
+  for(const cell of saved.cells)legacyShoreCells.add(cell);
+ }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
+}
 function terrain(x,y){const b=biome(x,y);return b==='water'?'water':['forest','pine','rainforest','scrub','enchanted'].includes(b)?'forest':['rock','highland','snowrock'].includes(b)?'rock':'grass'}
 // V58.20 : l'ancien terrain n'avait qu'un biome « eau ».
 // Classification déterministe par étendue locale, sans modifier la carte existante.
@@ -525,7 +557,7 @@ function naturalKind(x,y,race){
  if(!validateCoord(x,y))return null;
  const type=biome(x,y);
  if((type==='water')!==aquaticRace(race))return null;
- return resourceKind(type,naturalNoise(x,y));
+ return keepsNaturalResource(x,y)?resourceKind(type,naturalNoise(x,y)):null;
 }
 function starterResourcesAvailable(race,x,y){
  const nodes=[];
@@ -1641,7 +1673,7 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:133,release:'133.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:133,release:'133.0',geography:HYDROLOGY_RELEASE,day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
 async function createStartingTribe({name,race,femaleName,maleName,bot=null,accountId=null,adminTest=false}){
   const client=await pool.connect();
   try{
@@ -4963,6 +4995,7 @@ app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(re
 });
 
 await init();
+await preserveExistingShorelines();
 await pool.query(`CREATE TABLE IF NOT EXISTS origins_tutorial_claims(player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,step_id TEXT NOT NULL,citizen_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(player_id,step_id))`);
 await installEquipment({app,pool,auth,throttle,worldDay});
 await initializeCities(pool);

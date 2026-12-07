@@ -15,11 +15,18 @@ const edges=[[-1,0,0,0,0,1],[1,0,1,0,1,1],[0,-1,0,0,1,0],[0,1,0,1,1,1]];
 
 export function createWorldTerrain(chunk,discovered,cornerHeight) {
  const geography=chunk.types;
- const hasExploredTerrain=discovered.size>0;
  const geographicType=(x,y)=>geography[y]?.[x];
  const cells=Array.from({length:SIZE},(_,y)=>Array.from({length:SIZE},(_,x)=>
   discovered.has((x+chunk.cx*SIZE)+','+(y+chunk.cy*SIZE))?chunk.types[y][x]:null));
  const get=(x,y)=>cells[y]?.[x];
+ const horizon=Array.from({length:SIZE+1},(_,y)=>Array.from({length:SIZE+1},(_,x)=>{
+  if(get(x,y)||get(x-1,y)||get(x,y-1)||get(x-1,y-1))return 1;
+  let distance=25;
+  for(let dy=-5;dy<5;dy++)for(let dx=-5;dx<5;dx++){
+   if(get(x+dx,y+dy))distance=Math.min(distance,(dx+.5)**2+(dy+.5)**2);
+  }
+  return ease(1-Math.sqrt(distance)/5);
+ }));
  const boundaries=geography.map((row,y)=>row.map((type,x)=>type==='water'?
   edges.filter(([dx,dy])=>geographicType(x+dx,y+dy)&&geographicType(x+dx,y+dy)!=='water').map(e=>[x+e[2],y+e[3],x+e[4],y+e[5]]):[]));
  const coastCenters=new Map();
@@ -79,7 +86,9 @@ export function createWorldTerrain(chunk,discovered,cornerHeight) {
   const brokenRock=Math.sin(worldX*2.71+worldY*1.9)*Math.cos(worldY*3.1-worldX*.7);
   const hill=ease((surface-.40)/.53);
   const relief=(undulation*(.067+.124*hill)+brokenRock*.017+.30*hill)*(1-bank);
-  const context=hasExploredTerrain?ease(Math.min(x,y,SIZE-x,SIZE-y)/2.3):0;
+  const horizonA=horizon[iy][ix]+(horizon[iy][ix+1]-horizon[iy][ix])*u;
+  const horizonB=horizon[iy+1][ix]+(horizon[iy+1][ix+1]-horizon[iy+1][ix])*u;
+  const context=(horizonA+(horizonB-horizonA)*v)*ease((Math.min(x,y,SIZE-x,SIZE-y)-1.75)/2.3);
   result={distance:distance+wash,visibility,context,y:surface*(1-bank)+.17*bank+relief};
   sampleCache.set(key,result);
   return result;

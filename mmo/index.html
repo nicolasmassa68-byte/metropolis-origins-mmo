@@ -9492,7 +9492,7 @@ async function exportAnalytics(format){
 }
 $('analyticsRefresh').onclick=()=>loadAnalytics().catch(e=>{$('analyticsSummary').textContent=e.message;});
 $('analyticsRace').onchange=analyticsGraph;$('analyticsCSV').onclick=()=>exportAnalytics('csv');$('analyticsJSON').onclick=()=>exportAnalytics('json');
-let botStatusFilter='all';
+let botStatusFilter='all',botDetailsOpen=false;
 async function loadBotStats(){
  const data=await call('/api/admin/bots');$('botCount').value=data.config.per_race;$('botEnabled').checked=data.config.enabled;
  const bots=(data.bots||[]).map(b=>({...b,state:b.population!=null&&Number(b.population)===0?'extinct':b.state||'offline'}));
@@ -9503,11 +9503,11 @@ async function loadBotStats(){
  const root=$('botRows');root.replaceChildren();
  const make=(tag,cls,label)=>{const e=document.createElement(tag);e.className=cls;if(label!=null)e.textContent=label;return e;};
  const dashboard=make('div','bot-dashboard');root.append(dashboard);
- const list=make('div','bot-card-list');const summary=make('p','bot-list-count');
+ const list=make('div','bot-card-list');const summary=make('summary','bot-list-count');summary.style.cssText='cursor:pointer;min-height:44px;padding:12px 8px;font-weight:600;box-sizing:border-box';const details=make('details','bot-activity-details');details.open=botDetailsOpen;details.ontoggle=()=>{botDetailsOpen=details.open};details.append(summary,list);
  function renderList(){
   list.replaceChildren();const order={online:0,blocked:1,rest:2,offline:3,extinct:4};
   const visible=bots.filter(b=>botStatusFilter==='all'||b.state===botStatusFilter).sort((a,b)=>(order[a.state]??9)-(order[b.state]??9)||String(a.name).localeCompare(String(b.name),'fr'));
-  summary.textContent=visible.length+' tribu(s) affichée(s)';
+  summary.textContent='Liste détaillée des bots · '+visible.length+' tribu(s)';
   for(const button of dashboard.children){const selected=button.dataset.state===botStatusFilter;button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));}
   for(const b of visible){
    const state=states[b.state]||states.offline,row=make('article','bot-observer-card'),head=make('div','bot-card-head');
@@ -9525,9 +9525,9 @@ async function loadBotStats(){
  for(const [key,label,color] of [['all','Toutes','#efdbad'],...Object.entries(states).map(([k,v])=>[k,...v])]){
   const button=make('button','bot-kpi');button.type='button';button.dataset.state=key;
   const value=make('strong','',key==='all'?bots.length:bots.filter(b=>b.state===key).length);value.style.color=color;
-  button.append(value,make('span','',label));button.onclick=()=>{botStatusFilter=key;renderList()};dashboard.append(button);
+  button.append(value,make('span','',label));button.onclick=()=>{botStatusFilter=key;details.open=true;botDetailsOpen=true;renderList()};dashboard.append(button);
  }
- root.append(summary,list);renderList();
+ root.append(details);renderList();
  const activity=make('details','bot-activity-details');activity.append(make('summary','','Activité sur 7 jours'));
  const actions=make('div','bot-action-list');for(const a of data.activity||[]){const item=make('div','bot-action-row');item.append(make('span','',a.action),make('strong','','×'+a.count));actions.append(item);}activity.append(actions);root.append(activity);
 }

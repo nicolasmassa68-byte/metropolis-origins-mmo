@@ -1859,7 +1859,7 @@ document.addEventListener('DOMContentLoaded',function(){var login=document.getEl
 #game{--fx-dark:#191b16;--fx-raised:#363024;--fx-accent:#e8bc69}
 #game[data-realm-theme="human"]{--fx-dark:#192b45;--fx-raised:#473222;--fx-accent:#d8b66d}
 #game[data-realm-theme="dwarf"]{--fx-dark:#111c2c;--fx-raised:#293b50;--fx-accent:#f3c477}
-#game[data-realm-theme="elf"]{--fx-dark:#10231a;--fx-raised:#294632;--fx-accent:#9ed38d}
+#game[data-realm-theme="elf"]{--fx-dark:#142c23;--fx-raised:#365b40;--fx-accent:#d4c18a}
 #game[data-realm-theme="dragon"]{--fx-dark:#251314;--fx-raised:#51262a;--fx-accent:#ff975f}
 #game[data-realm-theme="orc"]{--fx-dark:#201f12;--fx-raised:#414328;--fx-accent:#b9c46f}
 #game[data-realm-theme="fairy"]{--fx-dark:#25182e;--fx-raised:#49345a;--fx-accent:#f2a9df}
@@ -1946,6 +1946,21 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #game[data-realm-theme="human"]:not([hidden]) #construction #modeTools .build-price{background-color:#192b45!important;color:#f0e2c7!important}
 #game[data-realm-theme="human"]:not([hidden]) #toast{background:#192b45!important;border-color:#d8b66d!important;color:#f0e2c7!important}
 #game[data-realm-theme="human"] :is(button,a,input,select,summary):focus-visible{outline-color:#f0d99c!important}
+</style>
+<style id="elf-forest-theme-v1">
+#game[data-realm-theme="elf"]{--gold:#d4c18a;--muted:#c1cfb5;--realm-ink:#10251c;--realm-text:#e9f0d8;--realm-muted:#c1cfb5;accent-color:#d4c18a;color:#e9f0d8}
+#game[data-realm-theme="elf"]:not([hidden]) :is(.bottom .panel.active,#overview,#hudActivities,#tileSelection,.build-sheet,#resourceDetail,.codex-card,.hud #villageCard.pill,nav.dock[aria-label]){background:radial-gradient(ellipse at 100% 0%,#77604499,transparent 65%),linear-gradient(145deg,#365b40,#142c23 75%)!important;border-color:#a89560!important;color:#e9f0d8!important}
+#game[data-realm-theme="elf"]:not([hidden]) :is(h2,h3,#identity,#codexTitle,.construction-section-heading,.construction-kicker){color:#e9f0d8!important}
+#game[data-realm-theme="elf"]:not([hidden]) :is(.bottom,.build-sheet,.codex-card,.hud,nav.dock) button:not(.primary):not(.selected):not(.active):not(.build-select):not(.resource-low):not([aria-pressed="true"]){background:linear-gradient(145deg,#426b4c,#142c23)!important;border-color:#a89560!important;color:#e9f0d8!important}
+#game[data-realm-theme="elf"]:not([hidden]) :is(.bottom,.build-sheet,.codex-card,.hud,nav.dock) button:is(.primary,.selected,.active,[aria-pressed="true"]):not(.build-select):not(.resource-low){background:linear-gradient(180deg,#e6d9a6,#b4a16e)!important;border-color:#e6d9a6!important;color:#142c23!important}
+#game[data-realm-theme="elf"]:not([hidden]) nav.dock button:is(.active,.selected) .dock-symbol{color:#776044!important}
+#game[data-realm-theme="elf"]:not([hidden]) nav.dock .dock-symbol{color:#d4c18a!important}
+#game[data-realm-theme="elf"]:not([hidden]) :is(.guide,.construction-card,.fact,.livestock-counts>div,.livestock-overview,.quick-summary){background-color:#776044!important;border-color:#a8956080!important;color:#e9f0d8!important}
+#game[data-realm-theme="elf"]:not([hidden]) #construction #modeTools .build-tile{background:#142c23!important;border-color:#a89560!important}
+#game[data-realm-theme="elf"]:not([hidden]) #construction #modeTools .build-select{background:linear-gradient(transparent 35%,#10251ce8 90%)!important;color:#e9f0d8!important}
+#game[data-realm-theme="elf"]:not([hidden]) #construction #modeTools .build-price{background-color:#142c23!important;color:#e9f0d8!important}
+#game[data-realm-theme="elf"]:not([hidden]) #toast{background:#142c23!important;border-color:#d4c18a!important;color:#e9f0d8!important}
+#game[data-realm-theme="elf"] :is(button,a,input,select,summary):focus-visible{outline-color:#e6d9a6!important}
 </style>
 </head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
@@ -2485,7 +2500,7 @@ function codexOpen(category,key){
     const cacheKey='studio:'+race+':'+key+':'+shown;
     (async()=>{
      let dwarfArt=dwarfBuildingArt(key,race);
-     if(race==='human'&&dwarfArt){const probe=new Image();probe.src=dwarfArt;try{await probe.decode()}catch(e){dwarfArt=null}if(!image.isConnected)return;}
+     if(['human','elf'].includes(race)&&dwarfArt){const probe=new Image();probe.src=dwarfArt;try{await probe.decode()}catch(e){dwarfArt=null}if(!image.isConnected)return;}
      const factionModel=hasFactionBuildingLevels(key,race);
      if(dwarfArt&&!(race==='myconid'&&factionModel)){image.onerror=()=>{image.onerror=null;image.src='./art/'+race+'-'+key+'-level-'+shown+'.png'};image.src=dwarfArt;return}
      const cached=realBuildPreview.renderCache.get(cacheKey);
@@ -3915,10 +3930,10 @@ function makeCitizenPortrait(p){
  }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}finally{for(const mat of portraitMaterials)mat.dispose();for(const resource of portraitMorphology)resource.dispose();for(const resource of portraitHair)resource.dispose();}
 }
 function citizenPortraitNode(p){
- const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>['human','dwarf','myconid'].includes(r));if(race)loadFactionCitizenAvatar(node,p,race);return node;
+ const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid'].includes(r));if(race)loadFactionCitizenAvatar(node,p,race);return node;
 }
 function factionAvatarUrl(p,race){
- const variant=visualCitizenVariant(p),counts=race==='human'?{male:20,female:20,child_male:5,child_female:5}:{male:14,female:20,child_male:6,child_female:8};
+ const variant=visualCitizenVariant(p),counts=['human','elf'].includes(race)?{male:20,female:20,child_male:5,child_female:5}:{male:14,female:20,child_male:6,child_female:8};
  return './art/'+race+'-'+variant+'-'+String(1+citizenPortraitSeed(p)%counts[variant]).padStart(2,'0')+'.webp?v=168';
 }
 function loadFactionCitizenAvatar(node,p,race){
@@ -3937,7 +3952,7 @@ function updateCitizenPortraits(){
  const people=new Map((village.people||[]).map(p=>[String(p.id),p]));
  for(const node of document.querySelectorAll('[data-citizen-portrait]')){
   const p=people.get(node.dataset.citizenPortrait);if(!p)continue;
-  const avatarRace=[player?.race,village?.race].find(r=>['human','dwarf','myconid'].includes(r));
+  const avatarRace=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid'].includes(r));
   if(avatarRace){loadFactionCitizenAvatar(node,p,avatarRace);continue;}
   if(citizenPortraitDisabled)continue;
   const key=citizenPortraitKey(p);if(node.dataset.portraitReady===key)continue;
@@ -10336,7 +10351,7 @@ async function processConstructionPreviews(){
   if(state.queue.length)processConstructionPreviews();
  }
 }
-function dwarfBuildingArt(kind,race){if(race==='human'&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port fire reservoir gather rabbit_trap'.split(' ').includes(kind))return './art/human-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
+function dwarfBuildingArt(kind,race){if(['human','elf'].includes(race)&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port fire reservoir gather rabbit_trap'.split(' ').includes(kind))return './art/'+race+'-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
 function showRealBuildingImage(img,kind,race){
  img.onload=null;img.onerror=null;
  img.removeAttribute('src');img.dataset.realModel='false';img.alt='Chargement du modèle 3D…';

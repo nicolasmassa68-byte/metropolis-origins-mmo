@@ -15,6 +15,7 @@ const edges=[[-1,0,0,0,0,1],[1,0,1,0,1,1],[0,-1,0,0,1,0],[0,1,0,1,1,1]];
 
 export function createWorldTerrain(chunk,discovered,cornerHeight) {
  const geography=chunk.types;
+ const hasExploredTerrain=discovered.size>0;
  const geographicType=(x,y)=>geography[y]?.[x];
  const cells=Array.from({length:SIZE},(_,y)=>Array.from({length:SIZE},(_,x)=>
   discovered.has((x+chunk.cx*SIZE)+','+(y+chunk.cy*SIZE))?chunk.types[y][x]:null));
@@ -78,7 +79,7 @@ export function createWorldTerrain(chunk,discovered,cornerHeight) {
   const brokenRock=Math.sin(worldX*2.71+worldY*1.9)*Math.cos(worldY*3.1-worldX*.7);
   const hill=ease((surface-.40)/.53);
   const relief=(undulation*(.067+.124*hill)+brokenRock*.017+.30*hill)*(1-bank);
-  const context=ease(Math.min(x,y,SIZE-x,SIZE-y)/2.3);
+  const context=hasExploredTerrain?ease(Math.min(x,y,SIZE-x,SIZE-y)/2.3):0;
   result={distance:distance+wash,visibility,context,y:surface*(1-bank)+.17*bank+relief};
   sampleCache.set(key,result);
   return result;

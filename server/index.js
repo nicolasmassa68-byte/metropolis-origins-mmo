@@ -4781,6 +4781,16 @@ async function applyOneTimeWorldReset(){
     await client.query(`CREATE TABLE IF NOT EXISTS metropolis_pending_reset(id INTEGER PRIMARY KEY CHECK(id=1),reset_id TEXT NOT NULL,preserve_admins BOOLEAN NOT NULL,requested_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     const pending=(await client.query('SELECT * FROM metropolis_pending_reset WHERE id=1 FOR UPDATE')).rows[0];
     if(pending){resetId=pending.reset_id;preserveAdmins=pending.preserve_admins;}
+    // Approved lab run #2: act only on the exact completed baseline, never on a later or active run.
+    if(!pending){
+      const expected=await client.query(
+        "SELECT 1 FROM metropolis_world_meta WHERE id=1 AND date_trunc('milliseconds',started_at)=$1::timestamptz AND started_at+interval '24 hours'<=clock_timestamp()",
+        ['2026-12-06T05:39:54.000Z']);
+      if(expected.rowCount){
+        resetId='lab-survival-run-2-20261207';
+        preserveAdmins=true;
+      }
+    }
     const prior=await client.query('SELECT 1 FROM metropolis_reset_journal WHERE reset_id=$1',[resetId]);
     if(!prior.rowCount){
       await archiveAnalytics(client,resetId);

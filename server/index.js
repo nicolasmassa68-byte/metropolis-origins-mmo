@@ -570,6 +570,7 @@ async function init(){
     x INTEGER NOT NULL, y INTEGER NOT NULL, created_at TIMESTAMPTZ DEFAULT now(), last_seen TIMESTAMPTZ DEFAULT now()
   )`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS race VARCHAR(16) NOT NULL DEFAULT 'human'`);
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS admin_test BOOLEAN NOT NULL DEFAULT FALSE');
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS heritage_researched BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_secondary_cities (
     id BIGSERIAL PRIMARY KEY, player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -1641,12 +1642,12 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:133,release:'133.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
-async function createStartingTribe({name,race,femaleName,maleName,bot=null,accountId=null}){
+async function createStartingTribe({name,race,femaleName,maleName,bot=null,accountId=null,adminTest=false}){
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(894011)');
-    if(accountId!==null){const a=(await client.query('SELECT player_id FROM origins_accounts WHERE id=$1 AND suspended_at IS NULL FOR UPDATE',[accountId])).rows[0];if(!a||a.player_id)throw Object.assign(Error('Ce compte possède déjà une tribu ou est indisponible'),{status:409});}
+    if(accountId!==null){const a=(await client.query('SELECT player_id,role FROM origins_accounts WHERE id=$1 AND suspended_at IS NULL FOR UPDATE',[accountId])).rows[0];if(!a||(adminTest?(a.role!=='admin'||!a.player_id):!!a.player_id))throw Object.assign(Error('Compte indisponible pour cette fondation'),{status:409});if(adminTest){const existing=await client.query('SELECT 1 FROM origins_account_villages v JOIN origins_players p ON p.id=v.village_id WHERE v.account_id=$1 AND p.admin_test AND p.race=$2',[accountId,race]);if(existing.rowCount)throw Object.assign(Error('Un profil de test existe déjà pour ce peuple'),{status:409});}}
     const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_players')).rows[0].n);
     if(count>=2000)throw Object.assign(Error('Monde complet'),{status:409});
     let x,y,found=false;
@@ -1673,10 +1674,11 @@ async function createStartingTribe({name,race,femaleName,maleName,bot=null,accou
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
       ($1,$3,24,'explorateur',$2,$2,'F'),($1,$4,26,'savant',$2,$2,'M')`,[p.id,worldDay(),femaleName,maleName]);
     if(bot)await client.query('INSERT INTO origins_bots(player_id,race,slot,profile,token,created_day) VALUES($1,$2,$3,$4,$5,$6)',[p.id,race,bot.slot,bot.profile,token,worldDay()]);
-    if(accountId!==null){await client.query('UPDATE origins_accounts SET player_id=$1 WHERE id=$2',[p.id,accountId]);await client.query('UPDATE origins_players SET token_hash=$2 WHERE id=$1',[p.id,hash(crypto.randomBytes(32).toString('hex'))]);}
+    if(accountId!==null){if(adminTest){await client.query('UPDATE origins_players SET admin_test=TRUE WHERE id=$1',[p.id]);await client.query('INSERT INTO origins_account_villages(account_id,village_id) VALUES($1,$2)',[accountId,p.id]);}else await client.query('UPDATE origins_accounts SET player_id=$1 WHERE id=$2',[p.id,accountId]);await client.query('UPDATE origins_players SET token_hash=$2 WHERE id=$1',[p.id,hash(crypto.randomBytes(32).toString('hex'))]);}
     await client.query('COMMIT');return {token:accountId===null?token:undefined,player:p,worldSize:WORLD};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
+app.post('/api/admin/test-peoples',adminAuth,throttle('admin-test-peoples',20,60*60*1000),async(req,res)=>{const race=req.body?.race;if(typeof race!=='string'||!Object.hasOwn(RACES,race))return res.status(400).json({error:'Peuple invalide'});try{const result=await createStartingTribe({name:'Test '+RACES[race],race,femaleName:'Ada',maleName:'Noé',accountId:req.account.id,adminTest:true});res.status(201).json({city:result.player});}catch(e){if(!e.status)console.error(e);res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'});}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const femaleName=String(req.body?.femaleName??'Ada').trim(),maleName=String(req.body?.maleName??'Noé').trim();
@@ -4067,14 +4069,15 @@ app.get('/api/cities',auth,async(req,res)=>{
  if(!req.account)return res.json({cities:[{...req.player,capital:true,active:true}],sharedResources:false});
  const rows=(await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.wood,p.stone,p.food,p.water,p.knowledge,
  (SELECT COUNT(*)::int FROM origins_people WHERE player_id=p.id) AS population,
- p.id=$2 AS capital,p.id=$3 AS active FROM origins_players p
+ p.admin_test,p.id=$2 AS capital,p.id=$3 AS active FROM origins_players p
  WHERE p.id=$2 OR EXISTS(SELECT 1 FROM origins_account_villages v WHERE v.village_id=p.id AND v.account_id=$1)
  ORDER BY capital DESC,p.id`,[req.account.id,req.account.player_id,req.player.id])).rows;
- res.json({cities:rows,maxCities:null,sharedResources:false});
+ res.json({cities:rows,maxCities:null,sharedResources:false,testRaces:req.account.role==='admin'?RACES:null});
 });
 app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>{
  const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim(),founderId=Number(req.body?.founderId);
  if(!req.account)return res.status(403).json({error:'Compte requis pour fonder une colonie'});
+ if((await pool.query('SELECT admin_test FROM origins_players WHERE id=$1',[req.player.id])).rows[0]?.admin_test)return res.status(403).json({error:'Les profils de test ne peuvent pas fonder de colonies.'});
  if(!validateCoord(x,y)||name.length<2||name.length>25||!Number.isSafeInteger(founderId))return res.status(400).json({error:'Nom, parcelle et colonisateur requis'});
  if(!raceTerrainAllowed(req.player.race,x,y))return res.status(400).json({error:aquaticRace(req.player.race)?'Choisis une parcelle aquatique':'Choisis une parcelle terrestre'});
  await syncVillage(req.player.id);
@@ -4978,7 +4981,7 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
  combat AS (SELECT winner_id,count(*)::int AS n,count(*) FILTER(WHERE opponent_kind='player')::int AS pvp,count(*) FILTER(WHERE opponent_kind='barbarian')::int AS barbarian,count(*) FILTER(WHERE opponent_kind='npc')::int AS npc FROM origins_combat_victories GROUP BY winner_id),
  scores AS (SELECT p.id,p.name,p.race,EXISTS(SELECT 1 FROM origins_bots b WHERE b.player_id=p.id) AS bot,
  COALESCE(pop.n,0) AS population,COALESCE(t.n,0) AS technology,COALESCE(e.n,0) AS exploration,COALESCE(c.n,0) AS victories,COALESCE(c.pvp,0) AS pvp,COALESCE(c.barbarian,0) AS barbarian,COALESCE(c.npc,0) AS npc
- FROM origins_players p LEFT JOIN population pop ON pop.player_id=p.id LEFT JOIN technology t ON t.player_id=p.id LEFT JOIN exploration e ON e.player_id=p.id LEFT JOIN combat c ON c.winner_id=p.id),
+ FROM origins_players p LEFT JOIN population pop ON pop.player_id=p.id LEFT JOIN technology t ON t.player_id=p.id LEFT JOIN exploration e ON e.player_id=p.id LEFT JOIN combat c ON c.winner_id=p.id WHERE NOT p.admin_test),
  normalized AS (SELECT *,COALESCE(250.0*population/NULLIF(MAX(population) OVER(),0),0) AS population_points,COALESCE(250.0*technology/NULLIF(MAX(technology) OVER(),0),0) AS technology_points,COALESCE(250.0*exploration/NULLIF(MAX(exploration) OVER(),0),0) AS exploration_points,COALESCE(250.0*victories/NULLIF(MAX(victories) OVER(),0),0) AS military_points FROM scores),
  combined AS (SELECT *,ROUND(population_points+technology_points+exploration_points+military_points,2) AS global_score FROM normalized),
  ranked AS (SELECT *,RANK() OVER(ORDER BY ${metric} DESC)::int AS rank FROM combined)

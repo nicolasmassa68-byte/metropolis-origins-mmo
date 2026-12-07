@@ -1991,7 +1991,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   <div><h2>🛡️ Centre d'administration</h2><p class="micro" id="adminIdentity"></p><p class="micro">Gestion du monde, des tribus et de l'économie · Accès réservé aux administrateurs.</p></div>
   <div class="admin-heading-actions"><button type="button" id="adminBackGame">↩️ Retour au jeu</button><button type="button" id="adminRefresh">↻ Actualiser</button></div>
  </div>
- <div id="adminStats"></div><section class="admin-section"><h3>🤖 Observatoire des bots</h3><div id="botSummary" class="admin-summary">Chargement…</div><div class="admin-form-row"><label>Bots par peuple<input id="botCount" type="number" min="0" max="10" value="2"></label><label>Actifs<input id="botEnabled" type="checkbox" checked></label><button id="botSave" type="button">Appliquer</button><button id="botRefresh" type="button">Actualiser</button></div><div id="botRows" style="overflow:auto"></div></section><section class="admin-section"><h3>📊 Laboratoire d’équilibrage</h3><div id="analyticsSummary" class="admin-summary">Relevés toutes les 15 minutes réelles</div><button id="analyticsRefresh" type="button">↻ Actualiser les statistiques</button><div id="analyticsRaces" style="overflow:auto;margin:10px 0"></div><label>Évolution de la population <select id="analyticsRace"></select></label><div id="analyticsGraph"></div><h4>Exporter les données</h4><label>Monde <select id="analyticsEpoch"></select></label><label>Type <select id="analyticsKind"><option value="samples">Relevés des bots</option><option value="events">Actions, événements, échanges et combats</option></select></label><div class="admin-form-row"><button id="analyticsCSV" type="button">⬇ CSV (Excel)</button><button id="analyticsJSON" type="button">⬇ JSON</button></div><p id="analyticsStatus" role="status"></p></section>
+ <section class="admin-section" id="adminProfileTop"><h3>🧪 Mes peuples et parties de test</h3><div id="adminOwnProfiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px"></div><div class="admin-form-row" style="margin-top:12px"><label>Nouveau peuple<select id="adminTopRace" aria-label="Nouveau peuple"></select></label><button type="button" id="adminTopCreate" class="primary">＋ Créer un peuple</button></div><p id="adminTopStatus" role="status" aria-live="polite" class="micro"></p></section><div id="adminStats"></div><section class="admin-section"><h3>🤖 Observatoire des bots</h3><div id="botSummary" class="admin-summary">Chargement…</div><div class="admin-form-row"><label>Bots par peuple<input id="botCount" type="number" min="0" max="10" value="2"></label><label>Actifs<input id="botEnabled" type="checkbox" checked></label><button id="botSave" type="button">Appliquer</button><button id="botRefresh" type="button">Actualiser</button></div><div id="botRows" style="overflow:auto"></div></section><section class="admin-section"><h3>📊 Laboratoire d’équilibrage</h3><div id="analyticsSummary" class="admin-summary">Relevés toutes les 15 minutes réelles</div><button id="analyticsRefresh" type="button">↻ Actualiser les statistiques</button><div id="analyticsRaces" style="overflow:auto;margin:10px 0"></div><label>Évolution de la population <select id="analyticsRace"></select></label><div id="analyticsGraph"></div><h4>Exporter les données</h4><label>Monde <select id="analyticsEpoch"></select></label><label>Type <select id="analyticsKind"><option value="samples">Relevés des bots</option><option value="events">Actions, événements, échanges et combats</option></select></label><div class="admin-form-row"><button id="analyticsCSV" type="button">⬇ CSV (Excel)</button><button id="analyticsJSON" type="button">⬇ JSON</button></div><p id="analyticsStatus" role="status"></p></section>
  <div id="adminNotice" class="admin-summary" role="status" aria-live="polite">🛡️ Choisis une tribu pour l’administrer.</div>
  <section class="admin-section"><h3>🌍 Monde et tribus</h3>
   <div id="adminWorldStatus" class="micro"></div>
@@ -9564,6 +9564,34 @@ async function loadBotStats(){
 }
 $('botRefresh').onclick=()=>loadBotStats().catch(e=>adminFlash(e.message,true));
 $('botSave').onclick=async()=>{try{await call('/api/admin/bots/settings','POST',{perRace:Number($('botCount').value),enabled:$('botEnabled').checked});await loadBotStats();}catch(e){adminFlash(e.message,true)}};
+async function loadAdminOwnProfiles(){
+ const root=$('adminOwnProfiles'),select=$('adminTopRace'),create=$('adminTopCreate'),note=$('adminTopStatus');
+ root.replaceChildren();select.replaceChildren();create.disabled=true;
+ if(!accountInfo?.player_id){note.textContent='Crée d’abord ta tribu principale.';return;}
+ try{
+ const data=await call('/api/cities');
+ const own=data.cities||[],races=data.testRaces||{};
+ for(const city of own){
+ const b=document.createElement('button');b.type='button';b.style.cssText='min-height:48px;text-align:left;white-space:normal';
+ b.textContent=(city.admin_test?'🧪 ':city.capital?'🏰 ':'🏘️ ')+city.name+' · '+(races[city.race]||raceLabels[city.race]||city.race)+(city.active?' · Actif':'');
+ b.onclick=()=>openAdminOwnProfile(city.id).catch(e=>{note.textContent='⚠️ '+e.message;});root.append(b);
+ }
+ for(const [race,label] of Object.entries(races)){const o=new Option(label,race);o.disabled=own.some(c=>c.admin_test&&c.race===race);select.add(o);}
+ const first=[...select.options].find(o=>!o.disabled);if(first)select.value=first.value;
+ create.disabled=!first;note.textContent=own.length+' partie(s) disponible(s) · Clique pour jouer.';
+ }catch(e){note.textContent='⚠️ '+e.message;}
+}
+async function openAdminOwnProfile(id){
+ if(refreshing)throw Error('Actualisation en cours, réessaie.');
+ const previous=activeVillageId;activeVillageId=String(id);selectedTile=null;chunk=null;closePanels();$('adminView').hidden=true;
+ try{await refresh(true);}catch(e){activeVillageId=previous;$('game').hidden=true;$('adminView').hidden=false;throw e;}
+}
+$('adminTopCreate').onclick=async()=>{
+ const b=$('adminTopCreate'),note=$('adminTopStatus'),race=$('adminTopRace').value;
+ if(b.disabled||!race||refreshing)return;b.disabled=true;
+ try{const result=await call('/api/admin/test-peoples','POST',{race});await openAdminOwnProfile(result.city.id);}
+ catch(e){await loadAdminOwnProfiles();note.textContent='⚠️ '+e.message;}
+};
 async function showAdmin(){
  const [stats,listing,accounts]=await Promise.all([
   call('/api/admin/overview'),call('/api/admin/players'),call('/api/admin/accounts')
@@ -9571,6 +9599,7 @@ async function showAdmin(){
  $('login').hidden=true;$('game').hidden=true;$('adminView').hidden=false;
  $('adminIdentity').textContent=accountInfo?.email||'Administration';
  $('adminBackGame').hidden=!accountInfo?.player_id;
+ loadAdminOwnProfiles();
  $('adminStats').replaceChildren();loadAnalytics().catch(e=>{$('analyticsSummary').textContent=e.message;});loadBotStats().catch(e=>{$('botSummary').textContent=e.message;});
  for(const [key,label] of [['players','Tribus'],['accounts','Comptes'],['people','Habitants'],['buildings','Bâtiments'],['animals','Animaux']]){
   const el=document.createElement('div'),heading=document.createElement('strong'),small=document.createElement('div');

@@ -6,6 +6,7 @@ import express from 'express';
 import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
+import {installLabSurvival} from './lab-survival.js';
 import {installMilitary} from './military-world.js';
 import {rareDeposit,installTerritories,finishMining} from './territories.js';
 import {installMarket} from './global-market.js';
@@ -4984,6 +4985,7 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
 const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
+const labSurvival=await installLabSurvival({app,pool,throttle});
 // Laboratory-only resource telemetry; no host identifiers or secrets.
 const labReadNumber=(name)=>{try{const v=readFileSync(name,'utf8').trim();return v==='max'?null:Number(v)}catch{return null}};
 let labCpuLast=process.cpuUsage(),labTimeLast=process.hrtime.bigint(),labCpuPct=null;
@@ -5025,4 +5027,4 @@ app.get('/api/simulation/status',async(req,res)=>{
  const n=await pool.query('SELECT count(*)::int AS bots FROM origins_bots');
  res.json({speed:SIMULATION_SPEED,targetBots:160,bots:n.rows[0].bots,startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000});
 });
-app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});
+app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();labSurvival.start();territories.start();});

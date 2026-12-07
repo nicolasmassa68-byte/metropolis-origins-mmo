@@ -3948,9 +3948,9 @@ function citizenPortraitNode(p){
 function factionAvatarUrl(p,race){
  const variant=visualCitizenVariant(p);
  const child=variant.startsWith('child_');
- const count=race==='human'?(child?5:20):child?4:race==='elf'?11:10;
+ const count=race==='human'?(child?5:20):child?4:race==='myconid'?12:race==='elf'?11:10;
  const index=String(1+citizenPortraitSeed(p)%count).padStart(2,'0');
- return race==='human'?'./art/human-'+variant+'-'+index+'.webp?v=168':'./art/inhabitants/'+race+'-'+variant+'-'+index+'.webp';
+ return race==='human'?'./art/human-'+variant+'-'+index+'.webp?v=168':'./art/inhabitants/'+race+'-'+variant+'-'+index+'.webp'+(race==='myconid'?'?v=2':'');
 }
 function loadFactionCitizenAvatar(node,p,race){
  const url=factionAvatarUrl(p,race),key='faction-avatar:'+url;
@@ -10579,7 +10579,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=178').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=179').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

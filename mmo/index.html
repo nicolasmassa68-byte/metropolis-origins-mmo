@@ -2083,7 +2083,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <small id="expeditionCapacity" class="note">Départ possible avec un citoyen libre. Plusieurs explorateurs formés permettent plusieurs missions.</small></div><div class="guide">🌳 Touche un arbre, 🪨 un rocher ou 🌿 des plantes : choisis un habitant formé pour l’envoyer travailler. Comme les explorations, il effectue un aller, un temps de travail et un retour. Les ressources et l’expérience sont gagnées à son retour. Les niveaux de métier accélèrent les tâches et améliorent la production.</div><div class="bar"><button data-mode="explore">👆 Consulter la carte</button><button id="north">↑ Nord</button><button id="west">← Ouest</button><button id="east">Est →</button><button id="south">↓ Sud</button></div><button id="quickExplore" class="primary" type="button" style="width:100%;margin-top:9px;min-height:44px">🧭 Explorer une parcelle proche</button>
 <section id="cityManagement" class="guide" style="margin-top:10px;background:#18382d;border:1px solid #6f9b7c;border-radius:13px;padding:12px">
  <strong style="display:block;margin-bottom:8px;color:#ffe0a4">🏘️ Mes villes</strong>
- <div id="cityList" style="display:grid;gap:7px"></div>
+ <div id="cityList" style="display:grid;gap:7px"></div><section id="adminTestPeoples" hidden style="margin:12px 0"><strong>🧪 Peuples de test</strong><div style="display:grid;gap:7px;margin-top:8px"><select id="adminTestRace" aria-label="Peuple de test"></select><button type="button" id="adminCreateTest" class="primary">Créer un peuple de test</button></div><small>Une sauvegarde distincte par peuple. Change de profil avec le sélecteur de villages.</small></section>
  <section id="cityEconomyPanel" hidden style="margin-top:12px;border-top:1px solid #6f9b7c;padding-top:12px">
  <strong style="display:block;margin-bottom:8px;color:#ffe0a4">📦 Économie des deux villes</strong>
  <div id="cityStockSummary" class="guide">Chargement des réserves…</div>
@@ -9195,13 +9195,14 @@ async function loadVillage(){
   try{
    const data=await call('/api/cities');
    citiesCache=data.cities||[];
+   const testPanel=$('adminTestPeoples'),testSelect=$('adminTestRace'),testButton=$('adminCreateTest');testPanel.hidden=!data.testRaces;const previousRace=testSelect.value;testSelect.replaceChildren();if(data.testRaces){for(const [race,label] of Object.entries(data.testRaces)){const o=document.createElement('option');o.value=race;o.textContent=label;o.disabled=citiesCache.some(c=>c.admin_test&&c.race===race);testSelect.append(o);}const available=[...testSelect.options].filter(o=>!o.disabled);testSelect.value=available.some(o=>o.value===previousRace)?previousRace:(available[0]?.value||'');testButton.disabled=!available.length;}
    const list=$('cityList');if(!list)return;
    list.replaceChildren();
    for(const city of citiesCache){
     const button=document.createElement('button');
     button.type='button';
     button.style.cssText='width:100%;min-height:43px;text-align:left;background:#294b39;border:1px solid #7fa081';
-    button.textContent=(city.capital?'🏰 ':'🏘️ ')+city.name+' · '+city.x+', '+city.y+'  ↗';
+    button.textContent=(city.admin_test?'🧪 ':city.capital?'🏰 ':'🏘️ ')+city.name+' · '+city.x+', '+city.y+'  ↗';
     button.onclick=async()=>{
      try{
       await switchVillage(city.id);
@@ -9213,17 +9214,18 @@ async function loadVillage(){
     };
     list.append(button);
    }
-   $('cityFounding').hidden=false;
+   $('cityFounding').hidden=citiesCache.some(c=>c.admin_test&&String(c.id)===String(player.id));
    $('cityEconomyPanel').hidden=true;
    const founder=$('colonyFounder');founder.replaceChildren();
    for(const p of (village?.people||[]).filter(p=>p.job==='colonisateur'&&!p.training_until_day)){
     const o=document.createElement('option');o.value=p.id;o.textContent=p.name;founder.append(o);
    }
    const quick=$('quickVillageSwitch');quick.replaceChildren();
-   for(const city of citiesCache){const o=document.createElement('option');o.value=city.id;o.textContent=(city.capital?'🏰 ':'🏘️ ')+city.name;o.selected=String(city.id)===String(player.id);quick.append(o);}
+   for(const city of citiesCache){const o=document.createElement('option');o.value=city.id;o.textContent=(city.admin_test?'🧪 ':city.capital?'🏰 ':'🏘️ ')+city.name;o.selected=String(city.id)===String(player.id);quick.append(o);}
    quick.hidden=citiesCache.length===0;
   }catch(e){status('⚠️ Impossible de charger les villes : '+e.message)}
  }
+ $('adminCreateTest').onclick=async()=>{const btn=$('adminCreateTest'),race=$('adminTestRace').value;if(btn.disabled||!race||refreshing)return;btn.disabled=true;try{const result=await call('/api/admin/test-peoples','POST',{race});await switchVillage(result.city.id);await chunkAt(Math.floor(Number(result.city.x)/32),Math.floor(Number(result.city.y)/32),{recenter:true});anchor.set(Number(result.city.x)-focus.cx*32-15.5,.85,Number(result.city.y)-focus.cy*32-15.5);updateCam();await loadCities();status('✅ Peuple de test créé');}catch(e){status('⚠️ '+e.message)}finally{await loadCities();}};
  $('foundCity').onclick=async()=>{
   if(cityFoundBusy)return;
   const tile=selectedTile,name=$('newCityName').value.trim();

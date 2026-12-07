@@ -4783,10 +4783,11 @@ async function applyOneTimeWorldReset(){
     if(pending){resetId=pending.reset_id;preserveAdmins=pending.preserve_admins;}
     // Approved lab run #2: act only on the exact completed baseline, never on a later or active run.
     if(!pending){
-      const expected=await client.query(
-        "SELECT 1 FROM metropolis_world_meta WHERE id=1 AND date_trunc('milliseconds',started_at)=$1::timestamptz AND started_at+interval '24 hours'<=clock_timestamp()",
-        ['2026-12-06T05:39:54.000Z']);
-      if(expected.rowCount){
+      const {rows:[baseline]}=await client.query('SELECT started_at,clock_timestamp() AS db_now FROM metropolis_world_meta WHERE id=1');
+      const started=Date.parse(baseline?.started_at);
+      const due=started===Date.parse('2026-12-06T05:39:54.000Z')&&Date.now()-started>=86400000;
+      console.log('Lab run #2 handoff:', {baseline:baseline?.started_at, dbNow:baseline?.db_now, due});
+      if(due){
         resetId='lab-survival-run-2-20261207';
         preserveAdmins=true;
       }

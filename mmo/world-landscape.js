@@ -5,9 +5,9 @@ const SIZE=32;
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 const ease=t=>t*t*(3-2*t);
 const modes={
- grass:0x708849,forest:0x4f7449,pine:0x4d704c,rainforest:0x4e7847,scrub:0x7d884f,
- drygrass:0x9a8b56,marsh:0x647e58,desert:0xb8a279,highland:0x818471,rock:0x858476,
- tundra:0xc2d6d7,snowrock:0xe1e8ed,water:0x547b85,enchanted:0x927ac1
+ grass:0x829e53,forest:0x4d7745,pine:0x4e7868,rainforest:0x40846a,scrub:0x869358,
+ drygrass:0xb5a068,marsh:0x54877a,desert:0xc7a779,highland:0x8c8971,rock:0x8c8981,
+ tundra:0xa8beb7,snowrock:0xe0edf3,water:0x5a9e9c,enchanted:0x7f609c
 };
 const palette=new Map(Object.entries(modes).map(([name,value])=>[name,new THREE.Color(value)]));
 const fogColor=new THREE.Color(0x687363);
@@ -59,8 +59,11 @@ export function createWorldTerrain(chunk,discovered,cornerHeight) {
   const worldX=x+chunk.cx*SIZE, worldY=y+chunk.cy*SIZE;
   const wash=Math.sin(worldX*9.3+Math.sin(worldY*4.9))*Math.cos(worldY*7.7+worldX*1.6)*.035;
   const bank=ease(clamp((distance+wash+.21)/.39,0,1));
-  const ripples=Math.sin(worldX*2.7+worldY*1.9)*Math.cos(worldY*3.1-worldX*.7)*.023;
-  result={distance:distance+wash,visibility,y:surface-.115*bank+ripples*(1-bank)};
+  const undulation=Math.sin(worldX*.83+Math.sin(worldY*.61)*1.3)*Math.cos(worldY*.94-worldX*.21);
+  const brokenRock=Math.sin(worldX*2.71+worldY*1.9)*Math.cos(worldY*3.1-worldX*.7);
+  const hill=ease((surface-.40)/.53);
+  const relief=(undulation*(.067+.124*hill)+brokenRock*.017+.30*hill)*(1-bank);
+  result={distance:distance+wash,visibility,y:surface-.14*bank+relief};
   sampleCache.set(key,result);
   return result;
  }
@@ -118,12 +121,15 @@ export function makeWorldGround(chunk,time) {
    attribute vec2 worldTerrain;
    uniform vec2 uWorldOrigin;
    varying vec2 vWorldWorld;
+   varying float vReliefHeight;
    varying vec2 vWorldTerrain;`).replace('#include <begin_vertex>',`#include <begin_vertex>
    vWorldWorld=position.xz+uWorldOrigin;
+   vReliefHeight=position.y;
    vWorldTerrain=worldTerrain;`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
    uniform float uWorldTime;
    varying vec2 vWorldWorld;
+   varying float vReliefHeight;
    varying vec2 vWorldTerrain;
    ${landNoiseSource}
   `).replace('#include <color_fragment>',`#include <color_fragment>
@@ -137,20 +143,27 @@ export function makeWorldGround(chunk,time) {
    float shore=vWorldTerrain.x+(shapes-.5)*.11;
    float wet=smoothstep(-.33,.012,shore)*known;
    float river=smoothstep(-.040,.041,shore)*known;
-   vec3 moss=mix(vec3(.69,.77,.62),vec3(1.19,1.12,.86),large);
-   vec3 loam=mix(diffuseColor.rgb*moss*(.79+.31*shapes+.15*grain),diffuseColor.rgb*(.85+.22*large),1.-known);
-   vec3 bank=mix(vec3(.135,.102,.060),vec3(.292,.235,.141),shapes*.68+grain*.32);
-   float rhythm=sin(dot(p,vec2(5.1,13.4))+shapes*2.9+uWorldTime*.91);
-   float filaments=smoothstep(.70,.97,rhythm)*(.28+.70*landNoise(p*2.1-uWorldTime*.13));
-   float deep=smoothstep(.055,.65,shore);
-   vec3 water=mix(vec3(.105,.360,.480),vec3(.022,.115,.240),deep);
-   water*=.86+large*.26+grain*.075;
-   water+=filaments*vec3(.065,.125,.095);
-   float lace=(1.-smoothstep(.007,.068,abs(shore-.072)))*smoothstep(.33,.75,shapes);
-   water+=lace*vec3(.067,.098,.068);
-   diffuseColor.rgb=mix(mix(loam,bank,wet*.91),water,river);
+   vec3 moss=mix(vec3(.73,.82,.73),vec3(1.22,1.12,.99),large);
+   vec3 loam=diffuseColor.rgb*moss*(.78+.34*shapes+.15*grain);
+   float slope=length(vec2(dFdx(vReliefHeight),dFdy(vReliefHeight)))/
+    max(.001,length(dFdx(p))+length(dFdy(p)));
+   float strata=smoothstep(.16,.44,slope)*(.63+.25*sin(p.x*3.7+p.y*.76+vReliefHeight*21.));
+   vec3 rock=mix(loam*.71,vec3(.32,.276,.23),.56);
+   loam=mix(loam,rock,strata*.64);
+   vec3 bank=mix(vec3(.270,.192,.102),vec3(.53,.395,.216),shapes*.70+grain*.30);
+   float motion=uWorldTime*.84;
+   float swell=sin(dot(p,vec2(2.4,8.4))+4.0*large+motion);
+   float crossing=sin(dot(p,vec2(-3.2,2.1))+shapes*2.7-motion*.68);
+   float filaments=smoothstep(.44,.94,swell*.86+crossing*.14)*(.18+.64*landNoise(p*1.3-motion*.15));
+   float deep=smoothstep(.025,.68,shore);
+   vec3 water=mix(vec3(.073,.439,.363),vec3(.014,.102,.173),deep);
+   water*=.82+large*.24+grain*.075;
+   water+=filaments*mix(vec3(.137,.209,.154),vec3(.042,.101,.121),deep);
+   float lace=(1.-smoothstep(.010,.060,abs(shore-.068+swell*.016)))*smoothstep(.29,.83,shapes);
+   water+=lace*vec3(.29,.43,.37);
+   diffuseColor.rgb=mix(mix(loam,bank,wet*.87),water,river);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   roughnessFactor=mix(roughnessFactor,.41,river);`);
+   roughnessFactor=mix(roughnessFactor,.28,river);`);
  };
  return material;
 }

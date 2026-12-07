@@ -2409,11 +2409,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
-import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=108';
+import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=109';
 import { createVillageMail,createNotificationChime,isVillageMail } from './village-mail.js?v=174';
 import { reservoirStockFraction,setReservoirFill } from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
+let currentWorldTerrain=null;
 $('endpoint').value=api;let accountInfo=null;let npcs=[],npcGroup=null,herdModels=[];let scene,camera,renderer,raycaster,mouse,camAngle=.64,camElev=.98,camDist=15.5,anchor=new THREE.Vector3(0,0,0),pointer=new Map(),dragged=false,lastTouch=0,refreshing=false;
 let expeditionEndsAt=0;
 let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null,selectedFarmId=null,selectedFarmSlot=1,farmBusy=false;
@@ -2620,7 +2621,7 @@ function showBuildPreview(x,y,kind,rotation=(pendingBuild?.kind===kind?pendingBu
   const tileType=chunk.types?.[ly]?.[lx],water=tileType==='water';
   const trapInvalid=player?.race!=='mermaid'&&kind==='rabbit_trap'&&!['forest','grass'].includes(tileType);
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':(water!==(player?.race==='mermaid'))?(player?.race==='mermaid'?'⛔ Construction uniquement dans l’eau.':'⛔ Impossible de construire dans l’eau.'):trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
-  const h=.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27;
+  const h=currentWorldTerrain?.pathSurface(lx+.5,ly+.5)??(.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27);
   const count=worldGroup.children.length;
   structure(kind,lx-15.5,h+.06,ly-15.5,true,player?.race,1,rotation);
   ghostBuild=worldGroup.children[count]||null;
@@ -3564,7 +3565,8 @@ function animateCaravans(){
   if(!group.visible)continue;
   const lx=clamp(gx-chunk.cx*32,0,31),lz=clamp(gy-chunk.cy*32,0,31);
   const elevation=Number(chunk.heights?.[lz]?.[lx])||1;
-  group.position.set(localX,.12+(elevation-1)*.12,localZ);
+  const surface=currentWorldTerrain?.pathSurface(localX+16,localZ+16);
+  group.position.set(localX,surface===undefined?.12+(elevation-1)*.12:surface+.035,localZ);
   const returning=String(item.data.status).startsWith('returning_');
   group.rotation.y=Math.atan2(returning?-pos.dx:pos.dx,returning?-pos.dy:pos.dy);
  }
@@ -4843,7 +4845,7 @@ function spawnAnimals(){
   const garden=blender3DPreview&&player.race==='fairy'&&neolithicModels.get('fairy_pen_level_'+Math.min(5,Math.max(1,Number(p.level)||1)))?.getObjectByName('FairyGardenPen');
   const angle=slot*2.399963,spread=garden?Math.sqrt(slot/24):0;
   herdModels.push({
-   group,x:lx-15.5,z:lz-15.5,y:.36+(Number(chunk.heights?.[lz]?.[lx])||1)*.27,
+   group,x:lx-15.5,z:lz-15.5,y:(currentWorldTerrain?.pathSurface(lx+.5,lz+.5)??(.36+(Number(chunk.heights?.[lz]?.[lx])||1)*.27))+.035,
    seed:Number(a.id)||i+1,rangeX:garden?2.16:.34,rangeZ:garden?1.26:.34,
    homeX:Math.cos(angle)*spread*2.15,homeZ:Math.sin(angle)*spread*1.25,
    walkSeconds:a.health<30?9:5,rotation:(Number(p.rotation)||0)*Math.PI/180
@@ -5005,10 +5007,15 @@ function startCitizenLoading(){ /* chargement lors de la découverte de la tribu
 
 // V41: texturized environmental assets loaded as separate GLB models.
 const environmentModels=new Map();
+const biomeModels=new Map();
 const environmentNames=['broadleaf','conifer','sapling','boulder'];
 let environmentRequestStarted=false;
 function loadEnvironmentModels(){
  if(environmentRequestStarted)return;environmentRequestStarted=true;
+ glbLoader.load('./environment/metropolis-biomes.glb?v=1',gltf=>{
+  gltf.scene.traverse(obj=>{if(obj.isMesh)biomeModels.set(obj.name,obj)});
+  queueWorldVisualRedraw();
+ },undefined,error=>console.warn('Kit de biomes 3D indisponible',error));
  for(const name of environmentNames){
   loadWorldAsset('environment',name,'./environment/'+name+'.glb',gltf=>{
    gltf.scene.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=false;
@@ -5819,9 +5826,13 @@ function drawTerritoryBorders(terrain,discovered){
  if(fills[i].length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(fills[i],3));const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:color[i],transparent:true,opacity:.13,depthWrite:false,side:THREE.DoubleSide}));worldGroup.add(mesh);landscapeVisuals.push(mesh);}
  if(lines[i].length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(lines[i],3));const mesh=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:color[i],transparent:true,opacity:.95,depthWrite:false}));worldGroup.add(mesh);landscapeVisuals.push(mesh);}
  }
- for(const dep of chunk.deposits||[]){const x=dep.x-ox+.5,y=dep.y-oy+.5;if(x<0||y<0||x>=32||y>=32)continue;const g=new THREE.Group();g.position.set(x-16,terrain.pathSurface(x,y)+.16,y-16);worldGroup.add(g);
+ for(const dep of chunk.deposits||[]){const x=dep.x-ox+.5,y=dep.y-oy+.5;if(x<0||y<0||x>=32||y>=32||!discovered.has(dep.x+','+dep.y))continue;const g=new THREE.Group();g.position.set(x-16,terrain.pathSurface(x,y)+.075,y-16);worldGroup.add(g);
+ const deposit=biomeModels.get('deposit_'+dep.kind);
+ if(deposit){const model=deposit.clone();model.castShadow=true;g.add(model);}
+ else{
  const tint=({iron:0x9ca9ad,gold:0xe9bf48,crystal:0x9e8cff,amber:0xe59a3d,salt:0xf0f0df,pearl:0xc2e6ef,obsidian:0x51436c,copper:0xb87333,tin:0xb7c5cf})[dep.kind]||0xe6c767;
  for(let j=0;j<3;j++){const geo=new THREE.OctahedronGeometry(.15+j*.025,0),m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:tint,emissive:tint,emissiveIntensity:.18,roughness:.45}));m.position.set((j-1)*.19,.12+(j%2)*.12,0);m.rotation.z=(j-1)*.3;g.add(m);landscapeVisuals.push(m);}
+ }
  addCompactBuildingLabel(g,dep.icon+' '+dep.name);
  }
 }
@@ -6001,12 +6012,24 @@ const occupiedNaturalCells=new Set([...(chunk.buildings||[]),...(chunk.construct
  .map(b=>b.x+','+b.y));const discovered=new Set(chunk.discovered.map(q=>q.x+','+q.y)),height=chunk.heights||Array.from({length:32},()=>Array(32).fill(1));const dummy=new THREE.Object3D();let knownCount=0;
 // V37 : terrain continu. Les 32x32 cellules partagent visuellement leurs angles,
 // tout en préservant le brouillard de guerre individuel et le choix précis des parcelles.
-const positions=[],colors3d=[],triTiles=[],terrainData=[];
+const positions=[],normals=[],colors3d=[],triTiles=[],terrainData=[];
 const worldColor=new THREE.Color();
 const hSample=(ix,iy)=>{const a=clamp(Math.floor(ix),0,31),b=clamp(Math.floor(iy),0,31);return Number(height[b][a])||1};
 const cornerHeight=(cx,cy)=>{let total=0;for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++)total+=hSample(cx+dx,cy+dz);return .16+total/4*.29};
 mistOrigin.set(chunk.cx*32+16,chunk.cy*32+16);
 const terrain=createWorldTerrain(chunk,discovered,cornerHeight);
+currentWorldTerrain=terrain;
+const normalCache=new Map();
+function terrainNormal(x,z){
+ const key=Math.round(x*3)+','+Math.round(z*3);
+ if(!normalCache.has(key)){
+  const step=1/3;
+  const dx=terrain.sample(clamp(x-step,0,32),z).y-terrain.sample(clamp(x+step,0,32),z).y;
+  const dz=terrain.sample(x,clamp(z-step,0,32)).y-terrain.sample(x,clamp(z+step,0,32)).y;
+  normalCache.set(key,new THREE.Vector3(dx,2*step,dz).normalize().toArray());
+ }
+ return normalCache.get(key);
+}
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32,known=discovered.has(x+','+y),type=known?chunk.types[ly][lx]:'fog';
  if(known)knownCount++;
@@ -6014,10 +6037,11 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  for(let j=0;j<steps;j++)for(let i=0;i<steps;i++){
   const make=(fx,fz)=>[lx-16+fx,terrain.sample(lx+fx,ly+fz).y,ly-16+fz];
   const x0=i/steps,x1=(i+1)/steps,z0=j/steps,z1=(j+1)/steps;
-  const v=[make(x0,z0),make(x1,z0),make(x0,z1),make(x1,z0),make(x1,z1),make(x0,z1)];
+  const v=[make(x0,z0),make(x0,z1),make(x1,z0),make(x1,z0),make(x0,z1),make(x1,z1)];
   for(let k=0;k<6;k++){
    positions.push(...v[k]);
    const gx=v[k][0]+16,gz=v[k][2]+16;
+   normals.push(...terrainNormal(gx,gz));
    const sample=terrain.sample(gx,gz);
    terrainData.push(sample.distance,known?sample.visibility:0);
    terrain.colorAt(gx,gz,known,worldColor);
@@ -6030,7 +6054,7 @@ const geometry=new THREE.BufferGeometry();
 geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
 geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors3d,3));
 geometry.setAttribute('worldTerrain',new THREE.Float32BufferAttribute(terrainData,2));
-geometry.computeVertexNormals();
+geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
 const riverTime={value:0};
 waterWaveTimes.push(riverTime);
 const ground=new THREE.Mesh(geometry,makeWorldGround(chunk,riverTime));
@@ -6115,12 +6139,24 @@ const clearings=[
 function villageVisualClearance(x,y){
  return clearings.some(([px,py,radiusSq])=>(x-px)**2+(y-py)**2<=radiusSq);
 }
-let environmentalCount=0;
+const biomeInstances=new Map();
+const biomeDecorLimit=activeGraphics==='mobile'?245:690;
+let biomeDecorCount=0;
 function placeNature(kind,x,y,z,scale,rot=0){
+ const variation=rng(x*17,z*11);
+ const key=kind+(variation>.51?1:0);
+ const template=biomeModels.get(key);
+ if(template){
+  if(!biomeInstances.has(template))biomeInstances.set(template,[]);
+  biomeInstances.get(template).push({x,y,z,scale,rot,variation});
+  return;
+ }
+ if(kind==='palm'||kind==='fungus'||kind==='rush')return;
+ if(kind==='alpine')kind='boulder';
  const base=environmentModels.get(kind);
  if(base){const tree=base.clone(true);tree.position.set(x,y,z);
   // Small stable silhouette variations avoid cloned-looking forests, without extra mesh draws.
-  const variation=rng(x*17,z*11),wide=kind==='broadleaf'?1.1:1;
+  const wide=kind==='broadleaf'?1.1:1;
   tree.scale.set(scale*wide*(.9+variation*.18),scale*(.92+variation*.20),scale*(.9+(1-variation)*.18));
   tree.rotation.y=rot;worldGroup.add(tree);
   if(kind!=='boulder'&&windActors.length<42&&rng(x*3,z*4)>.28){windActors.push({g:tree,phase:rng(x,z)*6.283,speed:.28+rng(z,x)*.42,amplitude:.008+rng(x+5,z+8)*.014});}
@@ -6135,11 +6171,10 @@ function placeNature(kind,x,y,z,scale,rot=0){
     addMesh(group,fallbackCrown,leafMat,-.24*scale,1.55*scale,.16*scale,scale*.53,scale*.49,scale*.53);
    }
   }worldGroup.add(group);}
- environmentalCount++;
 }
 for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  const x=lx+chunk.cx*32,y=ly+chunk.cy*32;if(!discovered.has(x+','+y))continue;
- const type=chunk.types[ly][lx],h=cornerHeight(lx+.5,ly+.5),n=rng(x,y);
+ const type=chunk.types[ly][lx],h=terrain.pathSurface(lx+.5,ly+.5),n=rng(x,y);
  const node=naturalNodes.get(x+','+y);
  if(type==='water'&&node?.source==='coral'&&!occupiedNaturalCells.has(x+','+y)){const g=new THREE.Group();g.position.set(lx-15.5,h+.02,ly-15.5);worldGroup.add(g);addCoralCluster(g,0,0,0,.7);continue;}
  if(type==='water'&&node&&node.kind!=='water'&&Number(node.remaining)>0&&!occupiedNaturalCells.has(x+','+y)){
@@ -6151,30 +6186,58 @@ for(let ly=0;ly<32;ly++)for(let lx=0;lx<32;lx++){
  }
  // Ne pas placer de couronnes d'arbres sur les habitants du camp.
  // On conserve intégralement le biome, le brouillard de guerre et les gisements.
- if(villageVisualClearance(x,y))continue;
  // Un gisement épuisé ne garde ni arbre ni rocher 3D pendant sa repousse.
  if(occupiedNaturalCells.has(x+','+y)||(node&&Number(node.remaining)<=0))continue;
+ if(node?.kind==='wood'||node?.kind==='stone'){
+  const kind=node.kind==='stone'?(type==='snowrock'?'alpine':'boulder'):
+   type==='pine'?'conifer':type==='enchanted'?'fungus':'broadleaf';
+  placeNature(kind==='fungus'&&!biomeModels.size?'broadleaf':kind,lx-15.5,h,ly-15.5,.69+.28*n,n*Math.PI*2);
+  continue;
+ }
+ if(villageVisualClearance(x,y)||biomeDecorCount>=biomeDecorLimit)continue;
+ const decorate=(kind,px,pz,s,angle)=>{
+  if(biomeDecorCount>=biomeDecorLimit)return;
+  placeNature(kind,px,terrain.pathSurface(px+16,pz+16),pz,s,angle);
+  biomeDecorCount++;
+ };
  const forest=['forest','pine','rainforest','scrub','enchanted'].includes(type);
- if(type==='enchanted'&&n>.63){const g=new THREE.Group();g.position.set(lx-15.5,h,ly-15.5);worldGroup.add(g);const stem=material(0xdac6ed),cap=material(n>.82?0xeea0dc:0x9b8beb);for(let i=0;i<3;i++){const x=(i-1)*.22;addMesh(g,new THREE.CylinderGeometry(.035,.05,.22,7),stem,x,.11,0);addMesh(g,new THREE.SphereGeometry(.13,10,7),cap,x,.24,0,1,.48,1);}}
- if(type==='marsh'&&n>.55){const g=new THREE.Group();g.position.set(lx-15.5,h,ly-15.5);worldGroup.add(g);for(let i=0;i<5;i++)addMesh(g,new THREE.CylinderGeometry(.012,.026,.26,5),material(0x687d43),(i-2)*.07,.13,Math.sin(i)*.12);}
+ if(type==='enchanted'&&n>.43){decorate('fungus',lx-15.5,ly-15.5,.68+n*.66,n*6.28);continue;}
+ if(type==='marsh'&&n>.55)decorate('rush',lx-15.5,ly-15.5,.78+n*.42,n*6.28);
+ if(type==='desert'&&n>.965)decorate('palm',lx-15.5,ly-15.5,.74+n*.29,n*6.28);
  if(forest&&n>.48){
   const count=n>.88?2:1;
   for(let k=0;k<count;k++){
    const dx=(rng(x*9+k*17,y*13)-.5)*.84,dz=(rng(x*11,y*7+k*17)-.5)*.84;
    const scale=(.62+rng(y+k*5,x)*.42),px=lx-15.5+dx,pz=ly-15.5+dz;
    const kind=type==='pine'?'conifer':(n>.82?'broadleaf':'sapling');
-   placeNature(kind,px,h-.025,pz,scale,rng(x+k,y+k)*6.28);
+   decorate(kind,px,pz,scale,rng(x+k,y+k)*6.28);
   }
  }
- if(['grass','drygrass','marsh'].includes(type)&&n>.94){placeNature('sapling',lx-15.5,h,ly-15.5,.26+n*.06,n*6.28)}
- if(['rock','highland','snowrock'].includes(type)&&n>.49){placeNature('boulder',lx-15.5+(n-.5)*.4,h-.06,ly-15.5,.38+n*.21,n*6.28)}
+ if(['grass','drygrass','marsh','tundra'].includes(type)&&n>.94)decorate('sapling',lx-15.5,ly-15.5,.36+n*.15,n*6.28);
+ if(['rock','highland','snowrock'].includes(type)&&n>.56)decorate(type==='snowrock'?'alpine':'boulder',lx-15.5+(n-.5)*.4,ly-15.5,.52+n*.48,n*6.28);
+}
+for(const [template,instances] of biomeInstances){
+ const mesh=new THREE.InstancedMesh(template.geometry,template.material,instances.length);
+ mesh.name='MetropolisBiome:'+template.name;
+ mesh.castShadow=activeGraphics!=='mobile';
+ mesh.receiveShadow=true;
+ for(const [i,{x,y,z,scale,rot,variation}] of instances.entries()){
+  dummy.position.set(x,y,z);
+  dummy.rotation.set(0,rot,0);
+  dummy.scale.set(scale*(.92+variation*.18),scale*(.90+variation*.21),scale*(1.08-variation*.15));
+  dummy.updateMatrix();
+  mesh.setMatrixAt(i,dummy.matrix);
+ }
+ mesh.instanceMatrix.needsUpdate=true;
+ worldGroup.add(mesh);
+ landscapeVisuals.push(mesh);
 }
 // Building yards: subtle footpaths, respecting fog-of-war and grid picking.
 const soilMat=new THREE.MeshStandardMaterial({color:0x816a4b,roughness:1,transparent:true,opacity:.85,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
 for(const b of chunk.buildings){if(String(b.player_id)!==String(player.id))continue;
  const lx=b.x-chunk.cx*32,ly=b.y-chunk.cy*32;if(lx<0||lx>=32||ly<0||ly>=32)continue;
  if(!discovered.has(b.x+','+b.y)||!['hut','chief','work','store','fire'].includes(b.kind))continue;
- const h=cornerHeight(lx+.5,ly+.5);const patch=new THREE.Mesh(new THREE.CircleGeometry(.33,10),soilMat);
+ const h=terrain.pathSurface(lx+.5,ly+.5);const patch=new THREE.Mesh(new THREE.CircleGeometry(.33,10),soilMat);
  patch.rotation.x=-Math.PI/2;patch.position.set(lx-15.5,h+.015,ly-15.18);worldGroup.add(patch);
 }
 // V55 : les plantes sauvages réellement récoltables sont placées selon les
@@ -6319,9 +6382,11 @@ drawMilitaryWorld(terrain,discovered);
 drawTerritoryBorders(terrain,discovered);
 // Pirogues visibles près du port du joueur (indication visuelle ; trajet maritime simulé côté serveur).
 if(village?.resources?.boats>0){const p=chunk.buildings.find(b=>b.kind==='port'&&String(b.player_id)===String(player.id));if(p){const bx=p.x-chunk.cx*32-15.5,bz=p.y-chunk.cy*32-15.5;for(let n=0;n<Math.min(3,Number(village.resources.boats));n++){const boat=new THREE.Group();boat.position.set(bx+.45+n*.32,.39,bz+1.05+n*.19);worldGroup.add(boat);
+ boat.position.y=terrain.pathSurface(clamp(boat.position.x+16,0,31.99),clamp(boat.position.z+16,0,31.99))+.035;
  if(blender3DPreview&&(player.race==='fairy'||hasFactionBuildingLevels('port',player.race))){
   const [dx,dz]=portWaterDirection(bx,bz), offset=(n-(Math.min(3,Number(village.resources.boats))-1)/2)*1.18;
   boat.position.set(bx+dx*1.64-dz*offset,.39,bz+dz*1.64+dx*offset);
+  boat.position.y=terrain.pathSurface(clamp(boat.position.x+16,0,31.99),clamp(boat.position.z+16,0,31.99))+.035;
   boat.rotation.y=-Math.atan2(dz,dx)+Math.PI/2;
   const id=player.race+'_boat_level_'+buildingVisualLevel(p.level);
   const template=neolithicModels.get(id);
@@ -9300,6 +9365,9 @@ function wmBounds(){const half=1024/worldMapView.zoom;worldMapView.x=wmClamp(wor
 function wmPoint(px,py){const cv=$('worldMapCanvas'),r=cv.getBoundingClientRect(),size=2048/worldMapView.zoom;return{x:worldMapView.x+((px-r.left)/r.width-.5)*size,y:worldMapView.y+((py-r.top)/r.height-.5)*size};}
 let wmFrame=0;
 const wmBuckets=new Map();
+const wmAtlas=new Image();
+let wmTerrainLayer=null;
+wmAtlas.addEventListener('load',wmDraw);
 function wmIndex(points){
  wmBuckets.clear();
  for(const p of points){const x=Number(p.x),y=Number(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=2048||y>=2048)continue;
@@ -9314,13 +9382,22 @@ function wmPaint(){
  ctx.strokeStyle='#526c7655';ctx.lineWidth=1;ctx.font='20px system-ui';ctx.fillStyle='#a9c5cd';
  for(let x=Math.ceil(left/step)*step;x<=Math.min(2048,left+n/s);x+=step){const q=X(x);ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillText(String(x),Math.min(n-48,q+5),24);}
  for(let y=Math.ceil(top/step)*step;y<=Math.min(2048,top+n/s);y+=step){const q=Y(y);ctx.beginPath();ctx.moveTo(0,q);ctx.lineTo(n,q);ctx.stroke();ctx.fillText(String(y),7,Math.min(n-5,q+24));}
- ctx.fillStyle='#82ad70';
  const minBX=Math.max(0,Math.floor((left-1)/32)),maxBX=Math.min(63,Math.floor((left+n/s)/32));
  const minBY=Math.max(0,Math.floor((top-1)/32)),maxBY=Math.min(63,Math.floor((top+n/s)/32));
- ctx.beginPath();for(let by=minBY;by<=maxBY;by++)for(let bx=minBX;bx<=maxBX;bx++){
+ wmTerrainLayer??=document.createElement('canvas');
+ if(wmTerrainLayer.width!==n||wmTerrainLayer.height!==n){wmTerrainLayer.width=n;wmTerrainLayer.height=n;}
+ const layer=wmTerrainLayer.getContext('2d');
+ layer.clearRect(0,0,n,n);layer.fillStyle='#82ad70';
+ layer.beginPath();for(let by=minBY;by<=maxBY;by++)for(let bx=minBX;bx<=maxBX;bx++){
  const bucket=wmBuckets.get(by*64+bx);if(!bucket)continue;
- for(const p of bucket){const x=X(p.x),y=Y(p.y);if(x>=-s&&y>=-s&&x<n&&y<n)ctx.rect(Math.floor(x),Math.floor(y),Math.max(1,Math.ceil(s)),Math.max(1,Math.ceil(s)));}}
- ctx.fill();
+ for(const p of bucket){const x=X(p.x),y=Y(p.y);if(x>=-s&&y>=-s&&x<n&&y<n)layer.rect(Math.floor(x),Math.floor(y),Math.max(1,Math.ceil(s)),Math.max(1,Math.ceil(s)));}}
+ layer.fill();
+ if(wmAtlas.naturalWidth){
+  layer.globalCompositeOperation='source-in';layer.imageSmoothingEnabled=false;
+  layer.drawImage(wmAtlas,X(0),Y(0),2048*s,2048*s);
+  layer.globalCompositeOperation='source-over';
+ }
+ ctx.drawImage(wmTerrainLayer,0,0);
  ctx.strokeStyle='#9bd6ef';ctx.lineWidth=2;ctx.strokeRect(X(focus.cx*32),Y(focus.cy*32),32*s,32*s);
  const seen=new Set();for(const p of [player,...(citiesCache||[])]){if(!p||seen.has(String(p.id))||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))continue;seen.add(String(p.id));const x=X(Number(p.x)+.5),y=Y(Number(p.y)+.5);if(x<0||y<0||x>n||y>n)continue;ctx.fillStyle='#f8c46d';ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.font='bold 21px system-ui';ctx.fillText(String(p.name||'Village'),x+11,y-10);}
  const p=worldMapView.selected;if(p){ctx.strokeStyle='#fff0b0';ctx.lineWidth=3;ctx.strokeRect(X(p.x)-4,Y(p.y)-4,Math.max(s,8)+8,Math.max(s,8)+8);}
@@ -9331,7 +9408,7 @@ function wmZoom(factor,px,py){const r=$('worldMapCanvas').getBoundingClientRect(
 function wmHome(){worldMapView.x=Number(player?.x??1024);worldMapView.y=Number(player?.y??1024);worldMapView.zoom=16;wmBounds();wmDraw();}
 function wmSelect(x,y){worldMapView.selected={x:wmClamp(Math.floor(x),0,2047),y:wmClamp(Math.floor(y),0,2047)};$('wmX').value=worldMapView.selected.x;$('wmY').value=worldMapView.selected.y;wmDraw();}
 $('worldMapClose').onclick=()=>{$('worldMapOverlay').hidden=true;worldMapView.pointers.clear();};
-$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
+$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;if(!wmAtlas.getAttribute('src'))wmAtlas.src='./environment/metropolis-atlas.png?v=1';$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
 $('wmPlus').onclick=()=>wmZoom(1.5);$('wmMinus').onclick=()=>wmZoom(1/1.5);$('wmHome').onclick=wmHome;$('wmAll').onclick=()=>{worldMapView.zoom=1;worldMapView.x=worldMapView.y=1024;wmDraw();};
 $('wmLocate').onclick=()=>{const x=Number($('wmX').value),y=Number($('wmY').value);if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>2047||y>2047)return;worldMapView.x=x;worldMapView.y=y;worldMapView.zoom=Math.max(16,worldMapView.zoom);wmBounds();wmSelect(x,y);};
 $('wmGo').onclick=async()=>{const p=worldMapView.selected;if(!p)return;$('worldMapOverlay').hidden=true;try{await chunkAt(Math.floor(p.x/32),Math.floor(p.y/32),{recenter:true});anchor.set(p.x-focus.cx*32-15.5,.85,p.y-focus.cy*32-15.5);updateCam();}catch(e){status('⚠️ '+e.message)}};
@@ -10496,7 +10573,7 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=171').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=172').catch(()=>{});
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

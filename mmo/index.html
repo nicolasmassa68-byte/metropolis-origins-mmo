@@ -3652,9 +3652,10 @@ const factionBuildingArtFolders={
  troll:{card:'troll-cards',sprite:'troll-buildings'},
  orc:{card:'orc-cards',sprite:'orc-buildings'},
  dragon:{card:'dragon-cards',sprite:'dragon-buildings'},
- human:{card:'human-cards',sprite:'human-buildings'}
+ human:{card:'human-cards',sprite:'human-buildings'},
+ elf:{card:'elf-cards',sprite:'elf-buildings'}
 };
-const themedCitizenFolders={golem:'golem-citizens',toad:'toad-citizens',penguin:'pingouins-citizen',centaur:'centaur-citizens',tree:'peuple-arbre-citizens',fairy:'fairy-citizens',naga:'naga-citizens',troll:'troll-citizens',orc:'orc-citizens',dragon:'dragon-citizens',human:'human-citizens'};
+const themedCitizenFolders={golem:'golem-citizens',toad:'toad-citizens',penguin:'pingouins-citizen',centaur:'centaur-citizens',tree:'peuple-arbre-citizens',fairy:'fairy-citizens',naga:'naga-citizens',troll:'troll-citizens',orc:'orc-citizens',dragon:'dragon-citizens',human:'human-citizens',elf:'elf-citizens'};
 function isoArt(race,kind){
  if(kind==='rain_collector'){const path='./art/rain-collector.svg';if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;}
  const kinds=['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work','barracks'];
@@ -4016,7 +4017,7 @@ function citizenPortraitNode(p){
  const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>(['human','elf','dwarf','myconid','ant','mermaid'].includes(r)||Object.hasOwn(themedCitizenFolders,r)));if(race)loadFactionCitizenAvatar(node,p,race);return node;
 }
 function factionAvatarUrl(p,race){
- if(race==='human')return './art/inhabitants/human/'+themedCitizenArtName(p,race);
+ if(race==='human'||race==='elf')return './art/inhabitants/'+race+'/'+themedCitizenArtName(p,race);
  if(Object.hasOwn(themedCitizenFolders,race))return './art/inhabitants/'+themedCitizenArtName(p,race);
  if(race==='mermaid'){const female=citizenSex(p)==='F',child=Number(p.age)<16,variant=(child?'child-':'')+(female?'female':'male'),index=String(1+citizenPortraitSeed(p)%(child?5:10)).padStart(2,'0');return './art/inhabitants/mermaid-'+variant+'-'+index+'.webp?v=portrait1';}
  if(race==='ant'){const female=citizenSex(p)==='F',child=Number(p.age)<16,variant=child?(female?'girl':'boy'):(female?'female':'male'),count=child?(female?2:3):(female?18:14),index=String(1+citizenPortraitSeed(p)%count).padStart(2,'0');return './art/ant-'+variant+'-'+index+'.webp?v=2';}

@@ -12,6 +12,21 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
  const tradeKeys=['wood','stone','food','knowledge'];
  const settings=async()=> (await pool.query('SELECT enabled,per_race FROM origins_bot_settings WHERE id=1')).rows[0];
  const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr'],myconid:['Myco','Spora']};
+ // A dedicated citizen is granted once per bot, including existing saves.
+ await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_id BIGINT');
+ await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_granted BOOLEAN NOT NULL DEFAULT FALSE');
+ async function grantDiplomaticExplorer(bot){
+  const c=await pool.connect();try{await c.query('BEGIN');
+   await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[bot.player_id]);
+   const row=(await c.query('SELECT diplomatic_explorer_id,diplomatic_explorer_granted FROM origins_bots WHERE player_id=$1 FOR UPDATE',[bot.player_id])).rows[0];
+   if(!row||row.diplomatic_explorer_granted){await c.query('COMMIT');return row?.diplomatic_explorer_id||null;}
+   const namePool=(names[bot.race]||names.human||arrivalNames).F;
+   const name=String(namePool[(Number(bot.player_id)+1)%namePool.length]).slice(0,24);
+   const person=(await c.query("INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex,rename_allowed) VALUES($1,$2,23,'explorateur',$3,$3,'F',FALSE) RETURNING id",[bot.player_id,name,worldDay()])).rows[0];
+   await c.query('UPDATE origins_bots SET diplomatic_explorer_id=$2,diplomatic_explorer_granted=TRUE WHERE player_id=$1',[bot.player_id,person.id]);
+   await c.query('COMMIT');return person.id;
+  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release();}
+ }
  async function seed(cfg){
   const existing=(await pool.query('SELECT race,slot FROM origins_bots')).rows;const keys=new Set(existing.map(r=>r.race+':'+r.slot));
   // One new tribe per pass keeps startup and database load bounded.
@@ -41,15 +56,39 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
   if(played>=schedule.dailyLimit)return;
   let last='aucune action',error=null;
   try{
+   const diplomaticId=await grantDiplomaticExplorer(bot);
    const v=await syncVillage(bot.player_id);await snapshot(bot,v);
    const p=v.people||[],r=v.resources||{},b=v.buildings||{};
    if(!p.length){last='tribu éteinte';return;}
    const caps=v.buildingBonuses?.storageCaps||{}, forecasts=v.initiatives?.projected||[];
    const busy=new Set([...(v.miningJobs||[]).map(x=>x.worker_id),...(v.equipment?.smeltingJobs||[]).map(x=>x.worker_id),...(v.equipment?.items||[]).filter(x=>x.ready_at).map(x=>x.smith_id),...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id,...(v.caravansOutgoing||[]).filter(c=>c.status!=='completed').map(c=>c.courier_id)].filter(Boolean).map(String));
-   const free=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&Number(x.energy)>22&&Number(x.hunger)>18&&Number(x.thirst)>18&&!x.secondary_city_id&&!x.training_until_day&&!busy.has(String(x.id)));
+   const eligible=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&Number(x.energy)>22&&Number(x.hunger)>18&&Number(x.thirst)>18&&!x.secondary_city_id&&!x.training_until_day&&!busy.has(String(x.id)));
+   const socialGuide=eligible.find(x=>String(x.id)===String(diplomaticId)&&x.job==='explorateur');
+   const free=eligible.filter(x=>String(x.id)!==String(diplomaticId));
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
    const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active||played>=schedule.dailyLimit)return false;await action(bot,path,body);last=label;played++;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
+   // Expeditions de rencontre : vrais trajets, pas de découverte artificielle.
+   // Une mission sociale en cours au maximum, sans détourner les travailleurs vitaux.
+   if(socialGuide&&!(v.expeditions||[]).some(e=>String(e.person_id)===String(diplomaticId))&&Number(r.food)>=Math.max(30,p.length*5)&&Number(r.water)>=Math.max(40,p.length*5)){
+    const recent=(await pool.query("SELECT 1 FROM origins_bot_actions WHERE player_id=$1 AND action='expédition diplomatique' AND created_at>now()-interval '10 minutes' LIMIT 1",[bot.player_id])).rowCount;
+    if(!recent){
+     const targets=(await pool.query(`SELECT p.id,p.x,p.y,p.race,
+       ((p.x-$2)*(p.x-$2)+(p.y-$3)*(p.y-$3)) AS distance2
+       FROM origins_players p JOIN origins_bots b ON b.player_id=p.id
+       WHERE p.id<>$1 AND EXISTS(SELECT 1 FROM origins_people h WHERE h.player_id=p.id AND h.health>0)
+       AND NOT EXISTS(SELECT 1 FROM origins_known_tribes k WHERE k.player_id=$1 AND k.target_player_id=p.id)
+       AND NOT EXISTS(SELECT 1 FROM origins_discoveries d WHERE d.player_id=$1 AND d.x=p.x AND d.y=p.y)
+       AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.completed_at IS NULL AND e.x=p.x AND e.y=p.y)
+       ORDER BY distance2,p.id LIMIT 40`,[bot.player_id,bot.x,bot.y])).rows;
+     for(const target of targets.slice(0,20)){
+      const x=Number(target.x),y=Number(target.y),water=waterSourceInfo(x,y);
+      if(bot.race==='mermaid'?!water:(water&&!water.shore))continue;
+      if(await attempt('expédition diplomatique','/api/explore',{x,y,personId:Number(socialGuide.id)}))break;
+     }
+    }
+   }
+
    // Same tutorial API and rewards as human players; do not bypass their schedule.
    let tutorial=null;
    try{
@@ -81,7 +120,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
      const worker=step==='specialwater'?free.find(q=>q.job===job):available(job);
      if(!(v.workOrders||[]).some(w=>w.kind===resource)&&Number(r[resource])<Number(caps[resource]||Infinity)&&await harvest(resource,worker))return;
     }
-    if(step==='explore'&&!(v.expeditions||[]).length){
+    if(step==='explore'&&free.length&&!(v.expeditions||[]).some(e=>String(e.person_id)!==String(diplomaticId))){
      const guide=free.find(q=>q.job==='explorateur')||free.find(q=>q.job!=='porteur d’eau')||free[0];
      const discovered=new Set((await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1',[bot.player_id])).rows.map(c=>c.x+','+c.y));
      for(let i=0;i<16;i++){
@@ -188,28 +227,6 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    }
    // Diplomatie après les besoins vitaux, seulement avec les contacts connus.
    const diplomaticContacts=v.knownTribes||[];
-   // Expeditions de rencontre : vrais trajets, pas de découverte artificielle.
-   // Une mission sociale en cours au maximum, sans détourner les travailleurs vitaux.
-   const socialGuide=free.find(q=>q.job==='explorateur');
-   if(socialGuide&&!(v.expeditions||[]).length&&Number(r.food)>=Math.max(30,p.length*5)&&Number(r.water)>=Math.max(40,p.length*5)){
-    const recent=(await pool.query("SELECT 1 FROM origins_bot_actions WHERE player_id=$1 AND action='expédition diplomatique' AND created_at>now()-interval '25 minutes' LIMIT 1",[bot.player_id])).rowCount;
-    if(!recent&&diplomaticContacts.length<8){
-     const targets=(await pool.query(`SELECT p.id,p.x,p.y,p.race,
-       ((p.x-$2)*(p.x-$2)+(p.y-$3)*(p.y-$3)) AS distance2
-       FROM origins_players p JOIN origins_bots b ON b.player_id=p.id
-       WHERE p.id<>$1 AND EXISTS(SELECT 1 FROM origins_people h WHERE h.player_id=p.id AND h.health>0)
-       AND NOT EXISTS(SELECT 1 FROM origins_known_tribes k WHERE k.player_id=$1 AND k.target_player_id=p.id)
-       AND NOT EXISTS(SELECT 1 FROM origins_discoveries d WHERE d.player_id=$1 AND d.x=p.x AND d.y=p.y)
-       AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.completed_at IS NULL AND e.x=p.x AND e.y=p.y)
-       ORDER BY distance2,p.id LIMIT 40`,[bot.player_id,bot.x,bot.y])).rows;
-     for(const target of targets.slice(0,20)){
-      const x=Number(target.x),y=Number(target.y),water=waterSourceInfo(x,y);
-      if(bot.race==='mermaid'?!water:(water&&!water.shore))continue;
-      if(await attempt('expédition diplomatique','/api/explore',{x,y,personId:Number(socialGuide.id)}))return;
-     }
-    }
-   }
-
    // Social alliances: one successful decision per six game days, only after survival.
    // Use the same authenticated routes and membership limits as human players.
    try{
@@ -325,7 +342,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const cfg=await settings();if(!cfg.enabled)return;
    await seed(cfg);
    const bots=(await pool.query('SELECT b.*,p.x,p.y FROM origins_bots b JOIN origins_players p ON p.id=b.player_id WHERE b.slot<=$1 ORDER BY b.player_id',[cfg.per_race])).rows;
-   for(let i=0;i<Math.min(10,bots.length);i++){const bot=bots[cursor++%bots.length];await play(bot);}
+   for(let i=0;i<Math.min(10,bots.length);i++){const bot=bots[cursor++%bots.length];await grantDiplomaticExplorer(bot);await play(bot);}
   }catch(e){console.error('Bot tick:',e.message);}finally{await lock.query('SELECT pg_advisory_unlock(511109)').catch(()=>{});lock.release();running=false;}
  }
  app.get('/api/admin/bots',adminAuth,async(req,res)=>{

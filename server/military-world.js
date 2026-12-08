@@ -27,6 +27,37 @@ export const CREATURES=Object.freeze({
  dragon:{name:'Dragon ancestral',icon:'🐉',level:5,hp:35,attack:16,loot:{food:40,stone:40,knowledge:30},biomes:['rock','highland','snowrock']}
 });
 export const troopCapacity=levels=>levels.reduce((n,l)=>n+([0,3,6,10,15,25][Math.max(1,Math.min(5,Number(l)))]||0),0);
+// Keep the migration idempotent and avoid repeating DDL on normal startup.
+async function migrateArmyEquipment(pool){
+ const shape=`SELECT
+  to_regclass('origins_equipment_army') IS NOT NULL AS indexed,
+  EXISTS(SELECT 1 FROM pg_constraint WHERE conname='origins_equipment_army_fk'
+    AND conrelid='origins_equipment'::regclass) AS linked`;
+ const ready=state=>state.indexed&&state.linked;
+ if(ready((await pool.query(shape)).rows[0]))return;
+ for(let attempt=0;;attempt++){
+  const c=await pool.connect();
+  try{
+   await c.query('BEGIN');
+   await c.query("SET LOCAL lock_timeout='2s'");
+   await c.query('SELECT pg_advisory_xact_lock(511182)');
+   if(!ready((await c.query(shape)).rows[0])){
+    // Match the armory's group-then-equipment access order.
+    await c.query('LOCK TABLE origins_army_groups, origins_equipment IN SHARE ROW EXCLUSIVE MODE');
+    const {indexed,linked}=(await c.query(shape)).rows[0];
+    await c.query('ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS army_group_id BIGINT');
+    if(!indexed)await c.query('CREATE INDEX IF NOT EXISTS origins_equipment_army ON origins_equipment(army_group_id)');
+    if(!linked)await c.query('ALTER TABLE origins_equipment ADD CONSTRAINT origins_equipment_army_fk FOREIGN KEY(army_group_id) REFERENCES origins_army_groups(id) ON DELETE SET NULL');
+   }
+   await c.query('COMMIT');
+   return;
+  }catch(error){
+   await c.query('ROLLBACK').catch(()=>{});
+   if(attempt>=4||!['40P01','55P03'].includes(error.code))throw error;
+  }finally{c.release();}
+  await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+ }
+}
 export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord,playerStorageCaps}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_troops(player_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE, soldiers INTEGER NOT NULL DEFAULT 0, training_until TIMESTAMPTZ, last_raid_day INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS origins_factions(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('barbarian','city')),name TEXT NOT NULL,specialty TEXT,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,strength INTEGER NOT NULL,last_tick INTEGER NOT NULL,UNIQUE(home_x,home_y));
@@ -45,8 +76,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_creatures(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,hp INTEGER NOT NULL,spawn_cycle INTEGER NOT NULL DEFAULT 1,respawn_at TIMESTAMPTZ,last_move_tick INTEGER NOT NULL DEFAULT 0,UNIQUE(x,y));`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_army_groups(id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,name VARCHAR(40) NOT NULL,commander_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,composition JSONB NOT NULL DEFAULT '{}'::jsonb,x INTEGER NOT NULL,y INTEGER NOT NULL,target_x INTEGER,target_y INTEGER,depart_at TIMESTAMPTZ,arrival_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now());CREATE INDEX IF NOT EXISTS origins_army_groups_owner ON origins_army_groups(player_id,id);CREATE UNIQUE INDEX IF NOT EXISTS origins_army_groups_commander ON origins_army_groups(commander_id) WHERE commander_id IS NOT NULL;`);
  await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0");
- await pool.query("ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS army_group_id BIGINT; CREATE INDEX IF NOT EXISTS origins_equipment_army ON origins_equipment(army_group_id);");
- await pool.query(`DO $ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='origins_equipment_army_fk' AND conrelid='origins_equipment'::regclass) THEN ALTER TABLE origins_equipment ADD CONSTRAINT origins_equipment_army_fk FOREIGN KEY(army_group_id) REFERENCES origins_army_groups(id) ON DELETE SET NULL; END IF; END $;`);
+ await migrateArmyEquipment(pool);
  const visibleCreatures=async(c,id)=>(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.hp>0 ORDER BY m.id',[id])).rows.map(m=>({...m,...CREATURES[m.kind],hp:Number(m.hp),maxHp:CREATURES[m.kind].hp,kind:m.kind}));
  const campCapacity=[0,5,8,12,18,25];
  const recordBarbarianVictory=(c,id,factionId)=>c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'barbarian',$2,$3) ON CONFLICT(battle_key) DO NOTHING",[id,factionId,'barbarian:'+factionId]);

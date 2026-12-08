@@ -52,7 +52,7 @@ app.use('/solo',gameHeaders,express.static(path.join(webRoot,'solo')));
 app.use(cors({origin:FRONTEND_ORIGIN.split(',').map(v=>v.trim())}));
 app.use(express.json({limit:'16kb'}));
 installAsyncRouteSafety(app);
-const WORLD=2048, CHUNK=32;
+let WORLD=2048; const CHUNK=32, NEW_WORLD=512;
 const ACCOUNT_SESSION_DAYS=30;
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').trim().toLowerCase();
 const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD||'';
@@ -433,12 +433,13 @@ const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
 const legacyShoreCells=new Set();
 function worldRegion(x,y,legacy=false){
+ const cellX=x,cellY=y,scale=2048/WORLD;x*=scale;y*=scale;
  const warpX=x+55*Math.sin(y*.013)+22*Math.sin(y*.037),warpY=y+55*Math.sin(x*.011)+22*Math.cos(x*.033);
  const continent=Math.sin(warpX*.0041)+.72*Math.cos(warpY*.0053)+.46*Math.sin((warpX+warpY)*.0081);
  if(continent<-.72)return 'water';
  const river=Math.abs(Math.sin(warpX*.021+Math.sin(warpY*.009)*2.1));
  if(river<.035)return 'water';
- if(!legacy&&!legacyShoreCells.has(y*WORLD+x)&&newWaterway(x,y,continent,warpX,warpY))return 'water';
+ if(!legacy&&!legacyShoreCells.has(cellY*WORLD+cellX)&&newWaterway(x,y,continent,warpX,warpY))return 'water';
  const climate=1-Math.abs(y-1024)/1024+.10*Math.sin(x*.009);
  const ridge=Math.sin(warpX*.018)+Math.cos(warpY*.016);
  const wet=Math.sin(warpX*.0087-warpY*.0063)+Math.cos(warpY*.011);
@@ -517,7 +518,7 @@ function preferredRaceBiome(race,x,y){return (SPAWN_BIOMES[race]||SPAWN_BIOMES.h
 function spawnCandidate(count,i,race){
  const salt=Object.keys(SPAWN_BIOMES).indexOf(race)+1;
  const f=v=>v-Math.floor(v);
- return [Math.floor(12+2024*f((i+count*17+salt*101+1)*.618033988749895)),Math.floor(12+2024*f((i+count*31+salt*173+1)*.754877666246693))];
+ return [Math.floor(12+(WORLD-24)*f((i+count*17+salt*101+1)*.618033988749895)),Math.floor(12+(WORLD-24)*f((i+count*31+salt*173+1)*.754877666246693))];
 }
 function aquaticStart(x,y){if(terrain(x,y)!=='water')return false;let count=0;for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&terrain(x+dx,y+dy)==='water')count++;return count>=35}
 function hasNearbyFreshWater(x,y){
@@ -1711,7 +1712,7 @@ async function createStartingTribe({name,race,femaleName,maleName,bot=null,accou
    if(aquaticRace(race)&&(!aquaticStart(x,y)||waterSourceInfo(x,y)?.type!=='sea'))continue;
    if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
    if(!starterResourcesAvailable(race,x,y))continue;
-      const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
+      const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<$3 LIMIT 1',[x,y,WORLD===512?225:100]);
       if(!near.rowCount){found=true;break}
     }
     if(!found)throw Object.assign(Error('Aucun emplacement disponible'),{status:503});
@@ -4953,7 +4954,7 @@ async function migrateExistingBuildingClearances(){
    SELECT p.id,p.x+dx,p.y+dy FROM origins_players p
    CROSS JOIN generate_series(-5,5) AS dx
    CROSS JOIN generate_series(-5,5) AS dy
-   WHERE dx*dx+dy*dy<=25 AND p.x+dx BETWEEN 0 AND 2047 AND p.y+dy BETWEEN 0 AND 2047
+   WHERE dx*dx+dy*dy<=25 AND p.x+dx BETWEEN 0 AND ${WORLD-1} AND p.y+dy BETWEEN 0 AND ${WORLD-1}
    ON CONFLICT DO NOTHING`);
   const result=await client.query(`SELECT b.id,b.player_id,b.kind,b.x,b.y,p.race
     FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
@@ -4985,6 +4986,9 @@ async function migrateExistingBuildingClearances(){
 
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
+await pool.query('ALTER TABLE metropolis_world_meta ADD COLUMN IF NOT EXISTS world_size INTEGER NOT NULL DEFAULT 2048');
+await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1 AND NOT EXISTS(SELECT 1 FROM origins_players)',[NEW_WORLD]);
+WORLD=Number((await pool.query('SELECT world_size FROM metropolis_world_meta WHERE id=1')).rows[0].world_size);
 app.post('/api/admin/world/reset',adminAuth,throttle('world-reset',3,60000),async(req,res)=>{
  if(req.body?.confirmation!=='REINITIALISER LE MONDE'||typeof req.body?.preserveAdmins!=='boolean'||req.body?.acknowledged!==true)return res.status(400).json({error:'Confirmation complète obligatoire.'});
  if(!req.body.preserveAdmins&&!(ADMIN_EMAIL&&emailOk(ADMIN_EMAIL)&&passwordOk(ADMIN_PASSWORD)))return res.status(409).json({error:'Conserve les administrateurs : aucun compte administrateur de secours configuré.'});
@@ -5075,7 +5079,7 @@ await installEquipment({app,pool,auth,throttle,worldDay});
 await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});
-const botEngine=await installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,myconidCrops:MYCONID_CROPS,season,port:PORT,secret:internalBotSecret});
+const botEngine=await installBotEngine({worldSize:WORLD,app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,myconidCrops:MYCONID_CROPS,season,port:PORT,secret:internalBotSecret});
 await installMarket({app,pool,auth,throttle,playerStorageCaps,syncVillage});
 app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=>{
  const category=String(req.query.category||'global');
@@ -5098,9 +5102,11 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 });
 
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
-const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
+const territories=await installTerritories({worldSize:WORLD,app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
 await installPlayerProfiles({app,pool,auth,throttle});
 await installDailyQuests({app,pool,auth,throttle,syncVillage,playerStorageCaps});
+let worldAtlasSvg=null;
+app.get('/api/world-atlas.svg',(req,res)=>{if(!worldAtlasSvg){const colors={water:'#294b67',grass:'#78965a',drygrass:'#a5a064',forest:'#426940',pine:'#43605a',rainforest:'#365a3e',scrub:'#71845b',enchanted:'#78648b',rock:'#89847b',highland:'#777d79',snowrock:'#c4ced0',tundra:'#aebfba',desert:'#c3a36a',marsh:'#637d63'};const step=WORLD/256;let svg='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" shape-rendering="crispEdges">';for(let y=0;y<256;y++){let start=0,last=biome(0,y*step);for(let x=1;x<=256;x++){const next=x===256?null:biome(x*step,y*step);if(next!==last){svg+='<rect x="'+start+'" y="'+y+'" width="'+(x-start)+'" height="1" fill="'+(colors[last]||colors.grass)+'"/>';start=x;last=next}}}worldAtlasSvg=svg+'</svg>'}res.type('image/svg+xml').set('Cache-Control','no-store').send(worldAtlasSvg)});
 const pushEngine=await installPush({app,pool,auth,throttle,syncVillage});
 app.listen(PORT,'0.0.0.0',()=>{pushEngine.start();console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});

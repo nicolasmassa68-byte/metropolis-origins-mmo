@@ -2632,6 +2632,7 @@ function showBuildPreview(x,y,kind,rotation=(pendingBuild?.kind===kind?pendingBu
   const tileType=chunk.types?.[ly]?.[lx],water=tileType==='water';
   const trapInvalid=player?.race!=='mermaid'&&kind==='rabbit_trap'&&!['forest','grass'].includes(tileType);
   const problem=occupied?'⛔ Parcelle occupée.':overlapping?'⛔ Volumes des constructions en conflit : déplace d’une case.':!known?'⛔ Parcelle non explorée.':(water!==(player?.race==='mermaid'))?(player?.race==='mermaid'?'⛔ Construction uniquement dans l’eau.':'⛔ Impossible de construire dans l’eau.'):trapInvalid?'⛔ Piège réservé aux plaines et forêts.':!enough?'⛔ Ressources insuffisantes.':'';
+  if(!isoEnabled){
   const h=currentWorldTerrain?.pathSurface(lx+.5,ly+.5)??(.25+(Number(chunk.heights?.[ly]?.[lx])||1)*.27);
   const count=worldGroup.children.length;
   structure(kind,lx-15.5,h+.06,ly-15.5,true,player?.race,1,rotation);
@@ -2650,14 +2651,16 @@ function showBuildPreview(x,y,kind,rotation=(pendingBuild?.kind===kind?pendingBu
    edge.position.set(cx+ox,h+.13,cz+oz);edge.renderOrder=35;ghostOutline.add(edge);
   }
   outlineMaterial.dispose();worldGroup.add(ghostOutline);
+  }
   $('previewTitle').textContent=buildNames[kind]||kind;
-  $('previewLocation').textContent=`Parcelle ${x}, ${y} · touche la carte pour déplacer l'aperçu`;
+  $('previewLocation').textContent=isoEnabled?'Glisse le bâtiment ou touche une parcelle.':`Parcelle ${x}, ${y} · touche la carte pour déplacer l'aperçu`;
   const minutes=Number(config.constructionMinutes?.[kind]||6);
   $('previewCost').textContent=free?'✨ Construction immédiate et gratuite':`🪵 ${cost.wood} bois  ·  🪨 ${cost.stone} pierre  ·  🍎 ${cost.food} nourriture · ⏳ ${minutes} min de construction`;
   $('previewWarning').textContent=problem||(free?'✓ Place libre · bâtiment actif à la confirmation.':'✓ Place libre · paiement à la confirmation, bonus après chantier.');
   $('previewWarning').classList.toggle('is-problem',Boolean(problem));
   $('confirmBuild').disabled=Boolean(problem);$('buildConfirm').hidden=false;
   $('game').classList.add('placement-active');
+  if(isoEnabled)mode=kind;
   closePanels();
 }
 document.querySelectorAll('[data-build-dx][data-build-dy]').forEach(button=>{
@@ -2675,7 +2678,7 @@ $('rotateBuildBuilding').onclick=()=>{
  const {x,y,kind,rotation}=pendingBuild;
  showBuildPreview(x,y,kind,(rotation+90)%360);
 };
-$('cancelBuild').onclick=()=>{clearPreview();status('Construction annulée. Aucune ressource dépensée.')};
+$('cancelBuild').onclick=()=>{clearPreview();mode='inspect';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('selected'));$('currentAction').hidden=true;status('Construction annulée. Aucune ressource dépensée.')};
 $('confirmBuild').onclick=async()=>{
   if(buildBusy||!pendingBuild)return;
   buildBusy=true;$('confirmBuild').disabled=true;
@@ -3704,17 +3707,42 @@ function isoPaint(now){
  for(const b of items){const p=point(Number(b.x)-baseX,Number(b.y)-baseY),size=t*2.7;if(p.x< -size||p.x>w+size||p.y< -size||p.y>h+size)continue;
  if(b.category==='person'){const sprite=dwarfMapSprite(b.person);if(sprite){const h=Math.max(15,t*.92),w=h*sprite.naturalWidth/sprite.naturalHeight;c.fillStyle='rgba(20,25,22,.32)';c.beginPath();c.ellipse(p.x,p.y,h*.24,h*.09,0,0,Math.PI*2);c.fill();c.save();c.translate(p.x,p.y);if(Math.sin(Number(b.heading)||0)<-.15)c.scale(-1,1);c.drawImage(sprite,-w/2,-h,w,h);c.restore();continue;}c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}
  const art=isoArt(b.race||player?.race,b.kind);c.fillStyle='#101b1a77';c.beginPath();c.ellipse(p.x,p.y,size*.48,size*.17,0,0,Math.PI*2);c.fill();if(art){const ratio=art.naturalHeight/art.naturalWidth;c.globalAlpha=b.category==='site'?.55:1;c.drawImage(art,p.x-size/2,p.y-size*ratio+size*.12,size,size*ratio);c.globalAlpha=1;}else{c.fillStyle='#8c7c64';c.fillRect(p.x-t*.65,p.y-t*.8,t*1.3,t*.8);c.fillStyle='#403a35';c.beginPath();c.moveTo(p.x-t*.85,p.y-t*.8);c.lineTo(p.x,p.y-t*1.5);c.lineTo(p.x+t*.85,p.y-t*.8);c.fill();c.fillStyle='#ffc56a';c.fillRect(p.x-t*.15,p.y-t*.45,t*.3,t*.27);}c.fillStyle='#e8cc8b';c.font='bold 11px system-ui';c.textAlign='center';c.fillText(b.category==='site'?'🏗':String(b.level||1),p.x,p.y+9);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-size/2,right:p.x+size/2,top:p.y-size*.75,bottom:p.y+size*.12});}
- const selection=pendingBuild||selectedTile;if(selection){const p=point(Number(selection.x)-baseX,Number(selection.y)-baseY);diamond(p.x,p.y,'#efd28b33','#ffe5a0');}
+ const selection=selectedTile;if(selection&&!pendingBuild){const p=point(Number(selection.x)-baseX,Number(selection.y)-baseY);diamond(p.x,p.y,'#efd28b33','#ffe5a0');}
+ const tools=$('isoPlacementTools');
+ if(tools)tools.hidden=!pendingBuild;
+ if(pendingBuild){
+  const b=pendingBuild,p=point(b.x-baseX,b.y-baseY),valid=!$('confirmBuild').disabled;
+  const [fw,fd]=buildingFootprint(b.kind,player?.race||'human',b.rotation);
+  const corners=[[-fw/2,-fd/2],[fw/2,-fd/2],[fw/2,fd/2],[-fw/2,fd/2]].map(([dx,dy])=>point(b.x-baseX+dx,b.y-baseY+dy));
+  c.save();c.beginPath();corners.forEach((v,i)=>i?c.lineTo(v.x,v.y):c.moveTo(v.x,v.y));c.closePath();c.fillStyle=valid?'#63df6266':'#fa424277';c.fill();c.strokeStyle=valid?'#9dff83':'#ff7979';c.lineWidth=2;c.stroke();
+  const art=isoArt(player?.race,b.kind),size=t*2.7;
+  c.globalAlpha=.78;
+  if(art){const ratio=art.naturalHeight/art.naturalWidth;c.save();c.translate(p.x,p.y);if(b.rotation===90||b.rotation===180)c.scale(-1,1);c.drawImage(art,-size/2,-size*ratio+size*.12,size,size*ratio);c.restore();}
+  else{c.fillStyle='#b9aa89';c.fillRect(p.x-t*.65,p.y-t*.8,t*1.3,t*.8);c.fillStyle='#534a3e';c.beginPath();c.moveTo(p.x-t*.85,p.y-t*.8);c.lineTo(p.x,p.y-t*1.5);c.lineTo(p.x+t*.85,p.y-t*.8);c.fill();}
+  c.restore();
+  if(tools){tools.style.left=clamp(p.x,76,Math.max(76,w-76))+'px';tools.style.top=clamp(p.y+t*.62,45,Math.max(45,h-175))+'px';$('isoPlaceYes').disabled=!valid||buildBusy;$('isoPlaceRotate').hidden=!config?.buildingRotation;}
+ }
  const hour=((worldMinutesSinceSync()??720)%1440+1440)%1440/60;if(hour<6||hour>19){c.fillStyle='rgba(12,22,55,.24)';c.fillRect(0,0,w,h);}
 }
 function isoSetup(){
  if(!isoEnabled||isoCanvas)return;
  $('game').classList.add('hd2d-active');
  const old=$('canvas');isoCanvas=document.createElement('canvas');isoCanvas.id='hd2dCanvas';isoCanvas.setAttribute('aria-label','Carte isométrique HD-2D');isoCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:1';old.insertAdjacentElement('afterend',isoCanvas);old.style.visibility='hidden';isoCtx=isoCanvas.getContext('2d');let start=null;
- isoCanvas.addEventListener('pointerdown',e=>{if(start)return;start={id:e.pointerId,x:e.clientX,y:e.clientY,ax:anchor.x,az:anchor.z};isoCanvas.setPointerCapture(e.pointerId)});
- isoCanvas.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const t=isoScale(isoCanvas.clientWidth,isoCanvas.clientHeight),dx=(e.clientX-start.x)/t,dy=(e.clientY-start.y)/t;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<8)return;anchor.x=clamp(start.ax-dy-dx/2,-17.5,17.5);anchor.z=clamp(start.az-dy+dx/2,-17.5,17.5);updateCam();});
+ const tools=document.createElement('div');tools.id='isoPlacementTools';tools.hidden=true;
+ for(const [id,label,action,title] of [['isoPlaceNo','✕','cancelBuild','Annuler'],['isoPlaceRotate','↻','rotateBuildBuilding','Pivoter'],['isoPlaceYes','✓','confirmBuild','Construire']]){
+  const button=document.createElement('button');button.type='button';button.id=id;button.textContent=label;button.setAttribute('aria-label',title);button.onclick=()=>$(action).click();tools.append(button);
+ }
+ old.parentElement.append(tools);
+ function placementAt(e,offsetX=0,offsetY=0){
+  if(!pendingBuild||!chunk||buildBusy)return;
+  const r=isoCanvas.getBoundingClientRect(),t=isoScale(r.width,r.height),u=(e.clientX-r.left-offsetX-r.width/2)/t,v=(e.clientY-r.top-offsetY-r.height/2)/t;
+  const x=clamp(Math.round(v+u/2+anchor.x+15.5),0,31)+chunk.cx*32,y=clamp(Math.round(v-u/2+anchor.z+15.5),0,31)+chunk.cy*32;
+  if(x!==pendingBuild.x||y!==pendingBuild.y)showBuildPreview(x,y,pendingBuild.kind,pendingBuild.rotation);
+ }
+ isoCanvas.addEventListener('pointerdown',e=>{if(start)return;start={id:e.pointerId,x:e.clientX,y:e.clientY,ax:anchor.x,az:anchor.z};if(pendingBuild){const r=isoCanvas.getBoundingClientRect(),t=isoScale(r.width,r.height),p=isoProject(pendingBuild.x-chunk.cx*32-15.5,pendingBuild.y-chunk.cy*32-15.5,r.width,r.height,t);const dx=e.clientX-r.left-p.x,dy=e.clientY-r.top-p.y;start.placing=Math.abs(dx)<t*1.5&&dy< t*.6&&dy> -t*2.5;start.offsetX=dx;start.offsetY=dy;}isoCanvas.setPointerCapture(e.pointerId)});
+ isoCanvas.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const t=isoScale(isoCanvas.clientWidth,isoCanvas.clientHeight),dx=(e.clientX-start.x)/t,dy=(e.clientY-start.y)/t;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<8)return;if(start.placing){placementAt(e,start.offsetX,start.offsetY);return;}anchor.x=clamp(start.ax-dy-dx/2,-17.5,17.5);anchor.z=clamp(start.az-dy+dx/2,-17.5,17.5);updateCam();});
  isoCanvas.addEventListener('pointercancel',e=>{if(start?.id===e.pointerId)start=null;});
- isoCanvas.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId||!chunk)return;const moved=Math.hypot(e.clientX-start.x,e.clientY-start.y)>8;start=null;if(moved){if(Math.abs(anchor.x)>7||Math.abs(anchor.z)>7)chunkAt(clamp(Math.round(focus.cx*32+anchor.x)/32,0,63),clamp(Math.round(focus.cy*32+anchor.z)/32,0,63),{keepWorld:true}).catch(err=>status(err.message));return;}if(document.querySelector('#game .bottom .panel.active')){closePanels();return;}const r=isoCanvas.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,t=isoScale(r.width,r.height),u=(px-r.width/2)/t,v=(py-r.height/2)/t;let x=Math.round(v+u/2+anchor.x+15.5),y=Math.round(v-u/2+anchor.z+15.5);const hit=mode==='inspect'&&!movingTrapId?[...isoHits].reverse().find(b=>px>=b.left&&px<=b.right&&py>=b.top&&py<=b.bottom):null;if(hit){x=hit.x-chunk.cx*32;y=hit.y-chunk.cy*32;}if(x<0||x>31||y<0||y>31)return;x+=chunk.cx*32;y+=chunk.cy*32;if(movingTrapId)moveTrapTo(x,y);else if(mode!=='inspect'){clearTileSelection();showBuildPreview(x,y,mode);}else inspectTile(x,y,true);});
+ isoCanvas.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId||!chunk)return;const moved=Math.hypot(e.clientX-start.x,e.clientY-start.y)>8;const gesture=start;start=null;if(gesture.placing&&moved){placementAt(e,gesture.offsetX,gesture.offsetY);return;}if(moved){if(Math.abs(anchor.x)>7||Math.abs(anchor.z)>7)chunkAt(clamp(Math.round(focus.cx*32+anchor.x)/32,0,63),clamp(Math.round(focus.cy*32+anchor.z)/32,0,63),{keepWorld:true}).catch(err=>status(err.message));return;}if(pendingBuild){if(!gesture.placing)placementAt(e);return;}if(document.querySelector('#game .bottom .panel.active')){closePanels();return;}const r=isoCanvas.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,t=isoScale(r.width,r.height),u=(px-r.width/2)/t,v=(py-r.height/2)/t;let x=Math.round(v+u/2+anchor.x+15.5),y=Math.round(v-u/2+anchor.z+15.5);const hit=mode==='inspect'&&!movingTrapId?[...isoHits].reverse().find(b=>px>=b.left&&px<=b.right&&py>=b.top&&py<=b.bottom):null;if(hit){x=hit.x-chunk.cx*32;y=hit.y-chunk.cy*32;}if(x<0||x>31||y<0||y>31)return;x+=chunk.cx*32;y+=chunk.cy*32;if(movingTrapId)moveTrapTo(x,y);else if(mode!=='inspect'){clearTileSelection();showBuildPreview(x,y,mode);}else inspectTile(x,y,true);});
  isoCanvas.addEventListener('wheel',e=>{e.preventDefault();camDist=clamp(camDist+e.deltaY*.025,7,40);updateCam();},{passive:false});
 }
 
@@ -10933,6 +10961,17 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 }
 })();
 </script>
-</body></html>
+<style id="iso-placement-v2">
+#game.hd2d-active.placement-active:not([hidden]) #buildConfirm{background:none!important;pointer-events:none!important;padding:0 12px calc(88px + env(safe-area-inset-bottom))!important;align-items:flex-end!important;justify-content:center!important}
+#game.hd2d-active.placement-active:not([hidden]) #buildConfirm .build-sheet{width:min(390px,100%)!important;padding:9px 13px!important;max-height:24dvh!important;pointer-events:auto!important}
+#game.hd2d-active #buildConfirm .preview-move,#game.hd2d-active #buildConfirm .preview-eyebrow,#game.hd2d-active #buildConfirm #rotateBuildBuilding,#game.hd2d-active #buildConfirm .preview-buttons,#game.hd2d-active #buildConfirm .mo-panel-stock{display:none!important}
+#game.hd2d-active #buildConfirm .preview-cost{padding:3px!important;margin:2px 0!important}
+#game #isoPlacementTools{position:absolute;z-index:75;display:flex;gap:7px;transform:translateX(-50%);pointer-events:auto}
+#game #isoPlacementTools[hidden],#game #isoPlacementTools button[hidden]{display:none!important}
+#game #isoPlacementTools button{width:45px;height:45px;min-width:45px;padding:0;border:2px solid #f0dfab;border-radius:12px;background:#a53e39;color:#fff;font-size:26px;font-weight:900;box-shadow:0 3px 7px #0009}
+#game #isoPlacementTools #isoPlaceRotate{background:#41566d}
+#game #isoPlacementTools #isoPlaceYes{background:#39863d}
+#game #isoPlacementTools button:disabled{opacity:.42;filter:grayscale(.7)}
+</style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

@@ -9381,7 +9381,7 @@ async function loadVillage(){
    const progress=Math.max(0,Math.min(100,Number(a.training_progress)||0));
    const train=document.createElement('button');train.type='button';train.className='animal-care';
    const title=document.createElement('strong');title.textContent=progress>=100?'🐎 Dressé · monture disponible':'🐎 Entraîner · '+progress+' %';
-   const detail=document.createElement('small');detail.textContent=progress>=100?'Dressage terminé':'+20 % · +20 XP éleveur · 3 🍎 + 2 💧';
+   const detail=document.createElement('small');detail.textContent=progress>=100?'Dressage terminé':'+10 % · +20 XP éleveur · 3 🍎 + 2 💧';
    train.append(title,detail);
    const day=Number(village.world?.day)||1;
    train.disabled=progress>=100||!village.activeBreeder||day-Number(a.created_day)<15||(a.last_training_day!=null&&Number(a.last_training_day)>=day)||Number(r.food)<3||Number(r.water)<2||!a.pen_building_id||Number(a.health)<60||Number(a.hunger)<50||Number(a.thirst)<50;

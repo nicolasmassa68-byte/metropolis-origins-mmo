@@ -3664,6 +3664,27 @@ function isoTerrainLayer(data,seen){
  isoTerrainCache.key=key;isoTerrainCache.canvas=cv;return cv;
 }
 
+const dwarfSpriteCache=new Map();
+function dwarfMapSprite(person){
+ if(!person||village?.race!=='dwarf'||Number(person.age)<16)return null;
+ const job=String(person.job||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const female=person.sex==='F';
+ let pool=female?[17,18]:[13,14,16,19];
+ if(/soldat|guerrier|garde/.test(job))pool=female?[3]:[2,4];
+ else if(/chasseur|traqueur/.test(job))pool=female?[5]:[5];
+ else if(/mineur/.test(job))pool=female?[17,18]:[6,7,8];
+ else if(/forgeron|fondeur/.test(job))pool=female?[17,18]:[9,10,11];
+ else if(/tailleur|batisseur|constructeur/.test(job))pool=female?[17,18]:[12,15];
+ else if(/savant|erudit|runique/.test(job))pool=female?[17,18]:[1,14];
+ else if(/bucheron/.test(job))pool=female?[17,18]:[4,13];
+ else if(/explorateur|colon/.test(job))pool=female?[17,18]:[13,14];
+ else if(/agricult|cueilleur|eleveur/.test(job))pool=female?[17,18]:[16,20];
+ else if(/porteur.*eau/.test(job))pool=female?[17,18]:[19];
+ let hash=0;for(const ch of String(person.id||person.name||''))hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
+ const index=pool[hash%pool.length];
+ if(!dwarfSpriteCache.has(index)){const im=new Image();im.src='./assets/sprites/dwarf/dwarf-'+String(index).padStart(3,'0')+'.webp';dwarfSpriteCache.set(index,im);}
+ const im=dwarfSpriteCache.get(index);return im.complete&&im.naturalWidth?im:null;
+}
 function isoPaint(now){
  if(!isoCanvas||!chunk||!isoCtx||document.hidden||$('game').hidden||now-isoLast<33)return;isoLast=now;
  const rect=isoCanvas.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),w=rect.width,h=rect.height;
@@ -3679,9 +3700,9 @@ function isoPaint(now){
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
  const origin=point(0,0),unit=48;
  c.drawImage(ground,origin.x-32*t,origin.y-t*.5,ground.width*t/unit,ground.height*t/unit);
- const items=[...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.model?.visible).map(n=>({category:'person',x:baseX+n.model.position.x+15.5,y:baseY+n.model.position.z+15.5}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];
+ const items=[...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.model?.visible).map(n=>({category:'person',x:baseX+n.model.position.x+15.5,y:baseY+n.model.position.z+15.5,person:n.person,heading:n.model.rotation.y}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];
  for(const b of items){const p=point(Number(b.x)-baseX,Number(b.y)-baseY),size=t*2.7;if(p.x< -size||p.x>w+size||p.y< -size||p.y>h+size)continue;
- if(b.category==='person'){c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}
+ if(b.category==='person'){const sprite=dwarfMapSprite(b.person);if(sprite){const h=Math.max(15,t*.92),w=h*sprite.naturalWidth/sprite.naturalHeight;c.fillStyle='rgba(20,25,22,.32)';c.beginPath();c.ellipse(p.x,p.y,h*.24,h*.09,0,0,Math.PI*2);c.fill();c.save();c.translate(p.x,p.y);if(Math.sin(Number(b.heading)||0)<-.15)c.scale(-1,1);c.drawImage(sprite,-w/2,-h,w,h);c.restore();continue;}c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}
  const art=isoArt(b.race||player?.race,b.kind);c.fillStyle='#101b1a77';c.beginPath();c.ellipse(p.x,p.y,size*.48,size*.17,0,0,Math.PI*2);c.fill();if(art){const ratio=art.naturalHeight/art.naturalWidth;c.globalAlpha=b.category==='site'?.55:1;c.drawImage(art,p.x-size/2,p.y-size*ratio+size*.12,size,size*ratio);c.globalAlpha=1;}else{c.fillStyle='#8c7c64';c.fillRect(p.x-t*.65,p.y-t*.8,t*1.3,t*.8);c.fillStyle='#403a35';c.beginPath();c.moveTo(p.x-t*.85,p.y-t*.8);c.lineTo(p.x,p.y-t*1.5);c.lineTo(p.x+t*.85,p.y-t*.8);c.fill();c.fillStyle='#ffc56a';c.fillRect(p.x-t*.15,p.y-t*.45,t*.3,t*.27);}c.fillStyle='#e8cc8b';c.font='bold 11px system-ui';c.textAlign='center';c.fillText(b.category==='site'?'🏗':String(b.level||1),p.x,p.y+9);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-size/2,right:p.x+size/2,top:p.y-size*.75,bottom:p.y+size*.12});}
  const selection=pendingBuild||selectedTile;if(selection){const p=point(Number(selection.x)-baseX,Number(selection.y)-baseY);diamond(p.x,p.y,'#efd28b33','#ffe5a0');}
  const hour=((worldMinutesSinceSync()??720)%1440+1440)%1440/60;if(hour<6||hour>19){c.fillStyle='rgba(12,22,55,.24)';c.fillRect(0,0,w,h);}

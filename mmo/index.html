@@ -3858,15 +3858,17 @@ if(isoModeControl){isoModeControl.value=isoEnabled?'1':'0';isoModeControl.onchan
 let isoCanvas=null,isoCtx=null,isoImages=new Map(),isoLast=0,isoHits=[];
 function isoScale(w,h){return Math.max(12,Math.min(150,Math.min(w,h)*.85/camDist));}
 function isoProject(x,y,w,h,t){return {x:w/2+(x-y-anchor.x+anchor.z)*t,y:h/2+(x+y-anchor.x-anchor.z)*t*.5};}
+const golemBuildingArtKinds=new Set(['chief','decor','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work']);
 function isoArt(race,kind){
  if(kind==='rain_collector'){const path='./art/rain-collector.svg';if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;}
  const kinds=['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work','barracks'];
  if(race==='dwarf'){if(![...kinds,'forge','smelter'].includes(kind))return null;}
+ else if(race==='golem'){if(!golemBuildingArtKinds.has(kind))return null;}
  else if(race==='myconid'){if(!kinds.includes(kind))return null;}
  else if(race==='ant'){if(!['barracks','chief','crypt','farm','gather','guard','hut','palisade','port','quarry','reservoir','sawmill','smelter','store','watchtower','work'].includes(kind))return null;}
  else if(race==='mermaid'){if(!['barracks','chief','embassy','farm','forge','guard','healer','hut','market','pen','port','reservoir','sawmill','smelter','store','work'].includes(kind))return null;}
  else return null;
- const path=race==='mermaid'?'./art/mermaid-'+kind+'-map.webp?v=hd2d-mermaid1':race==='ant'?'./art/ant-'+kind+'-map.webp?v=hd2d-ant1':race==='myconid'?'./art/myconid-'+kind+'-map.webp?v=hd2d-myconid2':'./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
+ const path=race==='golem'?'./assets/sprites/golem/golem-'+kind+'.webp':race==='mermaid'?'./art/mermaid-'+kind+'-map.webp?v=hd2d-mermaid1':race==='ant'?'./art/ant-'+kind+'-map.webp?v=hd2d-ant1':race==='myconid'?'./art/myconid-'+kind+'-map.webp?v=hd2d-myconid2':'./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
  if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}
  const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;
 }
@@ -11178,7 +11180,7 @@ async function processConstructionPreviews(){
   if(state.queue.length)processConstructionPreviews();
  }
 }
-function dwarfBuildingArt(kind,race){if(race==='mermaid'&&kind!=='rain_collector'){const available=['barracks','chief','crypt','farm','forge','gather','guard','hut','palisade','port','quarry','reservoir','sawmill','store','watchtower','work'];const alternatives={fire:'forge',pen:'pen-map',smelter:'smelter-map',rabbit_trap:'gather',embassy:'embassy-map',healer:'healer-map',market:'market-map'};const art=available.includes(kind)?kind:alternatives[kind];if(art)return './art/mermaid-'+art+'.webp?v=build1';}if(kind==='rain_collector')return './art/rain-collector.svg';if(race==='ant'&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill smelter store work'.split(' ').includes(kind))return './art/ant-'+kind+'.webp?v=1';if(['human','elf'].includes(race)&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port fire reservoir gather rabbit_trap'.split(' ').includes(kind))return './art/'+race+'-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
+function dwarfBuildingArt(kind,race){if(race==='golem'&&golemBuildingArtKinds.has(kind))return './art/golem-cards/golem-'+kind+'.webp';if(race==='mermaid'&&kind!=='rain_collector'){const available=['barracks','chief','crypt','farm','forge','gather','guard','hut','palisade','port','quarry','reservoir','sawmill','store','watchtower','work'];const alternatives={fire:'forge',pen:'pen-map',smelter:'smelter-map',rabbit_trap:'gather',embassy:'embassy-map',healer:'healer-map',market:'market-map'};const art=available.includes(kind)?kind:alternatives[kind];if(art)return './art/mermaid-'+art+'.webp?v=build1';}if(kind==='rain_collector')return './art/rain-collector.svg';if(race==='ant'&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill smelter store work'.split(' ').includes(kind))return './art/ant-'+kind+'.webp?v=1';if(['human','elf'].includes(race)&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port fire reservoir gather rabbit_trap'.split(' ').includes(kind))return './art/'+race+'-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
 function showRealBuildingImage(img,kind,race){
  img.onload=null;img.onerror=null;
  img.removeAttribute('src');img.dataset.realModel='false';img.alt='Chargement du modèle 3D…';

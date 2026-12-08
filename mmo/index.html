@@ -3860,8 +3860,11 @@ function isoScale(w,h){return Math.max(12,Math.min(150,Math.min(w,h)*.85/camDist
 function isoProject(x,y,w,h,t){return {x:w/2+(x-y-anchor.x+anchor.z)*t,y:h/2+(x+y-anchor.x-anchor.z)*t*.5};}
 function isoArt(race,kind){
  if(kind==='rain_collector'){const path='./art/rain-collector.svg';if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;}
- if(race!=='dwarf'||!['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work','forge','barracks','smelter'].includes(kind))return null;
- const path='./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
+ const kinds=['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work','barracks'];
+ if(race==='dwarf'){if(![...kinds,'forge','smelter'].includes(kind))return null;}
+ else if(race==='myconid'){if(!kinds.includes(kind))return null;}
+ else return null;
+ const path=race==='myconid'?'./art/myconid-'+kind+'.webp?v=hd2d-myconid1':'./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
  if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}
  const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;
 }

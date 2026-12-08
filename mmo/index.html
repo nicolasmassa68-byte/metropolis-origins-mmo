@@ -7671,9 +7671,38 @@ const wmAtlas=new Image();
 // on récupère donc l'atlas par fetch (CORS autorisé) puis on l'affiche depuis une URL locale.
 function wmLoadAtlas(){if(wmAtlas.dataset.loading||wmAtlas.naturalWidth)return;wmAtlas.dataset.loading='1';fetch(api+'/api/world-atlas.svg').then(r=>r.ok?r.blob():Promise.reject(Error('atlas'))).then(b=>{wmAtlas.src=URL.createObjectURL(b);}).catch(()=>{delete wmAtlas.dataset.loading;});}
 let wmTerrainLayer=null;
-wmAtlas.addEventListener('load',wmDraw);
+// V68 : atlas recoloré (palette peinte), grain et relief simulé, agrandi en douceur ; calculé une fois.
+let wmPaintedCache=null;
+const wmPalette={'#294b67':[34,86,118],'#78965a':[128,163,90],'#a5a064':[184,170,101],'#426940':[62,110,60],'#43605a':[58,95,80],'#365a3e':[46,104,60],'#71845b':[124,143,85],'#78648b':[124,98,162],'#89847b':[142,132,118],'#777d79':[124,128,118],'#c4ced0':[226,232,236],'#aebfba':[198,210,202],'#c3a36a':[214,182,115],'#637d63':[94,126,94]};
+function wmPaintedAtlas(){
+ if(wmPaintedCache)return wmPaintedCache;if(!wmAtlas.naturalWidth)return null;
+ const N=256,src=document.createElement('canvas');src.width=src.height=N;const sg=src.getContext('2d');sg.imageSmoothingEnabled=false;sg.drawImage(wmAtlas,0,0,N,N);
+ let img;try{img=sg.getImageData(0,0,N,N);}catch(e){return null}
+ const d=img.data,hex=(r,g,b)=>'#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''),water=new Uint8Array(N*N);
+ for(let i=0;i<N*N;i++){const k=hex(d[i*4],d[i*4+1],d[i*4+2]);if(k==='#294b67')water[i]=1;const c=wmPalette[k];if(c){d[i*4]=c[0];d[i*4+1]=c[1];d[i*4+2]=c[2];}}
+ // Eau : plus claire près des côtes, plus profonde au large.
+ const dist=new Float32Array(N*N).fill(99);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;if(!water[i])continue;let m=99;for(let r=1;r<=6&&m===99;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=N||yy>=N)continue;if(!water[yy*N+xx]){m=Math.min(m,Math.hypot(dx,dy));}}dist[i]=m;}
+ for(let i=0;i<N*N;i++){const x=i%N,y=(i/N)|0,h=Math.sin(x*.37+y*.11)*Math.cos(y*.29-x*.07),grain=(((x*73856093)^(y*19349663))>>>0)%9-4;
+  if(water[i]){const t=Math.min(1,dist[i]/6);d[i*4]=Math.round(52-28*t+grain);d[i*4+1]=Math.round(118-44*t+grain);d[i*4+2]=Math.round(146-36*t+grain);}
+  else{const sh=h*9+grain;d[i*4]=Math.max(0,Math.min(255,d[i*4]+sh));d[i*4+1]=Math.max(0,Math.min(255,d[i*4+1]+sh));d[i*4+2]=Math.max(0,Math.min(255,d[i*4+2]+sh));}}
+ sg.putImageData(img,0,0);
+ const out=document.createElement('canvas');out.width=out.height=1024;const og=out.getContext('2d');og.imageSmoothingEnabled=true;og.imageSmoothingQuality='high';og.drawImage(src,0,0,1024,1024);
+ // Ombrage doux du côté sud-est pour donner du relief.
+ og.globalCompositeOperation='multiply';og.globalAlpha=.18;og.drawImage(src,3,3,1024,1024);og.globalAlpha=1;og.globalCompositeOperation='source-over';
+ return wmPaintedCache=out;
+}
+// Masque des parcelles explorées (1 pixel = 1 parcelle) : agrandi avec lissage, il donne des bords doux.
+let wmMaskCache=null,wmMaskKey='';
+function wmExploredMask(){
+ const M=mapSize(),key=M+':'+(worldMapView.explored?.length||0);if(wmMaskCache&&wmMaskKey===key)return wmMaskCache;
+ const cv=wmMaskCache||document.createElement('canvas');cv.width=cv.height=M;const g=cv.getContext('2d'),img=g.createImageData(M,M);
+ for(const bucket of wmBuckets.values())for(const p of bucket){const i=(p.y*M+p.x)*4;img.data[i+3]=255;}
+ g.putImageData(img,0,0);wmMaskKey=key;return wmMaskCache=cv;
+}
+wmAtlas.addEventListener('load',()=>{wmPaintedCache=null;wmDraw();});
 function wmIndex(points){
- wmBuckets.clear();
+ wmBuckets.clear();wmMaskKey='';
  for(const p of points){const x=Number(p.x),y=Number(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=mapSize()||y>=mapSize())continue;
  const key=(Math.floor(y/32)*64+Math.floor(x/32));if(!wmBuckets.has(key))wmBuckets.set(key,[]);wmBuckets.get(key).push({x,y});}
 }
@@ -7716,30 +7745,23 @@ function wmPaint(){
  const bg=ctx.createRadialGradient(n/2,n/2,n*.1,n/2,n/2,n*.75);bg.addColorStop(0,'#1d3440');bg.addColorStop(1,'#0c161c');
  ctx.fillStyle=bg;ctx.fillRect(0,0,n,n);
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- // Terres inconnues : atlas très estompé et désaturé (on devine le relief sans tout révéler)
- if(wmAtlas.naturalWidth){ctx.save();ctx.globalAlpha=.3;try{ctx.filter='grayscale(.75) brightness(.7) blur(1px)';}catch(e){}ctx.drawImage(wmAtlas,X(0),Y(0),M*s,M*s);ctx.restore();}
- // Couche explorée (pleine couleur, bords adoucis par une ombre portée)
- const minBX=Math.max(0,Math.floor((left-1)/32)),maxBX=Math.min(M/32-1,Math.floor((left+view)/32));
- const minBY=Math.max(0,Math.floor((top-1)/32)),maxBY=Math.min(M/32-1,Math.floor((top+view)/32));
+ // V68 : carte peinte. Atlas recoloré et lissé, zone explorée aux bords doux, inconnu plongé dans la brume.
+ const painted=wmPaintedAtlas(),mask=wmExploredMask(),W=M*s;
+ if(painted){ctx.save();ctx.globalAlpha=.16;try{ctx.filter='grayscale(1) brightness(.55) blur(2px)';}catch(e){}ctx.drawImage(painted,X(0),Y(0),W,W);ctx.restore();}
  wmTerrainLayer??=document.createElement('canvas');
  if(wmTerrainLayer.width!==n||wmTerrainLayer.height!==n){wmTerrainLayer.width=n;wmTerrainLayer.height=n;}
  const layer=wmTerrainLayer.getContext('2d');
- layer.setTransform(1,0,0,1,0,0);layer.clearRect(0,0,n,n);layer.fillStyle='#82ad70';
- layer.beginPath();
- for(let by=minBY;by<=maxBY;by++)for(let bx=minBX;bx<=maxBX;bx++){
-  const bucket=wmBuckets.get(by*64+bx);if(!bucket)continue;
-  for(const p of bucket){const x=X(p.x),y=Y(p.y);if(x>=-s&&y>=-s&&x<n&&y<n)layer.rect(Math.floor(x)-.5,Math.floor(y)-.5,Math.ceil(s)+1,Math.ceil(s)+1);}
- }
- layer.fill();
- if(wmAtlas.naturalWidth){layer.imageSmoothingEnabled=true;layer.imageSmoothingQuality='high';layer.globalCompositeOperation='source-in';layer.drawImage(wmAtlas,X(0),Y(0),M*s,M*s);layer.globalCompositeOperation='source-over';}
- ctx.save();ctx.shadowColor='#000b';ctx.shadowBlur=Math.max(6,Math.min(18,s*1.2));ctx.drawImage(wmTerrainLayer,0,0);ctx.restore();
+ layer.setTransform(1,0,0,1,0,0);layer.globalCompositeOperation='source-over';layer.clearRect(0,0,n,n);layer.imageSmoothingEnabled=true;layer.imageSmoothingQuality='high';
+ if(painted)layer.drawImage(painted,X(0),Y(0),W,W);else{layer.fillStyle='#7fa35a';layer.fillRect(0,0,n,n);}
+ layer.globalCompositeOperation='destination-in';layer.drawImage(mask,X(0),Y(0),W,W);layer.globalCompositeOperation='source-over';
+ ctx.save();ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=Math.max(10,Math.min(26,s*2));ctx.drawImage(wmTerrainLayer,0,0);ctx.restore();
  ctx.drawImage(wmTerrainLayer,0,0);
  // Relief léger : lumière douce en haut à gauche
  const light=ctx.createLinearGradient(0,0,n,n);light.addColorStop(0,'#ffffff14');light.addColorStop(.5,'#0000');light.addColorStop(1,'#00000030');
  ctx.fillStyle=light;ctx.fillRect(0,0,n,n);
  // Grille discrète + repères
  const step=worldMapView.zoom>=32?16:worldMapView.zoom>=16?32:worldMapView.zoom>=8?64:worldMapView.zoom>=4?128:256;
- ctx.lineWidth=1;ctx.strokeStyle='#e8f3ff1c';ctx.font='600 18px system-ui';ctx.textBaseline='alphabetic';
+ ctx.lineWidth=1;ctx.strokeStyle='#e8f3ff0d';ctx.font='600 18px system-ui';ctx.textBaseline='alphabetic';
  for(let x=Math.ceil(left/step)*step;x<=Math.min(M,left+view);x+=step){const q=Math.round(X(x))+.5;ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillStyle='#0a1418a0';ctx.fillRect(q+2,6,ctx.measureText(String(x)).width+10,24);ctx.fillStyle='#cfe3d8';ctx.fillText(String(x),q+7,24);}
  for(let y=Math.ceil(top/step)*step;y<=Math.min(M,top+view);y+=step){const q=Math.round(Y(y))+.5;ctx.beginPath();ctx.moveTo(0,q);ctx.lineTo(n,q);ctx.stroke();ctx.fillStyle='#0a1418a0';ctx.fillRect(4,q+2,ctx.measureText(String(y)).width+10,24);ctx.fillStyle='#cfe3d8';ctx.fillText(String(y),9,q+20);}
  ctx.save();ctx.setLineDash([10,6]);ctx.strokeStyle='#9bd6ef';ctx.lineWidth=2;ctx.strokeRect(X(focus.cx*32),Y(focus.cy*32),32*s,32*s);ctx.restore();

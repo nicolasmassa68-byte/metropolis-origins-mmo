@@ -119,3 +119,11 @@
 #game#game#game#game>.bottom>.panel.active{border-radius:22px 22px 0 0!important;border-bottom:0!important;padding-bottom:calc(84px + env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 92px - env(safe-area-inset-top))!important;overflow-y:auto!important}
 }
 body:has(#game.sheet-open) #moTutorialLaunch,body:has(#game .bottom>.panel.active) #moTutorialLaunch{opacity:0!important;pointer-events:none!important}
+
+/* Ordinateur : panneau latéral à droite, sans masquer les boutons de la carte. */
+@media (min-width:700px){
+#game#game#game#game>.bottom:has(>.panel.active){position:absolute!important;left:auto!important;right:66px!important;top:96px!important;bottom:92px!important;width:min(560px,44vw)!important;max-width:calc(100vw - 100px)!important;height:auto!important;max-height:none!important;transform:none!important;overflow:visible!important}
+#game#game#game#game>.bottom:has(>#construction.active){width:min(720px,56vw)!important}
+#game#game#game#game>.bottom>.panel.active{height:100%!important;max-height:100%!important;overflow-y:auto!important;padding:16px 18px!important}
+#game#game#game#game .viewport .hud .actions{right:12px!important;top:12px!important;gap:8px!important;width:44px!important;max-width:44px!important;display:flex!important;flex-direction:column!important}
+}

@@ -1448,6 +1448,62 @@ app.get('/api/admin/audit',adminAuth,async(req,res)=>{
  res.json({entries:rows.rows});
 });
 // Mutations administrateur V58 : transactions, rôle, limites et journal obligatoires.
+// Administrative relocation: preview and commit use the same validated plan.
+app.post('/api/admin/tribes/:id/relocate',adminAuth,throttle('admin-relocate',15,60000),async(req,res)=>{
+ if(!validAdminId(req.params.id)||!validateCoord(req.body?.x,req.body?.y))return res.status(400).json({error:'Coordonnées ou tribu invalides'});
+ const id=Number(req.params.id),tx=req.body.x,ty=req.body.y,preview=req.body.preview!==false;
+ const c=await pool.connect();
+ const reject=message=>{throw Object.assign(Error(message),{status:409})};
+ try{
+  await c.query('BEGIN');
+  await c.query('SELECT pg_advisory_xact_lock(894011)');
+  await c.query('SELECT pg_advisory_xact_lock(511303)');
+  const p=(await c.query('SELECT id,name,race,x,y FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!p)reject('Tribu introuvable');
+  if((await c.query('SELECT 1 FROM origins_secondary_cities WHERE player_id=$1 LIMIT 1',[id])).rowCount)reject('Déménagement indisponible pour les tribus possédant une colonie');
+  const buildings=(await c.query('SELECT id,kind,x,y,rotation FROM origins_buildings WHERE player_id=$1 FOR UPDATE',[id])).rows;
+  const sites=(await c.query('SELECT id,kind,x,y,rotation FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL FOR UPDATE',[id])).rows;
+  const active=(await c.query(`SELECT EXISTS(SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL) OR EXISTS(SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL) OR EXISTS(SELECT 1 FROM origins_scout_missions WHERE (player_id=$1 OR target_player_id=$1) AND completed_at IS NULL) OR EXISTS(SELECT 1 FROM origins_caravans WHERE (sender_id=$1 OR target_id=$1) AND status<>'completed') OR EXISTS(SELECT 1 FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL) AS busy`,[id])).rows[0].busy;
+  if(active)reject('Attends le retour des expéditions, récoltes, caravanes et missions avant de déménager');
+  const others=(await c.query('SELECT id,x,y FROM origins_players WHERE id<>$1 UNION ALL SELECT player_id AS id,x,y FROM origins_secondary_cities',[id])).rows;
+  const occupied=(await c.query(`SELECT b.x,b.y,b.kind,b.rotation,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.player_id<>$1
+   UNION ALL SELECT b.x,b.y,b.kind,b.rotation,p.race FROM origins_construction_sites b JOIN origins_players p ON p.id=b.player_id WHERE b.player_id<>$1 AND b.completed_at IS NULL`,[id])).rows;
+  const territories=(await c.query('SELECT sx,sy,owner_id FROM origins_territories WHERE owner_id<>$1',[id])).rows;
+  const factions=(await c.query('SELECT x,y FROM origins_factions WHERE strength>0')).rows;
+  const candidates=[];
+  const radius=req.body.nearby===true?35:0;
+  for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+   const x=tx+dx,y=ty+dy;
+   if(Math.hypot(dx,dy)>radius||!validateCoord(x,y)||!raceTerrainAllowed(p.race,x,y))continue;
+   if(others.some(q=>Math.hypot(q.x-x,q.y-y)<15)||factions.some(q=>Math.hypot(q.x-x,q.y-y)<5))continue;
+   if(!aquaticRace(p.race)&&!hasNearbyFreshWater(x,y))continue;
+   if(!starterResourcesAvailable(p.race,x,y))continue;
+   const shiftX=x-p.x,shiftY=y-p.y;
+   const moved=[...buildings,...sites].map(b=>({...b,race:p.race,x:b.x+shiftX,y:b.y+shiftY}));
+   if(moved.some(b=>!validateCoord(b.x,b.y)||!raceTerrainAllowed(p.race,b.x,b.y)||occupied.some(q=>Math.abs(q.x-b.x)<12&&Math.abs(q.y-b.y)<12&&buildingsOverlap(b,q))||territories.some(q=>q.sx===Math.floor(b.x/8)&&q.sy===Math.floor(b.y/8))))continue;
+   if(territories.some(q=>q.sx===Math.floor(x/8)&&q.sy===Math.floor(y/8)))continue;
+   candidates.push({x,y,distance:Math.hypot(dx,dy),preferred:preferredRaceBiome(p.race,x,y)});
+  }
+  candidates.sort((a,b)=>a.distance-b.distance||Number(b.preferred)-Number(a.preferred));
+  const dest=candidates[0];if(!dest)reject('Aucun terrain libre et viable trouvé : essaie d’autres coordonnées');
+  const dx=dest.x-p.x,dy=dest.y-p.y;
+  const plan={name:p.name,from:{x:p.x,y:p.y},to:{x:dest.x,y:dest.y},buildings:buildings.length,sites:sites.length};
+  if(preview){await c.query('ROLLBACK');return res.json({ok:true,preview:true,...plan});}
+  if(req.body.nearby===true)reject('Confirme les coordonnées exactes proposées par l’aperçu');
+  if(dx||dy){
+   await c.query('UPDATE origins_buildings SET x=x+$2,y=y+$3 WHERE player_id=$1',[id,dx,dy]);
+   await c.query('UPDATE origins_construction_sites SET x=x+$2,y=y+$3 WHERE player_id=$1 AND completed_at IS NULL',[id,dx,dy]);
+   await c.query('UPDATE origins_players SET x=$2,y=$3 WHERE id=$1',[id,dest.x,dest.y]);
+   const reveal=new Map();
+   for(const b of [{x:p.x,y:p.y},...buildings,...sites])for(let ay=-5;ay<=5;ay++)for(let ax=-5;ax<=5;ax++){
+    const x=b.x+dx+ax,y=b.y+dy+ay;if(ax*ax+ay*ay<=25&&validateCoord(x,y))reveal.set(x+','+y,[x,y]);
+   }
+   for(const [x,y] of reveal.values())await c.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,x,y]);
+   await appendAdminAudit(c,req.account.id,id,'village_relocation',plan);
+  }
+  await c.query('COMMIT');res.json({ok:true,...plan});
+ }catch(e){await c.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Déménagement impossible : aucune modification enregistrée'});}finally{c.release();}
+});
 app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',35,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id))return res.status(400).json({error:'Tribu invalide'});
  const id=Number(req.params.id),kind=req.body?.resource,mode=req.body?.mode,amount=req.body?.amount;

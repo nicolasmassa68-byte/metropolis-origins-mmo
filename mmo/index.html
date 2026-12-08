@@ -8058,6 +8058,7 @@ function renderEquipment(){
  for(const i of equipmentOffers){const p=block(market);add(p,'strong',(catalog[i.kind]?.name||i.kind)+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
 }
 
+const expandedResearchCards=new Set();
 function renderWorkshopPanel(){
  const panel=$('workshopPanel');
  if(!panel||!village)return;
@@ -8083,6 +8084,7 @@ function renderWorkshopPanel(){
  const active=workshop.active,hasBuilding=equipment?Boolean(workshop.hasAtelier):Boolean(workshop.hasChief??village.buildings?.chief);
  const currentKnowledge=Number(village.resources?.knowledge||0);
  const total=list.length;
+ const facilityLevel=Number(equipment?workshop.atelierLevel:workshop.chiefLevel)||Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind===(equipment?'work':'chief')).map(b=>Number(b.level)||1));
  const workers=(village.people||[]).filter(p=>
   ['savant','érudit des flammes','sculpteur runique'].includes(p.job)&&Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day);
  const busyIds=new Set([
@@ -8095,22 +8097,23 @@ function renderWorkshopPanel(){
  const free=workers.filter(p=>!busyIds.has(String(p.id)));
  const summaryTitle=document.createElement('strong');
  summaryTitle.textContent=(hasBuilding?(equipment?'⚒️ Atelier opérationnel':'🏛️ Centre opérationnel'):(equipment?'🔒 Atelier non construit':'🔒 Centre non construit'))+
-  ' · '+list.filter(t=>completed.has(t.id)).length+'/'+total+' technologies découvertes';
+  ' · '+list.filter(t=>completed.has(t.id)).length+'/'+total+' découvertes';
  const description=document.createElement('p');
  description.textContent=hasBuilding?
-  '📚 '+currentKnowledge+' savoir en réserve · 👨‍🔬 '+free.length+' savant(s) disponible(s) · Une seule recherche à la fois. Les bonus sont permanents.':
+  '📚 '+currentKnowledge+' savoir · 👨‍🔬 '+free.length+' savant(s) libre(s) · Niveau '+facilityLevel:
   (equipment?'Construis puis termine un Atelier.':'Le bâtiment principal est requis.')+' Il faut aussi au moins un savant adulte formé et libre.';
- summary.append(summaryTitle,description);
+ summary.append(summaryTitle,description);const overviewDetails=document.createElement('details');overviewDetails.className='research-overview-details';const overviewLabel=document.createElement('summary');overviewLabel.textContent='Progression de la civilisation';overviewDetails.append(overviewLabel);
  const traditions=list.filter(t=>t.race);
- if(traditions.length){const line=document.createElement('p');line.className='workshop-era';line.textContent='🏛️ Traditions de ton peuple : '+traditions.filter(t=>completed.has(t.id)).length+'/'+traditions.length+' · '+[...new Set(traditions.map(t=>t.branch))].join(' · ');summary.append(line);}
+ if(traditions.length){const line=document.createElement('p');line.className='workshop-era';line.textContent='🏛️ Traditions de ton peuple : '+traditions.filter(t=>completed.has(t.id)).length+'/'+traditions.length+' · '+[...new Set(traditions.map(t=>t.branch))].join(' · ');overviewDetails.append(line);}
  const progress=workshop.progression;
  if(progress&&!equipment){
   const era=document.createElement('p');era.className='workshop-era';
   const missing=(progress.next?.missing||[]).map(id=>list.find(t=>t.id===id)?.name||id);
   era.textContent='🏛️ Époque actuelle : '+progress.current.icon+' '+progress.current.name+(progress.next?' · Prochaine : '+progress.next.name+' ('+(progress.next.requires.length-missing.length)+'/'+progress.next.requires.length+' recherches)':' · Dernière époque disponible atteinte');
-  summary.append(era);
-  if(missing.length){const next=document.createElement('p');next.className='workshop-next-era';next.textContent='🔒 Pour progresser : '+missing.join(' · ');summary.append(next)}
+  overviewDetails.append(era);
+  if(missing.length){const next=document.createElement('p');next.className='workshop-next-era';next.textContent='🔒 Pour progresser : '+missing.join(' · ');overviewDetails.append(next)}
  }
+ if(overviewDetails.children.length>1)summary.append(overviewDetails);
  if(active){
   const tech=allTechs.find(t=>t.id===active.tech_id);
   const title=document.createElement('strong');title.textContent='🔬 Recherche en cours : '+(tech?.name||active.tech_id);
@@ -8127,16 +8130,9 @@ function renderWorkshopPanel(){
  }else{
   activeBlock.hidden=true;workshopRefreshFor=null;
  }
- const categories=['Toutes',...new Set(list.filter(t=>t.race).map(t=>t.category)),...new Set(list.filter(t=>!t.race).map(t=>t.category))];
+ const categories=['Toutes','Traditions du peuple',...new Set(list.filter(t=>!t.race).map(t=>t.category))];
  if(!categories.includes(workshopCategory))workshopCategory='Toutes';
- for(const category of categories){
-  const button=document.createElement('button');button.type='button';
-  button.className='workshop-tab'+(workshopCategory===category?' selected':'');
-  button.textContent=category==='Toutes'?'🌳 Toutes':category;
-  button.setAttribute('aria-pressed',String(workshopCategory===category));
-  button.onclick=()=>{workshopCategory=category;renderWorkshopPanel()};
-  tabs.append(button);
- }
+ const categorySelect=document.createElement('select');categorySelect.setAttribute('aria-label','Catégorie de recherche');for(const category of categories){const opt=document.createElement('option');opt.value=category;opt.textContent=category==='Toutes'?'Toutes les catégories':category;categorySelect.append(opt);}categorySelect.value=workshopCategory;categorySelect.onchange=()=>{workshopCategory=categorySelect.value;renderWorkshopPanel()};tabs.append(categorySelect);
  const search=$('workshopSearch');
  if(search&&search.value!==workshopSearch)search.value=workshopSearch;
  if(search&&!search.dataset.bound){
@@ -8154,8 +8150,8 @@ function renderWorkshopPanel(){
   });
  }
  const techState=t=>completed.has(t.id)?'Maîtrisées':active?.tech_id===t.id?'En cours':
-  hasBuilding&&!active&&free.length>0&&(t.requires||[]).every(id=>completed.has(id))&&
-  Object.entries(t.cost||{}).every(([key,n])=>Number(village.resources?.[key]||0)>=Number(n||0))?'Disponibles':'Verrouillées';
+  hasBuilding&&facilityLevel>=Number(t.requiredBuildingLevel||t.tier||1)&&!active&&free.length>0&&(t.requires||[]).every(id=>completed.has(id))&&
+  Object.entries(t.cost||{}).every(([key,n])=>Number(village.resources?.[key]??village.equipment?.materials?.find(m=>m.kind===key)?.quantity??0)>=Number(n||0))?'Disponibles':'Verrouillées';
  for(const [label,icon] of [['Toutes','🌳'],['Disponibles','✨'],['En cours','⏳'],['Maîtrisées','✅'],['Verrouillées','🔒']]){
   const button=document.createElement('button');button.type='button';
   button.textContent=icon+' '+label+' ('+(label==='Toutes'?list.length:list.filter(t=>techState(t)===label).length)+')';
@@ -8165,19 +8161,19 @@ function renderWorkshopPanel(){
   statusFilters.append(button);
  }
  const tiers=[1,2,3,4,5],tierNames={1:'Fondations',2:'Premiers savoir-faire',3:'Techniques spécialisées',4:'Organisation avancée',5:'Maîtrise de la civilisation'};
- const allLevels=document.createElement('button');allLevels.type='button';allLevels.className='workshop-state'+(workshopTier===null?' selected':'');allLevels.textContent='Tous les niveaux';allLevels.style.gridColumn='1 / -1';allLevels.setAttribute('aria-pressed',String(workshopTier===null));allLevels.onclick=()=>{workshopTier=null;renderWorkshopPanel()};roadmap.append(allLevels);
+ const allLevels=document.createElement('button');allLevels.type='button';allLevels.className='workshop-state'+(workshopTier===null?' selected':'');allLevels.textContent='Tous';allLevels.setAttribute('aria-pressed',String(workshopTier===null));allLevels.onclick=()=>{workshopTier=null;renderWorkshopPanel()};roadmap.append(allLevels);
  for(const tier of tiers){
   const count=list.filter(t=>t.tier===tier&&completed.has(t.id)).length;
   const total=list.filter(t=>t.tier===tier).length;
   if(!total)continue;
   const pill=document.createElement('button');pill.type='button';pill.className='workshop-milestone'+(count===total?' complete':'');pill.style.textAlign='left';pill.style.cursor='pointer';pill.setAttribute('aria-pressed',String(workshopTier===tier));if(workshopTier===tier){pill.style.outline='2px solid #e8c879';pill.style.outlineOffset='-2px';pill.style.backgroundColor='#365846';}pill.onclick=()=>{workshopTier=workshopTier===tier?null:tier;renderWorkshopPanel()};
-  const label=document.createElement('strong');label.textContent='Niveau '+tier;
-  const desc=document.createElement('small');desc.textContent=tierNames[tier]+' · '+count+'/'+total;
+  const label=document.createElement('strong');label.textContent='Niv. '+tier;
+  const desc=document.createElement('small');desc.textContent=count+'/'+total;
   const bar=document.createElement('span');bar.className='workshop-milestone-bar';
   const fill=document.createElement('i');fill.style.width=(100*count/total)+'%';bar.append(fill);
   pill.append(label,desc,bar);roadmap.append(pill);
  }
- const visible=list.filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||t.category===workshopCategory)&&
+ const visible=list.filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||(workshopCategory==='Traditions du peuple'?Boolean(t.race):t.category===workshopCategory))&&
   (workshopStatus==='Toutes'||techState(t)===workshopStatus));
  visible.sort((a,b)=>a.tier-b.tier||Number(Boolean(b.race))-Number(Boolean(a.race))||(a.branch||'').localeCompare(b.branch||'','fr')||a.name.localeCompare(b.name,'fr'));
  const tierGroups=new Map();
@@ -8196,7 +8192,7 @@ function renderWorkshopPanel(){
   const requirements=(tech.requires||[]).filter(id=>!completed.has(id));
   const missingResources=Object.entries(tech.cost||{}).filter(([key,n])=>
    Number(village.resources?.[key]??village.equipment?.materials?.find(m=>m.kind===key)?.quantity??0)<Number(n||0));
-  const facilityLevel=Number(equipment?workshop.atelierLevel:workshop.chiefLevel)||Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind===(equipment?'work':'chief')).map(b=>Number(b.level)||1));
+
   const requiredLevel=Number(tech.requiredBuildingLevel||tech.tier||1),levelOK=facilityLevel>=requiredLevel;
   const ready=hasBuilding&&levelOK&&free.length>0&&!active&&!learned&&!requirements.length&&!missingResources.length;
   const card=document.createElement('article');
@@ -8218,11 +8214,12 @@ function renderWorkshopPanel(){
   card.dataset.search=[tech.name,tech.description,tech.effect,tech.category,tech.branch,tech.id,...(tech.requires||[]).map(id=>list.find(t=>t.id===id)?.name||id)].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const top=document.createElement('div');top.className='workshop-tech-head';
   const title=document.createElement('strong');title.textContent=tech.icon+' '+tech.name;
-  const tier=document.createElement('small');tier.textContent='Niveau '+tech.tier;
+  const tier=document.createElement('small');tier.textContent=learned?'✓ Acquise':isActive?'En cours':ready?'Disponible':'Verrouillée';
   top.append(title,tier);card.append(top);
+  const more=document.createElement('details');more.className='research-card-details';more.open=expandedResearchCards.has(tech.id);const moreLabel=document.createElement('summary');moreLabel.textContent='Détails et prérequis';more.append(moreLabel);more.ontoggle=()=>{if(more.open)expandedResearchCards.add(tech.id);else expandedResearchCards.delete(tech.id);};
   const category=document.createElement('small');category.className='workshop-tech-category';
-  category.textContent=tech.race?'🔒 Exclusivité du peuple · '+tech.branch:tech.category;card.append(category);
-  const detail=document.createElement('p');detail.textContent=tech.description;card.append(detail);
+  category.textContent=tech.race?'🔒 Exclusivité du peuple · '+tech.branch:tech.category;more.append(category);
+  const detail=document.createElement('p');detail.textContent=tech.description;more.append(detail);
   const effect=document.createElement('p');effect.className='workshop-tech-effect';
   effect.textContent='✨ '+tech.effect;card.append(effect);
   const unlocks=tech.unlocks||{};
@@ -8235,10 +8232,10 @@ function renderWorkshopPanel(){
     buildingLabels.length?'🏗️ '+buildingLabels.join(', '):'',
     jobLabels.length?'👥 '+jobLabels.join(', '):'',
     eraLabels.length?'🏛️ Progression vers '+eraLabels.join(', '):''
-   ].filter(Boolean).join(' · ');card.append(unlock);
+   ].filter(Boolean).join(' · ');more.append(unlock);
   }
   const price=document.createElement('div');price.className='workshop-tech-price';
-  price.textContent='🏛️ Bâtiment niv. '+requiredLevel+' · '+workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min avant bonus des savants';card.append(price);
+  price.textContent=workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min';card.append(price);const buildingRequirement=document.createElement('p');buildingRequirement.textContent='Bâtiment niveau '+requiredLevel+' requis · durée avant bonus des savants';more.append(buildingRequirement);
   const prerequisites=document.createElement('div');prerequisites.className='workshop-tech-requirements';
   if((tech.requires||[]).length){
    prerequisites.textContent='Prérequis : '+tech.requires.map(id=>{
@@ -8246,7 +8243,7 @@ function renderWorkshopPanel(){
     return (completed.has(id)?'✅ ':'🔒 ')+(required?.name||id);
    }).join(' · ');
   }else prerequisites.textContent='📖 Recherche de départ';
-  card.append(prerequisites);
+  more.append(prerequisites);
   if((tech.requires||[]).length){
    const links=document.createElement('div');links.className='workshop-dependencies';
    for(const id of tech.requires){
@@ -8261,7 +8258,7 @@ function renderWorkshopPanel(){
     };
     links.append(link);
    }
-   card.append(links);
+   more.append(links);
   }
   const button=document.createElement('button');button.type='button';button.className='workshop-start';
   const state=learned?'✅ Recherche maîtrisée':isActive?'🔬 En cours':active?'⏳ Recherche en cours':
@@ -8282,7 +8279,7 @@ function renderWorkshopPanel(){
    }catch(e){status('⚠️ '+e.message);renderWorkshopPanel()}
    finally{workshopBusy=false}
   };
-  card.append(button);tierGroups.get(tech.tier).append(card);
+  card.append(button,more);tierGroups.get(tech.tier).append(card);
  }
  if(workshopSearch.trim()){
   const term=workshopSearch.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -10975,6 +10972,35 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game #isoPlacementTools #isoPlaceRotate{background:#41566d}
 #game #isoPlacementTools #isoPlaceYes{background:#39863d}
 #game #isoPlacementTools button:disabled{opacity:.42;filter:grayscale(.7)}
+</style><style id="research-simple-v1">
+#game #workshopPanel #workshopSummary{padding:10px!important;margin:6px 0!important}
+#game #workshopPanel #workshopSummary p{margin:4px 0!important;font-size:12px!important}
+#game #workshopPanel .research-overview-details{font-size:12px;margin-top:6px}
+#game #workshopPanel .workshop-section-heading{display:none!important}
+#game #workshopPanel #workshopTabs:not([hidden]){display:block!important;margin:7px 0!important}
+#game #workshopPanel #workshopTabs select{width:100%;min-height:40px}
+#game #workshopPanel .workshop-tools{padding:0!important;margin:6px 0!important}
+#game #workshopPanel .workshop-tools>label{display:none}
+#game #workshopPanel #workshopStatusFilters{display:flex!important;overflow-x:auto;gap:5px;flex-wrap:nowrap!important;padding:5px 0}
+#game #workshopPanel #workshopStatusFilters button{white-space:nowrap;flex-shrink:0;font-size:11px!important;min-height:36px!important;padding:6px 9px!important}
+#game #workshopPanel #workshopRoadmap:not([hidden]){display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:4px!important;margin:8px 0!important}
+#game #workshopPanel #workshopRoadmap button{min-width:0!important;padding:6px 2px!important;min-height:42px!important;text-align:center!important;font-size:11px!important}
+#game #workshopPanel #workshopRoadmap button strong,#game #workshopPanel #workshopRoadmap button small{font-size:11px!important;display:block}
+#game #workshopPanel .workshop-tier-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px!important}
+#game #workshopPanel .workshop-tech:not([hidden]){display:flex!important;flex-direction:column;gap:5px!important;padding:9px!important;min-width:0}
+#game #workshopPanel .workshop-tech>img{aspect-ratio:16/7!important;margin-bottom:1px!important}
+#game #workshopPanel .workshop-tech-head{display:flex!important;align-items:flex-start!important;justify-content:space-between;gap:8px}
+#game #workshopPanel .workshop-tech-head strong{font-size:15px!important;line-height:1.3}
+#game #workshopPanel .workshop-tech-head small{font-size:10px!important;white-space:nowrap}
+#game #workshopPanel .workshop-tech.ready .workshop-tech-head small,#game #workshopPanel .workshop-tech.mastered .workshop-tech-head small{color:#a7e6a3!important}
+#game #workshopPanel .workshop-tech.locked .workshop-tech-head small{opacity:.7}
+#game #workshopPanel .workshop-tech-effect,#game #workshopPanel .workshop-tech-price{font-size:12px!important;margin:0!important;line-height:1.35;padding:4px 5px!important}
+#game #workshopPanel .workshop-start{min-height:39px!important;margin-top:auto!important;font-size:12px!important}
+#game #workshopPanel .research-card-details{font-size:11px;border-top:1px solid #ffffff20;padding-top:5px}
+#game #workshopPanel .research-card-details summary{cursor:pointer;padding:5px 0;color:var(--fx-light,#e8d2a0)}
+#game #workshopPanel .research-card-details p{font-size:11px!important;margin:5px 0!important}
+#game #workshopPanel .workshop-tech[hidden],#game #workshopPanel .workshop-tier[hidden]{display:none!important}
+@media(min-width:650px){#game #workshopPanel .workshop-tier-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important}}
 </style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

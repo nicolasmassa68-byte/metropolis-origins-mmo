@@ -5201,7 +5201,7 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
 const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
 const territories=await installTerritories({worldSize:WORLD,app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
-await installPlayerProfiles({app,pool,auth,throttle});
+await installPlayerProfiles({app,pool,auth,throttle,worldDay});
 await installDailyQuests({app,pool,auth,throttle,syncVillage,playerStorageCaps});
 let worldAtlasSvg=null;
 app.get('/api/world-atlas.svg',(req,res)=>{if(!worldAtlasSvg){const colors={water:'#294b67',grass:'#78965a',drygrass:'#a5a064',forest:'#426940',pine:'#43605a',rainforest:'#365a3e',scrub:'#71845b',enchanted:'#78648b',rock:'#89847b',highland:'#777d79',snowrock:'#c4ced0',tundra:'#aebfba',desert:'#c3a36a',marsh:'#637d63'};const step=WORLD/256;let svg='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" shape-rendering="crispEdges">';for(let y=0;y<256;y++){let start=0,last=biome(0,y*step);for(let x=1;x<=256;x++){const next=x===256?null:biome(x*step,y*step);if(next!==last){svg+='<rect x="'+start+'" y="'+y+'" width="'+(x-start)+'" height="1" fill="'+(colors[last]||colors.grass)+'"/>';start=x;last=next}}}worldAtlasSvg=svg+'</svg>'}res.type('image/svg+xml').set('Cache-Control','no-store').send(worldAtlasSvg)});

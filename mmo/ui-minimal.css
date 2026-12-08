@@ -1,0 +1,85 @@
+/* V64 — Interface minimaliste épurée (thème global, ordinateur + téléphone).
+   Feuille chargée en dernier : #game#game donne une spécificité supérieure aux anciens correctifs. */
+:root{--m-bg:rgba(17,19,23,.82);--m-solid:#15171b;--m-1:rgba(255,255,255,.045);--m-2:rgba(255,255,255,.075);--m-3:rgba(255,255,255,.12);--m-line:rgba(255,255,255,.08);--m-line-2:rgba(255,255,255,.16);--m-text:#eef0f3;--m-muted:#9aa2ad;--m-accent:#f2b64f;--m-accent-soft:rgba(242,182,79,.14);--m-ink:#1b1408;--m-danger:#ff7a6e;--m-ok:#62d394;--m-r:18px;--m-r-sm:11px;--m-font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;--m-shadow:0 12px 32px rgba(0,0,0,.38);--m-blur:blur(18px) saturate(1.25)}
+#game#game[data-realm-theme],#game#game{--fx-dark:#15171b;--fx-raised:#20242a;--fx-accent:#f2b64f;--fx-border:#2b3037;--fx-light:#eef0f3;--fx-text:#eef0f3;--fx-surface:#15171b;--fx-metal:#2b3037;--fx-ornament:transparent;--muted:#9aa2ad;--gold:#f2b64f;--panel:#15171b;--line:#2b3037;--realm-panel:#15171b;--realm-raised:#20242a;--realm-line:#2b3037;--realm-gold:#f2b64f;--realm-text:#eef0f3;--realm-muted:#9aa2ad;--realm-ink:#eef0f3;--realm-heading:#eef0f3;--mo-bg:#15171b;--mo-panel:#15171b;--mo-raised:#20242a;--mo-hover:#2a2f36;--mo-border:#2b3037;--mo-border-hi:#f2b64f;--mo-gold:#f2b64f;--mo-cream:#eef0f3;--mo-muted:#9aa2ad;--mo-radius:14px;--mo-shadow:var(--m-shadow);--mo-soft-shadow:none;--ui-bg:#15171b;--ui-dark:#15171b;--ui-raised:#20242a;--ui-surface:#15171b;--ui-line:#2b3037;--ui-text:#eef0f3;--ui-muted:#9aa2ad;--ui-gold:#f2b64f;--ui-accent:#f2b64f;--ui-cream:#eef0f3;--hd-frame:none;--hd-surface:var(--m-bg);--build-gold:#f2b64f;--research-gold:#f2b64f;--territory-gold:#f2b64f;--animal-gold:#f2b64f;--animal-ink:#eef0f3}
+
+/* Typographie : une seule famille sans-serif, chiffres alignés. */
+#game#game,#game#game :is(h1,h2,h3,h4,strong,b,button,label,small,span,p,div,li,input,select,textarea,summary,a),#worldMapOverlay#worldMapOverlay :is(*),#codexModal#codexModal :is(*){font-family:var(--m-font)!important;letter-spacing:0!important;text-shadow:none!important}
+#game#game :is(h2,h3,h4){font-weight:650!important;color:var(--m-text)!important;text-transform:none!important;font-variant:normal!important}
+#game#game .bottom .panel h2{font-size:18px!important;line-height:1.25!important}
+#game#game .bottom .panel h3{font-size:15px!important}
+#game#game :is(strong,b){font-weight:650!important}
+#game#game :is(.note,.micro,small,.hud-activities-hint){color:var(--m-muted)!important}
+#game#game #resourceHud,#game#game .window-resource-strip{font-variant-numeric:tabular-nums}
+
+/* Surfaces principales : verre dépoli, bord fin, coins arrondis, plus de doubles cadres. */
+#game#game :is(.hud #villageCard.pill,.bottom .panel.active,#overview,#hudActivities,#tileSelection,.build-sheet,#resourceDetail,.codex-card),#worldMapOverlay#worldMapOverlay .shell,#codexModal#codexModal>*{background:var(--m-bg)!important;background-image:none!important;-webkit-backdrop-filter:var(--m-blur)!important;backdrop-filter:var(--m-blur)!important;border:1px solid var(--m-line)!important;border-radius:var(--m-r)!important;box-shadow:var(--m-shadow)!important;outline:none!important;color:var(--m-text)!important}
+#game#game .bottom .panel.active{background:rgba(17,19,23,.9)!important}
+
+/* Cartes internes. */
+#game#game .bottom .panel :is(.guide,.quick-summary,.fact,.card,.drawer,details,.trade-card,.research-card,.stats-card,.construction-live-summary,.construction-sites-summary,.livestock-overview,.field-choice,.scout-panel,.workshop-tech,.citizen-card,.family-card,.mail-row,.event-item,.daily-quest,.leader-row,.stat-card,.territory-card,.guild-card),#game#game #hudActivities .hud-activity-card,#game#game .bottom .panel [class*="-card"]:not(button):not(img){background:var(--m-1)!important;background-image:none!important;border:1px solid var(--m-line)!important;border-radius:14px!important;box-shadow:none!important}
+#game#game .bottom .panel [class*="-card"] [class*="-card"]{background:transparent!important}
+#game#game .bottom .panel :is(hr,.divider){border-color:var(--m-line)!important}
+
+/* En-tête de panneau. */
+#game#game .bottom .panel .panel-head,#game#game .bottom .panel.active .panel-head{background:transparent!important;background-image:none!important;border:0!important;border-bottom:1px solid var(--m-line)!important;border-radius:0!important;box-shadow:none!important;padding:4px 2px 12px!important;margin-bottom:12px!important;min-height:0!important}
+#game#game .bottom .panel .construction-hero{min-height:0!important;background-image:none!important}
+#game#game .bottom .panel .construction-hero::before,#game#game .bottom .panel .construction-hero::after,#game#game .bottom .panel .panel-head::before,#game#game .bottom .panel .panel-head::after{display:none!important}
+#game#game .close-panel,#game#game #closeTileSelection{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;padding:0!important;border-radius:50%!important;background:var(--m-2)!important;border:0!important;box-shadow:none!important;color:var(--m-text)!important;display:grid!important;place-items:center!important;font-size:15px!important}
+
+/* Boutons. */
+#game#game .bottom .panel button:not(.close-panel):not([class*="card"]):not(.build-tile):not(.dock-gallery),#game#game #tileSelection button:not(#closeTileSelection),#game#game .build-sheet button,#worldMapOverlay#worldMapOverlay button,#game#game #hudCompactActions{background:var(--m-2)!important;background-image:none!important;border:1px solid var(--m-line)!important;border-radius:var(--m-r-sm)!important;box-shadow:none!important;color:var(--m-text)!important;font-weight:600!important;transition:background .15s,border-color .15s,transform .1s!important}
+#game#game .bottom .panel button:not(.close-panel):hover,#game#game #tileSelection button:hover,#worldMapOverlay#worldMapOverlay button:hover{background:var(--m-3)!important;border-color:var(--m-line-2)!important}
+#game#game button:active{transform:scale(.98)}
+#game#game :is(.bottom .panel,#tileSelection,.build-sheet) button:is(.primary,.selected,.active,[aria-pressed="true"],[aria-selected="true"]):not(.close-panel),#worldMapOverlay#worldMapOverlay button.primary,#game#game #confirmBuild,#game#game #isoPlaceYes{background:var(--m-accent)!important;border-color:transparent!important;color:var(--m-ink)!important}
+#game#game :is(.bottom .panel,#tileSelection,.build-sheet) button:is(.primary,.selected,.active,[aria-pressed="true"],[aria-selected="true"]) *{color:var(--m-ink)!important}
+#game#game button:disabled{opacity:.45!important;filter:none!important}
+#game#game button:focus-visible,#game#game :is(input,select,textarea):focus-visible{outline:2px solid var(--m-accent)!important;outline-offset:2px!important}
+
+/* Champs. */
+#game#game :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea),#worldMapOverlay#worldMapOverlay :is(input,select){background:var(--m-1)!important;background-image:none!important;border:1px solid var(--m-line-2)!important;border-radius:var(--m-r-sm)!important;color:var(--m-text)!important;box-shadow:none!important;min-height:40px!important;padding:8px 12px!important}
+#game#game ::placeholder{color:var(--m-muted)!important;opacity:1}
+#game#game :is(input[type=checkbox],input[type=radio],input[type=range],progress){accent-color:var(--m-accent)!important}
+
+/* Bandeau de stocks dans les panneaux. */
+#game#game .window-resource-strip{background:transparent!important;border:0!important;box-shadow:none!important;gap:6px!important;padding:0 0 10px!important}
+#game#game .window-resource-strip .window-stock{background:var(--m-1)!important;border:1px solid var(--m-line)!important;border-radius:999px!important;padding:4px 10px!important;box-shadow:none!important;font-weight:600!important}
+#game#game .window-resource-strip .window-stock.low{color:var(--m-danger)!important;border-color:rgba(255,122,110,.35)!important}
+
+/* Barre de navigation : pilule flottante. */
+#game#game nav.dock{background:var(--m-bg)!important;-webkit-backdrop-filter:var(--m-blur)!important;backdrop-filter:var(--m-blur)!important;border:1px solid var(--m-line)!important;border-radius:22px!important;box-shadow:var(--m-shadow)!important;padding:6px!important;gap:4px!important}
+#game#game nav.dock>:is(button,a){background:transparent!important;background-image:none!important;border:0!important;border-radius:16px!important;box-shadow:none!important;color:var(--m-muted)!important;min-height:52px!important;transition:background .15s,color .15s!important}
+#game#game nav.dock>:is(button,a):hover{background:var(--m-1)!important;color:var(--m-text)!important}
+#game#game nav.dock>:is(button,a):is(.active,.selected){background:var(--m-accent-soft)!important;color:var(--m-accent)!important;box-shadow:none!important}
+#game#game nav.dock :is(.dock-symbol,.dock-label){color:inherit!important;background:none!important;box-shadow:none!important;border:0!important}
+#game#game nav.dock .dock-label{font-size:11.5px!important;font-weight:600!important;text-transform:none!important}
+#game#game nav.dock .dock-symbol svg{width:22px!important;height:22px!important}
+
+/* Boutons ronds de la carte (menu, notifications, zoom…). */
+#game#game .viewport .hud .actions>button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:0!important;border-radius:50%!important;background:var(--m-bg)!important;background-image:none!important;-webkit-backdrop-filter:var(--m-blur)!important;backdrop-filter:var(--m-blur)!important;border:1px solid var(--m-line)!important;box-shadow:0 6px 18px rgba(0,0,0,.3)!important;color:var(--m-text)!important;display:grid!important;place-items:center!important}
+#game#game .viewport .hud .actions>button:hover{background:rgba(40,44,52,.9)!important}
+#game#game .viewport .hud .actions>button svg{width:20px!important;height:20px!important}
+#game#game .village-unread-badge{background:var(--m-danger)!important;color:#fff!important;border:2px solid var(--m-solid)!important;border-radius:999px!important;font:700 10px/1 var(--m-font)!important;min-width:18px!important;height:18px!important;padding:0 4px!important;display:grid!important;place-items:center!important;box-shadow:none!important}
+
+/* Carte du village (HUD). */
+#game#game #hdBrand{display:none!important}
+#game#game #villageCard #identity{font-size:16px!important;font-weight:700!important;color:var(--m-text)!important}
+#game#game #villageCard :is(#raceIdentity,.race-chip){background:var(--m-1)!important;border:0!important;border-radius:999px!important;padding:2px 8px!important;font-size:11px!important;color:var(--m-muted)!important;box-shadow:none!important}
+#game#game #villageCard :is(#climate,#clockTime){color:var(--m-muted)!important;font-size:11px!important}
+#game#game #villageCard #hudExpand{background:var(--m-2)!important;border:0!important;border-radius:10px!important;box-shadow:none!important;color:var(--m-text)!important}
+#game#game #villageCard #hudCompactActions{background:var(--m-accent-soft)!important;color:var(--m-accent)!important;border:0!important;border-radius:999px!important;font-weight:600!important}
+#game#game #villageCard #resourceHud.resource-hud>button{background:var(--m-1)!important;background-image:none!important;border:1px solid transparent!important;border-radius:12px!important;box-shadow:none!important;color:var(--m-text)!important}
+#game#game #villageCard #resourceHud.resource-hud>button:hover{background:var(--m-2)!important}
+#game#game #villageCard #resourceHud.resource-hud>button strong{font-family:var(--m-font)!important;font-weight:700!important;color:var(--m-text)!important}
+#game#game #villageCard #resourceHud .rate-gain{color:var(--m-ok)!important}
+#game#game #villageCard #resourceHud .rate-cost{color:var(--m-muted)!important}
+#game#game #villageCard #resourceHud.resource-hud>button.resource-low,#game#game #villageCard #resourceHud.resource-hud>button[class*="low"]{background:rgba(255,122,110,.12)!important;border-color:rgba(255,122,110,.35)!important}
+#game#game #villageCard #resourceHud.resource-hud>button.resource-low strong{color:#ffb0a8!important}
+
+/* Divers. */
+#game#game .bottom .panel :is(.tag,.chip,.pill,.badge,[class*="chip"]):not(#villageCard){border-radius:999px!important;box-shadow:none!important}
+#game#game .bottom .panel img{border-radius:12px}
+#game#game ::-webkit-scrollbar{width:8px;height:8px}
+#game#game ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px}
+#game#game ::-webkit-scrollbar-track{background:transparent}
+#game#game *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}

@@ -2023,6 +2023,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    <button id="adminLoadTribe" type="button">🔍 Inspecter</button>
   </div>
   <div id="adminTribeSummary" class="admin-summary">Sélectionne une tribu pour voir ses ressources, habitants et chantiers.</div>
+  <details class="admin-drawer" id="adminRelocateDrawer"><summary>🏘️ Déménager la tribu</summary>
+   <p class="micro">Déplace les bâtiments, habitants et ressources sans réinitialiser la tribu. Les territoires revendiqués et les anciennes découvertes restent en place. Termine les missions de déplacement avant de déménager.</p>
+   <div class="admin-form-grid"><label>Destination X<input id="adminRelocateX" type="number" min="0" step="1" value="478" inputmode="numeric"></label><label>Destination Y<input id="adminRelocateY" type="number" min="0" step="1" value="279" inputmode="numeric"></label></div>
+   <label><input id="adminRelocateNearby" type="checkbox" checked> Chercher un emplacement libre à proximité (35 cases)</label>
+   <button id="adminRelocate" type="button" class="primary">📍 Déménager</button>
+   <p id="adminRelocateStatus" class="micro" role="status"></p>
+  </details>
   <details class="admin-drawer"><summary>📜 Répertoire des tribus</summary><div id="adminPlayers"></div></details>
  </section>
  <section class="admin-section"><h3>📦 Donner et modifier des ressources</h3>
@@ -9819,6 +9826,23 @@ function adminBuildingControls(){
   ?selected.has_active_site?'Termine le chantier en cours pour modifier le niveau.':existing>=5?'Ce bâtiment est au niveau maximal.':'Amélioration immédiate, sans coût en ressources.'
   :adminTribeData?'Aucun bâtiment à afficher.':'Choisis une tribu.';
 }
+$('adminRelocate').onclick=async()=>{
+ const id=adminSelectedId(),x=Number($('adminRelocateX').value),y=Number($('adminRelocateY').value),btn=$('adminRelocate'),info=$('adminRelocateStatus');
+ if(!id||$('adminRelocateX').value===''||$('adminRelocateY').value===''||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0){info.textContent='Choisis une tribu et des coordonnées valides.';return;}
+ btn.disabled=true;info.textContent='Recherche du terrain…';
+ try{
+  const path='/api/admin/tribes/'+id+'/relocate';
+  const plan=await call(path,'POST',{x,y,nearby:$('adminRelocateNearby').checked,preview:true});
+  if(id!==adminSelectedId()){info.textContent='Tribu changée : recommence la recherche.';return;}
+  const desc=plan.name+' : X'+plan.from.x+' Y'+plan.from.y+' → X'+plan.to.x+' Y'+plan.to.y+' ('+plan.buildings+' bâtiments, '+plan.sites+' chantiers)';
+  info.textContent=desc;
+  if(!confirm(desc+'\nConfirmer le déménagement ?'))return;
+  const result=await call(path,'POST',{x:plan.to.x,y:plan.to.y,nearby:false,preview:false});
+  info.textContent='✅ '+result.name+' déménagée en X'+result.to.x+' Y'+result.to.y+'. Recharge le jeu sur les appareils connectés.';
+  adminFlash(info.textContent);
+  await loadAdminTribe();await loadAdminAudit();
+ }catch(e){info.textContent='⚠️ '+e.message;adminFlash(e.message,true)}finally{btn.disabled=false}
+};
 async function loadAdminTribe(){
  const id=adminSelectedId();
  const request=++adminTribeRequest;

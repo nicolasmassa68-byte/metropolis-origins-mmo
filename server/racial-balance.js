@@ -261,7 +261,7 @@ export const BIOME_RESOURCES=Object.freeze({
   ]
 });
 export function racialFactor(race,key){return RACIAL_BALANCE[race]?.[1]?.[key]??1}
-export function starterStocks(race){const [wood,stone,food]=(RACIAL_BALANCE[race]||RACIAL_BALANCE.human)[0];return {wood,stone,food,water:30}}
+export function starterStocks(race){const [wood,stone,food]=(RACIAL_BALANCE[race]||RACIAL_BALANCE.human)[0];return {wood,stone,food,water:120}}
 export function productionFactor(race,resource,baseJob){return racialFactor(race,resource)*(baseJob==='chasseur'?racialFactor(race,'hunt'):baseJob==='pêcheur'?racialFactor(race,'fish'):baseJob==='cueilleur'?racialFactor(race,'gather'):1)}
 export function resourceKind(biome,n){const [w,s,f]=BIOME_RESOURCES[biome]||BIOME_RESOURCES.grass;return n<w?'wood':n<w+s?'stone':n<w+s+f?'food':null}
 export function travelDuration(race,ms){return Math.max(30000,Math.round(ms/racialFactor(race,'travel')))}

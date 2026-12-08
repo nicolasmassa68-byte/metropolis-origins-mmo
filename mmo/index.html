@@ -1985,6 +1985,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #hudCompactActions{min-height:20px!important;padding:2px 4px!important;font-size:9px!important}
 #game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #resourceHud .population-tile{min-height:34px!important}
 }
+</style><style>
+#buildingResearchInline:not([hidden]){display:block;min-width:0;margin-top:16px;border-top:1px solid currentColor;padding-top:12px}
+#buildingResearchInline .panel-head{position:static!important;display:block!important;background:none!important;padding:0!important}
+#buildingResearchInline .panel-head .close-panel{display:none!important}
+#buildingResearchInline .workshop-tree{min-width:0}
+#buildingDemolishActions:not([hidden]){display:flex!important;justify-content:center;margin-top:20px}
+#buildingDemolishActions[hidden]{display:none!important}
+#buildingDemolish,#farmDemolish,#penDemolish{display:block!important;width:auto!important;flex:0 0 auto!important;min-height:32px!important;padding:5px 12px!important;font-size:12px!important;margin:12px auto 4px!important;background:transparent!important;color:#e5a29a!important;border:1px solid #aa5858!important;box-shadow:none!important;border-radius:8px!important}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="realm-seal" aria-hidden="true">♜</div><div class="micro">Metropolis Origins · MMO fantasy</div><h2>Un monde · Seize peuples · Ton histoire</h2><p>Deux habitants, un premier feu et une civilisation à inventer. Explore un monde persistant, fais prospérer ton village et forge des alliances avec les autres peuples.</p><div class="realm-features"><div><b>01</b> Choisis ton peuple et ses talents uniques</div><div><b>02</b> Construis, explore et développe tes technologies</div><div><b>03</b> Commerce et évolue au fil des générations</div></div></div>
@@ -2245,10 +2253,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  <div id="hdBuildingPortrait" hidden><img id="hdBuildingArt" alt=""><div><strong id="hdBuildingName"></strong><small id="hdBuildingLevel"></small></div></div><div id="buildingDetailSummary" class="building-detail-banner">Sélectionne un bâtiment sur la carte.</div>
  <div id="buildingDetailEffects" class="guide"></div>
  <div id="buildingDetailProduction" class="building-detail-info"></div>
- <div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div>
+ 
  <section id="buildingDetailUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
- </div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
+ <div id="buildingResearchInline" hidden></div><div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div></div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
  <div class="panel-head"><h2 id="researchFacilityTitle">🏛️ Recherches de civilisation</h2><button class="close-panel" type="button" aria-label="Fermer l’atelier">✕</button></div>
  <section id="equipmentWorkshop" hidden></section><div id="workshopSummary" class="workshop-summary">Chargement des recherches…</div>
  <div id="workshopActive" class="workshop-active" hidden></div>
@@ -3318,6 +3326,7 @@ function collapseCitizenCards(){
  expandedCitizenIds.clear();
 }
 function closePanels(){
+ restoreBuildingResearch();
  for(const id of ['civilizationResearchShortcut','equipmentResearchShortcut']){const b=$(id);if(b){b.classList.remove('active');b.setAttribute('aria-expanded','false');}}
  collapseCitizenCards();
  if($('mailPanel').classList.contains('active'))villageMail.close();
@@ -3349,6 +3358,7 @@ function renderDailyQuests(data){
  }
 }
 function showPanel(id,keepOpen=false){
+ if(id!=='buildingDetailsPanel')restoreBuildingResearch();
  const familySection=id==='familyPanel';if(familySection)id='villagers';
  if(id==='construction')updateConstructionPreviewRace();
  if(id==='animalsPanel')$('enclosureFocus').hidden=true;
@@ -7471,7 +7481,17 @@ $('farmWater').onclick=()=>farmAction('water');
 $('farmHarvest').onclick=()=>farmAction('harvest');
 $('farmClear').onclick=()=>farmAction('clear');
 
+function restoreBuildingResearch(){
+ const host=$('buildingResearchInline'),panel=$('workshopPanel');if(!host||!panel||host.hidden)return;
+ while(host.firstChild)panel.append(host.firstChild);host.hidden=true;
+}
+function inlineBuildingResearch(){
+ const host=$('buildingResearchInline'),panel=$('workshopPanel');host.hidden=false;
+ while(panel.firstChild)host.append(panel.firstChild);
+ researchFacility='chief';workshopTier=null;workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';$('workshopSearch').value='';renderWorkshopPanel();
+}
 function openOwnedBuilding(building){
+ restoreBuildingResearch();
  if(!building||String(building.player_id)!==String(player?.id))return;
  const kind=building.kind;
  // Le piège conserve ses commandes spécifiques sur la parcelle.
@@ -7558,10 +7578,13 @@ function openOwnedBuilding(building){
  $('buildingGoAnimals').hidden=!['pen','rabbit_trap'].includes(kind);
  $('buildingGoVillagers').hidden=!['hut','work','sawmill','quarry','port','farm','gather','chief','reservoir'].includes(kind);
  renderSelectedBuildingUpgrade(building);
- $('buildingGoWorkshop').hidden=!['work','chief'].includes(kind);
+ $('buildingGoWorkshop').hidden=kind!=='work';
+ $('buildingDemolishActions').hidden=kind==='chief';
  $('buildingGoWorkshop').dataset.facility=kind;
  $('buildingGoWorkshop').textContent=kind==='work'?'⚒️ Recherches d’équipement':'📚 Recherches de civilisation';
  showPanel('buildingDetailsPanel',true);
+ if(kind==='chief')inlineBuildingResearch();
+ $('buildingDetailsPanel').scrollTop=0;
 }
 function inspectTile(x,y,compact=false){
  if(!chunk)return;

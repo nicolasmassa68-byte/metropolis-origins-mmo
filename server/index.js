@@ -2659,9 +2659,14 @@ function caravanDuration(origin,destination){
 async function advanceCaravans(client,ownerId,caps){
  // Seul le village expéditeur met à jour son convoi ; la réception déduit
  // l'arrivée de son horodatage, évitant les interblocages entre villages.
- await client.query(`UPDATE origins_caravans SET status='awaiting'
+ const arrived=(await client.query(`UPDATE origins_caravans SET status='awaiting'
    WHERE sender_id=$1 AND status='travel' AND target_id IS NOT NULL
-     AND started_at+(outward_ms*interval '1 millisecond')<=now()`,[ownerId]);
+     AND started_at+(outward_ms*interval '1 millisecond')<=now()
+   RETURNING target_id,kind,offered_kind,offered_amount`,[ownerId])).rows;
+  if(arrived.length){
+   const senderName=(await client.query('SELECT name FROM origins_players WHERE id=$1',[ownerId])).rows[0]?.name||'Une tribu';
+   for(const shipment of arrived)await diplomaticLetter(client,shipment.target_id,shipment.kind==='gift'?'Don arrivé':'Convoi commercial arrivé',senderName+' : '+diplomaticCargo(shipment.offered_kind,shipment.offered_amount)+' sont arrivés. Ouvre la diplomatie pour accepter ou refuser le convoi.',senderName);
+  }
  // Si le village destinataire a été supprimé, rien n'est perdu :
  // le porteur revient avec son chargement initial.
  await client.query(`UPDATE origins_caravans
@@ -2745,6 +2750,8 @@ async function advanceTradeRoutes(client,ownerId){
     requested_kind,requested_amount,outward_ms,return_ms,horse_id,cart_id)
     VALUES($1,$2,$3,'gift',$4,$5,NULL,0,$6,$6,$7,$8)`,
     [ownerId,target.id,courier.id,offered,amount,travel,horse?.id||null,cart?.id||null]);
+  const routeSender=(await client.query('SELECT name FROM origins_players WHERE id=$1',[ownerId])).rows[0]?.name||'Une tribu';
+  await diplomaticLetter(client,target.id,'Don automatique en route',routeSender+' t’envoie '+diplomaticCargo(offered,amount)+' par sa route commerciale. Tu pourras répondre à l’arrivée.',routeSender);
   await client.query(`UPDATE origins_trade_routes SET last_departure=now(),
     next_departure=now()+(interval_minutes*interval '1 minute') WHERE id=$1`,[route.id]);
   await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
@@ -3512,6 +3519,10 @@ async function syncVillage(id){
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
+async function diplomaticLetter(client,recipient,title,message,guide){
+ await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day,details) VALUES($1,$2,$3,$4,$5::jsonb)',[recipient,'diplomacy',message,worldDay(),JSON.stringify({title,guide})]);
+}
+function diplomaticCargo(kind,amount){return amount+' '+({wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir'}[kind]||kind);}
 app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),async(req,res)=>{
  const me=Number(req.player.id),target=Number(req.body?.targetId),action=req.body?.action;
  if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
@@ -3540,7 +3551,12 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
    await client.query("UPDATE origins_diplomacy SET treaty='none',proposed_by=NULL,reputation=GREATEST(-100,reputation-20) WHERE a=$1 AND b=$2",[a,b]);message='Alliance rompue avec '+known.name+'.';
   }
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[me,'diplomacy',message,day]);
-  if(known.mutual&&!['observe','leave'].includes(action)){const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[target,'diplomacy','Diplomatie avec '+actor.name+' : '+({greet:'signe de paix',propose:'proposition d’alliance',accept:'alliance acceptée',decline:'alliance refusée',break:'alliance rompue'})[action],day]);}
+  if(!['observe','leave'].includes(action)){
+   const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];
+   const letters={greet:['Signe de paix','t’adresse un signe de paix.'],propose:['Proposition d’alliance','te propose une alliance. Ouvre la diplomatie pour répondre.'],accept:['Alliance conclue','a accepté ton alliance.'],decline:['Alliance refusée','a refusé ta proposition d’alliance.'],break:['Alliance rompue','a rompu votre alliance.']};
+   const [title,body]=letters[action];
+   await diplomaticLetter(client,target,title,actor.name+' '+body,actor.name);
+  }
   await client.query('COMMIT');res.json({ok:true,message});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Action diplomatique impossible'});}finally{client.release()}
 });
@@ -4152,6 +4168,8 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
     'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11) RETURNING id,kind,status,started_at,outward_ms,return_ms,horse_id,cart_id',
     [owner.id,target.id,courier.id,kind,offered,offerAmount,
       kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel,horse?.id||null,cart?.id||null])).rows[0];
+  const senderName=(await client.query('SELECT name FROM origins_players WHERE id=$1',[owner.id])).rows[0].name;
+  await diplomaticLetter(client,target.id,kind==='gift'?'Don de ressources en route':'Proposition commerciale en route',senderName+' t’envoie '+diplomaticCargo(offered,offerAmount)+(kind==='trade'?' en échange de '+diplomaticCargo(requested,requestAmount):' en cadeau')+'. Le convoi est en chemin ; tu pourras répondre à son arrivée.',senderName);
   await client.query('COMMIT');
   res.status(202).json({ok:true,shipment,
     message:(cart?'🛞 Chariot attelé : jusqu’à 150 unités et trajet accéléré de 25 %. ':(horse?'🐎 Convoi à cheval : trajet accéléré de 35 %. ':''))+(kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
@@ -4197,6 +4215,11 @@ app.post('/api/caravans/decide',auth,throttle('caravan-decide',40,60000),async(r
   await client.query('UPDATE origins_caravans SET status=$2,return_started_at=now() WHERE id=$1',[shipment.id,returning]);
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
     [target.id,'caravan',decision==='accept'?'📦 Marchandises acceptées.':'↩️ Convoi refusé.',worldDay()]);
+  if(shipment.sender_id){
+   const recipientName=(await client.query('SELECT name FROM origins_players WHERE id=$1',[target.id])).rows[0].name;
+   const gift=shipment.kind==='gift';
+   await diplomaticLetter(client,shipment.sender_id,(gift?'Don':'Échange')+(decision==='accept'?' accepté':' refusé'),recipientName+(decision==='accept'?' a accepté ':' a refusé ')+(gift?'ton don de ':'ton échange de ')+diplomaticCargo(shipment.offered_kind,shipment.offered_amount)+(decision==='decline'?'. Les marchandises reviennent.':'. Votre réputation mutuelle augmente dans la limite de 100.'),recipientName);
+  }
   await client.query('COMMIT');
   res.json({ok:true,decision,shipmentId:id});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de traiter le convoi'});}

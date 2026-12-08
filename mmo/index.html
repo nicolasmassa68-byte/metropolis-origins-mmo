@@ -2332,7 +2332,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <a href="./blender-viewer.html?model=fairy_chief_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de l’arbre-habitat des fées</a>
 <a href="./blender-viewer.html?model=fairy_reservoir_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq réservoirs-nénuphars</a>
 <a href="./blender-viewer.html?model=fairy_gather_level_1" style="display:inline-block;padding:10px 12px;color:#c5f0d7">Voir les cinq niveaux de la Collecte des fées</a>
-</div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><button id="accountLogout" type="button">Déconnexion</button>
+</div><div id="accountBox"><strong>🔐 Mon compte</strong><p class="micro" id="accountStatus">Clé de tribu : associe un e-mail et un mot de passe pour te reconnecter partout.</p><div id="legacyLink"><input type="email" id="linkEmail" placeholder="E-mail du compte"><input type="password" id="linkPassword" minlength="12" placeholder="Mot de passe (12 caractères minimum)"><button id="linkAccount" type="button">Sécuriser cette tribu avec un compte</button></div><button id="adminOpen" type="button" hidden>🛡️ Voir l'administration</button><div id="pushSettings" class="guide"><strong>🔔 Notifications iPhone / appareil</strong><p id="pushStatus" class="micro" aria-live="polite">Active les notifications pour être averti même lorsque le jeu est fermé.</p><div style="display:grid;gap:8px;margin:10px 0"><label><input type="checkbox" id="pushImportant" checked> Alertes importantes</label><label><input type="checkbox" id="pushProgress" checked> Progression</label><label><input type="checkbox" id="pushVillage" checked> Vie du village et messages</label></div><button type="button" id="pushEnable">Activer / enregistrer</button> <button type="button" id="pushDisable">Désactiver</button></div><button id="accountLogout" type="button">Déconnexion</button>
 <details id="restartSection" class="danger-zone" hidden>
  <summary>🗑️ Effacer ma partie et recommencer</summary>
  <p class="danger-warning"><strong>Attention : action irréversible.</strong> Tous tes citoyens, bâtiments, ressources, animaux, métiers, missions, découvertes et progrès seront supprimés définitivement. Ton compte et son adresse e-mail seront conservés. Une nouvelle tribu repartira de zéro dans le même monde, avec deux fondateurs.</p>
@@ -9972,7 +9972,7 @@ async function showAdmin(){
  await loadAdminTribe();
  await loadAdminAudit();
 }
-async function accountSignOut(){try{if(accountInfo)await call('/api/accounts/logout','POST',{})}catch{}localStorage.removeItem('mo_mmo_token');token='';accountInfo=null;location.reload()}
+async function accountSignOut(){try{await disableDevicePush()}catch{}try{if(accountInfo)await call('/api/accounts/logout','POST',{})}catch{}localStorage.removeItem('mo_mmo_token');token='';accountInfo=null;location.reload()}
 $('researchHeritage').onclick=async()=>{if(!confirm('Dépenser 30 savoir pour améliorer définitivement la production des spécialistes de ton peuple ?'))return;try{await call('/api/research/heritage','POST',{});status('✅ Tradition ancestrale découverte !');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
 $('regRace').addEventListener('change',()=>{$('raceDescription').textContent=(raceDescriptions[$('regRace').value]||'')+' · '+(cultureJobDescriptions[$('regRace').value]||'')+' · Le choix est définitif.'});
 $('tabLogin').onclick=()=>{$('loginFields').hidden=false;$('registerFields').hidden=true;$('tabLogin').classList.add('primary');$('tabRegister').classList.remove('primary')};
@@ -10813,7 +10813,38 @@ document.querySelector('[data-mode="explore"]').onclick=()=>{
  closePanels();
 };
 setInterval(()=>{if(village&&!document.hidden)updateCitizenRoutineBadges()},40000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=179').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=180').catch(()=>{});
+const pushStatus=$('pushStatus');
+function pushPreferences(){return {important:$('pushImportant').checked,progress:$('pushProgress').checked,village:$('pushVillage').checked}}
+function pushMessage(message){pushStatus.textContent=message;}
+function pushKeyBytes(key){const padded=(key+'='.repeat((4-key.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(padded),c=>c.charCodeAt(0))}
+try{const prefs=JSON.parse(localStorage.getItem('mo_push_preferences')||'null');if(prefs){$('pushImportant').checked=prefs.important!==false;$('pushProgress').checked=prefs.progress!==false;$('pushVillage').checked=prefs.village!==false}}catch{}
+$('pushEnable').onclick=async()=>{
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){pushMessage('Sur iPhone, ouvre le jeu depuis son icône sur l’écran d’accueil (iOS 16.4 ou plus récent).');return;}
+ $('pushEnable').disabled=true;
+ try{
+ const permission=await Notification.requestPermission();
+ if(permission!=='granted')throw Error('Autorisation refusée. Vérifie les réglages de notifications de ton appareil.');
+ const registration=await navigator.serviceWorker.ready;
+ const {publicKey}=await call('/api/push/key');
+ const bytes=pushKeyBytes(publicKey);
+ let subscription=await registration.pushManager.getSubscription();
+ if(subscription){const existing=subscription.options?.applicationServerKey;if(existing&&Array.from(new Uint8Array(existing)).join(',')!==Array.from(bytes).join(',')){await subscription.unsubscribe();subscription=null}}
+ if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+ const preferences=pushPreferences();
+ await call('/api/push/subscribe','POST',{subscription:subscription.toJSON(),preferences});
+ try{localStorage.setItem('mo_push_preferences',JSON.stringify(preferences))}catch{}
+ pushMessage('✅ Notifications activées pour ce village et cet appareil.');
+ }catch(e){pushMessage('⚠️ '+e.message)}finally{$('pushEnable').disabled=false}
+};
+async function disableDevicePush(){
+ if(!('serviceWorker' in navigator))return;
+ const reg=await navigator.serviceWorker.getRegistration();
+ const subscription=await reg?.pushManager?.getSubscription();
+ if(subscription){try{await call('/api/push/unsubscribe','POST',{endpoint:subscription.endpoint})}finally{await subscription.unsubscribe()}}
+}
+$('pushDisable').onclick=async()=>{try{await disableDevicePush();pushMessage('Notifications désactivées.')}catch(e){pushMessage('⚠️ '+e.message)}};
+
 // Après une réinitialisation du monde, les anciennes sessions stockées sur l'appareil
 // ne sont plus valides. Les effacer seulement sur un refus d'authentification,
 // pas en cas de réseau momentanément indisponible.

@@ -185,7 +185,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
     if(proposal&&!myOffers.some(o=>o.offered_kind===proposal.offeredKind&&o.requested_kind===proposal.requestedKind)&&await attempt('publication marché mondial','/api/market/post',proposal))return;
    }
 
-   if(v.strangers?.length&&p.length<30&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
+   if(v.strangers?.length&&p.length<Number(v.statistics?.citizens?.maxPopulation||30)&&await attempt('accueil habitant','/api/stranger/decide',{id:Number(v.strangers[0].id),decision:'accueillir'}))return;
    const incoming=(v.caravansIncoming||[]).find(c=>c.status==='awaiting'||(c.status==='travel'&&Date.parse(c.started_at)+Number(c.outward_ms)<=Date.now()));
    if(incoming){const decision=tradeDecision(incoming,r,caps,p.length,forecasts);if(await attempt('commerce '+decision,'/api/caravans/decide',{id:Number(incoming.id),decision}))return;}
    for(const farm of v.farmPlots||[]){const availableCrops=bot.race==='myconid'?myconidCrops:crops;const body={buildingId:Number(farm.building_id),slot:Number(farm.slot||1)},crop=availableCrops[farm.crop];if(crop&&Number(farm.progress)>=crop.days&&await attempt('récolte agricole','/api/farms/harvest',body))return;if(crop&&Number(farm.watered_day)!==worldDay()&&await attempt('arrosage','/api/farms/water',body))return;if(!farm.crop&&Number(r.food)>p.length*4){const choice=Object.entries(availableCrops).filter(([,c])=>c.seasons.includes(season())).sort((a,b)=>b[1].yield/b[1].days-a[1].yield/a[1].days)[0];if(choice&&await attempt('semis '+choice[0],'/api/farms/plant',{...body,crop:choice[0]}))return;}}
@@ -280,7 +280,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
     for(const c of valid.slice(0,5))if(await attempt('construction '+kind,'/api/build',{kind,x:Number(c.x),y:Number(c.y),rotation:0}))return true;
     return false;
    };
-   if((Number(b.hut)||0)*3<p.length&&await build('hut'))return;
+   if(Number(v.statistics?.citizens?.availableHousingSlots??0)<1&&Number(v.statistics?.citizens?.homeless??0)>0&&await build('hut'))return;
    if(!b.work&&await build('work'))return;
    if(Number(r.wood)<18&&await harvest('wood',available('bûcheron')))return;
    if(Number(r.stone)<15&&await harvest('stone',available('tailleur de pierre')))return;

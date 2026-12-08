@@ -3864,8 +3864,9 @@ function isoArt(race,kind){
  if(race==='dwarf'){if(![...kinds,'forge','smelter'].includes(kind))return null;}
  else if(race==='myconid'){if(!kinds.includes(kind))return null;}
  else if(race==='ant'){if(!['barracks','chief','crypt','farm','gather','guard','hut','palisade','port','quarry','reservoir','sawmill','smelter','store','watchtower','work'].includes(kind))return null;}
+ else if(race==='mermaid'){if(!['barracks','chief','embassy','farm','forge','guard','healer','hut','market','pen','port','reservoir','sawmill','smelter','store','work'].includes(kind))return null;}
  else return null;
- const path=race==='ant'?'./art/ant-'+kind+'-map.webp?v=hd2d-ant1':race==='myconid'?'./art/myconid-'+kind+'-map.webp?v=hd2d-myconid2':'./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
+ const path=race==='mermaid'?'./art/mermaid-'+kind+'-map.webp?v=hd2d-mermaid1':race==='ant'?'./art/ant-'+kind+'-map.webp?v=hd2d-ant1':race==='myconid'?'./art/myconid-'+kind+'-map.webp?v=hd2d-myconid2':'./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
  if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}
  const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;
 }

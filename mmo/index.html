@@ -3988,8 +3988,9 @@ function antMapSprite(person){
  const im=antSpriteCache.get(index);return im.complete&&im.naturalWidth?im:null;
 }
 const mermaidSpriteCache=new Map();
-function mermaidMapSprite(person){
- if(!person||village?.race!=='mermaid'||Number(person.age)<16)return null;
+function mermaidSpriteUrl(person){
+ if(!person)return null;
+ if(Number(person.age)<16){const sex=citizenSex(person)==='F'?'female':'male';let hash=0;for(const ch of String(person.id||person.name||''))hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;return './assets/sprites/mermaid-child/mermaid-child-'+sex+'-'+String(1+hash%5).padStart(2,'0')+'.webp';}
  const job=String(person.job||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  let index=13;
  if(/bucheron|woodcut|recolteur.*bois/.test(job))index=1;
@@ -4002,9 +4003,14 @@ function mermaidMapSprite(person){
  else if(/pecheur|fisher|recif/.test(job))index=15;
  else if(/soldat|guerrier|garde|archer|militaire|warrior/.test(job))index=17;
  else if(/artisan|forgeron|fondeur|tailleur|batisseur|constructeur|craft/.test(job))index=19;
- index=(index+1)/2+(person.sex==='F'?10:0);
- if(!mermaidSpriteCache.has(index)){const im=new Image();im.src='./assets/sprites/mermaid/mermaid-'+String(index).padStart(3,'0')+'.webp';mermaidSpriteCache.set(index,im);}
- const im=mermaidSpriteCache.get(index);return im.complete&&im.naturalWidth?im:null;
+ index=(index+1)/2+(citizenSex(person)==='F'?10:0);
+ return './assets/sprites/mermaid/mermaid-'+String(index).padStart(3,'0')+'.webp';
+}
+function mermaidMapSprite(person){
+ if(!person||(village?.race||player?.race)!=='mermaid')return null;
+ const url=mermaidSpriteUrl(person);
+ if(!mermaidSpriteCache.has(url)){const im=new Image();im.src=url;mermaidSpriteCache.set(url,im);}
+ const im=mermaidSpriteCache.get(url);return im.complete&&im.naturalWidth?im:null;
 }
 const dwarfSpriteCache=new Map();
 function dwarfMapSprite(person){
@@ -4461,9 +4467,10 @@ function makeCitizenPortrait(p){
  }catch(e){citizenPortraitDisabled=true;console.warn('Portrait citoyen indisponible',e);return null;}finally{for(const mat of portraitMaterials)mat.dispose();for(const resource of portraitMorphology)resource.dispose();for(const resource of portraitHair)resource.dispose();}
 }
 function citizenPortraitNode(p){
- const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid','ant'].includes(r));if(race)loadFactionCitizenAvatar(node,p,race);return node;
+ const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid','ant','mermaid'].includes(r));if(race)loadFactionCitizenAvatar(node,p,race);return node;
 }
 function factionAvatarUrl(p,race){
+ if(race==='mermaid')return mermaidSpriteUrl(p);
  if(race==='ant'){const female=citizenSex(p)==='F',child=Number(p.age)<16,variant=child?(female?'girl':'boy'):(female?'female':'male'),count=child?(female?2:3):(female?18:14),index=String(1+citizenPortraitSeed(p)%count).padStart(2,'0');return './art/ant-'+variant+'-'+index+'.webp?v=2';}
 
  const variant=visualCitizenVariant(p);
@@ -4477,7 +4484,7 @@ function loadFactionCitizenAvatar(node,p,race){
  if(node.dataset.portraitReady===key||node.dataset.avatarPending===key)return;
  if(node.dataset.avatarFailed===key&&Date.now()-Number(node.dataset.avatarRetry||0)<15000)return;
  node.dataset.avatarPending=key;
- const img=new Image();img.alt='';img.className='faction-avatar-image';
+ const img=new Image();img.alt='';img.className='faction-avatar-image';if(race==='mermaid')img.style.cssText='object-fit:contain!important;object-position:center bottom!important';
  img.onload=()=>{if(node.dataset.avatarPending!==key)return;delete node.dataset.avatarPending;delete node.dataset.avatarFailed;node.replaceChildren(img);node.dataset.portraitReady=key;node.classList.add('faction-avatar')};
  img.onerror=()=>{if(node.dataset.avatarPending!==key)return;delete node.dataset.avatarPending;node.dataset.avatarFailed=key;node.dataset.avatarRetry=String(Date.now())};
  img.src=url;
@@ -4488,7 +4495,7 @@ function updateCitizenPortraits(){
  const people=new Map((village.people||[]).map(p=>[String(p.id),p]));
  for(const node of document.querySelectorAll('[data-citizen-portrait]')){
   const p=people.get(node.dataset.citizenPortrait);if(!p)continue;
-  const avatarRace=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid','ant'].includes(r));
+  const avatarRace=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid','ant','mermaid'].includes(r));
   if(avatarRace){loadFactionCitizenAvatar(node,p,avatarRace);continue;}
   if(citizenPortraitDisabled)continue;
   const key=citizenPortraitKey(p);if(node.dataset.portraitReady===key)continue;

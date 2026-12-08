@@ -1,4 +1,8 @@
-# METROPOLIS ORIGINS MMO — V51 · Garçons et filles
+# METROPOLIS ORIGINS MMO
+
+Le jeu utilise la carte isométrique HD en 2D. Les illustrations du catalogue et les portraits sont chargés à partir des ressources 2D de `mmo/art/`. Les sprites de la carte se trouvent dans `mmo/assets/sprites/` et `mmo/art/` selon le peuple.
+
+## Archive de la version V51 · Garçons et filles
 
 Cette version ajoute des modèles 3D séparés pour les garçons et les filles des six peuples, avec conservation du sexe côté PostgreSQL et passage cohérent à l'âge adulte. Elle conserve les comptes, le rôle admin, les familles, les métiers, les bâtiments et les sauvegardes.
 
@@ -11,7 +15,6 @@ Cette version ajoute des modèles 3D séparés pour les garçons et les filles d
 - À 16 ans (âge de transition de la version actuelle), le personnage adopte automatiquement son modèle adulte correspondant, **sans changer de sexe**.
 - Migration **additive** des personnages existants : fondateurs Ada / Noé si non renommés, puis sexe stable à partir de l'identifiant historique pour les autres ; aucune suppression ni remise à zéro.
 - Interface des habitants et familles : 👦 Garçon / 👧 Fille / 👨 Homme / 👩 Femme, plus message détaillé à la naissance.
-- Galerie `mmo/citizens-viewer.html` : 4 catégories au lieu de 3.
 - **Correction du bug V50** : le chargeur cherchait `human_child.glb` alors que les véritables fichiers s'appelaient `human_citizen_child.glb`. Chemin de chargement réparé pour toutes les variantes.
 - Cache PWA versionné V51.
 
@@ -28,7 +31,7 @@ git commit -m "V51 enfants garcons et filles"
 git push origin main
 ```
 
-**Important : redéploie ensuite le Web Service Render**, car `server/index.js` a changé. Conserve `DATABASE_URL`, `FRONTEND_ORIGIN`, `ADMIN_EMAIL` et `ADMIN_PASSWORD`, et ne recrée pas PostgreSQL. Vérifie `https://metropolis-origins-mmo.onrender.com/api/health` : `version: 51` doit apparaître. Recharge la page GitHub Pages et ouvre la galerie.
+**Important : redéploie ensuite le Web Service Render**, car `server/index.js` a changé. Conserve `DATABASE_URL`, `FRONTEND_ORIGIN`, `ADMIN_EMAIL` et `ADMIN_PASSWORD`, et ne recrée pas PostgreSQL. Vérifie `https://metropolis-origins-mmo.onrender.com/api/health` : `version: 51` doit apparaître. Recharge la page GitHub Pages.
 
 Si tu utilises le ZIP complet, adapte seulement le nom du ZIP et le dossier de destination dans les deux premières lignes.
 

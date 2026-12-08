@@ -1369,6 +1369,22 @@ app.post('/api/admin/accounts/:id/suspension',adminAuth,throttle('admin-action',
   await client.query('COMMIT');res.json({ok:true});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 });
+// Read-only administrator spectator: never changes discoveries or active village.
+app.get('/api/admin/spectator',adminAuth,async(req,res)=>{
+ const x=Number(req.query.x),y=Number(req.query.y);
+ if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=WORLD||y>=WORLD)return res.status(400).json({error:'Coordonnées invalides'});
+ const x0=Math.max(0,Math.min(WORLD-32,x-16)),y0=Math.max(0,Math.min(WORLD-32,y-16)),bounds=[x0,x0+31,y0,y0+31];
+ const [villages,buildings,sites,works,trips,factions]=await Promise.all([
+ pool.query('SELECT p.id,p.name,p.race,p.x,p.y,(SELECT count(*)::int FROM origins_people c WHERE c.player_id=p.id) AS population FROM origins_players p ORDER BY p.id'),
+ pool.query('SELECT b.id,b.x,b.y,b.kind,b.level,b.player_id,p.name AS village FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4',bounds),
+ pool.query('SELECT c.x,c.y,c.kind,c.started_at,c.duration_ms,c.player_id,p.name AS village FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id WHERE c.completed_at IS NULL AND c.x BETWEEN $1 AND $2 AND c.y BETWEEN $3 AND $4',bounds),
+ pool.query('SELECT w.x,w.y,w.kind,w.started_at,w.outward_ms,w.work_ms,w.return_ms,p.x AS home_x,p.y AS home_y,c.name,p.name AS village FROM origins_work_orders w JOIN origins_people c ON c.id=w.person_id JOIN origins_players p ON p.id=w.player_id WHERE w.completed_at IS NULL LIMIT 3000'),
+ pool.query('SELECT e.x,e.y,e.started_at,e.outward_ms,e.stay_ms,e.return_ms,p.x AS home_x,p.y AS home_y,c.name,p.name AS village FROM origins_expeditions e JOIN origins_players p ON p.id=e.player_id LEFT JOIN origins_people c ON c.id=e.person_id WHERE e.completed_at IS NULL LIMIT 3000'),
+ pool.query('SELECT x,y,name,kind,strength FROM origins_factions WHERE strength>0 AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4',bounds)
+ ]);
+ const terrainRows=Array.from({length:32},(_,dy)=>Array.from({length:32},(_,dx)=>biome(x0+dx,y0+dy)));
+ res.json({x0,y0,terrain:terrainRows,villages:villages.rows,buildings:buildings.rows,sites:sites.rows,works:works.rows,trips:trips.rows,factions:factions.rows,now:Date.now()});
+});
 app.get('/api/admin/players',adminAuth,async(req,res)=>{
  const rows=await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.created_at,a.email AS account_email
  FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id ORDER BY p.id DESC LIMIT 100`);

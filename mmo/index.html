@@ -3672,7 +3672,7 @@ function isoArt(race,kind){
 
 const isoTerrainCache={key:null,canvas:null};
 const isoTerrainImages=new Map();let isoTerrainRevision=0;
-function isoTerrainImage(name){if(!isoTerrainImages.has(name)){const im=new Image();im.onload=()=>{isoTerrainRevision++;};im.onerror=()=>{};isoTerrainImages.set(name,im);im.src='./art/terrain/'+name+'.webp?v=1';}const im=isoTerrainImages.get(name);return im.complete&&im.naturalWidth?im:null;}
+function isoTerrainImage(name){if(!isoTerrainImages.has(name)){const im=new Image();im.onload=()=>{isoTerrainRevision++;};im.onerror=()=>{};isoTerrainImages.set(name,im);im.src='./art/terrain/'+name+'.webp?v=2';}const im=isoTerrainImages.get(name);return im.complete&&im.naturalWidth?im:null;}
 const isoGroundChoices={grass:['grass-01','grass-02','grass-flowers'],drygrass:['drygrass'],forest:['grass-02','grass-rock'],pine:['grass-rock','grass-02'],rainforest:['grass-02'],scrub:['drygrass','grass-rock'],enchanted:['enchanted'],rock:['grass-01','grass-02','grass-01','grass-rock'],highland:['grass-01','grass-02','grass-02','grass-flowers'],snowrock:['snowrock'],tundra:['snow','snowrock'],snow:['snow'],marsh:['marsh','mud'],desert:['desert'],sand:['desert'],water:['water-01']};
 function isoGroundTexture(g,q,u,name,flip){const im=isoTerrainImage('terrain-'+name);if(!im)return false;g.save();g.transform(u/512,u/1024,-u/512,u/1024,q.x,q.y-u/2);if(flip){g.translate(512,0);g.scale(-1,1);}g.drawImage(im,0,0,512,512);g.restore();return true;}
 function isoDecorDraw(g,q,u,name,width,dx=0){const im=isoTerrainImage('decor-'+name);if(!im)return false;const w=u*width,h=w*im.naturalHeight/im.naturalWidth,x=q.x+dx,y=q.y+u*.20;g.save();g.fillStyle='rgba(24,33,26,.22)';g.beginPath();g.ellipse(x+w*.12,y,w*.36,w*.09,.16,0,Math.PI*2);g.fill();g.drawImage(im,x-w/2,y-h,w,h);g.restore();return true;}
@@ -3735,69 +3735,150 @@ function isoWaterways(g,data,known,u,bx,by){
  g.restore();
 }
 
+// V63 — Sol HD-2D continu : textures sans couture, transitions douces entre biomes,
+// lisière de brouillard organique, chemins courbes et place pavée autour du chef.
+const isoSeamlessTextures=new Map();
+function isoSeamlessTexture(name){
+ const im=isoTerrainImage('terrain-'+name);if(!im)return null;
+ let cv=isoSeamlessTextures.get(name);if(cv)return cv;
+ // Les textures sont raccordables par miroir : 4 copies retournées donnent un motif répétable.
+ cv=document.createElement('canvas');cv.width=cv.height=1024;const g=cv.getContext('2d');
+ for(const [sx,sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]){g.save();g.translate(sx<0?1024:0,sy<0?1024:0);g.scale(sx,sy);g.drawImage(im,0,0,512,512);g.restore();}
+ isoSeamlessTextures.set(name,cv);return cv;
+}
+const isoBiomeLook={grass:['grass-01','grass-flowers'],drygrass:['drygrass','grass-02'],forest:['grass-02','grass-rock'],pine:['grass-02','grass-rock'],rainforest:['grass-02','grass-flowers'],scrub:['drygrass','grass-rock'],enchanted:['enchanted','grass-flowers'],rock:['grass-01','grass-rock'],highland:['grass-01','grass-rock'],snowrock:['snowrock','snow'],tundra:['snow','snowrock'],snow:['snow','snowrock'],marsh:['marsh','mud'],desert:['desert','drygrass'],sand:['desert','desert']};
+function isoNoise(x,y,s){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,sm=v=>v*v*(3-2*v),a=isoHash(xi,yi,s),b=isoHash(xi+1,yi,s),c=isoHash(xi,yi+1,s),d=isoHash(xi+1,yi+1,s),u=sm(fx),v=sm(fy);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+let isoScratch=null;const isoScattered=new Map();
+// Tampons de texture tournés au hasard sur une tuile répétable (6 × 6 parcelles) :
+// casse la symétrie « kaléidoscope » des textures sources, calculé une seule fois par texture.
+function isoScatteredTexture(name){
+ const im=isoTerrainImage('terrain-'+name);if(!im)return null;
+ let cv=isoScattered.get(name);if(cv)return cv;
+ const stamp=document.createElement('canvas');stamp.width=stamp.height=256;const sg=stamp.getContext('2d');sg.drawImage(im,0,0,256,256);
+ sg.globalCompositeOperation='destination-in';const f=sg.createRadialGradient(128,128,40,128,128,128);f.addColorStop(0,'#000');f.addColorStop(.6,'rgba(0,0,0,.85)');f.addColorStop(1,'rgba(0,0,0,0)');sg.fillStyle=f;sg.fillRect(0,0,256,256);
+ cv=document.createElement('canvas');cv.width=cv.height=1024;const g=cv.getContext('2d'),cell=1024/6;
+ g.drawImage(im,0,0,1024,1024);// fond sans trou
+ for(let ty=0;ty<6;ty++)for(let tx=0;tx<6;tx++)for(let k=0;k<3;k++){
+  const h=n=>isoHash(tx,ty,1200+k*7+n+name.length*31),size=cell*(1.25+h(3)*.6),x=(tx+h(0)*1.1-.05)*cell,y=(ty+h(1)*1.1-.05)*cell;
+  for(const ox of [-1024,0,1024])for(const oy of [-1024,0,1024]){if(x+ox<-size||x+ox>1024+size||y+oy<-size||y+oy>1024+size)continue;g.save();g.translate(x+ox,y+oy);g.rotate(h(2)*Math.PI*2);g.drawImage(stamp,-size/2,-size/2,size,size);g.restore();}
+ }
+ isoScattered.set(name,cv);return cv;
+}
 function isoTerrainLayer(data,seen){
  const bx=Math.round(data.cx*32),by=Math.round(data.cy*32),structures=[...(data.buildings||[]),...(data.constructionSites||[])];
  const key=isoTerrainRevision+'|'+String(village?.world?.season||'')+'|'+bx+','+by+'|'+[...seen].sort().join(';')+'|'+structures.map(b=>b.x+','+b.y+','+b.kind+','+b.rotation).sort().join(';');
  if(isoTerrainCache.key===key)return isoTerrainCache.canvas;
- const decorations=[];const u=48,cv=document.createElement('canvas');cv.width=64*u;cv.height=32*u;const g=cv.getContext('2d');
- const p=(x,y)=>({x:32*u+(x-y)*u,y:u*.5+(x+y)*u*.5});
+ // Pendant le chargement des textures, on garde l'ancien sol au plus 300 ms au lieu de tout recalculer à chaque image.
+ if(isoTerrainCache.canvas&&isoTerrainCache.chunk===bx+','+by&&performance.now()-(isoTerrainCache.built||0)<300)return isoTerrainCache.canvas;
+ const decorations=[],waterTiles=[];const u=48,W=64*u,H=32*u;
+ const cv=isoTerrainCache.canvas&&isoTerrainCache.canvas.width===W?isoTerrainCache.canvas:document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+ isoScratch??=document.createElement('canvas');if(isoScratch.width!==W||isoScratch.height!==H){isoScratch.width=W;isoScratch.height=H;}const s=isoScratch.getContext('2d');
+ const ISO=[u,u/2,-u,u/2,32*u,u/2];// repère « parcelle » -> pixels du calque
  const known=(x,y)=>seen.has((bx+x)+','+(by+y)),type=(x,y)=>data.types?.[y]?.[x],land=(x,y)=>known(x,y)&&type(x,y)!=='water';
- const palettes={grass:[105,130,67],drygrass:[149,131,75],forest:[68,94,49],pine:[64,85,58],rainforest:[53,104,57],scrub:[117,128,69],enchanted:[89,108,90],rock:[119,116,111],highland:[121,119,107],snowrock:[166,177,177],tundra:[174,182,169],snow:[188,199,196],marsh:[86,105,66],desert:[186,155,100],sand:[186,155,100],water:[39,104,111]};
+ const palettes={grass:[105,130,67],drygrass:[149,131,75],forest:[68,94,49],pine:[64,85,58],rainforest:[53,104,57],scrub:[117,128,69],enchanted:[89,108,90],rock:[119,116,111],highland:[121,119,107],snowrock:[166,177,177],tundra:[174,182,169],snow:[188,199,196],marsh:[86,105,66],desert:[186,155,100],sand:[186,155,100]};
  const forest=new Set(['forest','pine','rainforest','scrub','enchanted']),rock=new Set(['rock','highland','snowrock']);
- const rgb=(a,d=0)=>'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.round(v+d)))).join(',')+')';
- function path(q){g.beginPath();g.moveTo(q.x,q.y-u/2);g.lineTo(q.x+u,q.y);g.lineTo(q.x,q.y+u/2);g.lineTo(q.x-u,q.y);g.closePath();}
+ // Sous l'eau, on prolonge le sol voisin pour que les berges restent naturelles.
+ const ground=[];for(let y=0;y<32;y++){ground.push([]);for(let x=0;x<32;x++){let k=type(x,y);if(k==='water'){k=null;for(let r=1;r<4&&!k;r++)for(const [dx,dy] of [[r,0],[0,r],[-r,0],[0,-r],[r,r],[-r,-r],[r,-r],[-r,r]])if(!k&&type(x+dx,y+dy)&&type(x+dx,y+dy)!=='water')k=type(x+dx,y+dy);k||='grass';}ground[y].push(palettes[k]?k:'grass');}}
  const occupied=new Set();
  for(const b of structures){const dims=buildingFootprint(b.kind,b.race||player?.race||'human',b.rotation||0);for(let dy=-Math.ceil(dims[1]/2);dy<=Math.ceil(dims[1]/2);dy++)for(let dx=-Math.ceil(dims[0]/2);dx<=Math.ceil(dims[0]/2);dx++)occupied.add((Number(b.x)-bx+dx)+','+(Number(b.y)-by+dy));}
- const roads=new Set(),centers=structures.filter(b=>b.kind==='chief');
- for(const b of structures){const home=centers.filter(a=>String(a.player_id)===String(b.player_id)).sort((a,z)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)-Math.abs(z.x-b.x)-Math.abs(z.y-b.y))[0];if(!home)continue;let x=Number(b.x)-bx,y=Number(b.y)-by,tx=Number(home.x)-bx,ty=Number(home.y)-by;if(Math.abs(x-tx)+Math.abs(y-ty)>18)continue;for(let i=0;i<32&&(x!==tx||y!==ty);i++){if(land(x,y))roads.add(x+','+y);if(x!==tx)x+=Math.sign(tx-x);else y+=Math.sign(ty-y);}}
- for(let sum=0;sum<63;sum++)for(let x=Math.max(0,sum-31);x<=Math.min(31,sum);x++){
- const y=sum-x,q=p(x,y),k=type(x,y),seenTile=known(x,y),seed=n=>isoHash(bx+x,by+y,n);
- if(!seenTile)continue;
- const water=k==='water',groundType=water?([[1,0],[0,1],[-1,0],[0,-1]].map(([dx,dy])=>land(x+dx,y+dy)?type(x+dx,y+dy):null).find(Boolean)||'grass'):k,base=palettes[groundType]||palettes.grass,shade=(seed(0)-.5)*5+Math.sin((bx+x)*.35+(by+y)*.21)*8+((Number(data.heights?.[y]?.[x])||1)-1)*3;
- g.save();path(q);g.clip();const grad=g.createLinearGradient(q.x-u,q.y-u/2,q.x+u,q.y+u/2);grad.addColorStop(0,rgb(base,shade+9));grad.addColorStop(1,rgb(base,shade-10));g.fillStyle=grad;g.fillRect(q.x-u,q.y-u/2,2*u,u);
- const choices=isoGroundChoices[groundType]||isoGroundChoices.grass;const groundName=choices[Math.floor(seed(3)*choices.length)];g.globalAlpha=.54;const painted=isoGroundTexture(g,q,u,groundName,seed(4)>.5);g.globalAlpha=1;
- if(!painted)for(let i=0;i<(water?12:65);i++){const xx=q.x+(seed(i*4+10)-.5)*2*u,yy=q.y+(seed(i*4+11)-.5)*u,len=1+seed(i*4+12)*(water?15:4);g.strokeStyle=water?'rgba(152,218,226,.13)':rgb(base,shade+(seed(i*4+13)-.5)*48);g.globalAlpha=water?1:.6;g.lineWidth=water?.65:1.2;g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+len,yy+(water?-.6:-len*.35));g.stroke();}
- g.globalAlpha=1;
- if(roads.has(x+','+y)&&!water){
-  const roadEdges=[[1,0,u*.5,u*.25],[-1,0,-u*.5,-u*.25],[0,1,-u*.5,u*.25],[0,-1,u*.5,-u*.25]];
-  const connected=roadEdges.filter(([dx,dy])=>land(x+dx,y+dy)&&(roads.has((x+dx)+','+(y+dy))||occupied.has((x+dx)+','+(y+dy))));
-  g.lineCap='round';g.lineJoin='round';
-  for(const [width,color] of [[u*.31,'rgba(50,41,26,.36)'],[u*.22,'#aa8e65'],[u*.13,'#c6ad80']]){
-   g.lineWidth=width;g.strokeStyle=color;g.beginPath();
-   for(const [, ,px,py] of connected){g.moveTo(q.x,q.y);g.lineTo(q.x+px,q.y+py);}
-   g.stroke();
-  }
-  for(const [, ,px,py] of connected)for(const step of [.33,.68]){
-   const len=Math.hypot(px,py),ox=-py/len*u*.06,oy=px/len*u*.06;
-   g.strokeStyle='rgba(97,76,51,.42)';g.lineWidth=.75;g.beginPath();
-   g.moveTo(q.x+px*step-ox,q.y+py*step-oy);
-   g.lineTo(q.x+px*step+ox,q.y+py*step+oy);g.stroke();
-  }
+ // 1. Champ de couleur continu (1 pixel par parcelle, lissé à l'agrandissement).
+ const R=4,N=32*R,field=document.createElement('canvas');field.width=field.height=32;const fg=field.getContext('2d'),fi=fg.createImageData(32,32);
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){const c=palettes[ground[y][x]],shade=(isoNoise((bx+x)/5,(by+y)/5,11)-.5)*16+((Number(data.heights?.[y]?.[x])||1)-1)*3,i=(y*32+x)*4;for(let j=0;j<3;j++)fi.data[i+j]=Math.max(0,Math.min(255,c[j]+shade));fi.data[i+3]=255;}
+ fg.putImageData(fi,0,0);
+ g.save();g.setTransform(...ISO);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(field,-.5,-.5,32,32);g.restore();
+ // 2. Textures : chaque sous-cellule (1/4 de parcelle) choisit une texture selon la parcelle
+ //    la plus proche après une légère distorsion, ce qui donne des lisières organiques.
+ const pick=new Array(N*N),seenSub=new Uint8Array(N*N);
+ for(let sy=0;sy<N;sy++)for(let sx=0;sx<N;sx++){
+  const wx=(sx+.5)/R,wy=(sy+.5)/R,jx=(isoNoise((bx*R+sx)/3,(by*R+sy)/3,21)-.5)*.9,jy=(isoNoise((bx*R+sx)/3,(by*R+sy)/3,22)-.5)*.9;
+  const tx=Math.max(0,Math.min(31,Math.floor(wx+jx))),ty=Math.max(0,Math.min(31,Math.floor(wy+jy)));
+  const look=isoBiomeLook[ground[ty][tx]]||isoBiomeLook.grass,alt=isoNoise((bx*R+sx)/9,(by*R+sy)/9,31)>.62;
+  pick[sy*N+sx]=alt?look[1]:look[0];
+  const kx=Math.max(0,Math.min(31,Math.floor(wx+jx*.7))),ky=Math.max(0,Math.min(31,Math.floor(wy+jy*.7)));seenSub[sy*N+sx]=known(kx,ky)?1:0;
  }
- // Soft fog-of-war transitions along the actual discovered boundary.
- for(const [dx,dy,ex,ey] of [[1,0,u*.5,-u*.25],[-1,0,-u*.5,u*.25],[0,1,u*.5,u*.25],[0,-1,-u*.5,-u*.25]]){
-  if(known(x+dx,y+dy))continue;
-  const ex2=(dx-dy)*u*.5,ey2=(dx+dy)*u*.25;
-  const fog=g.createLinearGradient(q.x+ex2,q.y+ey2,q.x,q.y);
-  fog.addColorStop(0,'rgba(28,43,47,.88)');fog.addColorStop(.55,'rgba(28,43,47,.23)');fog.addColorStop(1,'rgba(28,43,47,0)');
-  g.fillStyle=fog;g.fillRect(q.x-u,q.y-u/2,u*2,u);
+ const mask=document.createElement('canvas');mask.width=mask.height=N;const mg=mask.getContext('2d');
+ const paintMask=test=>{const img=mg.createImageData(N,N);for(let i=0;i<N*N;i++)img.data[i*4+3]=test(i)?255:0;mg.putImageData(img,0,0);};
+ for(const name of new Set(pick)){
+  const tex=isoScatteredTexture(name);if(!tex)continue;
+  let x0=99,y0=99,x1=-99,y1=-99;
+  paintMask(i=>{if(pick[i]!==name)return false;const tx=(i%N)/R,ty=Math.floor(i/N)/R;if(tx<x0)x0=tx;if(tx>x1)x1=tx;if(ty<y0)y0=ty;if(ty>y1)y1=ty;return true;});
+  // Travail limité au rectangle (en pixels du calque) qui contient cette texture.
+  const L=Math.max(0,Math.floor(32*u+(x0-y1-1.5)*u)),T=Math.max(0,Math.floor(u/2+(x0+y0-1.5)*u/2)),RW=Math.min(W,Math.ceil(32*u+(x1-y0+1.5)*u))-L,RH=Math.min(H,Math.ceil(u/2+(x1+y1+1.5)*u/2))-T;
+  if(RW<=0||RH<=0)continue;
+  s.save();s.setTransform(1,0,0,1,0,0);s.globalCompositeOperation='source-over';s.clearRect(L,T,RW,RH);s.beginPath();s.rect(L,T,RW,RH);s.clip();
+  s.setTransform(...ISO);
+  const pattern=s.createPattern(tex,'repeat');pattern.setTransform(new DOMMatrix().translate(-(bx%8)*.75,-(by%8)*.75).scale(6/1024));
+  s.fillStyle=pattern;s.fillRect(x0-1,y0-1,x1-x0+2,y1-y0+2);
+  s.globalCompositeOperation='destination-in';s.imageSmoothingEnabled=true;s.drawImage(mask,-.5,-.5,32,32);
+  s.restore();
+  g.globalAlpha=.6;g.drawImage(isoScratch,L,T,RW,RH,L,T,RW,RH);g.globalAlpha=1;
  }
- g.restore();
- if(!water&&!occupied.has(x+','+y)&&!roads.has(x+','+y)){
- let name=null,width=1;const n=seed(900),snow=['snow','snowrock','tundra'].includes(k);
- if(forest.has(k)&&n>.59){name=seed(901)>.5?'pine-01':'pine-02';if(k==='enchanted')name=seed(901)>.5?'tree-autumn':'bush-flowers';width=1.15;}
- else if(rock.has(k)&&n>.89){const far=structures.every(b=>Math.hypot(Number(b.x)-bx-x,Number(b.y)-by-y)>5);const cluster=isoHash(Math.floor((bx+x)/4),Math.floor((by+y)/4),77)>.55;name=far&&cluster&&n>.965?'mountain':n>.91?'rock-large':'rock-moss';width=name==='mountain'?1.65:.68+seed(905)*.39;}
- else if(snow&&n>.84){name='pine-snow';width=1.15;}
- else if(k==='marsh'&&n>.77){name=seed(902)>.5?'reeds':'tree-dead';width=.85;}
- else if(n>.932){name=['rock-small','bush-flowers','bush-berries','mushrooms','stump'][Math.floor(seed(902)*5)];width=.65;}
- if(name)decorations.push({q,name,width,dx:(seed(903)-.5)*u*.42});
+ // 3. Relief doux : ombre et lumière basse fréquence, sans motif de losanges.
+ const light=document.createElement('canvas');light.width=light.height=64;const lg=light.getContext('2d'),li=lg.createImageData(64,64);
+ for(let y=0;y<64;y++)for(let x=0;x<64;x++){const n=isoNoise((bx*2+x)/7,(by*2+y)/7,41)*.65+isoNoise((bx*2+x)/2.5,(by*2+y)/2.5,42)*.35,i=(y*64+x)*4,v=n>.5?255:0;li.data[i]=li.data[i+1]=li.data[i+2]=v;li.data[i+3]=Math.abs(n-.5)*90;}
+ lg.putImageData(li,0,0);
+ g.save();g.setTransform(...ISO);g.globalCompositeOperation='soft-light';g.drawImage(light,-.5,-.5,32,32);g.restore();
+ // 4. Place pavée autour de chaque centre de village.
+ const paving=isoSeamlessTexture('paving-01');
+ for(const b of structures.filter(b=>b.kind==='chief')){
+  const cx=Number(b.x)-bx,cy=Number(b.y)-by;if(cx<-3||cy<-3||cx>34||cy>34||!land(Math.round(cx),Math.round(cy)))continue;
+  s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,W,H);s.setTransform(...ISO);
+  if(paving){const pt=s.createPattern(paving,'repeat');pt.setTransform(new DOMMatrix().scale(2.2/1024));s.fillStyle=pt;}else s.fillStyle='#a89474';
+  s.beginPath();s.arc(cx,cy,2.9,0,Math.PI*2);s.fill();
+  s.globalCompositeOperation='destination-in';const fade=s.createRadialGradient(cx,cy,1.4,cx,cy,2.9);fade.addColorStop(0,'#000');fade.addColorStop(.7,'rgba(0,0,0,.75)');fade.addColorStop(1,'rgba(0,0,0,0)');s.fillStyle=fade;s.fillRect(cx-3,cy-3,6,6);
+  s.globalCompositeOperation='source-over';s.setTransform(1,0,0,1,0,0);g.globalAlpha=.78;g.drawImage(isoScratch,0,0);g.globalAlpha=1;
  }
+ // 5. Chemins courbes entre chaque bâtiment et son centre de village.
+ const dirt=isoSeamlessTexture('dirt'),centers=structures.filter(b=>b.kind==='chief'),routes=[];
+ for(const b of structures){
+  if(b.kind==='chief')continue;
+  const home=centers.filter(a=>String(a.player_id)===String(b.player_id)).sort((a,z)=>Math.hypot(a.x-b.x,a.y-b.y)-Math.hypot(z.x-b.x,z.y-b.y))[0];if(!home)continue;
+  const ax=Number(b.x)-bx,ay=Number(b.y)-by,hx=Number(home.x)-bx,hy=Number(home.y)-by,len=Math.hypot(hx-ax,hy-ay);if(len>18||len<1.2)continue;
+  const bend=(isoHash(Number(b.x),Number(b.y),808)-.5)*.5*len,mx=(ax+hx)/2+(ay-hy)/len*bend,my=(ay+hy)/2+(hx-ax)/len*bend;
+  let ok=true;for(let i=1;i<10&&ok;i++){const f=i/10,qx=(1-f)*(1-f)*ax+2*(1-f)*f*mx+f*f*hx,qy=(1-f)*(1-f)*ay+2*(1-f)*f*my+f*f*hy;if(!land(Math.round(qx),Math.round(qy)))ok=false;}
+  if(ok)routes.push([ax,ay,mx,my,hx,hy]);
+ }
+ if(routes.length){
+  const trace=c=>{c.beginPath();for(const [ax,ay,mx,my,hx,hy] of routes){c.moveTo(ax,ay);c.quadraticCurveTo(mx,my,hx,hy);}};
+  g.save();g.setTransform(...ISO);g.lineCap='round';g.lineJoin='round';
+  trace(g);g.strokeStyle='rgba(58,44,26,.3)';g.lineWidth=.62;g.stroke();
+  trace(g);g.strokeStyle=dirt?(()=>{const pt=g.createPattern(dirt,'repeat');pt.setTransform(new DOMMatrix().scale(1.6/1024));return pt;})():'#a88c62';g.lineWidth=.48;g.stroke();
+  trace(g);g.strokeStyle='rgba(214,190,145,.2)';g.lineWidth=.18;g.stroke();
+  g.restore();
+ }
+ // 6. Décors : stockés pour être triés en profondeur avec les habitants et bâtiments.
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+  const k=type(x,y),seed=n=>isoHash(bx+x,by+y,n);
+  if(!known(x,y))continue;
+  if(k==='water'){waterTiles.push([x,y]);continue;}
+  if(occupied.has(x+','+y))continue;
+  if(routes.some(([ax,ay,mx,my,hx,hy])=>{for(let i=0;i<=8;i++){const f=i/8,qx=(1-f)*(1-f)*ax+2*(1-f)*f*mx+f*f*hx,qy=(1-f)*(1-f)*ay+2*(1-f)*f*my+f*f*hy;if(Math.hypot(qx-x,qy-y)<.75)return true;}return false;}))continue;
+  let name=null,width=1;const n=seed(900),snow=['snow','snowrock','tundra'].includes(k);
+  if(forest.has(k)&&n>.59){name=seed(901)>.5?'pine-01':'pine-02';if(k==='enchanted')name=seed(901)>.5?'tree-autumn':'bush-flowers';width=1.05+seed(906)*.25;}
+  else if(rock.has(k)&&n>.89){const far=structures.every(b=>Math.hypot(Number(b.x)-bx-x,Number(b.y)-by-y)>5);const cluster=isoHash(Math.floor((bx+x)/4),Math.floor((by+y)/4),77)>.55;name=far&&cluster&&n>.965?'mountain':n>.91?'rock-large':'rock-moss';width=name==='mountain'?1.65:.68+seed(905)*.39;}
+  else if(snow&&n>.84){name='pine-snow';width=1.05+seed(906)*.2;}
+  else if(k==='marsh'&&n>.77){name=seed(902)>.5?'reeds':'tree-dead';width=.85;}
+  else if(n>.932){name=['rock-small','bush-flowers','bush-berries','mushrooms','stump'][Math.floor(seed(902)*5)];width=.65;}
+  if(!name)continue;
+  const tall=/pine|tree|mountain|reeds|rock-large/.test(name),ox=(seed(903)-.5)*.42,oy=(seed(907)-.5)*.3;
+  if(tall)decorations.push({x:x+ox*.5+oy,y:y-ox*.5+oy,name,width,sway:/pine|tree|reeds/.test(name),phase:seed(908)*6.28});
+  else isoDecorDraw(g,{x:32*u+(x-y)*u,y:u*.5+(x+y)*u*.5},u,name,width,ox*u);
  }
  isoWaterways(g,data,known,u,bx,by);
- for(const d of decorations)isoDecorDraw(g,d.q,u,d.name,d.width,d.dx);
-
- isoTerrainCache.key=key;isoTerrainCache.canvas=cv;return cv;
+ // 7. Lisière du territoire exploré : bord irrégulier et assombrissement progressif.
+ const coarse=document.createElement('canvas');coarse.width=coarse.height=16;const cg=coarse.getContext('2d'),ci=cg.createImageData(16,16);
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){let k=0;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)k+=known(x*2+dx,y*2+dy)?1:0;ci.data[(y*16+x)*4+3]=k*63.75;}
+ cg.putImageData(ci,0,0);
+ s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,W,H);s.fillStyle='#17262a';s.fillRect(0,0,W,H);
+ s.setTransform(...ISO);s.globalCompositeOperation='destination-out';s.imageSmoothingEnabled=true;
+ for(const [dx,dy] of [[0,0],[.35,.35],[-.35,-.35]])s.drawImage(coarse,-.5+dx,-.5+dy,32,32);
+ s.globalCompositeOperation='source-over';s.setTransform(1,0,0,1,0,0);
+ g.globalAlpha=.55;g.drawImage(isoScratch,0,0);g.globalAlpha=1;
+ paintMask(i=>seenSub[i]);
+ g.save();g.setTransform(...ISO);g.globalCompositeOperation='destination-in';g.imageSmoothingEnabled=true;g.drawImage(mask,-.5,-.5,32,32);g.restore();
+ isoTerrainCache.key=key;isoTerrainCache.chunk=bx+','+by;isoTerrainCache.built=performance.now();isoTerrainCache.canvas=cv;isoTerrainCache.decorations=decorations;isoTerrainCache.water=waterTiles;return cv;
 }
+
 
 const childMapSpriteCache=new Map();
 function childMapSprite(person){
@@ -3941,14 +4022,29 @@ function isoPaint(now){
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
  const origin=point(0,0),unit=48;
  c.drawImage(ground,origin.x-32*t,origin.y-t*.5,ground.width*t/unit,ground.height*t/unit);
- const items=[...(chunk.creatures||[]).map(m=>({...m,category:'creature'})),...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.visible).map(n=>({category:'person',x:baseX+n.position.x+15.5,y:baseY+n.position.z+15.5,person:n.person,heading:n.heading}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];
+ // V63 : reflets animés sur l'eau.
+ const waterTiles=isoTerrainCache.water||[];
+ if(waterTiles.length){c.save();c.globalCompositeOperation='lighter';c.lineCap='round';c.lineWidth=Math.max(1,t*.04);for(const [x,y] of waterTiles){const q=point(x,y);if(q.x<-t||q.x>w+t||q.y<-t||q.y>h+t)continue;for(let i=0;i<2;i++){const ph=(now/2600+isoHash(baseX+x,baseY+y,960+i))%1,a=Math.sin(ph*Math.PI)*.34;if(a<.05)continue;const sx=q.x+(isoHash(baseX+x,baseY+y,970+i)-.5)*t*1.1,sy=q.y+(isoHash(baseX+x,baseY+y,980+i)-.5)*t*.5-ph*t*.06;c.strokeStyle='rgba(220,245,255,'+a.toFixed(3)+')';c.beginPath();c.moveTo(sx-t*.09,sy);c.lineTo(sx+t*.09,sy);c.stroke();}}c.restore();}
+ const lights=[];
+ const items=[...(isoTerrainCache.decorations||[]).map(d=>({...d,category:'decor',x:baseX+d.x,y:baseY+d.y})),...(chunk.creatures||[]).map(m=>({...m,category:'creature'})),...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.visible).map(n=>({category:'person',x:baseX+n.position.x+15.5,y:baseY+n.position.z+15.5,person:n.person,heading:n.heading}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];
  for(const b of items){const p=point(Number(b.x)-baseX,Number(b.y)-baseY),size=t*2.7;if(p.x< -size||p.x>w+size||p.y< -size||p.y>h+size)continue;
+ if(b.category==='decor'){const im=isoTerrainImage('decor-'+b.name);if(!im)continue;const dw=t*b.width,dh=dw*im.naturalHeight/im.naturalWidth,py=p.y+t*.2;c.fillStyle='rgba(24,33,26,.24)';c.beginPath();c.ellipse(p.x+dw*.12,py,dw*.36,dw*.09,.16,0,Math.PI*2);c.fill();c.save();c.translate(p.x,py);if(b.sway)c.transform(1,0,Math.sin(now/1400+b.phase)*.022,1,0,0);c.drawImage(im,-dw/2,-dh,dw,dh);c.restore();continue;}
  if(b.category==='creature'){const radius=Math.max(12,t*.65);c.beginPath();c.arc(p.x,p.y-radius*.55,radius,0,Math.PI*2);c.fillStyle='#21191beb';c.fill();c.strokeStyle='#e3a06b';c.lineWidth=1.5;c.stroke();c.font=Math.max(16,Math.round(radius*1.35))+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(b.icon||'👹',p.x,p.y-radius*.55);c.textBaseline='alphabetic';c.fillStyle='#ffcb9c';c.font='bold 11px system-ui';c.fillText('Niv. '+b.level,p.x,p.y+radius*.8);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-radius,right:p.x+radius,top:p.y-radius*1.65,bottom:p.y+radius});continue;}
  if(b.category==='person'){const sprite=childMapSprite(b.person)||mermaidMapSprite(b.person)||antMapSprite(b.person)||myconidMapSprite(b.person)||dwarfMapSprite(b.person)||themedCitizenMapSprite(b.person);if(sprite){const age=Number(b.person?.age),child=Number.isFinite(age)&&age>=0&&age<16;const h=Math.max(child?10:15,t*(child?(.56+.24*age/16):.92)),w=h*sprite.naturalWidth/sprite.naturalHeight;c.fillStyle='rgba(20,25,22,.32)';c.beginPath();c.ellipse(p.x,p.y,h*.24,h*.09,0,0,Math.PI*2);c.fill();c.save();c.translate(p.x,p.y);if(Math.sin(Number(b.heading)||0)<-.15)c.scale(-1,1);c.drawImage(sprite,-w/2,-h,w,h);c.restore();continue;}c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}
- const art=isoArt(b.race||player?.race,b.kind);c.fillStyle='#101b1a77';c.beginPath();c.ellipse(p.x,p.y,size*.48,size*.17,0,0,Math.PI*2);c.fill();if(art){const ratio=art.naturalHeight/art.naturalWidth;c.globalAlpha=b.category==='site'?.55:1;c.drawImage(art,p.x-size/2,p.y-size*ratio+size*.12,size,size*ratio);c.globalAlpha=1;}else{c.fillStyle='#8c7c64';c.fillRect(p.x-t*.65,p.y-t*.8,t*1.3,t*.8);c.fillStyle='#403a35';c.beginPath();c.moveTo(p.x-t*.85,p.y-t*.8);c.lineTo(p.x,p.y-t*1.5);c.lineTo(p.x+t*.85,p.y-t*.8);c.fill();c.fillStyle='#ffc56a';c.fillRect(p.x-t*.15,p.y-t*.45,t*.3,t*.27);}c.fillStyle='#e8cc8b';c.font='bold 11px system-ui';c.textAlign='center';c.fillText(b.category==='site'?'🏗':String(b.level||1),p.x,p.y+9);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-size/2,right:p.x+size/2,top:p.y-size*.75,bottom:p.y+size*.12});}
+ const art=isoArt(b.race||player?.race,b.kind);c.save();c.translate(p.x+size*.04,p.y+size*.01);c.scale(1,.36);const shadow=c.createRadialGradient(0,0,size*.12,0,0,size*.56);shadow.addColorStop(0,'rgba(12,20,18,.55)');shadow.addColorStop(.65,'rgba(12,20,18,.32)');shadow.addColorStop(1,'rgba(12,20,18,0)');c.fillStyle=shadow;c.beginPath();c.arc(0,0,size*.56,0,Math.PI*2);c.fill();c.restore();if(b.category==='building')lights.push({x:p.x,y:p.y-size*.28,r:size*.8,fire:b.kind==='fire',seed:isoHash(Number(b.x),Number(b.y),990)});if(art){const ratio=art.naturalHeight/art.naturalWidth;c.globalAlpha=b.category==='site'?.55:1;c.drawImage(art,p.x-size/2,p.y-size*ratio+size*.12,size,size*ratio);c.globalAlpha=1;}else{c.fillStyle='#8c7c64';c.fillRect(p.x-t*.65,p.y-t*.8,t*1.3,t*.8);c.fillStyle='#403a35';c.beginPath();c.moveTo(p.x-t*.85,p.y-t*.8);c.lineTo(p.x,p.y-t*1.5);c.lineTo(p.x+t*.85,p.y-t*.8);c.fill();c.fillStyle='#ffc56a';c.fillRect(p.x-t*.15,p.y-t*.45,t*.3,t*.27);}c.fillStyle='#e8cc8b';c.font='bold 11px system-ui';c.textAlign='center';c.fillText(b.category==='site'?'🏗':String(b.level||1),p.x,p.y+9);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-size/2,right:p.x+size/2,top:p.y-size*.75,bottom:p.y+size*.12});}
  const groups=String(player?.id)===armyMapOwner?armyMapGroups:[];
  for(const g of groups){if(!g.soldiers)continue;const f=g.arrival_at?Math.max(0,Math.min(1,(Date.now()-Date.parse(g.depart_at))/Math.max(1,Date.parse(g.arrival_at)-Date.parse(g.depart_at)))):0;const gx=Number(g.x)+(Number(g.target_x??g.x)-Number(g.x))*f,gy=Number(g.y)+(Number(g.target_y??g.y)-Number(g.y))*f;if(gx<baseX||gy<baseY||gx>=baseX+32||gy>=baseY+32)continue;const q=point(gx-baseX,gy-baseY),radius=Math.max(14,Math.min(30,t*.7));if(q.x<0||q.y<0||q.x>w||q.y>h)continue;c.save();if(g.arrival_at&&f<1){const dest=point(Number(g.target_x)-baseX,Number(g.target_y)-baseY);c.strokeStyle='#e6bf6599';c.setLineDash([5,6]);c.beginPath();c.moveTo(q.x,q.y);c.lineTo(dest.x,dest.y);c.stroke();c.setLineDash([]);}c.fillStyle='#192433ee';c.strokeStyle='#e7c77d';c.lineWidth=2;c.beginPath();c.arc(q.x,q.y-radius,radius,0,Math.PI*2);c.fill();c.stroke();c.font=Math.round(radius*1.25)+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText('⚔️',q.x,q.y-radius);c.font='bold 11px system-ui';c.textBaseline='alphabetic';c.lineWidth=4;c.strokeStyle='#14202b';c.strokeText(g.name+' · '+g.soldiers,q.x,q.y+10);c.fillStyle='#ffe3a2';c.fillText(g.name+' · '+g.soldiers,q.x,q.y+10);c.restore();}
- if(night){c.fillStyle='rgba(12,22,55,.19)';c.fillRect(0,0,w,h);}
+ // V63 : éclairage selon l'heure du monde (aube, crépuscule, nuit) et lueurs des foyers.
+ {const dark=hour<5||hour>=21?1:hour<7?(7-hour)/2:hour>19?(hour-19)/2:0,warm=hour>=5&&hour<8?1-Math.abs(hour-6.5)/1.5:hour>=17&&hour<20.5?1-Math.abs(hour-18.75)/1.75:0;
+ c.save();
+ if(dark<.6){c.globalCompositeOperation='multiply';for(let i=0;i<3;i++){const cx=((now/90000+i*.37+isoHash(baseX,baseY,1000+i))%1.4-.2)*w,cy=h*(.2+.3*i),r=Math.max(w,h)*.28,cl=c.createRadialGradient(cx,cy,0,cx,cy,r);cl.addColorStop(0,'rgba(70,80,95,'+(.16*(1-dark))+')');cl.addColorStop(1,'rgba(70,80,95,0)');c.fillStyle=cl;c.fillRect(cx-r,cy-r,r*2,r*2);}}
+ if(warm>0){c.globalCompositeOperation='soft-light';c.fillStyle='rgba(255,140,60,'+(warm*.55).toFixed(3)+')';c.fillRect(0,0,w,h);}
+ if(dark>0){c.globalCompositeOperation='multiply';c.fillStyle='rgba(58,78,140,'+(dark*.72).toFixed(3)+')';c.fillRect(0,0,w,h);}
+ c.globalCompositeOperation='lighter';
+ for(const l of lights){const flick=l.fire?.85+.15*Math.sin(now/90+l.seed*40)*Math.sin(now/230+l.seed*9):1,a=(l.fire?.16+.34*dark:.3*dark)*flick;if(a<.02)continue;const r=l.r*(l.fire?1.25:1)*flick,gl=c.createRadialGradient(l.x,l.y,0,l.x,l.y,r);gl.addColorStop(0,'rgba(255,176,88,'+a.toFixed(3)+')');gl.addColorStop(.45,'rgba(255,140,60,'+(a*.35).toFixed(3)+')');gl.addColorStop(1,'rgba(255,120,40,0)');c.fillStyle=gl;c.fillRect(l.x-r,l.y-r,r*2,r*2);}
+ c.globalCompositeOperation='source-over';
+ const vig=c.createRadialGradient(w/2,h/2,Math.min(w,h)*.38,w/2,h/2,Math.hypot(w,h)*.62);vig.addColorStop(0,'rgba(8,14,16,0)');vig.addColorStop(1,'rgba(8,14,16,'+(.38+dark*.2).toFixed(3)+')');c.fillStyle=vig;c.fillRect(0,0,w,h);
+ c.restore();}
  const selection=selectedTile;if(selection&&!pendingBuild){const p=point(Number(selection.x)-baseX,Number(selection.y)-baseY);diamond(p.x,p.y,'#efd28b33','#ffe5a0');}
  const tools=$('isoPlacementTools');
  if(tools)tools.hidden=!pendingBuild;

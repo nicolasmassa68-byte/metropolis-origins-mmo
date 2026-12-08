@@ -9477,6 +9477,23 @@ async function loadVillage(){
     const xp=Number(p.skill?.xp||0);const label=document.createElement('small');label.textContent=(p.apprentice_job?'Apprenti '+vitalJob(p.apprentice_job):'Sans mentor')+' · '+xp+' XP · '+Math.min(100,Math.floor(xp*2))+' % de préparation';
     const bar=document.createElement('progress');bar.max=50;bar.value=Math.min(50,xp);childhood.append(label,bar,select,btn);
    }
+   if(Number(p.age)>=4){
+    const labels={auto:'Automatique',berries:'🧺 Cueillette de baies',twigs:'🪵 Ramassage de brindilles',garden:'🌱 Jardinage',animals:'🐇 Aide à l’élevage',study:'📚 Études',home:'🏠 Entretien du logement',rest:'💤 Repos',mixed:'Baies et brindilles'};
+    const desc={auto:'Choix automatique selon le village',berries:'+2 nourritures/h',twigs:'+2 bois/h',garden:'+4 nourritures/h',animals:'Améliore les soins des animaux avec un éleveur',study:'+2 savoir/h',home:'Améliore la récupération d’énergie dans la hutte',rest:'Aucune production'};
+    const activity=document.createElement('select');
+    const age=Number(p.age),buildings=village.buildings||{};
+    const options=['auto','berries','twigs','rest',...(age>=8?['garden','animals','home']:[]),...(age>=12?['study']:[])];
+    for(const key of options){
+     const option=new Option(labels[key]+' · '+desc[key],key);
+     option.disabled=(key==='garden'&&!buildings.farm)||(key==='animals'&&(!buildings.pen||!(village.animals||[]).length))||(key==='home'&&!p.home_building_id)||(key==='study'&&!buildings.chief);
+     activity.append(option);
+    }
+    activity.value=p.child_activity||'auto';
+    const current=document.createElement('small');current.textContent='Activité actuelle : '+(labels[p.childActivity]||'Repos');
+    const save=document.createElement('button');save.type='button';save.textContent='Attribuer cette activité';
+    save.onclick=async()=>{save.disabled=true;try{await call('/api/child/activity','POST',{id:Number(p.id),activity:activity.value});await loadVillage()}catch(e){status('⚠️ '+e.message);save.disabled=false}};
+    childhood.append(current,activity,save);
+   }
    row.append(childhood);
   }
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);

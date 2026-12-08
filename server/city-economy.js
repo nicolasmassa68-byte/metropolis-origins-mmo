@@ -41,7 +41,7 @@ function capacities(b){
  food:100+50*(b.store||0),water:120*(b.reservoir||0),
  knowledge:100+40*(b.store||0)};
 }
-async function settle(client,playerId,day){
+async function settle(client,playerId,day,capitalCaps=null){
  const city=(await client.query('SELECT * FROM origins_secondary_cities WHERE player_id=$1',[playerId])).rows[0];
  if(!city)return null;
  await client.query('INSERT INTO origins_city_economies(city_id,last_day) VALUES($1,$2) ON CONFLICT(city_id) DO NOTHING',[city.id,day]);
@@ -85,14 +85,18 @@ async function settle(client,playerId,day){
  for(const t of arrivals){
   const source=t.from_colony?'origins_players':'origins_city_economies';
   const key=t.from_colony?'id':'city_id',recipient=t.from_colony?playerId:city.id;
-  const quantity=t.from_colony?Number(t.amount):Math.min(Number(t.amount),Math.max(0,caps[t.resource]-Number((await client.query('SELECT '+t.resource+' FROM origins_city_economies WHERE city_id=$1',[city.id])).rows[0][t.resource])));
+  // Livrer seulement ce qui tient dans les réserves d'arrivée ; le reste attend
+  // avec le convoi au lieu de dépasser les capacités ou d'être perdu.
+  const current=Number((await client.query('SELECT '+t.resource+' AS n FROM '+source+' WHERE '+key+'=$1',[recipient])).rows[0]?.n||0);
+  const room=t.from_colony?(capitalCaps?Number(capitalCaps[t.resource]??Infinity):Infinity):Number(caps[t.resource]);
+  const quantity=Math.min(Number(t.amount),Math.max(0,Math.floor(room-current)));
   if(quantity)await client.query('UPDATE '+source+' SET '+t.resource+'='+t.resource+'+$2 WHERE '+key+'=$1',[recipient,quantity]);
-  if(quantity<Number(t.amount))await client.query('UPDATE origins_players SET '+t.resource+'='+t.resource+'+$2 WHERE id=$1',[playerId,Number(t.amount)-quantity]);
+  if(quantity<Number(t.amount)){await client.query('UPDATE origins_city_transfers SET amount=amount-$2 WHERE id=$1',[t.id,quantity]);continue;}
   await client.query('UPDATE origins_city_transfers SET completed_at=now() WHERE id=$1',[t.id]);
  }
  return {city,buildings:b,capacity:caps,population:people.length};
 }
-export async function syncColony(client,playerId,worldDay){return settle(client,playerId,worldDay())}
+export async function syncColony(client,playerId,worldDay,capitalCaps=null){return settle(client,playerId,worldDay(),capitalCaps)}
 export function installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage}){
  app.get('/api/cities/economy',auth,async(req,res)=>{
   try{

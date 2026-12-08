@@ -2749,8 +2749,13 @@ async function advanceCaravans(client,ownerId,caps){
   if(cargo){
    const current=Number((await client.query(`SELECT ${cargo} AS n FROM origins_players WHERE id=$1`,
     [ownerId])).rows[0].n);
-   if(current+amount>Number(caps[cargo]))continue; // Garder le chargement, pas de perte de ressources.
-   await client.query(`UPDATE origins_players SET ${cargo}=${cargo}+$2 WHERE id=$1`,[ownerId,amount]);
+   // Décharger ce qui tient ; le reste reste dans le convoi jusqu'à libération de place.
+   const fits=Math.max(0,Math.min(amount,Math.floor(Number(caps[cargo])-current)));
+   if(fits>0)await client.query(`UPDATE origins_players SET ${cargo}=${cargo}+$2 WHERE id=$1`,[ownerId,fits]);
+   if(fits<amount){
+    if(fits>0)await client.query(`UPDATE origins_caravans SET ${shipment.status==='returning_trade'?'requested_amount':'offered_amount'}=$2 WHERE id=$1`,[shipment.id,amount-fits]);
+    continue;
+   }
   }
   await client.query("UPDATE origins_caravans SET status='completed',completed_at=now() WHERE id=$1",
     [shipment.id]);
@@ -2965,7 +2970,7 @@ async function syncVillage(id){
     if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
     const syncDay=worldDay();
     await normalizeRacialJobs(client,id,player.race);
-    await syncColony(client,id,worldDay);
+    await syncColony(client,id,worldDay,await playerStorageCaps(client,id));
     if(player.water_started_day==null){
       await client.query('UPDATE origins_players SET water_started_day=$2 WHERE id=$1',[id,worldDay()]);
       player.water_started_day=worldDay();
@@ -3844,7 +3849,8 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
   await syncVillage(req.player.id);
   const client=await pool.connect();
   try{await client.query('BEGIN');
-    await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+    const meatBefore=Number((await client.query('SELECT food FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0]?.food||0);
+    let meatStored=0;
     const event=(await client.query('SELECT * FROM origins_animal_encounters WHERE id=$1 AND player_id=$2 AND resolved_at IS NULL FOR UPDATE',[eid,req.player.id])).rows[0];
     if(!event)throw Object.assign(Error('Rencontre déjà traitée ou introuvable'),{status:409});
     if(decision==='garder'){
@@ -3881,12 +3887,13 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
        await grantProfessionXp(client,req.player.id,tamingBreeder.id,'éleveur',45,tamingBreeder.name);
        else await rewardBreeder(client,req.player.id,25);
     }else{
-      await client.query(`UPDATE origins_players SET food=food+LEAST(
+      const stored=(await client.query(`UPDATE origins_players SET food=food+LEAST(
  GREATEST(0,$3-food),$2)
- WHERE id=$1`,[req.player.id,MEAT[event.species],(await playerStorageCaps(client,req.player.id)).food]);
+ WHERE id=$1 RETURNING food`,[req.player.id,MEAT[event.species],(await playerStorageCaps(client,req.player.id)).food])).rows[0];
+      meatStored=Math.max(0,Number(stored?.food||0)-meatBefore);
     }
     await client.query('UPDATE origins_animal_encounters SET resolved_at=now(),decision=$2 WHERE id=$1',[eid,decision]);
-    await client.query('COMMIT');res.json({decision,species:event.species,food:decision==='abattre'?MEAT[event.species]:0});
+    await client.query('COMMIT');res.json({decision,species:event.species,food:decision==='abattre'?meatStored:0});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de traiter la rencontre'})}finally{client.release()}
 });
 // Choix de l'accueil d'un inconnu, résolu atomiquement.
@@ -4215,7 +4222,9 @@ app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res
 app.post('/api/trade-routes',auth,throttle('route-create',12,60000),async(req,res)=>{
  const targetId=Number(req.body?.targetId),courierId=Number(req.body?.courierId),
   amount=Number(req.body?.amount),minutes=Number(req.body?.intervalMinutes),
-  resource=req.body?.resource,cartId=req.body?.cartId||null,horseId=req.body?.horseId||null;
+  resource=req.body?.resource,cartId=req.body?.cartId?Number(req.body.cartId):null,horseId=req.body?.horseId?Number(req.body.horseId):null;
+ if((cartId!==null&&(!Number.isSafeInteger(cartId)||cartId<1))||(horseId!==null&&(!Number.isSafeInteger(horseId)||horseId<1)))
+  return res.status(400).json({error:'Chariot ou cheval invalide.'});
  if(!Number.isSafeInteger(targetId)||targetId<1||targetId===Number(req.player.id)||
   !Number.isSafeInteger(courierId)||courierId<1||!CARAVAN_RESOURCES.has(resource)||
   !Number.isSafeInteger(minutes)||minutes<30||minutes>1440||
@@ -4400,7 +4409,9 @@ app.post('/api/caravans/recall',auth,throttle('caravan-recall',20,60000),async(r
    "SELECT id,status FROM origins_caravans WHERE id=$1 AND sender_id=$2 AND status IN ('travel','awaiting') FOR UPDATE",
    [id,req.player.id])).rows[0];
   if(!shipment)throw Object.assign(Error('Ce convoi ne peut plus être rappelé : il est déjà accepté, refusé ou rentré.'),{status:409});
-  await client.query("UPDATE origins_caravans SET status='returning_refund',return_started_at=now() WHERE id=$1",[id]);
+  // Le porteur ne refait que le chemin déjà parcouru (au plus le trajet complet).
+  await client.query(`UPDATE origins_caravans SET status='returning_refund',return_started_at=now(),
+    return_ms=LEAST(outward_ms,GREATEST(1000,(EXTRACT(EPOCH FROM now()-started_at)*1000)::bigint))::int WHERE id=$1`,[id]);
   await client.query('COMMIT');res.json({ok:true,id,message:'Convoi rappelé. Les ressources reviendront avec le transporteur.'});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Rappel impossible'});}
  finally{client.release()}
@@ -5219,7 +5230,9 @@ async function migrateExistingBuildingClearances(){
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
 await pool.query('ALTER TABLE metropolis_world_meta ADD COLUMN IF NOT EXISTS world_size INTEGER NOT NULL DEFAULT 2048');
-await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1 AND NOT EXISTS(SELECT 1 FROM origins_players)',[NEW_WORLD]);
+// Base neuve : la table des tribus n'existe pas encore à ce stade du démarrage.
+if(!(await pool.query("SELECT to_regclass('origins_players') AS t")).rows[0].t)await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1',[NEW_WORLD]);
+else await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1 AND NOT EXISTS(SELECT 1 FROM origins_players)',[NEW_WORLD]);
 WORLD=Number((await pool.query('SELECT world_size FROM metropolis_world_meta WHERE id=1')).rows[0].world_size);
 app.post('/api/admin/world/reset',adminAuth,throttle('world-reset',3,60000),async(req,res)=>{
  if(req.body?.confirmation!=='REINITIALISER LE MONDE'||typeof req.body?.preserveAdmins!=='boolean'||req.body?.acknowledged!==true)return res.status(400).json({error:'Confirmation complète obligatoire.'});
@@ -5307,7 +5320,7 @@ app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(re
 await init();
 await preserveExistingShorelines();
 await pool.query(`CREATE TABLE IF NOT EXISTS origins_tutorial_claims(player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,step_id TEXT NOT NULL,citizen_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(player_id,step_id))`);
-await installEquipment({app,pool,auth,throttle,worldDay});
+await installEquipment({app,pool,auth,throttle,worldDay,playerStorageCaps});
 await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});

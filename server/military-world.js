@@ -220,6 +220,8 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   await recordBarbarianVictory(c,id,f.id);
   const level=Number(f.camp_level)||1;
   loot={wood:10*level+Math.min(20,Number(f.camp_wood)||0),food:8*level+Math.min(20,Number(f.camp_food)||0),stone:5*level};
+  // Le butin ne dépasse jamais les capacités de stockage du village.
+  if(playerStorageCaps){const caps=await playerStorageCaps(c,id),stock=(await c.query('SELECT wood,food,stone FROM origins_players WHERE id=$1',[id])).rows[0];for(const k of ['wood','food','stone'])loot[k]=Math.max(0,Math.min(loot[k],Math.floor(Number(caps[k]??Infinity)-Number(stock[k]||0))));}
   await c.query('UPDATE origins_players SET wood=wood+$2,food=food+$3,stone=stone+$4 WHERE id=$1',[id,loot.wood,loot.food,loot.stone]);
   await c.query('UPDATE origins_factions SET conquered_by=$2,camp_wood=0,camp_food=0 WHERE id=$1',[target,id]);
   await event(c,id,'Camp barbare conquis : '+loot.wood+' bois, '+loot.food+' nourriture et '+loot.stone+' pierre.');

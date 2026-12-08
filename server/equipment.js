@@ -51,7 +51,7 @@ export async function garrisonEquipment(c,id,soldiers,key,groupId=null,consume=t
  }
  if(consume)await wear(c,used);return total/soldiers;
 }
-export async function installEquipment({app,pool,auth,throttle,worldDay}){
+export async function installEquipment({app,pool,auth,throttle,worldDay,playerStorageCaps}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_equipment(
  id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
  kind TEXT NOT NULL,durability INTEGER NOT NULL DEFAULT 100 CHECK(durability BETWEEN 0 AND 100),
@@ -85,6 +85,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  const row=await owned(c,sid,itemId);if(!row?.price||row.person_id||row.garrison||row.army_group_id||row.ready_at||row.durability<=0)throw fail('Offre indisponible');
  if(Number(price)!==row.price)throw fail('Le prix a changé');
  const buyer=await lock(c,id);if(Number(buyer.wood)<row.price)throw fail('Bois insuffisant');
+ if(playerStorageCaps){const sellerStock=await lock(c,sid),cap=Number((await playerStorageCaps(c,sid)).wood);if(Number(sellerStock.wood)+Number(row.price)>cap)throw fail('Le vendeur n’a plus la place de stocker ce bois');}
  await c.query('UPDATE origins_players SET wood=wood-$2 WHERE id=$1',[id,row.price]);
  await c.query('UPDATE origins_players SET wood=wood+$2 WHERE id=$1',[sid,row.price]);
  await c.query('UPDATE origins_equipment SET player_id=$2,price=NULL WHERE id=$1',[row.id,id]);return {ok:true};

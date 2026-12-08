@@ -8135,6 +8135,16 @@ function renderWorkshopPanel(){
   const card=document.createElement('article');
   card.className='workshop-tech'+(learned?' mastered':isActive?' researching':ready?' ready':' locked');
   card.id='tech-'+tech.id;
+  if(['stone_tools','basketry','pottery','herbalism','carpentry','masonry','irrigation','animal_care','writing','aqueducts','rotation','advanced_tools','archives','healing','food_preservation','wells'].includes(tech.id)){
+   const illustration=document.createElement('img');
+   illustration.src='assets/research/'+tech.id+'.webp';
+   illustration.alt=tech.name;
+   illustration.loading='lazy';
+   illustration.decoding='async';
+   illustration.style.cssText='display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center;border-radius:10px;margin-bottom:8px;flex-shrink:0';
+   illustration.addEventListener('error',()=>illustration.remove(),{once:true});
+   card.append(illustration);
+  }
   card.dataset.search=[tech.name,tech.description,tech.effect,tech.category,tech.branch,tech.id,...(tech.requires||[]).map(id=>list.find(t=>t.id===id)?.name||id)].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const top=document.createElement('div');top.className='workshop-tech-head';
   const title=document.createElement('strong');title.textContent=tech.icon+' '+tech.name;

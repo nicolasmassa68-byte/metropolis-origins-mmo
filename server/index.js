@@ -2435,7 +2435,7 @@ function randomHarvestYield(level,basic=false){
  return Math.round(crypto.randomInt(10,16)*factor);
 }
 function workDuration(kind,level,distance){
- const factor=0.5;
+ const factor=0.25;
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
  const workMs=Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor);
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
@@ -2536,11 +2536,11 @@ const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
  hut:6,store:6,reservoir:5,rain_collector:4,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
 });
-const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*30*1000;
+const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*15*1000;
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
 // Un chantier d'amélioration utilise les mêmes verrous et le même chronomètre
 // que les constructions neuves ; aucun niveau ni bonus avant sa finalisation.
-const upgradeDurationMs=(kind,level)=>Math.max(90e3,
+const upgradeDurationMs=(kind,level)=>Math.max(45e3,
  Math.round(constructionDurationMs(kind)*(0.7+0.45*level)));
 async function finishConstructions(client,playerId,siteId=null){
  const sites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms,building_id,upgrade_to_level,rotation
@@ -4337,7 +4337,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
    const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,key,amount]);
    if(!spent.rowCount)throw Object.assign(Error('Ressource rare insuffisante : '+key),{status:409});
   }
-  const durationMs=Math.max(30*1000,Math.round(tech.minutes*30*1000*(1-Math.min(.3,scientists.length*.1))));
+  const durationMs=Math.max(15*1000,Math.round(tech.minutes*15*1000*(1-Math.min(.3,scientists.length*.1))));
   await client.query(`UPDATE origins_players SET knowledge=knowledge-$2,wood=wood-$3,stone=stone-$4,food=food-$5
     WHERE id=$1`,[req.player.id,costs.knowledge||0,costs.wood||0,costs.stone||0,costs.food||0]);
   const started=(await client.query(`INSERT INTO origins_workshop_research(player_id,tech_id,duration_ms,scholar_id)
@@ -4454,7 +4454,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const baseLeg=Math.max(60*1000,Math.min(120*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
     if(horse&&terrain(x,y)==='water')throw Object.assign(Error('🐎 Les chevaux ne peuvent pas explorer une parcelle aquatique, même près d’une rive'),{status:409});
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
-    const eachLeg=Math.max(1,Math.round(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus))/3));
+    const eachLeg=Math.max(1,Math.round(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus))/6));
     const stay=200*1000;
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
     await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});

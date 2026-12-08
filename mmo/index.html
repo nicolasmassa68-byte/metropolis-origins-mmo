@@ -2469,7 +2469,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
 import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=113';
-import { createVillageMail,createNotificationChime,isVillageMail } from './village-mail.js?v=174';
+import { createVillageMail,createNotificationChime,isVillageMail,realEventTime } from './village-mail.js?v=175';
 import { reservoirStockFraction,setReservoirFill } from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',tileIndex=[],worldGroup=null,rayTargets=[],buildingRayTargets=[],focus={cx:32,cy:32};
@@ -2873,7 +2873,7 @@ async function loadSocialMessages(){
  const compose=socialCard(root,'Nouveau message');const target=socialField(compose,'Destinataire (identifiant joueur)','input',socialTarget?.id||'');if(socialTarget)compose.append(socialNode('p','À : '+socialTarget.name));const body=socialField(compose,'Message','textarea');body.maxLength=1000;body.rows=4;
  socialButton(compose,'Envoyer le message',async()=>{await call('/api/social/messages','POST',{targetId:target.value,body:body.value});status('Message envoyé');socialTarget=null;await loadSocialMessages();});
  const contacts=socialCard(root,'Contacts diplomatiques');for(const t of village?.knownTribes||[])socialButton(contacts,t.name,()=>{socialTarget={id:String(t.id),name:t.name};return loadSocialMessages()});
- const history=socialCard(root,'Messages reçus et envoyés');for(const m of data.messages||[]){const own=String(m.sender_id)===String(data.me),c=socialCard(history,(own?'À '+m.recipient_name:'De '+(m.sender_name||'Joueur disparu')));c.append(socialNode('small',new Date(m.created_at).toLocaleString('fr-FR')),socialNode('p',m.body));if(!own&&m.sender_id)socialButton(c,'Répondre',()=>{socialTarget={id:String(m.sender_id),name:m.sender_name};return loadSocialMessages()});}if(!data.messages?.length)history.append(socialNode('p','Aucun message.'));
+ const history=socialCard(root,'Messages reçus et envoyés');for(const m of data.messages||[]){const own=String(m.sender_id)===String(data.me),c=socialCard(history,(own?'À '+m.recipient_name:'De '+(m.sender_name||'Joueur disparu')));c.append(socialNode('small',realEventTime(m)),socialNode('p',m.body));if(!own&&m.sender_id)socialButton(c,'Répondre',()=>{socialTarget={id:String(m.sender_id),name:m.sender_name};return loadSocialMessages()});}if(!data.messages?.length)history.append(socialNode('p','Aucun message.'));
  await call('/api/social/messages/read','POST',{});
  }catch(e){if(seq===socialRequest)root.textContent=e.message;}
 }
@@ -3011,7 +3011,7 @@ function renderDiplomacy(){
   }
   card.prepend(title,position,meta,meter);card.append(actions);root.append(card);
  }
- for(const event of (village.eventLog||[]).filter(e=>['diplomacy','scout'].includes(e.kind)).slice().sort((a,b)=>Number(b.created_day)-Number(a.created_day))){const p=document.createElement('div');p.className='guide';p.textContent='Jour '+event.created_day+' · '+event.message;journal.append(p);}
+ for(const event of (village.eventLog||[]).filter(e=>['diplomacy','scout'].includes(e.kind)).slice().sort((a,b)=>Number(b.created_day)-Number(a.created_day))){const p=document.createElement('div');p.className='guide';p.textContent=realEventTime(event)+' · '+event.message;journal.append(p);}
  if(!journal.children.length){const p=document.createElement('p');p.className='note';p.textContent='Aucun événement diplomatique.';journal.append(p);}
 }
 $('dipSearch').addEventListener('input',e=>{diplomacyQuery=e.target.value.trim().toLocaleLowerCase('fr');renderDiplomacy();});
@@ -7961,13 +7961,13 @@ function showWorldEvents(){
    link.onclick=()=>openVillageMail(event.id);
    row.append(link);
   }else row.textContent=event.message;
-  const day=document.createElement('small');day.textContent='Jour '+event.created_day;
+  const day=document.createElement('small');day.textContent=realEventTime(event);
   const remove=document.createElement('button');remove.type='button';remove.className='notification-delete';remove.textContent='×';remove.title='Effacer la notification';remove.setAttribute('aria-label','Effacer cette notification');remove.onclick=()=>dismissNotification(event.id);row.append(day,remove);content.append(row);
  }
  if(!log.length){
   const empty=document.createElement('p');empty.className='note';empty.textContent='Aucune notification pour le moment.';content.append(empty);
  }
- const signature=String(player?.id)+':'+log.map(event=>event.id).join(',');
+ const signature=String(player?.id)+':'+log.map(event=>event.id+':'+(event.created_at||'')).join(',');
  if(feed.dataset.signature!==signature){feed.replaceChildren(content);feed.dataset.signature=signature;}
  const villageId=String(player?.id||'none');
  const batch=new Set([...log.map(event=>'event:'+event.id),...strangers.map(person=>'person:'+person.id),...animals.map(animal=>'animal:'+animal.id)]);

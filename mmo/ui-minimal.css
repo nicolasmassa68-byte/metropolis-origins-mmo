@@ -195,3 +195,8 @@ body:has(#game.sheet-open) #moTutorialLaunch,body:has(#game .bottom>.panel.activ
 @media (max-width:699px){
 #game#game#game#game .viewport .hud #villageCard.pill.expanded .hud-extra{max-height:38dvh!important;overflow-y:auto!important;padding-top:6px!important;border-top:1px solid var(--m-line)!important}
 }
+
+/* V67 — Pastilles de notification : jamais affichées quand elles sont masquées ou à zéro. */
+#game#game#game#game .village-unread-badge:is([hidden],:empty){display:none!important}
+#moTutorialLaunch#moTutorialLaunch[hidden]{display:none!important}
+#moTutorialLaunch#moTutorialLaunch.is-daily{color:var(--m-accent)!important}

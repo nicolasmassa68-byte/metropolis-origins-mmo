@@ -5052,7 +5052,7 @@ app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(re
    granted[key]=actual;
   }
   if(step.citizen){
-   const sex=crypto.randomInt(2)?'M':'F';
+   const sex=step.citizen==='water'?'F':'M';
    const names=citizenNames(owner.race,sex,ARRIVAL_NAMES);
    const used=new Set((await client.query('SELECT name FROM origins_people WHERE player_id=$1',[id])).rows.map(x=>x.name));
    const unused=names.filter(n=>!used.has(n)),choices=unused.length?unused:names;

@@ -28,6 +28,12 @@ import {EXTENDED_TECHS} from './workshop-extended.js';
 import {installEquipment,finishEquipment,harvestEquipment,equipmentState} from './equipment.js';
 import {RACIAL_TECHS,racialCatalog,canResearchRacial,applyRacialBonuses} from './racial-techs.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
+const POPULATION_CAPS=Object.freeze([30,30,60,120,250,500]);
+const populationCap=level=>POPULATION_CAPS[Math.max(1,Math.min(5,Math.trunc(Number(level)||1)))];
+async function villagePopulationCap(db,id){
+ const result=await db.query("SELECT COALESCE(MAX(level),1) AS level FROM origins_buildings WHERE player_id=$1 AND kind='chief'",[id]);
+ return populationCap(result.rows[0].level);
+}
 const scrypt=promisify(crypto.scrypt);
 
 const PORT = Number(process.env.PORT || 10000);
@@ -1568,7 +1574,8 @@ app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12
   const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[id])).rows[0].n);
-  if(count>=30)throw Object.assign(Error('Maximum de 30 habitants : impossible d’en ajouter davantage'),{status:409});
+  const maxPopulation=await villagePopulationCap(client,id);
+  if(count>=maxPopulation)throw Object.assign(Error('Maximum de '+maxPopulation+' habitants : améliore le centre de civilisation'),{status:409});
   const home=(await client.query(`SELECT b.id FROM origins_buildings b
     LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
     WHERE b.player_id=$1 AND b.kind='hut'
@@ -1954,7 +1961,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const adults=people.filter(p=>Number(p.age)>=16);
  const hutCount=Number(buildingCounts.hut||0);
  const totalHousingSlots=hutCount*3+Math.max(0,Number(buildingLevelExtras.hut||0));
- const maximumPopulation=30; // Limit used by birth and newcomer mechanics.
+ const maximumPopulation=populationCap(buildingCounts.chief?1+Number(buildingLevelExtras.chief||0):1);
  const settledCount=people.filter(p=>Boolean(p.home_building_id)).length;
  const occupiedSlots=people.filter(p=>p.home_building_id).reduce((n,p)=>n+(Number(p.age)<8?.5:1),0);
  const homeless=Math.max(0,people.length-settledCount);
@@ -2428,11 +2435,12 @@ async function simulateFamilies(client,playerId,day,race){
  const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
- if(!huts.length||rows.length>=30)return couples;
+ const maxPopulation=await villagePopulationCap(client,playerId);
+ if(!huts.length||rows.length>=maxPopulation)return couples;
  const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n*.5<=Number(h.capacity));
  let population=rows.length;
  for(const pair of couples){
-  if(population>=30)break;
+  if(population>=maxPopulation)break;
   const m=known.get(String(pair.mother_id)),f=known.get(String(pair.father_id));
   if(!m||!f||m.sex!=='F'||f.sex!=='M'||!unrelated(m,f,known))continue;
   if(m.age<18||m.age>45||f.age<18||f.age>65
@@ -2440,7 +2448,7 @@ async function simulateFamilies(client,playerId,day,race){
   if(pair.due_day!==null){
    if(day<Number(pair.due_day))continue;
    const babies=pair.expecting_twins?2:1,home=homeWithSpace(babies);
-   if(!home||population+babies>30)continue; // Pas de naissance sans places pour les enfants.
+   if(!home||population+babies>maxPopulation)continue; // Pas de naissance sans places pour les enfants.
    const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
    const price=babies===2?30:20;
    if(Number(resources.food)<price)continue; // La grossesse reste prévue jusqu'aux réserves suffisantes.
@@ -2475,7 +2483,7 @@ async function simulateFamilies(client,playerId,day,race){
    await client.query('UPDATE origins_couples SET next_attempt_day=$2 WHERE id=$1',[pair.id,day+2]);continue;
   }
   const expecting=crypto.randomInt(100)<38;
-  const twins=expecting&&Boolean(homeWithSpace(2))&&population<=28&&crypto.randomInt(100)<8;
+  const twins=expecting&&Boolean(homeWithSpace(2))&&population<=maxPopulation-2&&crypto.randomInt(100)<8;
   await client.query('UPDATE origins_couples SET next_attempt_day=$2,due_day=$3,expecting_twins=$4 WHERE id=$1',
     [pair.id,day+3,expecting?day+4:null,Boolean(twins)]);
   if(expecting)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
@@ -2933,7 +2941,7 @@ async function randomVillageEvent(client,player,day,caps,people){
  let event=eligible[roll[1]%eligible.length],delta=0;
  if(event.traveler){
   const pending=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL',[id])).rows[0].n);
-  if(people.length>=30||pending>=2)event=events[2];
+  if(people.length>=await villagePopulationCap(client,id)||pending>=2)event=events[2];
   else{
    const newcomer=strangerForTrip({id:'village-'+id+'-'+day,x:player.x,y:player.y},player.race,people.map(p=>p.name));
    await client.query('INSERT INTO origins_stranger_encounters(player_id,name,age,sex,job,biome) VALUES($1,$2,$3,$4,$5,$6)',[id,newcomer.name,newcomer.age,newcomer.sex,newcomer.job,newcomer.biome]);
@@ -3895,7 +3903,8 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
   if(!encounter)throw Object.assign(Error('Rencontre déjà résolue ou introuvable'),{status:409});
   if(decision==='accueillir'){
    const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[req.player.id])).rows[0].n);
-   if(count>=30)throw Object.assign(Error('Maximum de 30 habitants pour cette version'),{status:409});
+   const maxPopulation=await villagePopulationCap(client,req.player.id);
+   if(count>=maxPopulation)throw Object.assign(Error('Maximum de '+maxPopulation+' habitants : améliore le centre de civilisation'),{status:409});
    const hut=(await client.query(`SELECT b.id,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
      LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
      WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0)+1<=3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];

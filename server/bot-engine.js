@@ -188,6 +188,28 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    }
    // Diplomatie après les besoins vitaux, seulement avec les contacts connus.
    const diplomaticContacts=v.knownTribes||[];
+   // Expeditions de rencontre : vrais trajets, pas de découverte artificielle.
+   // Une mission sociale en cours au maximum, sans détourner les travailleurs vitaux.
+   const socialGuide=free.find(q=>q.job==='explorateur');
+   if(socialGuide&&!(v.expeditions||[]).length&&Number(r.food)>=Math.max(30,p.length*5)&&Number(r.water)>=Math.max(40,p.length*5)){
+    const recent=(await pool.query("SELECT 1 FROM origins_bot_actions WHERE player_id=$1 AND action='expédition diplomatique' AND created_at>now()-interval '25 minutes' LIMIT 1",[bot.player_id])).rowCount;
+    if(!recent&&diplomaticContacts.length<8){
+     const targets=(await pool.query(`SELECT p.id,p.x,p.y,p.race,
+       ((p.x-$2)*(p.x-$2)+(p.y-$3)*(p.y-$3)) AS distance2
+       FROM origins_players p JOIN origins_bots b ON b.player_id=p.id
+       WHERE p.id<>$1 AND EXISTS(SELECT 1 FROM origins_people h WHERE h.player_id=p.id AND h.health>0)
+       AND NOT EXISTS(SELECT 1 FROM origins_known_tribes k WHERE k.player_id=$1 AND k.target_player_id=p.id)
+       AND NOT EXISTS(SELECT 1 FROM origins_discoveries d WHERE d.player_id=$1 AND d.x=p.x AND d.y=p.y)
+       AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.completed_at IS NULL AND e.x=p.x AND e.y=p.y)
+       ORDER BY distance2,p.id LIMIT 40`,[bot.player_id,bot.x,bot.y])).rows;
+     for(const target of targets.slice(0,20)){
+      const x=Number(target.x),y=Number(target.y),water=waterSourceInfo(x,y);
+      if(bot.race==='mermaid'?!water:(water&&!water.shore))continue;
+      if(await attempt('expédition diplomatique','/api/explore',{x,y,personId:Number(socialGuide.id)}))return;
+     }
+    }
+   }
+
    // Social alliances: one successful decision per six game days, only after survival.
    // Use the same authenticated routes and membership limits as human players.
    try{
@@ -278,7 +300,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
     }
    }
    if((v.expeditions||[]).length<Math.max(1,Math.min(3,p.filter(q=>q.job==='explorateur'&&!q.training_until_day).length))&&free.some(q=>q.job==='explorateur')){
-    const guide=available('explorateur'),known=new Set(cells.map(c=>c.x+','+c.y));
+    const guide=available('explorateur'),known=new Set((await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1',[bot.player_id])).rows.map(c=>c.x+','+c.y));
     for(let i=0;i<8;i++){
      const angle=(worldDay()+Number(bot.player_id)+i)*2.399963,dist=6+Math.min(18,Math.floor(worldDay()-bot.created_day)/3);
      const x=Math.round(Number(bot.x)+Math.cos(angle)*dist),y=Math.round(Number(bot.y)+Math.sin(angle)*dist);

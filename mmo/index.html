@@ -7745,7 +7745,7 @@ function openOwnedBuilding(building){
   case 'hut':
    const homes=(village?.people||[]).filter(p=>String(p.home_building_id)===String(building.id));
    const hutLevel=Number((village?.buildingLevels||[]).find(b=>String(b.id)===String(building.id))?.level||building.level||1);
-    effects.push('🏠 Occupants de cette hutte : '+homes.length+'/'+(hutLevel+2)+'.');
+    effects.push('🏠 Places occupées : '+homes.reduce((n,p)=>n+(Number(p.age)<8?.5:1),0)+'/'+(hutLevel+2)+'.');
    effects.push(homes.length?'👥 '+homes.map(p=>p.name).join(', '):'👥 Aucun habitant logé ici.');
    break;
   case 'fire':effects.push('💤 Énergie apportée aux habitants : +'+(bonus.dailyEnergy||0)+' par jour au total (2 foyers pris en compte).');break;
@@ -9461,6 +9461,24 @@ async function loadVillage(){
    b.append(symbol,amount);needs.append(b);
   }
   row.append(needs);
+  if(Number(p.age)<16){
+   const childhood=document.createElement('div');childhood.className='citizen-change-job-body';
+   const heading=document.createElement('strong');heading.textContent=Number(p.age)<4?'🍼 Petite enfance':Number(p.age)<8?'🌿 Ramassage de baies et brindilles':Number(p.age)<12?'🌱 Aide au jardin et au village':'📚 Apprentissage';childhood.append(heading);
+   const detail=document.createElement('small');detail.textContent='Une année = 10 jours de jeu · Ration : '+(Number(p.age)<4?35:Number(p.age)<8?50:Number(p.age)<12?65:80)+' % · Logement : '+(Number(p.age)<8?'½ place':'1 place');childhood.append(detail);
+   if(Number(p.age)>=12){
+    const select=document.createElement('select');const empty=new Option('Choisir un mentor','');select.append(empty);
+    for(const adult of village.people.filter(q=>Number(q.age)>=16&&Number(q.health)>20&&!q.training_until_day&&!q.secondary_city_id&&!['sans métier','colonisateur'].includes(q.job))){
+     const option=new Option(adult.name+' · '+vitalJob(adult.job),String(adult.id));select.append(option);
+    }
+    select.value=String(p.mentor_id||'');
+    const btn=document.createElement('button');btn.type='button';btn.textContent='Confirmer le mentor';btn.disabled=!select.value;
+    select.onchange=()=>{btn.disabled=!select.value};
+    btn.onclick=async()=>{btn.disabled=true;try{await call('/api/apprentice','POST',{id:Number(p.id),mentorId:Number(select.value)});await loadVillage()}catch(e){status('⚠️ '+e.message);btn.disabled=false}};
+    const xp=Number(p.skill?.xp||0);const label=document.createElement('small');label.textContent=(p.apprentice_job?'Apprenti '+vitalJob(p.apprentice_job):'Sans mentor')+' · '+xp+' XP · '+Math.min(100,Math.floor(xp*2))+' % de préparation';
+    const bar=document.createElement('progress');bar.max=50;bar.value=Math.min(50,xp);childhood.append(label,bar,select,btn);
+   }
+   row.append(childhood);
+  }
   const routine=document.createElement('small');routine.className='citizen-routine';routine.textContent=citizenRoutineName(p);row.append(routine);
   const specializedMissionKind=({'chasseur':'hunt','traqueur de guerre':'hunt','chasseur des plaines':'hunt','explorateur':'explore','bûcheron':'wood','tailleur de pierre':'stone','cueilleur':'food','porteur d’eau':'water','savant':'study','érudit des flammes':'study','sculpteur runique':'study'})[p.job]||(p.job===village.culture?.specialty&&['wood','stone','food'].includes(village.culture?.resource)?village.culture.resource:null);
   const basicGrid=document.createElement('div');basicGrid.className='citizen-basic-grid';
@@ -9657,7 +9675,7 @@ async function loadVillage(){
   const portrait=citizenPortraitNode(p);portraitStage.style.background=portrait.style.background;
   for(const prop of ['width','min-width','max-width','height','min-height','flex'])portrait.style.removeProperty(prop);
   portrait.style.background='transparent';
-  const jobCaption=document.createElement('span');jobCaption.className='citizen-tile-job-caption';jobCaption.textContent=capitalizeCitizenJob(vitalJob(p.job||'sans métier'));portraitStage.append(jobSymbol,portrait,jobCaption);
+  const jobCaption=document.createElement('span');jobCaption.className='citizen-tile-job-caption';jobCaption.textContent=Number(p.age)<16?(p.apprentice_job?'Apprenti '+vitalJob(p.apprentice_job):Number(p.age)<4?'Bébé':Number(p.age)<12?'Enfant':'Apprenti'):capitalizeCitizenJob(vitalJob(p.job||'sans métier'));portraitStage.append(jobSymbol,portrait,jobCaption);
   const footer=document.createElement('span');footer.className='citizen-tile-footer';const fullJob=document.createElement('span');fullJob.className='citizen-full-job';fullJob.textContent=jobCaption.textContent;footer.append(fullJob,countdown,state);
   summary.append(title,portraitStage,footer);
   details.append(summary,body);

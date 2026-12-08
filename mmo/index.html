@@ -3501,7 +3501,7 @@ function renderDailyQuests(data){
  const count=document.createElement('small');count.textContent=q.progress+' / '+q.target;
  const reward=document.createElement('p');reward.textContent='🎁 '+Object.entries(q.reward).map(([k,n])=>'+'+n+' '+names[k]).join(' · ');
  const claim=document.createElement('button');claim.type='button';claim.className=q.ready?'primary':'';claim.disabled=!q.ready;claim.textContent=q.claimed?'✓ Récompense récupérée':q.ready?'Récupérer la récompense':'En cours';
- claim.onclick=async()=>{if(dailyQuestBusy)return;dailyQuestBusy=true;claim.disabled=true;const owner=String(activeVillageId||player?.id||'');try{const next=await call('/api/daily-quests/claim','POST',{id:q.id,day:data.day});if(owner!==String(activeVillageId||player?.id||''))return;renderDailyQuests(next);await loadVillage();}catch(e){status('⚠️ '+e.message);claim.disabled=false;}finally{dailyQuestBusy=false}};
+ claim.onclick=async()=>{if(dailyQuestBusy)return;dailyQuestBusy=true;claim.disabled=true;const owner=String(activeVillageId||player?.id||'');try{const next=await call('/api/daily-quests/claim','POST',{id:q.id,day:data.day});if(owner!==String(activeVillageId||player?.id||''))return;renderDailyQuests(next);window.dispatchEvent(new Event('mo:daily-quests-changed'));await loadVillage();}catch(e){status('⚠️ '+e.message);claim.disabled=false;}finally{dailyQuestBusy=false}};
  card.append(title,desc,bar,count,reward,claim);root.append(card);
  }
 }
@@ -6757,7 +6757,7 @@ function updateBuildingNavigation(){
   if(!available&&$(panel)?.classList.contains('active')&&(panel!=='workshopPanel'||researchFacility==='work'))closePanels();
  }
 }
-window.addEventListener('mo:tutorial-api',e=>{const d=e.detail;if(!d||!['/api/tutorial','/api/tutorial/claim'].includes(d.path))return;d.accept();call(d.path,d.method,d.body).then(async v=>{if(d.method==='POST'){try{await loadVillage()}catch(err){console.warn('Tutorial refresh',err)}}d.resolve(v)}).catch(d.reject)});
+window.addEventListener('mo:tutorial-api',e=>{const d=e.detail;if(!d||!['/api/tutorial','/api/tutorial/claim','/api/daily-quests'].includes(d.path))return;d.accept();call(d.path,d.method,d.body).then(async v=>{if(d.method==='POST'){try{await loadVillage()}catch(err){console.warn('Tutorial refresh',err)}}d.resolve(v)}).catch(d.reject)});
 async function loadVillage(){
  const previousEvent=village?.eventLog?.[0]?.id;
  village=await call('/api/village');
@@ -8831,7 +8831,7 @@ if(token&&api)(async()=>{
  }
  if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}
 }},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
-</script><script src="start-tutorial.js?v=125" defer></script><script src="civilization-center.js?v=124" defer></script><script>
+</script><script src="start-tutorial.js?v=126" defer></script><script src="civilization-center.js?v=124" defer></script><script>
 (()=>{const el=id=>document.getElementById(id);
 function updateOverviewExtras(){
  if(!el('overview')||el('overview').hidden||el('game')?.hidden)return;
@@ -9039,7 +9039,7 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden]) nav.dock[aria-label="Navigation du village"]>button{flex:1 1 0!important;min-width:0!important}
 }
 </style><script>
-(()=>{const badge=document.getElementById('mailBadge'),menuBadge=document.getElementById('secondaryMenuBadge');if(!badge||!menuBadge)return;const sync=()=>{menuBadge.textContent=badge.textContent;menuBadge.hidden=badge.hidden||!badge.textContent;};new MutationObserver(sync).observe(badge,{attributes:true,childList:true,characterData:true,subtree:true});sync();})();
+(()=>{const badge=document.getElementById('mailBadge'),menuBadge=document.getElementById('secondaryMenuBadge');if(!badge||!menuBadge)return;const sync=()=>{menuBadge.textContent=badge.textContent;menuBadge.hidden=badge.hidden||!badge.textContent||/^0*$/.test(badge.textContent.trim());};new MutationObserver(sync).observe(badge,{attributes:true,childList:true,characterData:true,subtree:true});sync();})();
 </script><style id="four-primary-controls">@media(max-width:1099px),(max-height:599px){#game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]>button{flex:1 1 0!important;min-width:0!important}}</style><style id="classic-navigation-restore">
 #hdBrand,#hdBuildingPortrait{display:none!important}
 #game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:max(9px,env(safe-area-inset-bottom))!important;transform:translateX(-50%)!important;width:min(560px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;height:auto!important;max-height:none!important;display:flex!important;flex-direction:row!important;justify-content:center!important;align-items:stretch!important;gap:5px!important;padding:4px!important;overflow:visible!important}
@@ -9093,7 +9093,7 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button small{font-size:8.5px!important;line-height:1.05!important}
 #game:not([hidden])[data-realm-theme] .hud #villageCard #resourceHud.resource-hud :is(.realm-glyph,.strategy-icon){width:14px!important;height:14px!important}
 }
-</style><link rel="stylesheet" id="ui-minimal-v1" href="ui-minimal.css?v=3"><script>
+</style><link rel="stylesheet" id="ui-minimal-v1" href="ui-minimal.css?v=4"><script>
 // V65 : jauge de remplissage des ressources et masquage des taux nuls (affichage uniquement).
 (()=>{const hud=document.getElementById('resourceHud');if(!hud)return;let queued=false;
 const update=()=>{queued=false;for(const b of hud.children){const s=b.querySelector('strong');const m=s&&s.textContent.replace(/\s/g,'').match(/^([\d.,]+)\/([\d.,]+)/);if(m){const v=parseFloat(m[1].replace(',','.')),c=parseFloat(m[2].replace(',','.'));const f=c>0?Math.max(0,Math.min(100,v/c*100)):0;const fill=f.toFixed(1)+'%';if(b.style.getPropertyValue('--fill')!==fill)b.style.setProperty('--fill',fill);b.classList.toggle('is-full',f>=98);}

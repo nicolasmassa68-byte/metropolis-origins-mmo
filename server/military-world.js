@@ -75,7 +75,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  UPDATE origins_factions SET x=home_x,y=home_y WHERE kind='barbarian' AND (x<>home_x OR y<>home_y);`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_creatures(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,hp INTEGER NOT NULL,spawn_cycle INTEGER NOT NULL DEFAULT 1,respawn_at TIMESTAMPTZ,last_move_tick INTEGER NOT NULL DEFAULT 0,UNIQUE(x,y));`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_army_groups(id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,name VARCHAR(40) NOT NULL,commander_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,composition JSONB NOT NULL DEFAULT '{}'::jsonb,x INTEGER NOT NULL,y INTEGER NOT NULL,target_x INTEGER,target_y INTEGER,depart_at TIMESTAMPTZ,arrival_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now());CREATE INDEX IF NOT EXISTS origins_army_groups_owner ON origins_army_groups(player_id,id);CREATE UNIQUE INDEX IF NOT EXISTS origins_army_groups_commander ON origins_army_groups(commander_id) WHERE commander_id IS NOT NULL;`);
- await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0");
+ await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS hunt_target BIGINT");
  await migrateArmyEquipment(pool);
  const visibleCreatures=async(c,id)=>(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.hp>0 ORDER BY m.id',[id])).rows.map(m=>({...m,...CREATURES[m.kind],hp:Number(m.hp),maxHp:CREATURES[m.kind].hp,kind:m.kind}));
  const campCapacity=[0,5,8,12,18,25];
@@ -141,10 +141,11 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  app.get('/api/military/groups/map',auth,throttle('army-map',30,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id;
  await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);
+ await processArrivedHunts(c,id);
  const a=await army(c,id);
  return {groups:a.groups};
  }));
- app.get('/api/military',auth,async(req,res)=>transaction(res,async c=>{const id=req.player.id;await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);return {army:await army(c,id),factions:await visible(c,id),creatures:await visibleCreatures(c,id),pacts:(await c.query('SELECT * FROM origins_diplomatic_pacts WHERE a=$1 OR b=$1',[id])).rows};}));
+ app.get('/api/military',auth,async(req,res)=>transaction(res,async c=>{const id=req.player.id;await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);await processArrivedHunts(c,id);return {army:await army(c,id),factions:await visible(c,id),creatures:await visibleCreatures(c,id),pacts:(await c.query('SELECT * FROM origins_diplomatic_pacts WHERE a=$1 OR b=$1',[id])).rows};}));
  app.post('/api/military/groups',auth,throttle('army-groups',30,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id,body=req.body||{},action=body.action;
  const p=(await c.query('SELECT id,x,y,race FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0],a=await army(c,id);
@@ -164,6 +165,19 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   if(used>=g.soldiers)throw fail('Tous les emplacements de ce type sont occupés');
   await c.query('UPDATE origins_equipment SET army_group_id=$2 WHERE id=$1',[itemId,g.id]);return {ok:true,message:'Objet équipé : '+EQUIPMENT[item.kind].name};
  }
+ if(action==='hunt'){
+  if(!g||g.arrival_at||!g.soldiers)throw fail('Armée indisponible');
+  const target=Number(body.targetId);if(!Number.isSafeInteger(target)||target<1)throw fail('Créature invalide',400);
+  const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0',[id,target])).rows[0];
+  if(!m)throw fail('Cette créature doit être découverte et encore en vie');
+  if((m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une armée adaptée au milieu aquatique ou terrestre');
+  const distance=Math.hypot(m.x-g.x,m.y-g.y);
+  if(distance<=1.5)return resolveHunt(c,id,target,g.id,null);
+  const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
+  const seconds=Math.max(15,Math.ceil(distance*60/speed));
+  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_at=now(),arrival_at=now()+$4*interval '1 second',hunt_target=$5 WHERE id=$1",[g.id,m.x,m.y,seconds,target]);
+  return {ok:true,marching:true,seconds,message:'⚔️ '+g.name+' part chasser '+(CREATURES[m.kind]?.name||'la créature')+' · arrivée dans '+(seconds<120?seconds+' s':Math.ceil(seconds/60)+' min')+', le combat se lancera tout seul'};
+ }
  if(action==='move'){
   if(!g||g.arrival_at||!g.soldiers)throw fail('Armée indisponible');
   const x=Number(body.x),y=Number(body.y);
@@ -174,7 +188,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   const distance=Math.hypot(x-g.x,y-g.y);if(!distance)throw fail('Armée déjà sur place');
   const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
   const seconds=Math.max(15,Math.ceil(distance*60/speed));
-  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_at=now(),arrival_at=now()+$4*interval '1 second' WHERE id=$1",[g.id,x,y,seconds]);
+  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_at=now(),arrival_at=now()+$4*interval '1 second',hunt_target=NULL WHERE id=$1",[g.id,x,y,seconds]);
   return {ok:true,message:g.name+' en marche · '+seconds+' s'};
  }
  if(action==='delete'||action==='edit'){
@@ -228,15 +242,15 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  }
  await event(c,id,'Combat contre '+f.name+' : '+damage+' ennemis repoussés, '+loss+' soldats démobilisés.');return {ok:true,damage,loss,loot};
  }));
- app.post('/api/military/hunt',auth,throttle('military-hunt',10,60000),async(req,res)=>transaction(res,async c=>{
- const id=req.player.id,target=Number(req.body?.targetId);if(!Number.isSafeInteger(target)||target<1)throw fail('Créature invalide',400);
+ // V71 : combat contre une créature, partagé par l'attaque immédiate et l'armée envoyée en chasse.
+ async function resolveHunt(c,id,target,groupId,units){
  const p=(await c.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0],a=await army(c,id);
  const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0 FOR UPDATE OF m',[id,target])).rows[0];
  if(!m)throw fail('Cette créature doit être découverte et encore en vie');
  const def=CREATURES[m.kind];if(!def)throw fail('Créature inconnue');
  if((m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une garnison adaptée au milieu aquatique ou terrestre');
- const force=combatRoster(a,req.body?.groupId,m.x,m.y);
- const chosen=req.body?.units??force.composition;if(!chosen||typeof chosen!=='object'||Array.isArray(chosen))throw fail('Composition invalide',400);
+ const force=combatRoster(a,groupId,m.x,m.y);
+ const chosen=units??force.composition;if(!chosen||typeof chosen!=='object'||Array.isArray(chosen))throw fail('Composition invalide',400);
  const selected={};for(const [k,n] of Object.entries(chosen)){if(!unitById[k]||!Number.isInteger(n)||n<0||n>Number(force.composition[k]||0))throw fail('Unités indisponibles');if(n)selected[k]=n;}
  const total=Object.values(selected).reduce((x,y)=>x+y,0);if(!total)throw fail('Sélectionne au moins une unité');
  const multiplier=1+Math.max(0,Number(force.group?.level||1)-1)*.02;
@@ -257,6 +271,21 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const message=(victory?'Victoire':'Combat inachevé')+' contre '+def.name+' · '+damage+' dégâts · '+loss+' unité(s) perdue(s)'+(victory?' · Butin : '+Object.entries(loot).map(([k,n])=>n+' '+({food:'nourriture',stone:'pierre',knowledge:'savoir'}[k])).join(', '):'');
  await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day,details) VALUES($1,'military',$2,$3,$4::jsonb)",[id,message,worldDay(),JSON.stringify({title:'Rapport de combat PvE',guide:message})]);
  return {ok:true,victory,damage,loss,loot,message};
+ }
+ // Armées arrivées sur une créature ciblée : le combat se déclenche automatiquement.
+ async function processArrivedHunts(c,id){
+  const due=(await c.query('SELECT id,hunt_target,name FROM origins_army_groups WHERE player_id=$1 AND hunt_target IS NOT NULL AND arrival_at<=now() ORDER BY id FOR UPDATE',[id])).rows;
+  for(const g of due){
+   await c.query('UPDATE origins_army_groups SET hunt_target=NULL WHERE id=$1',[g.id]);
+   await c.query('SAVEPOINT hunt_arrival');
+   try{await resolveHunt(c,id,Number(g.hunt_target),g.id,null);await c.query('RELEASE SAVEPOINT hunt_arrival');}
+   catch(e){await c.query('ROLLBACK TO SAVEPOINT hunt_arrival');if(!e.status)throw e;await event(c,id,'⚔️ '+g.name+' est arrivée mais n’a pas pu combattre : '+e.message);}
+  }
+ }
+ app.post('/api/military/hunt',auth,throttle('military-hunt',10,60000),async(req,res)=>transaction(res,async c=>{
+ const id=req.player.id,target=Number(req.body?.targetId);if(!Number.isSafeInteger(target)||target<1)throw fail('Créature invalide',400);
+ await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);await processArrivedHunts(c,id);
+ return resolveHunt(c,id,target,req.body?.groupId,req.body?.units);
  }));
  app.post('/api/military/influence',auth,throttle('city-influence',15,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id,target=Number(req.body?.targetId);const p=(await c.query('SELECT food FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];

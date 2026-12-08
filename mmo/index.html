@@ -2756,7 +2756,25 @@ function renderCreature(m,a){
  const root=$('creatureContent');root.replaceChildren();const make=(tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e;};
  const hero=make('div',m.icon);hero.style.cssText='font-size:76px;text-align:center;padding:18px;background:radial-gradient(ellipse,#61462b,#201a12);border-radius:12px';root.append(hero,make('h2',m.name),make('p','Danger '+ '★'.repeat(m.level)+'☆'.repeat(5-m.level)+' · Vie '+m.hp+'/'+m.maxHp+' · Attaque '+m.attack+' · '+m.x+', '+m.y,'guide'));
  const hp=document.createElement('progress');hp.max=m.maxHp;hp.value=m.hp;hp.style.cssText='width:100%;height:18px;accent-color:#c44545';root.append(hp);
- root.append(make('p','Butin potentiel : '+Object.entries(m.loot||{}).map(([k,n])=>marketLabel(k,n)).join(' · '),'guide'),make('h3','Sélectionner les unités'));
+ root.append(make('p','Butin potentiel : '+Object.entries(m.loot||{}).map(([k,n])=>marketLabel(k,n)).join(' · '),'guide'));
+ // V71 : envoyer directement une armée constituée ; elle marche jusqu'à la créature et attaque à l'arrivée.
+ const idle=(a.groups||[]).filter(g=>!g.arrival_at&&Number(g.soldiers)>0);
+ const marching=(a.groups||[]).filter(g=>g.arrival_at&&g.hunt_target!=null&&String(g.hunt_target)===String(m.id));
+ for(const g of marching)root.append(make('p','⚔️ '+g.name+' est en route vers cette créature · arrivée vers '+new Date(g.arrival_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),'guide'));
+ if(idle.length){
+  root.append(make('h3','Envoyer une armée'));
+  const groupBox=document.createElement('div');groupBox.style.cssText='display:grid;gap:8px;margin:6px 0 14px';
+  for(const g of idle){
+   const dist=Math.hypot(Number(m.x)-Number(g.x),Number(m.y)-Number(g.y)),speed=Math.min(...Object.entries(g.composition||{}).filter(([,n])=>n>0).map(([k])=>Number((a.catalog||[]).find(u=>u.id===k)?.speed)||2)),secs=dist<=1.5?0:Math.max(15,Math.ceil(dist*60/speed));
+   const atk=Number(g.boostedAttack??g.attack)||0,win=atk>=Number(m.hp);
+   const b=make('button','⚔️ '+g.name+' · '+g.soldiers+' soldats · Niv. '+(g.level||1)+' · Attaque '+atk+(win?' · victoire probable':' · combat difficile')+' · '+(secs?'arrivée '+(secs<120?secs+' s':Math.ceil(secs/60)+' min'):'déjà sur place'));
+   b.type='button';b.style.cssText='text-align:left;min-height:48px;white-space:normal';
+   b.onclick=async()=>{if(creatureBusy||(m.kind==='serpent')!==(player?.race==='mermaid'))return;if(!confirm(secs?'Envoyer '+g.name+' attaquer '+m.name+' ? Le combat se lancera automatiquement à l’arrivée.':'Attaquer '+m.name+' avec '+g.name+' ?'))return;creatureBusy=true;b.disabled=true;try{const r=await call('/api/military/groups','POST',{action:'hunt',groupId:g.id,targetId:Number(m.id)});status(r.message);result.textContent=r.message;if(!r.marching){await refresh(false,true);await chunkAt(focus.cx,focus.cy,{keepWorld:true});}void refreshArmyMap();const data=await call('/api/military');const fresh=(data.creatures||[]).find(q=>String(q.id)===String(m.id));if(fresh)renderCreature(fresh,data.army);else root.textContent='🏆 '+r.message;}catch(e){result.textContent='⚠️ '+e.message;}finally{creatureBusy=false;b.disabled=false;}};
+   groupBox.append(b);
+  }
+  root.append(groupBox);
+ }
+ root.append(make('h3',idle.length?'Ou attaquer avec la garnison du village':'Sélectionner les unités'));
  a={...a,catalog:(a.catalog||[]).map(u=>({...u,count:a.unassigned?Number(a.unassigned[u.id]||0):u.count}))};
  const selected={},inputs=[];const preview=make('p','','guide'),result=make('p','','note'),button=make('button','⚔️ Attaquer','primary');button.type='button';
  const update=()=>{let atk=0,def=0,total=0;for(const [u,i] of inputs){const n=Math.max(0,Math.min(Number(u.count),Math.floor(Number(i.value)||0)));selected[u.id]=n;total+=n;atk+=n*u.attack;def+=n*u.defense;}

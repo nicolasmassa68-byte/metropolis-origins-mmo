@@ -2017,7 +2017,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  <section class="admin-section" id="adminProfileTop"><h3>🧪 Mes peuples et parties de test</h3><div id="adminOwnProfiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px"></div><div class="admin-form-row" style="margin-top:12px"><label>Nouveau peuple<select id="adminTopRace" aria-label="Nouveau peuple"></select></label><button type="button" id="adminTopCreate" class="primary">＋ Créer un peuple</button></div><p id="adminTopStatus" role="status" aria-live="polite" class="micro"></p></section><div id="adminStats"></div><section class="admin-section"><h3>🤖 Observatoire des bots</h3><div id="botSummary" class="admin-summary">Chargement…</div><div class="admin-form-row"><label>Bots par peuple<input id="botCount" type="number" min="0" max="10" value="2"></label><label>Actifs<input id="botEnabled" type="checkbox" checked></label><button id="botSave" type="button">Appliquer</button><button id="botRefresh" type="button">Actualiser</button></div><div id="botRows" style="overflow:auto"></div></section><section class="admin-section"><h3>📊 Laboratoire d’équilibrage</h3><div id="analyticsSummary" class="admin-summary">Relevés toutes les 15 minutes réelles</div><button id="analyticsRefresh" type="button">↻ Actualiser les statistiques</button><div id="analyticsRaces" style="overflow:auto;margin:10px 0"></div><label>Évolution de la population <select id="analyticsRace"></select></label><div id="analyticsGraph"></div><h4>Exporter les données</h4><label>Monde <select id="analyticsEpoch"></select></label><label>Type <select id="analyticsKind"><option value="samples">Relevés des bots</option><option value="events">Actions, événements, échanges et combats</option></select></label><div class="admin-form-row"><button id="analyticsCSV" type="button">⬇ CSV (Excel)</button><button id="analyticsJSON" type="button">⬇ JSON</button></div><p id="analyticsStatus" role="status"></p></section>
  <div id="adminNotice" class="admin-summary" role="status" aria-live="polite">🛡️ Choisis une tribu pour l’administrer.</div>
  <section class="admin-section"><h3>🌍 Monde et tribus</h3>
-  <div id="adminWorldStatus" class="micro"></div><button id="adminSpectatorOpen" type="button">👁 Observer le monde en direct</button><div id="spectatorPanel" hidden style="position:fixed;inset:0;z-index:10000;background:#101b22;overflow:auto;padding:12px;color:#f2e4c7"><div style="max-width:1000px;margin:auto"><h2>👁 Mode spectateur · Administration</h2><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button id="spClose">Fermer</button><button id="spWorld">Monde entier</button><select id="spVillage" aria-label="Village à observer"><option value="">Choisir un village</option></select><label>X <input id="spX" type="number" min="0" max="2047" value="1024" style="width:76px"></label><label>Y <input id="spY" type="number" min="0" max="2047" value="1024" style="width:76px"></label><button id="spGo">Observer</button></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"><button data-sp-dx="-24">←</button><button data-sp-dy="-24">↑</button><button data-sp-dy="24">↓</button><button data-sp-dx="24">→</button><span id="spStatus" role="status"></span></div><canvas id="spCanvas" width="960" height="960" style="width:min(100%,65dvh);height:auto;display:block;margin:auto;border:1px solid #bca273;touch-action:manipulation"></canvas><div id="spDetails" style="white-space:pre-wrap;line-height:1.55"></div></div></div>
+  <div id="adminWorldStatus" class="micro"></div><button id="adminSpectatorOpen" type="button">👁 Observer le monde en direct</button><div id="spectatorPanel" hidden style="position:fixed;inset:0;z-index:10000;background:#101b22;overflow:auto;padding:12px;color:#f2e4c7"><div style="max-width:1000px;margin:auto"><h2>👁 Mode spectateur · Administration</h2><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button id="spClose">Fermer</button><button id="spWorld">Monde entier</button><select id="spVillage" aria-label="Village à observer"><option value="">Choisir un village</option></select><label>X <input id="spX" type="number" min="0" max="2047" value="256" style="width:76px"></label><label>Y <input id="spY" type="number" min="0" max="2047" value="256" style="width:76px"></label><button id="spGo">Observer</button></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"><button data-sp-dx="-24">←</button><button data-sp-dy="-24">↑</button><button data-sp-dy="24">↓</button><button data-sp-dx="24">→</button><span id="spStatus" role="status"></span></div><canvas id="spCanvas" width="960" height="960" style="width:min(100%,65dvh);height:auto;display:block;margin:auto;border:1px solid #bca273;touch-action:manipulation"></canvas><div id="spDetails" style="white-space:pre-wrap;line-height:1.55"></div></div></div>
   <div class="admin-form-row">
    <label>Choisir la tribu<select id="adminTribeSelect" aria-label="Tribu à administrer"><option value="">Sélectionner une tribu…</option></select></label>
    <button id="adminLoadTribe" type="button">🔍 Inspecter</button>
@@ -3767,7 +3767,7 @@ function isoSetup(){
  isoCanvas.addEventListener('pointerdown',e=>{if(start)return;start={id:e.pointerId,x:e.clientX,y:e.clientY,ax:anchor.x,az:anchor.z};if(pendingBuild){const r=isoCanvas.getBoundingClientRect(),t=isoScale(r.width,r.height),p=isoProject(pendingBuild.x-chunk.cx*32-15.5,pendingBuild.y-chunk.cy*32-15.5,r.width,r.height,t);const dx=e.clientX-r.left-p.x,dy=e.clientY-r.top-p.y;start.placing=Math.abs(dx)<t*1.5&&dy< t*.6&&dy> -t*2.5;start.offsetX=dx;start.offsetY=dy;}isoCanvas.setPointerCapture(e.pointerId)});
  isoCanvas.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const t=isoScale(isoCanvas.clientWidth,isoCanvas.clientHeight),dx=(e.clientX-start.x)/t,dy=(e.clientY-start.y)/t;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<8)return;if(start.placing){placementAt(e,start.offsetX,start.offsetY);return;}anchor.x=clamp(start.ax-dy-dx/2,-17.5,17.5);anchor.z=clamp(start.az-dy+dx/2,-17.5,17.5);updateCam();});
  isoCanvas.addEventListener('pointercancel',e=>{if(start?.id===e.pointerId)start=null;});
- isoCanvas.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId||!chunk)return;const moved=Math.hypot(e.clientX-start.x,e.clientY-start.y)>8;const gesture=start;start=null;if(gesture.placing&&moved){placementAt(e,gesture.offsetX,gesture.offsetY);return;}if(moved){if(Math.abs(anchor.x)>7||Math.abs(anchor.z)>7)chunkAt(clamp(Math.round(focus.cx*32+anchor.x)/32,0,63),clamp(Math.round(focus.cy*32+anchor.z)/32,0,63),{keepWorld:true}).catch(err=>status(err.message));return;}if(pendingBuild){if(!gesture.placing)placementAt(e);return;}if(document.querySelector('#game .bottom .panel.active')){closePanels();return;}const r=isoCanvas.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,t=isoScale(r.width,r.height),u=(px-r.width/2)/t,v=(py-r.height/2)/t;let x=Math.round(v+u/2+anchor.x+15.5),y=Math.round(v-u/2+anchor.z+15.5);const hit=mode==='inspect'&&!movingTrapId?[...isoHits].reverse().find(b=>px>=b.left&&px<=b.right&&py>=b.top&&py<=b.bottom):null;if(hit){x=hit.x-chunk.cx*32;y=hit.y-chunk.cy*32;}if(x<0||x>31||y<0||y>31)return;x+=chunk.cx*32;y+=chunk.cy*32;if(movingTrapId)moveTrapTo(x,y);else if(mode!=='inspect'){clearTileSelection();showBuildPreview(x,y,mode);}else inspectTile(x,y,true);});
+ isoCanvas.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId||!chunk)return;const moved=Math.hypot(e.clientX-start.x,e.clientY-start.y)>8;const gesture=start;start=null;if(gesture.placing&&moved){placementAt(e,gesture.offsetX,gesture.offsetY);return;}if(moved){if(Math.abs(anchor.x)>7||Math.abs(anchor.z)>7)chunkAt(clamp(Math.round(focus.cx*32+anchor.x)/32,0,(mapSize()/32-1)),clamp(Math.round(focus.cy*32+anchor.z)/32,0,(mapSize()/32-1)),{keepWorld:true}).catch(err=>status(err.message));return;}if(pendingBuild){if(!gesture.placing)placementAt(e);return;}if(document.querySelector('#game .bottom .panel.active')){closePanels();return;}const r=isoCanvas.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,t=isoScale(r.width,r.height),u=(px-r.width/2)/t,v=(py-r.height/2)/t;let x=Math.round(v+u/2+anchor.x+15.5),y=Math.round(v-u/2+anchor.z+15.5);const hit=mode==='inspect'&&!movingTrapId?[...isoHits].reverse().find(b=>px>=b.left&&px<=b.right&&py>=b.top&&py<=b.bottom):null;if(hit){x=hit.x-chunk.cx*32;y=hit.y-chunk.cy*32;}if(x<0||x>31||y<0||y>31)return;x+=chunk.cx*32;y+=chunk.cy*32;if(movingTrapId)moveTrapTo(x,y);else if(mode!=='inspect'){clearTileSelection();showBuildPreview(x,y,mode);}else inspectTile(x,y,true);});
  isoCanvas.addEventListener('wheel',e=>{e.preventDefault();camDist=clamp(camDist+e.deltaY*.025,3,40);updateCam();},{passive:false});
 }
 
@@ -3805,7 +3805,7 @@ scene.add(makeWorldMist(scene.fog.color,mistTime,mistOrigin));worldGroup=new THR
  function changeSectorAfterSwipe(){
   if(!chunk)return;
   const wx=focus.cx*32+15.5+anchor.x,wz=focus.cy*32+15.5+anchor.z;
-  const cx=clamp(Math.round(wx-15.5)/32,0,63),cy=clamp(Math.round(wz-15.5)/32,0,63);
+  const cx=clamp(Math.round(wx-15.5)/32,0,63),cy=clamp(Math.round(wz-15.5)/32,0,(mapSize()/32-1));
   if((Math.abs(anchor.x)>7||Math.abs(anchor.z)>7)&&(cx!==focus.cx||cy!==focus.cy)){
    chunkAt(cx,cy,{keepWorld:true}).catch(e=>status('⚠️ Secteur indisponible : '+e.message));
   }
@@ -6662,7 +6662,7 @@ spawnVillagers();spawnAnimals();syncCaravanVisuals();$('coords').textContent=`Se
 let chunkRequestId=0;
 async function chunkAt(cx,cy,{keepWorld=false,recenter=false}={}){
  const centered=recenter&&player&&Math.floor(player.x/32)===cx&&Math.floor(player.y/32)===cy;
- const next={cx:clamp(centered?(player.x-15)/32:cx,0,63),cy:clamp(centered?(player.y-15)/32:cy,0,63)};
+ const next={cx:clamp(centered?(player.x-15)/32:cx,0,63),cy:clamp(centered?(player.y-15)/32:cy,0,(mapSize()/32-1))};
  next.cx=Math.round(next.cx*32)/32;next.cy=Math.round(next.cy*32)/32;
  const previous=focus,hadChunk=Boolean(chunk);
  const sameSector=hadChunk&&previous.cx===next.cx&&previous.cy===next.cy;
@@ -9581,16 +9581,17 @@ async function loadVillage(){
   finally{cityFoundBusy=false;$('foundCity').disabled=false}
  };
 
- async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');updateBuildingCards();const me=await call('/api/me');player=me.player;document.getElementById('game').dataset.realmTheme=player?.race||'human';updateConstructionPreviewRace();
+ async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');document.querySelector('#worldMapOverlay h2').textContent='Carte du monde · '+mapSize()+' × '+mapSize();for(const id of ['wmX','wmY','spX','spY'])$(id).max=String(mapSize()-1);updateBuildingCards();const me=await call('/api/me');player=me.player;document.getElementById('game').dataset.realmTheme=player?.race||'human';updateConstructionPreviewRace();
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
  accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setup3d();await loadVillage();await loadCities();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 // Carte mondiale : coordonnées absolues, zoom et déplacement indépendants de la caméra 3D.
-const worldMapView={x:1024,y:1024,zoom:1,explored:[],selected:null,pointers:new Map(),dragged:false};
+function mapSize(){return Number(config?.worldSize)||2048;}
+const worldMapView={x:(mapSize()/2),y:(mapSize()/2),zoom:1,explored:[],selected:null,pointers:new Map(),dragged:false};
 const wmClamp=(v,min,max)=>Math.max(min,Math.min(max,v));
-function wmBounds(){const half=1024/worldMapView.zoom;worldMapView.x=wmClamp(worldMapView.x,half,2048-half);worldMapView.y=wmClamp(worldMapView.y,half,2048-half);}
-function wmPoint(px,py){const cv=$('worldMapCanvas'),r=cv.getBoundingClientRect(),size=2048/worldMapView.zoom;return{x:worldMapView.x+((px-r.left)/r.width-.5)*size,y:worldMapView.y+((py-r.top)/r.height-.5)*size};}
+function wmBounds(){const half=(mapSize()/2)/worldMapView.zoom;worldMapView.x=wmClamp(worldMapView.x,half,mapSize()-half);worldMapView.y=wmClamp(worldMapView.y,half,mapSize()-half);}
+function wmPoint(px,py){const cv=$('worldMapCanvas'),r=cv.getBoundingClientRect(),size=mapSize()/worldMapView.zoom;return{x:worldMapView.x+((px-r.left)/r.width-.5)*size,y:worldMapView.y+((py-r.top)/r.height-.5)*size};}
 let wmFrame=0;
 const wmBuckets=new Map();
 const wmAtlas=new Image();
@@ -9598,18 +9599,18 @@ let wmTerrainLayer=null;
 wmAtlas.addEventListener('load',wmDraw);
 function wmIndex(points){
  wmBuckets.clear();
- for(const p of points){const x=Number(p.x),y=Number(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=2048||y>=2048)continue;
+ for(const p of points){const x=Number(p.x),y=Number(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=mapSize()||y>=mapSize())continue;
  const key=(Math.floor(y/32)*64+Math.floor(x/32));if(!wmBuckets.has(key))wmBuckets.set(key,[]);wmBuckets.get(key).push({x,y});}
 }
 function wmDraw(){if(wmFrame)return;wmFrame=requestAnimationFrame(()=>{wmFrame=0;if(!$('worldMapOverlay').hidden)wmPaint();});}
 
 // Independent read-only observer. No player switch, discovery or game actions.
-const spectator={open:false,world:true,x:1024,y:1024,data:null,request:0,timer:null};
-const spLimit=n=>Math.max(0,Math.min(2047,Math.round(n)));
+const spectator={open:false,world:true,x:(mapSize()/2),y:(mapSize()/2),data:null,request:0,timer:null};
+const spLimit=n=>Math.max(0,Math.min((mapSize()-1),Math.round(n)));
 function spPosition(o,now,stayKey){const elapsed=Math.max(0,now-new Date(o.started_at).getTime()),out=Math.max(1,Number(o.outward_ms)),stay=Math.max(0,Number(o[stayKey])),back=Math.max(1,Number(o.return_ms));const t=elapsed<out?elapsed/out:elapsed<out+stay?1:Math.max(0,1-(elapsed-out-stay)/back);return {x:Number(o.home_x)+(Number(o.x)-Number(o.home_x))*t,y:Number(o.home_y)+(Number(o.y)-Number(o.home_y))*t};}
 function spDraw(){
  const d=spectator.data;if(!spectator.open||!d)return;
- const cv=$('spCanvas'),ctx=cv.getContext('2d'),n=cv.width,world=spectator.world,scale=n/(world?2048:32),ox=world?0:d.x0,oy=world?0:d.y0,X=x=>(Number(x)-ox+.5)*scale,Y=y=>(Number(y)-oy+.5)*scale;
+ const cv=$('spCanvas'),ctx=cv.getContext('2d'),n=cv.width,world=spectator.world,scale=n/(world?mapSize():32),ox=world?0:d.x0,oy=world?0:d.y0,X=x=>(Number(x)-ox+.5)*scale,Y=y=>(Number(y)-oy+.5)*scale;
  ctx.fillStyle='#192b31';ctx.fillRect(0,0,n,n);
  if(world){if(wmAtlas.naturalWidth)ctx.drawImage(wmAtlas,0,0,n,n);}
  else{const colors={water:'#306f8a',sea:'#306f8a',forest:'#426940',pine:'#31563e',rainforest:'#305e37',rock:'#777b79',highland:'#8a8074',snowrock:'#b8c5c6',snow:'#d9e3de',swamp:'#53664b',desert:'#b79b62',sand:'#c9ae76',plains:'#849650',grass:'#849650'};for(let y=0;y<32;y++)for(let x=0;x<32;x++){ctx.fillStyle=colors[d.terrain[y][x]]||'#78885b';ctx.fillRect(x*scale,y*scale,scale+.5,scale+.5);}ctx.strokeStyle='#0002';for(let i=0;i<=32;i++){ctx.beginPath();ctx.moveTo(i*scale,0);ctx.lineTo(i*scale,n);ctx.moveTo(0,i*scale);ctx.lineTo(n,i*scale);ctx.stroke();}}
@@ -9624,30 +9625,30 @@ function spDraw(){
 }
 async function spRefresh(){if(!spectator.open||document.hidden)return;const request=++spectator.request;try{const d=await call('/api/admin/spectator?x='+spectator.x+'&y='+spectator.y);if(!spectator.open||request!==spectator.request)return;spectator.data=d;const select=$('spVillage'),selected=select.value;select.replaceChildren(new Option('Choisir un village',''));for(const v of d.villages)select.add(new Option(v.name+' · '+v.population+' hab. · '+v.x+', '+v.y,v.id));if([...select.options].some(o=>o.value===selected))select.value=selected;$('spStatus').textContent='● Direct · '+new Date(d.now).toLocaleTimeString('fr-FR');spDraw();}catch(e){if(spectator.open&&request===spectator.request)$('spStatus').textContent='⚠ '+e.message;}}
 function spGo(x,y){spectator.x=spLimit(x);spectator.y=spLimit(y);spectator.world=false;$('spX').value=spectator.x;$('spY').value=spectator.y;spRefresh();}
-$('adminSpectatorOpen').onclick=()=>{spectator.open=true;spectator.world=true;$('spectatorPanel').hidden=false;if(!wmAtlas.getAttribute('src'))wmAtlas.src='./environment/metropolis-atlas.png?v=2';spRefresh();clearInterval(spectator.timer);spectator.timer=setInterval(spRefresh,5000);};
+$('adminSpectatorOpen').onclick=()=>{spectator.open=true;spectator.world=true;$('spectatorPanel').hidden=false;if(!wmAtlas.getAttribute('src'))wmAtlas.src=api+'/api/world-atlas.svg';spRefresh();clearInterval(spectator.timer);spectator.timer=setInterval(spRefresh,5000);};
 $('spClose').onclick=()=>{spectator.open=false;spectator.request++;clearInterval(spectator.timer);spectator.data=null;$('spectatorPanel').hidden=true;};
 $('spWorld').onclick=()=>{spectator.world=true;spDraw();};
 $('spGo').onclick=()=>spGo(Number($('spX').value),Number($('spY').value));
 $('spVillage').onchange=()=>{const v=spectator.data?.villages.find(v=>String(v.id)===$('spVillage').value);if(v)spGo(Number(v.x),Number(v.y));};
 document.querySelectorAll('[data-sp-dx],[data-sp-dy]').forEach(b=>b.onclick=()=>spGo(spectator.x+Number(b.dataset.spDx||0),spectator.y+Number(b.dataset.spDy||0)));
-$('spCanvas').onclick=e=>{if(!spectator.world)return;const r=e.currentTarget.getBoundingClientRect();spGo((e.clientX-r.left)/r.width*2048,(e.clientY-r.top)/r.height*2048);};
+$('spCanvas').onclick=e=>{if(!spectator.world)return;const r=e.currentTarget.getBoundingClientRect();spGo((e.clientX-r.left)/r.width*mapSize(),(e.clientY-r.top)/r.height*mapSize());};
 setInterval(()=>{if(spectator.open&&!document.hidden)spDraw();},1000);
 
 function wmPaint(){
- const cv=$('worldMapCanvas'),ctx=cv.getContext('2d'),n=cv.width,s=n*worldMapView.zoom/2048,left=worldMapView.x-1024/worldMapView.zoom,top=worldMapView.y-1024/worldMapView.zoom;
+ const cv=$('worldMapCanvas'),ctx=cv.getContext('2d'),n=cv.width,s=n*worldMapView.zoom/mapSize(),left=worldMapView.x-(mapSize()/2)/worldMapView.zoom,top=worldMapView.y-(mapSize()/2)/worldMapView.zoom;
  const X=x=>(x-left)*s,Y=y=>(y-top)*s;
  ctx.fillStyle='#18252d';ctx.fillRect(0,0,n,n);
  if(wmAtlas.naturalWidth){
   ctx.globalAlpha=.38;
-  ctx.drawImage(wmAtlas,X(0),Y(0),2048*s,2048*s);
+  ctx.drawImage(wmAtlas,X(0),Y(0),mapSize()*s,mapSize()*s);
   ctx.globalAlpha=1;
  }
  const step=worldMapView.zoom>=32?16:worldMapView.zoom>=16?32:worldMapView.zoom>=8?64:worldMapView.zoom>=4?128:256;
  ctx.strokeStyle='#526c7655';ctx.lineWidth=1;ctx.font='20px system-ui';ctx.fillStyle='#a9c5cd';
- for(let x=Math.ceil(left/step)*step;x<=Math.min(2048,left+n/s);x+=step){const q=X(x);ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillText(String(x),Math.min(n-48,q+5),24);}
- for(let y=Math.ceil(top/step)*step;y<=Math.min(2048,top+n/s);y+=step){const q=Y(y);ctx.beginPath();ctx.moveTo(0,q);ctx.lineTo(n,q);ctx.stroke();ctx.fillText(String(y),7,Math.min(n-5,q+24));}
- const minBX=Math.max(0,Math.floor((left-1)/32)),maxBX=Math.min(63,Math.floor((left+n/s)/32));
- const minBY=Math.max(0,Math.floor((top-1)/32)),maxBY=Math.min(63,Math.floor((top+n/s)/32));
+ for(let x=Math.ceil(left/step)*step;x<=Math.min(mapSize(),left+n/s);x+=step){const q=X(x);ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillText(String(x),Math.min(n-48,q+5),24);}
+ for(let y=Math.ceil(top/step)*step;y<=Math.min(mapSize(),top+n/s);y+=step){const q=Y(y);ctx.beginPath();ctx.moveTo(0,q);ctx.lineTo(n,q);ctx.stroke();ctx.fillText(String(y),7,Math.min(n-5,q+24));}
+ const minBX=Math.max(0,Math.floor((left-1)/32)),maxBX=Math.min(mapSize()/32-1,Math.floor((left+n/s)/32));
+ const minBY=Math.max(0,Math.floor((top-1)/32)),maxBY=Math.min(mapSize()/32-1,Math.floor((top+n/s)/32));
  wmTerrainLayer??=document.createElement('canvas');
  if(wmTerrainLayer.width!==n||wmTerrainLayer.height!==n){wmTerrainLayer.width=n;wmTerrainLayer.height=n;}
  const layer=wmTerrainLayer.getContext('2d');
@@ -9658,7 +9659,7 @@ function wmPaint(){
  layer.fill();
  if(wmAtlas.naturalWidth){
   layer.globalCompositeOperation='source-in';layer.imageSmoothingEnabled=false;
-  layer.drawImage(wmAtlas,X(0),Y(0),2048*s,2048*s);
+  layer.drawImage(wmAtlas,X(0),Y(0),mapSize()*s,mapSize()*s);
   layer.globalCompositeOperation='source-over';
  }
  ctx.drawImage(wmTerrainLayer,0,0);
@@ -9669,18 +9670,18 @@ function wmPaint(){
  $('wmGo').disabled=!p;$('wmSelected').textContent=p?'Destination : X '+p.x+' · Y '+p.y:'Sélectionne une parcelle';
 }
 function wmZoom(factor,px,py){const r=$('worldMapCanvas').getBoundingClientRect();px??=r.left+r.width/2;py??=r.top+r.height/2;const before=wmPoint(px,py);worldMapView.zoom=wmClamp(worldMapView.zoom*factor,1,128);const after=wmPoint(px,py);worldMapView.x+=before.x-after.x;worldMapView.y+=before.y-after.y;wmBounds();wmDraw();}
-function wmHome(){worldMapView.x=Number(player?.x??1024);worldMapView.y=Number(player?.y??1024);worldMapView.zoom=16;wmBounds();wmDraw();}
-function wmSelect(x,y){worldMapView.selected={x:wmClamp(Math.floor(x),0,2047),y:wmClamp(Math.floor(y),0,2047)};$('wmX').value=worldMapView.selected.x;$('wmY').value=worldMapView.selected.y;wmDraw();}
+function wmHome(){worldMapView.x=Number(player?.x??(mapSize()/2));worldMapView.y=Number(player?.y??(mapSize()/2));worldMapView.zoom=mapSize()/128;wmBounds();wmDraw();}
+function wmSelect(x,y){worldMapView.selected={x:wmClamp(Math.floor(x),0,(mapSize()-1)),y:wmClamp(Math.floor(y),0,(mapSize()-1))};$('wmX').value=worldMapView.selected.x;$('wmY').value=worldMapView.selected.y;wmDraw();}
 $('worldMapClose').onclick=()=>{$('worldMapOverlay').hidden=true;worldMapView.pointers.clear();};
-$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;if(!wmAtlas.getAttribute('src'))wmAtlas.src='./environment/metropolis-atlas.png?v=2';$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
-$('wmPlus').onclick=()=>wmZoom(1.5);$('wmMinus').onclick=()=>wmZoom(1/1.5);$('wmHome').onclick=wmHome;$('wmAll').onclick=()=>{worldMapView.zoom=1;worldMapView.x=worldMapView.y=1024;wmDraw();};
-$('wmLocate').onclick=()=>{const x=Number($('wmX').value),y=Number($('wmY').value);if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>2047||y>2047)return;worldMapView.x=x;worldMapView.y=y;worldMapView.zoom=Math.max(16,worldMapView.zoom);wmBounds();wmSelect(x,y);};
+$('worldMapOpen').onclick=async()=>{try{collapseCitizenCards();const me=await call('/api/me');worldMapView.explored=me.explored||[];wmIndex(worldMapView.explored);worldMapView.selected=null;if(!wmAtlas.getAttribute('src'))wmAtlas.src=api+'/api/world-atlas.svg';$('worldMapOverlay').hidden=false;wmHome();}catch(e){status('⚠️ '+e.message)}};
+$('wmPlus').onclick=()=>wmZoom(1.5);$('wmMinus').onclick=()=>wmZoom(1/1.5);$('wmHome').onclick=wmHome;$('wmAll').onclick=()=>{worldMapView.zoom=1;worldMapView.x=worldMapView.y=(mapSize()/2);wmDraw();};
+$('wmLocate').onclick=()=>{const x=Number($('wmX').value),y=Number($('wmY').value);if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>(mapSize()-1)||y>(mapSize()-1))return;worldMapView.x=x;worldMapView.y=y;worldMapView.zoom=Math.max(mapSize()/128,worldMapView.zoom);wmBounds();wmSelect(x,y);};
 $('wmGo').onclick=async()=>{const p=worldMapView.selected;if(!p)return;$('worldMapOverlay').hidden=true;try{await chunkAt(Math.floor(p.x/32),Math.floor(p.y/32),{recenter:true});anchor.set(p.x-focus.cx*32-15.5,.85,p.y-focus.cy*32-15.5);updateCam();}catch(e){status('⚠️ '+e.message)}};
 const wmCanvas=$('worldMapCanvas');
 wmCanvas.addEventListener('lostpointercapture',e=>{worldMapView.pointers.delete(e.pointerId);});
 wmCanvas.addEventListener('wheel',e=>{e.preventDefault();wmZoom(Math.exp(-e.deltaY*.002),e.clientX,e.clientY);},{passive:false});
 wmCanvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;if(!worldMapView.pointers.size)worldMapView.dragged=false;else worldMapView.dragged=true;wmCanvas.setPointerCapture(e.pointerId);worldMapView.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});});
-wmCanvas.addEventListener('pointermove',e=>{const p=worldMapView.pointers.get(e.pointerId),q=wmPoint(e.clientX,e.clientY);$('wmCursor').textContent='X '+wmClamp(Math.floor(q.x),0,2047)+' · Y '+wmClamp(Math.floor(q.y),0,2047);if(!p)return;const other=[...worldMapView.pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];const r=wmCanvas.getBoundingClientRect(),size=2048/worldMapView.zoom;if(other){const d0=Math.hypot(p.x-other.x,p.y-other.y),d1=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(d0>2&&d1>2){const mx=(p.x+other.x)/2,my=(p.y+other.y)/2,nx=(e.clientX+other.x)/2,ny=(e.clientY+other.y)/2;wmZoom(d1/d0,mx,my);const span=2048/worldMapView.zoom;worldMapView.x-=(nx-mx)/r.width*span;worldMapView.y-=(ny-my)/r.height*span;wmBounds();wmDraw();}}else{if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>5)worldMapView.dragged=true;if(worldMapView.dragged){worldMapView.x-=(e.clientX-p.x)/r.width*size;worldMapView.y-=(e.clientY-p.y)/r.height*size;wmBounds();wmDraw();}}p.x=e.clientX;p.y=e.clientY;});
+wmCanvas.addEventListener('pointermove',e=>{const p=worldMapView.pointers.get(e.pointerId),q=wmPoint(e.clientX,e.clientY);$('wmCursor').textContent='X '+wmClamp(Math.floor(q.x),0,(mapSize()-1))+' · Y '+wmClamp(Math.floor(q.y),0,(mapSize()-1));if(!p)return;const other=[...worldMapView.pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];const r=wmCanvas.getBoundingClientRect(),size=mapSize()/worldMapView.zoom;if(other){const d0=Math.hypot(p.x-other.x,p.y-other.y),d1=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(d0>2&&d1>2){const mx=(p.x+other.x)/2,my=(p.y+other.y)/2,nx=(e.clientX+other.x)/2,ny=(e.clientY+other.y)/2;wmZoom(d1/d0,mx,my);const span=mapSize()/worldMapView.zoom;worldMapView.x-=(nx-mx)/r.width*span;worldMapView.y-=(ny-my)/r.height*span;wmBounds();wmDraw();}}else{if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>5)worldMapView.dragged=true;if(worldMapView.dragged){worldMapView.x-=(e.clientX-p.x)/r.width*size;worldMapView.y-=(e.clientY-p.y)/r.height*size;wmBounds();wmDraw();}}p.x=e.clientX;p.y=e.clientY;});
 wmCanvas.addEventListener('pointerup',e=>{const p=worldMapView.pointers.get(e.pointerId);if(p&&!worldMapView.dragged){const q=wmPoint(e.clientX,e.clientY);wmSelect(q.x,q.y);}worldMapView.pointers.delete(e.pointerId);});
 wmCanvas.addEventListener('pointercancel',e=>{worldMapView.pointers.delete(e.pointerId);worldMapView.dragged=true;});
 function rememberSession(newToken){activeVillageId=null;token=newToken;localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token)}

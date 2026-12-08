@@ -2719,7 +2719,7 @@ async function advanceTradeRoutes(client,ownerId){
   if(!route.target_id||!route.courier_id){await client.query('UPDATE origins_trade_routes SET enabled=false WHERE id=$1',[route.id]);continue}
   const target=(await client.query(`SELECT p.id,p.x,p.y FROM origins_players p
     JOIN origins_known_tribes k ON k.target_player_id=p.id AND k.player_id=$1
-    WHERE p.id=$2`,[ownerId,route.target_id])).rows[0];
+    WHERE p.id=$2 AND EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y)`,[ownerId,route.target_id])).rows[0];
   if(!target){await client.query('UPDATE origins_trade_routes SET enabled=false WHERE id=$1',[route.id]);continue}
   const active=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_caravans WHERE sender_id=$1 AND status<>'completed'",[ownerId])).rows[0].n);
   if(active>=3)continue;
@@ -4150,7 +4150,7 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
   await client.query('BEGIN');
   const owner=(await client.query('SELECT id,x,y,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',
     [req.player.id])).rows[0];
-  const known=(await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',
+  const known=(await client.query('SELECT 1 FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id WHERE k.player_id=$1 AND k.target_player_id=$2 AND EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y)',
     [owner.id,targetId])).rowCount;
   if(!known)throw Object.assign(Error('Découvre cette tribu avec un éclaireur avant de commercer'),{status:403});
   const target=(await client.query('SELECT id,name,x,y FROM origins_players WHERE id=$1',[targetId])).rows[0];

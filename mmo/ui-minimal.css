@@ -96,6 +96,7 @@
 
 /* Téléphone : barre du village compacte sur toute la largeur, ressources sur une ligne. */
 @media (max-width:699px){
+#game#game#game .viewport>.hud{top:0!important}
 #game#game#game .viewport .hud #villageCard.pill{position:absolute!important;left:8px!important;right:8px!important;top:calc(env(safe-area-inset-top) + 8px)!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;max-height:none!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 8px!important;padding:10px 10px 8px!important;transform:none!important;margin:0!important}
 #game#game#game .viewport .hud #villageCard .village-card-head{flex:1 1 100%!important;display:flex!important;align-items:center!important;gap:8px!important;min-height:0!important;margin:0!important;padding:0!important;grid-column:auto!important;grid-row:auto!important}
 #game#game#game .viewport .hud #villageCard .village-title-block{display:flex!important;align-items:center!important;gap:8px!important;flex:1!important;min-width:0!important}
@@ -109,7 +110,7 @@
 #game#game#game .viewport .hud #villageCard.pill #resourceHud.resource-hud>button :is(small,.resource-rate){display:none!important}
 #game#game#game .viewport .hud #villageCard.pill:not(.expanded) .hud-extra{display:none!important}
 #game#game#game .viewport .hud #villageCard.pill.expanded .hud-extra{flex:1 1 100%!important;max-height:45dvh!important;overflow-y:auto!important}
-#game#game#game .viewport .hud .actions{position:absolute!important;right:8px!important;left:auto!important;top:calc(env(safe-area-inset-top) + 142px)!important;bottom:auto!important;display:flex!important;flex-direction:column!important;gap:8px!important;width:auto!important;padding:0!important;transform:none!important}
+#game#game#game .viewport .hud .actions{position:absolute!important;right:8px!important;left:auto!important;top:calc(env(safe-area-inset-top) + 152px)!important;bottom:auto!important;display:flex!important;flex-direction:column!important;gap:8px!important;width:auto!important;padding:0!important;transform:none!important}
 #game#game#game .viewport .hud .actions>button{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;margin:0!important;position:relative!important;inset:auto!important}
 #game#game#game nav.dock{left:8px!important;right:8px!important;width:auto!important;max-width:none!important;transform:none!important;bottom:calc(env(safe-area-inset-bottom) + 8px)!important;border-radius:20px!important}
 #game#game#game nav.dock>:is(button,a){min-height:50px!important;padding:4px 2px!important}

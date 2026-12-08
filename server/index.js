@@ -4406,23 +4406,12 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     if(swimmer&&!source)throw Object.assign(Error('Les Sirènes explorent les parcelles aquatiques'),{status:403});
     const sea=Boolean(source&&(!source.shore||swimmer));
     const owner=(await client.query('SELECT navigation_researched,boats FROM origins_players WHERE id=$1',[p.id])).rows[0];
-    if(swimmer){
-      if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination aquatique trop éloignée'),{status:403});
-      const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>terrain(q.x,q.y)==='water'&&Math.hypot(q.x-x,q.y-y)<=8);
-      if(!reachable)throw Object.assign(Error('Explore progressivement les eaux proches'),{status:403});
-    }else if(sea){
+    // Long-distance expeditions may target any valid undiscovered tile.
+    if(!swimmer&&sea){
       if(!owner.navigation_researched||owner.boats<1)throw Object.assign(Error('Pour explorer la mer, recherche la navigation et construis un bateau au port'),{status:403});
       const seaTrips=active.filter(e=>waterSourceInfo(Number(e.x),Number(e.y))?.shore===false).length;
-      if(seaTrips>=Number(owner.boats))
-        throw Object.assign(Error('Tous les bateaux sont déjà en exploration maritime'),{status:409});
+      if(seaTrips>=Number(owner.boats))throw Object.assign(Error('Tous les bateaux sont déjà en exploration maritime'),{status:409});
       if(!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[p.id])).rowCount)throw Object.assign(Error('Un port est nécessaire aux expéditions maritimes'),{status:403});
-      // Un trajet en mer peut partir d'une côte découverte ou d'une autre case maritime découverte.
-      const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>Math.hypot(q.x-x,q.y-y)<=8 && (terrain(q.x,q.y)==='water'||Math.abs(q.x-x)+Math.abs(q.y-y)<=3));
-      if(!reachable)throw Object.assign(Error('La destination maritime doit être proche d’une côte ou mer déjà explorée (8 cases)'),{status:403});
-    }else{
-      // Reconnaissance à distance : une destination terrestre peut être isolée du territoire connu.
-      // Le trajet reste calculé depuis le village et dévoile progressivement les parcelles.
-      if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination terrestre trop éloignée : portée de 128 parcelles depuis le village'),{status:403});
     }
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});

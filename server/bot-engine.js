@@ -301,7 +301,12 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
      if(!b.barracks){if(await build('barracks'))return;}
      else try{
       const response=await fetch('http://127.0.0.1:'+port+'/api/military',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
-      if(response.ok){const {army}=await response.json();if(army&&!army.training_until&&army.soldiers<army.capacity){
+      if(response.ok){const {army,creatures}=await response.json();
+       if(army?.soldiers&&army.attack>0){
+        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=12&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=army.attack&&m.attack<army.defense/army.soldiers+1).sort((a,b)=>b.level-a.level)[0];
+        if(prey&&await attempt('chasse PvE '+prey.kind,'/api/military/hunt',{targetId:Number(prey.id)}))return;
+       }
+       if(army&&!army.training_until&&army.soldiers<army.capacity){
        const choices=(army.catalog||[]).filter(u=>!u.locked&&Object.entries(u.cost).every(([k,n])=>Number(r[k]||0)>=n+(k==='food'?p.length*5:12)));
        const score=u=>(bot.profile==='survivaliste'?u.defense*1.5+u.attack:u.attack*1.5+u.defense)+(u.race?2:0)-(u.count||0)*3-u.minutes*.12;
        choices.sort((a,b)=>score(b)-score(a));if(choices.length&&await attempt('formation militaire '+choices[0].id,'/api/military/train',{unitId:choices[0].id}))return;

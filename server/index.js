@@ -2486,6 +2486,18 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
  [playerId,'level','⭐ '+name+' est maintenant '+job+' niveau '+current+' ! Ses bonus de métier progressent.',worldDay()]);
  return professionSkill(row.xp);
 }
+async function rewardBreeder(client,playerId,points){
+ const breeder=(await client.query(`SELECT p.id,p.name FROM origins_people p LEFT JOIN origins_profession_xp xp ON xp.person_id=p.id AND xp.job='éleveur'
+ WHERE p.player_id=$1 AND p.job='éleveur' AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL AND p.secondary_city_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
+ ORDER BY COALESCE(xp.xp,0),p.id LIMIT 1 FOR UPDATE OF p`,[playerId])).rows[0];
+ if(!breeder)return 0;
+ await grantProfessionXp(client,playerId,breeder.id,'éleveur',points,breeder.name);
+ return points;
+}
 const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur',water:'porteur d’eau',study:'savant'};
 function qualifiedHarvestJob(kind,job,race){
  const culture=CULTURES[race]||CULTURES.human;
@@ -3009,6 +3021,7 @@ async function syncVillage(id){
       await client.query(`INSERT INTO origins_animal_registry(animal_id,player_id,species,sex,born_day,mother_id,father_id)
         VALUES($1,$2,$3,$4,$5,$6,$7)`,
         [baby.id,id,species,sex,today,preg.mother_id,preg.father_id]);
+       await rewardBreeder(client,id,20);
       await client.query(`UPDATE origins_animal_registry
         SET births_count=births_count+1,last_birth_day=$2,
             lactation_until_day=CASE WHEN species='vache' THEN $2+18 ELSE lactation_until_day END,
@@ -3075,10 +3088,10 @@ async function syncVillage(id){
       const until=Number(cow.lactation_until_day)||0;
       const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
       const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
-      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonusForBuildings({},techs).milkYieldBonus||0))*racialFactor(player.race,'milk')):0;
+      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonusForBuildings({},techs).milkYieldBonus||0))*racialFactor(player.race,'milk')*(1+breederLevel*.02)):0;
       const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
       stockMilk+=gained;
-      if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
+      if(gained){await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]); await rewardBreeder(client,id,10);}
       if(today>last){
         await client.query(`UPDATE origins_animal_registry
           SET last_milk_day=$2,milk_total=milk_total+$3 WHERE animal_id=$1 AND player_id=$4`,
@@ -3776,6 +3789,7 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
         [req.player.id,event.species,event.sex,tamingBreeder?worldDay()-HORSE_ADULT_DAYS:worldDay(),tamingBreeder?'apprivoisement':'expédition',enclosureId]);
       if(tamingBreeder)
        await grantProfessionXp(client,req.player.id,tamingBreeder.id,'éleveur',45,tamingBreeder.name);
+       else await rewardBreeder(client,req.player.id,25);
     }else{
       await client.query(`UPDATE origins_players SET food=food+LEAST(
  GREATEST(0,$3-food),$2)
@@ -3886,7 +3900,8 @@ app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,r
     if(Number(owner.water)<2)throw Object.assign(Error('Il faut 2 eaux pour soigner cet animal'),{status:409});
     await client.query('UPDATE origins_players SET food=food-3,water=water-2 WHERE id=$1',[req.player.id]);
     await client.query('UPDATE origins_animals SET hunger=LEAST(100,hunger+25),thirst=LEAST(100,thirst+25),health=LEAST(100,health+12) WHERE id=$1',[id]);
-    await client.query('COMMIT');res.json({ok:true,cost:{food:3,water:2}});
+    const xp=(Number(a.hunger)<100||Number(a.thirst)<100||Number(a.health)<100)?await rewardBreeder(client,req.player.id,5):0;
+    await client.query('COMMIT');res.json({ok:true,xp,cost:{food:3,water:2}});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Soin impossible'});}finally{client.release()}
 });
 // V58.16 : abattage honnête, quantité réellement conservée dans les réserves.
@@ -3916,7 +3931,8 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[id,req.player.id]);
     await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2',[id,req.player.id]);
     await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[req.player.id,gained]);
-    await client.query('COMMIT');
+    await rewardBreeder(client,req.player.id,15);
+   await client.query('COMMIT');
     res.json({animal,food:gained,potentialFood:potential,limitedByStorage:gained<potential});
   }catch(e){
     await client.query('ROLLBACK');
@@ -4644,7 +4660,8 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
   await client.query(`UPDATE origins_rabbit_trap_states
     SET rabbit_ready=FALSE,rabbit_sex=NULL,caught_day=NULL,checked_day=$2
     WHERE building_id=$1 AND player_id=$3`,[id,worldDay(),req.player.id]);
-  await client.query('COMMIT');
+  await rewardBreeder(client,req.player.id,25);
+   await client.query('COMMIT');
   res.json({ok:true,decision,food:decision==='nourriture'?MEAT.lapin:0});
  }catch(e){
   await client.query('ROLLBACK');

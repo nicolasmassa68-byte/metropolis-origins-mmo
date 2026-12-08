@@ -3579,8 +3579,8 @@ let isoCanvas=null,isoCtx=null,isoImages=new Map(),isoLast=0,isoHits=[];
 function isoScale(w,h){return Math.max(12,Math.min(78,Math.min(w,h)*.85/camDist));}
 function isoProject(x,y,w,h,t){return {x:w/2+(x-y-anchor.x+anchor.z)*t,y:h/2+(x+y-anchor.x-anchor.z)*t*.5};}
 function isoArt(race,kind){
- if(race!=='dwarf'||!['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work'].includes(kind))return null;
- const path='./art/dwarf-'+kind+'-level-1.png';
+ if(race!=='dwarf'||!['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work','forge','barracks','smelter'].includes(kind))return null;
+ const path='./art/dwarf-'+kind+'-level-1.webp?v=hd2d2';
  if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}
  const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;
 }

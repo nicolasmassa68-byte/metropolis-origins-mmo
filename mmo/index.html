@@ -9093,7 +9093,7 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button small{font-size:8.5px!important;line-height:1.05!important}
 #game:not([hidden])[data-realm-theme] .hud #villageCard #resourceHud.resource-hud :is(.realm-glyph,.strategy-icon){width:14px!important;height:14px!important}
 }
-</style><link rel="stylesheet" id="ui-minimal-v1" href="ui-minimal.css?v=2"><script>
+</style><link rel="stylesheet" id="ui-minimal-v1" href="ui-minimal.css?v=3"><script>
 // V65 : jauge de remplissage des ressources et masquage des taux nuls (affichage uniquement).
 (()=>{const hud=document.getElementById('resourceHud');if(!hud)return;let queued=false;
 const update=()=>{queued=false;for(const b of hud.children){const s=b.querySelector('strong');const m=s&&s.textContent.replace(/\s/g,'').match(/^([\d.,]+)\/([\d.,]+)/);if(m){const v=parseFloat(m[1].replace(',','.')),c=parseFloat(m[2].replace(',','.'));const f=c>0?Math.max(0,Math.min(100,v/c*100)):0;const fill=f.toFixed(1)+'%';if(b.style.getPropertyValue('--fill')!==fill)b.style.setProperty('--fill',fill);b.classList.toggle('is-full',f>=98);}

@@ -2780,6 +2780,48 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
    plan.x+', '+plan.y+').',worldDay()]);
  return {id:site.id,person_name:person.name,kind:plan.kind};
 }
+// Événements de village : tirage stable par joueur et jour, sous le verrou de syncVillage.
+async function randomVillageEvent(client,player,day,caps,people){
+ const id=player.id;
+ if(!people.some(p=>Number(p.health)>0))return;
+ const roll=crypto.createHash('sha256').update('village-event-v1:'+id+':'+day).digest();
+ // 20 % par jour de jeu ; jamais plus d'un événement toutes les 6 heures réelles.
+ if(roll[0]>=51)return;
+ const recent=(await client.query("SELECT 1 FROM origins_village_events WHERE player_id=$1 AND kind='random' AND (created_at>now()-interval '6 hours' OR created_day=$2) LIMIT 1",[id,day])).rows.length;
+ if(recent)return;
+ const stock=(await client.query('SELECT wood,stone,food,knowledge FROM origins_players WHERE id=$1',[id])).rows[0];
+ const events=[
+  {title:'🎁 Cache oubliée',story:'Des habitants ont retrouvé une cache de bois.',resource:'wood',amount:12},
+  {title:'🌾 Abondance',story:'Une belle journée de collecte a rempli les paniers.',resource:'food',amount:15},
+  {title:'📜 Vestiges anciens',story:'Des inscriptions anciennes ont révélé un nouveau savoir.',resource:'knowledge',amount:8},
+  {title:'🪨 Veine de pierre',story:'Une nouvelle réserve de pierre a été découverte.',resource:'stone',amount:12},
+  {title:'🧳 Voyageur de passage',story:'Un voyageur demande à rejoindre la tribu.',traveler:true},
+  {title:'⛈️ Intempéries',story:'Une partie des réserves de bois a été abîmée.',resource:'wood',amount:-6},
+  {title:'🐀 Nuisibles',story:'Des nuisibles ont grignoté quelques provisions.',resource:'food',amount:-5},
+  {title:'🪨 Éboulement',story:'Un petit éboulement a endommagé les réserves de pierre.',resource:'stone',amount:-5}
+ ];
+ // Protéger les petites tribus et leurs stocks de survie.
+ const living=people.filter(p=>Number(p.health)>0);
+ const eligible=events.filter(e=>e.amount>=0||e.traveler||living.length>=5);
+ let event=eligible[roll[1]%eligible.length],delta=0;
+ if(event.traveler){
+  const pending=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL',[id])).rows[0].n);
+  if(people.length>=30||pending>=2)event=events[2];
+  else{
+   const newcomer=strangerForTrip({id:'village-'+id+'-'+day,x:player.x,y:player.y},player.race,people.map(p=>p.name));
+   await client.query('INSERT INTO origins_stranger_encounters(player_id,name,age,sex,job,biome) VALUES($1,$2,$3,$4,$5,$6)',[id,newcomer.name,newcomer.age,newcomer.sex,newcomer.job,newcomer.biome]);
+   event={...event,story:newcomer.name+' souhaite rejoindre la tribu. Accepte ou refuse sa demande dans les rencontres.'};
+  }
+ }
+ if(event.resource){
+  const key=event.resource,available=Number(stock[key]||0);
+  delta=event.amount>0?Math.min(event.amount,Math.max(0,Math.floor(Number(caps[key]||0))-available)):-Math.min(-event.amount,Math.floor(available*.1),Math.max(0,available-(key==='food'?Math.max(20,living.length*4):10)));
+  if(delta)await client.query('UPDATE origins_players SET '+key+'='+key+'+$2 WHERE id=$1',[id,delta]);
+ }
+ const names={wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir'};
+ const result=event.resource?(delta===0?' · Stock inchangé.':' · '+(delta>0?'+':'')+delta+' '+names[event.resource]+'.'):'';
+ await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'random',$2,$3)",[id,event.title+' — '+event.story+result,day]);
+}
 async function syncVillage(id){
   const client=await pool.connect();
   try{
@@ -3052,6 +3094,7 @@ async function syncVillage(id){
         [id,Math.round(gain.wood),Math.round(gain.stone),Math.round(gain.food),Math.round(gain.knowledge),
           Math.floor(caps.wood),Math.floor(caps.stone),Math.floor(caps.food),Math.floor(caps.knowledge),syncDay,Math.floor(caps.water),Math.round(gain.water)]);
     }
+    if(elapsed>0)await randomVillageEvent(client,player,syncDay,bonuses.storageCaps,people);
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
     const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);

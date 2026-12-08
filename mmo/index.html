@@ -4470,7 +4470,7 @@ function citizenPortraitNode(p){
  const node=document.createElement('span');node.className='citizen-portrait';node.style.cssText='width:82px!important;min-width:82px!important;max-width:82px!important;height:96px!important;min-height:96px!important;flex:0 0 82px!important;box-sizing:border-box!important';node.dataset.citizenPortrait=String(p.id);const hue=citizenPortraitSeed(p)%360;node.style.background='radial-gradient(ellipse at 50% 34%,hsl('+hue+',28%,45%),hsl('+hue+',23%,25%) 58%,#172b25 100%)';node.setAttribute('aria-hidden','true');node.textContent=citizenLabel(p).split(' ')[0];const race=[player?.race,village?.race].find(r=>['human','elf','dwarf','myconid','ant','mermaid'].includes(r));if(race)loadFactionCitizenAvatar(node,p,race);return node;
 }
 function factionAvatarUrl(p,race){
- if(race==='mermaid')return mermaidSpriteUrl(p);
+ if(race==='mermaid'){const female=citizenSex(p)==='F',child=Number(p.age)<16,variant=(child?'child-':'')+(female?'female':'male'),index=String(1+citizenPortraitSeed(p)%(child?5:10)).padStart(2,'0');return './art/inhabitants/mermaid-'+variant+'-'+index+'.webp?v=portrait1';}
  if(race==='ant'){const female=citizenSex(p)==='F',child=Number(p.age)<16,variant=child?(female?'girl':'boy'):(female?'female':'male'),count=child?(female?2:3):(female?18:14),index=String(1+citizenPortraitSeed(p)%count).padStart(2,'0');return './art/ant-'+variant+'-'+index+'.webp?v=2';}
 
  const variant=visualCitizenVariant(p);
@@ -4484,7 +4484,7 @@ function loadFactionCitizenAvatar(node,p,race){
  if(node.dataset.portraitReady===key||node.dataset.avatarPending===key)return;
  if(node.dataset.avatarFailed===key&&Date.now()-Number(node.dataset.avatarRetry||0)<15000)return;
  node.dataset.avatarPending=key;
- const img=new Image();img.alt='';img.className='faction-avatar-image';if(race==='mermaid')img.style.cssText='object-fit:contain!important;object-position:center bottom!important';
+ const img=new Image();img.alt='';img.className='faction-avatar-image';if(race==='mermaid')img.style.cssText='width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important';
  img.onload=()=>{if(node.dataset.avatarPending!==key)return;delete node.dataset.avatarPending;delete node.dataset.avatarFailed;node.replaceChildren(img);node.dataset.portraitReady=key;node.classList.add('faction-avatar')};
  img.onerror=()=>{if(node.dataset.avatarPending!==key)return;delete node.dataset.avatarPending;node.dataset.avatarFailed=key;node.dataset.avatarRetry=String(Date.now())};
  img.src=url;
@@ -11178,7 +11178,7 @@ async function processConstructionPreviews(){
   if(state.queue.length)processConstructionPreviews();
  }
 }
-function dwarfBuildingArt(kind,race){if(kind==='rain_collector')return './art/rain-collector.svg';if(race==='ant'&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill smelter store work'.split(' ').includes(kind))return './art/ant-'+kind+'.webp?v=1';if(['human','elf'].includes(race)&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port fire reservoir gather rabbit_trap'.split(' ').includes(kind))return './art/'+race+'-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
+function dwarfBuildingArt(kind,race){if(race==='mermaid'&&kind!=='rain_collector'){const available=['barracks','chief','crypt','farm','forge','gather','guard','hut','palisade','port','quarry','reservoir','sawmill','store','watchtower','work'];const alternatives={fire:'forge',pen:'pen-map',smelter:'smelter-map',rabbit_trap:'gather',embassy:'embassy-map',healer:'healer-map',market:'market-map'};const art=available.includes(kind)?kind:alternatives[kind];if(art)return './art/mermaid-'+art+'.webp?v=build1';}if(kind==='rain_collector')return './art/rain-collector.svg';if(race==='ant'&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill smelter store work'.split(' ').includes(kind))return './art/ant-'+kind+'.webp?v=1';if(['human','elf'].includes(race)&&'chief hut farm sawmill quarry forge work store barracks pen guard palisade port fire reservoir gather rabbit_trap'.split(' ').includes(kind))return './art/'+race+'-'+kind+'.webp?v=1';return ['dwarf','myconid'].includes(race)&&'barracks chief farm fire forge gather guard hut palisade pen port quarry rabbit_trap reservoir sawmill store work'.split(' ').includes(kind)?'./art/'+race+'-'+kind+'.webp?v=1':null}
 function showRealBuildingImage(img,kind,race){
  img.onload=null;img.onerror=null;
  img.removeAttribute('src');img.dataset.realModel='false';img.alt='Chargement du modèle 3D…';

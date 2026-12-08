@@ -1993,6 +1993,22 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #buildingDemolishActions:not([hidden]){display:flex!important;justify-content:center;margin-top:20px}
 #buildingDemolishActions[hidden]{display:none!important}
 #buildingDemolish,#farmDemolish,#penDemolish{display:block!important;width:auto!important;flex:0 0 auto!important;min-height:32px!important;padding:5px 12px!important;font-size:12px!important;margin:12px auto 4px!important;background:transparent!important;color:#e5a29a!important;border:1px solid #aa5858!important;box-shadow:none!important;border-radius:8px!important}
+</style><style>
+#diplomacyPanel .dip-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#diplomacyPanel .dip-stats>div{border:1px solid currentColor;border-radius:10px;padding:8px;display:grid;gap:2px;text-align:center;background:rgba(127,127,127,.08)}
+#diplomacyPanel .dip-stats strong{font-size:21px}
+#diplomacyPanel .dip-stats small{font-size:11px}
+#diplomacyPanel .dip-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
+#diplomacyPanel .dip-tabs button{font-size:12px;padding:6px;min-height:36px}
+#diplomacyPanel .dip-tabs button.active{outline:2px solid currentColor;outline-offset:-3px}
+#diplomacyPanel #dipSearch{width:100%;margin:8px 0}
+#diplomacyPanel .dip-contact{background:rgba(127,127,127,.08)!important;border-color:currentColor}
+#diplomacyPanel .dip-meta{color:inherit;opacity:.85}
+#diplomacyPanel .dip-contact[data-relation="incoming"]{border:2px solid #dcb875!important}
+#diplomacyPanel .dip-contact[data-relation="hostile"]{border-color:#b86c66!important}
+#diplomacyPanel .dip-contact[data-relation="allies"]{border-color:#82b4a1!important}
+#diplomacyPanel .dip-actions button{font-size:12px;min-height:36px}
+#diplomacyPanel section[hidden]{display:none!important}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="realm-seal" aria-hidden="true">♜</div><div class="micro">Metropolis Origins · MMO fantasy</div><h2>Un monde · Seize peuples · Ton histoire</h2><p>Deux habitants, un premier feu et une civilisation à inventer. Explore un monde persistant, fais prospérer ton village et forge des alliances avec les autres peuples.</p><div class="realm-features"><div><b>01</b> Choisis ton peuple et ses talents uniques</div><div><b>02</b> Construis, explore et développe tes technologies</div><div><b>03</b> Commerce et évolue au fil des générations</div></div></div>
@@ -2268,7 +2284,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  <section class="workshop-legacy"><strong>📜 Grandes découvertes de ta civilisation</strong>
   <div id="workshopLegacy"></div><div class="guide" id="maritimeResearch"><strong>⚓ Recherche maritime — Navigation primitive</strong><p>Débloque les pirogues et les expéditions maritimes (25 savoir).</p><div id="navSummary" class="note">Recherche non effectuée.</div><button id="researchNavigation" type="button">📜 Rechercher navigation</button></div>
  </section>
- </div><div id="diplomacyPanel" class="card panel" aria-label="Diplomatie"><div class="panel-head"><h2>🤝 Diplomatie</h2><button class="close-panel" type="button" aria-label="Fermer">✕</button></div><div class="guide">Les civilisations sont révélées par tes expéditions. Les échanges et les signes de paix améliorent la réputation ; une alliance exige une découverte mutuelle et 40 points de réputation.</div><div id="diplomacyClue" class="guide"></div><div id="diplomacyContacts"></div><h3>⚔️ Armée et monde indépendant</h3><div id="militaryWorld"></div><h3>📜 Journal diplomatique</h3><div id="diplomacyJournal"></div></div><div id="tradePanel" class="card panel" aria-label="Commerce et dons entre joueurs">
+ </div><div id="diplomacyPanel" class="card panel" aria-label="Diplomatie"><div class="panel-head"><h2>🤝 Diplomatie</h2><button class="close-panel" type="button" aria-label="Fermer">✕</button></div><div class="guide">Les civilisations sont révélées par tes expéditions. Les échanges et les signes de paix améliorent la réputation ; une alliance exige une découverte mutuelle et 40 points de réputation.</div><div id="dipStats" class="dip-stats"></div><div id="dipSections" class="dip-tabs"><button type="button" data-dip-section="relations">🤝 Relations</button><button type="button" data-dip-section="military">⚔️ Armée</button><button type="button" data-dip-section="journal">📜 Journal</button></div><section id="dip-relations"><div id="diplomacyClue" class="guide"></div><div id="dipControls"><input id="dipSearch" type="search" placeholder="Rechercher un peuple…" aria-label="Rechercher un peuple"><div class="dip-tabs"><button type="button" data-dip-filter="all">Tous</button><button type="button" data-dip-filter="allies">Alliés</button><button type="button" data-dip-filter="incoming">Reçues</button><button type="button" data-dip-filter="outgoing">Envoyées</button><button type="button" data-dip-filter="hostile">Hostiles</button><button type="button" data-dip-filter="other">Autres</button></div></div><div id="diplomacyContacts"></div></section><section id="dip-military" hidden><h3>⚔️ Armée et monde indépendant</h3><div id="militaryWorld"></div></section><section id="dip-journal" hidden><h3>📜 Journal diplomatique</h3><div id="diplomacyJournal"></div></section></div><div id="tradePanel" class="card panel" aria-label="Commerce et dons entre joueurs">
  <div class="panel-head"><h2>⚖️ Hôtel des ventes</h2><button class="close-panel" type="button" aria-label="Fermer le commerce">✕</button></div>
 <p class="guide">Marché mondial ouvert à tous les peuples. Les lots sont échangés instantanément au prix fixé par leur vendeur. Aucune découverte de tribu nécessaire.</p>
 <div class="market-nav"><button type="button" data-market-tab="browse">🛒 Marché</button><button type="button" data-market-tab="orders">📋 Commandes d’achat</button><button type="button" data-market-tab="post">➕ Publier</button><button type="button" data-market-tab="mine">📦 Mes annonces</button></div>
@@ -2826,35 +2842,56 @@ async function loadLeaderboard(){
 document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>{leaderboardCategory=b.dataset.rank;if(leaderboardCategory==='military')$('leaderboardCombatType').value='military';loadLeaderboard();});
 $('leaderboardCombatType').onchange=()=>{leaderboardCategory=$('leaderboardCombatType').value;loadLeaderboard();};
 $('leaderboardRefresh').onclick=loadLeaderboard;
+let diplomacyFilter='all',diplomacyQuery='',diplomacySection='relations';
 function renderDiplomacy(){
  if(!village)return;
  const root=$('diplomacyContacts'),journal=$('diplomacyJournal');root.replaceChildren();journal.replaceChildren();
  $('diplomacyClue').textContent=village.diplomacyClue?'👣 Des traces de vie civilisée ont été repérées près de terres explorées. Poursuis tes expéditions.':'🧭 Aucun nouvel indice de civilisation à proximité des terres connues.';
- const contacts=village.knownTribes||[];
- if(!contacts.length){const p=document.createElement('p');p.className='note';p.textContent='Aucun peuple rencontré. Explore la carte pour établir un premier contact.';root.append(p);}
+ const all=village.knownTribes||[];
+ const incoming=t=>t.treaty!=='alliance'&&String(t.proposed_by)===String(t.id);
+ const relation=t=>incoming(t)?'incoming':t.treaty==='alliance'?'allies':t.proposed_by?'outgoing':Number(t.reputation)<=-40?'hostile':'other';
+ const controls=$('dipControls'),stats=$('dipStats');
+ stats.replaceChildren();
+ for(const [label,n] of [['Peuples connus',all.length],['Alliances',all.filter(t=>relation(t)==='allies').length],['Demandes reçues',all.filter(incoming).length],['Hostiles',all.filter(t=>relation(t)==='hostile').length]]){
+  const cell=document.createElement('div'),num=document.createElement('strong'),caption=document.createElement('small');num.textContent=n;caption.textContent=label;cell.append(num,caption);stats.append(cell);
+ }
+ for(const b of controls.querySelectorAll('[data-dip-filter]')){const active=b.dataset.dipFilter===diplomacyFilter;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}
+ const contacts=all.filter(t=>(diplomacyFilter==='all'||relation(t)===diplomacyFilter)&&[t.name,raceLabels[t.race]||t.race].join(' ').toLocaleLowerCase('fr').includes(diplomacyQuery)).sort((a,b)=>Number(incoming(b))-Number(incoming(a))||Number(b.reputation)-Number(a.reputation)||String(a.name).localeCompare(String(b.name),'fr'));
+ for(const b of $('dipSections').querySelectorAll('[data-dip-section]')){const active=b.dataset.dipSection===diplomacySection;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}
+ for(const section of ['relations','military','journal'])$('dip-'+section).hidden=section!==diplomacySection;
+ if(!contacts.length){const p=document.createElement('p');p.className='note';p.textContent=all.length?'Aucun peuple ne correspond à ce filtre.':'Aucun peuple rencontré. Explore la carte pour établir un premier contact.';root.append(p);}
  for(const t of contacts){
   const card=document.createElement('article');card.className='dip-contact';
   const title=document.createElement('strong');title.textContent='🏘️ '+t.name+' · '+(raceLabels[t.race]||t.race);
   const score=Number(t.reputation||0),meta=document.createElement('div');meta.className='dip-meta';
   meta.textContent=(t.treaty==='alliance'?'🤝 Alliée':score<=-40?'Hostile':score<0?'Méfiante':score<20?'Neutre':score<40?'Cordiale':'Amicale')+' · Réputation '+score+' / 100'+(t.mutual?' · Contact mutuel':' · Rencontre non réciproque');
+  card.dataset.relation=relation(t);
+  const position=document.createElement('small');position.className='dip-meta';position.textContent='📍 X '+t.x+' · Y '+t.y;
   const meter=document.createElement('progress');meter.className='dip-meter';meter.max=200;meter.value=score+100;meter.setAttribute('aria-label','Réputation '+score);
   const actions=document.createElement('div');actions.className='dip-actions';
   function add(label,action,disabled=false){const btn=document.createElement('button');btn.type='button';btn.textContent=label;btn.disabled=disabled||diplomacyBusy;btn.onclick=action;actions.append(btn);}
   async function act(action){if(diplomacyBusy)return;diplomacyBusy=true;try{const result=await call('/api/diplomacy/action','POST',{targetId:Number(t.id),action});status(result.message);await refresh(false,true);}catch(e){status('⚠️ '+e.message)}finally{diplomacyBusy=false;renderDiplomacy()}}
   add('📍 Voir sur la carte',()=>openKnownTribe(t));
-  add('🤝 Signe de paix',()=>act('greet'));
+  const day=Number(village.world?.day),last=t.last_greeting_day,wait=last==null||!Number.isFinite(day)?0:Math.max(0,3-(day-Number(last)));
+  add(wait?'⏳ Signe de paix · '+wait+' j':'🤝 Signe de paix (+5)',()=>act('greet'),wait>0||score>=100);
   add('🔭 Observer',()=>act('observe'));
   add('🚶 Sans engagement',()=>act('leave'));
   add('🎁 Commerce / don',()=>showPanel('tradePanel',true));
   if(t.treaty==='alliance')add('Rompre l’alliance',()=>{if(confirm('Rompre cette alliance ?'))act('break')});
   else if(String(t.proposed_by)===String(t.id)){add('Accepter l’alliance',()=>act('accept'));add('Refuser',()=>act('decline'));}
   else if(t.proposed_by){const p=document.createElement('small');p.textContent='📨 Proposition envoyée, en attente de réponse.';card.append(p);}
-  else add('📜 Proposer une alliance',()=>act('propose'),!t.mutual||score<40);
-  card.prepend(title,meta,meter);card.append(actions);root.append(card);
+  else {
+   add('📜 Proposer une alliance',()=>act('propose'),!t.mutual||score<40);
+   if(!t.mutual||score<40){const hint=document.createElement('small');hint.className='dip-meta';hint.textContent='Alliance : '+(!t.mutual?'contact réciproque requis. ':'')+(score<40?'Encore '+(40-score)+' points de réputation.':'');card.append(hint);}
+  }
+  card.prepend(title,position,meta,meter);card.append(actions);root.append(card);
  }
- for(const event of (village.eventLog||[]).filter(e=>['diplomacy','scout'].includes(e.kind))){const p=document.createElement('div');p.className='guide';p.textContent='Jour '+event.created_day+' · '+event.message;journal.append(p);}
+ for(const event of (village.eventLog||[]).filter(e=>['diplomacy','scout'].includes(e.kind)).slice().sort((a,b)=>Number(b.created_day)-Number(a.created_day))){const p=document.createElement('div');p.className='guide';p.textContent='Jour '+event.created_day+' · '+event.message;journal.append(p);}
  if(!journal.children.length){const p=document.createElement('p');p.className='note';p.textContent='Aucun événement diplomatique.';journal.append(p);}
 }
+$('dipSearch').addEventListener('input',e=>{diplomacyQuery=e.target.value.trim().toLocaleLowerCase('fr');renderDiplomacy();});
+$('dipControls').addEventListener('click',e=>{const b=e.target.closest('[data-dip-filter]');if(b){diplomacyFilter=b.dataset.dipFilter;renderDiplomacy();}});
+$('dipSections').addEventListener('click',e=>{const b=e.target.closest('[data-dip-section]');if(b){diplomacySection=b.dataset.dipSection;renderDiplomacy();if(diplomacySection==='military')loadMilitary();}});
 function renderScoutPanel(){
  if(!village)return;
  const known=village.knownTribes||[],active=village.scouting||null;

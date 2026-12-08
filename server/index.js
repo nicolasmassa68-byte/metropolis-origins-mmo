@@ -3479,8 +3479,8 @@ async function syncVillage(id){
     }
     await client.query('COMMIT');
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
-    const eventLog=(await client.query('SELECT id,kind,message,created_day,details FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
-    const mailLog=(await client.query(`SELECT id,kind,message,created_day,details FROM origins_village_events
+    const eventLog=(await client.query('SELECT id,kind,message,created_day,created_at,details FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
+    const mailLog=(await client.query(`SELECT id,kind,message,created_day,created_at,details FROM origins_village_events
       WHERE player_id=$1 AND kind IN ('expedition','diplomacy','scout','military') ORDER BY id DESC LIMIT 100`,[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);

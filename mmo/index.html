@@ -11220,6 +11220,28 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]{gap:3px!important;max-height:calc(100dvh - 155px)!important}
 #game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]>button{min-height:35px!important}
 }
+</style><style id="hd2d-desktop-safe-layout">
+@media (orientation:landscape) and (min-width:650px){
+#game:not([hidden])[data-realm-theme]{--hd-pad:max(14px,env(safe-area-inset-left));--hd-right:max(14px,env(safe-area-inset-right));--hd-top:max(10px,env(safe-area-inset-top));--hd-bottom:max(12px,env(safe-area-inset-bottom));--hd-bar:clamp(44px,7.5dvh,64px);--hd-side:clamp(60px,6.6vw,90px);--hd-village:clamp(160px,24vw,310px);--hd-brand:clamp(128px,20vw,275px);--hd-tools:clamp(76px,10vw,130px)}
+#game:not([hidden])[data-realm-theme] .viewport .hud{inset:0!important;left:0!important;right:0!important;top:0!important;bottom:0!important}
+#game:not([hidden])[data-realm-theme] #hdBrand{position:fixed;left:var(--hd-pad);top:var(--hd-top);width:var(--hd-brand);font-size:clamp(12px,1.8vw,25px);padding:3px 6px;white-space:nowrap;overflow:hidden}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill{position:fixed!important;left:var(--hd-pad)!important;bottom:var(--hd-bottom)!important;right:auto!important;top:auto!important;width:var(--hd-village)!important;max-width:var(--hd-village)!important;min-width:0!important;padding:7px 9px 31px!important;transform:none!important;translate:none!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #identity{font-size:clamp(12px,1.5vw,19px)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#game:not([hidden])[data-realm-theme] .hud #villageCard .village-card-head>*{min-width:0}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill:not(.expanded) #resourceHud.resource-hud,#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill.expanded #resourceHud.resource-hud{position:fixed!important;left:calc(var(--hd-pad) + var(--hd-brand) + 8px)!important;right:calc(var(--hd-right) + var(--hd-tools) + 8px)!important;top:var(--hd-top)!important;bottom:auto!important;transform:none!important;translate:none!important;width:auto!important;max-width:none!important;min-width:0!important;height:var(--hd-bar)!important;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr)!important;gap:0!important;overflow:visible!important}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button[data-resource]{grid-column:auto!important;grid-row:1!important;grid-template-columns:clamp(14px,1.8vw,26px) minmax(0,1fr)!important;grid-template-rows:repeat(3,minmax(0,1fr))!important;min-width:0!important;padding:2px!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #resourceHud.resource-hud>button[data-resource] strong{font-size:clamp(10px,1.2vw,17px)!important;line-height:1!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #resourceHud.resource-hud>#populationTile{height:25px!important;left:calc(var(--hd-pad) + 9px)!important;bottom:calc(var(--hd-bottom) + 5px)!important}
+#game:not([hidden])[data-realm-theme] .viewport .hud .actions{position:fixed!important;top:var(--hd-top)!important;right:var(--hd-right)!important;left:auto!important;width:var(--hd-tools)!important;max-width:var(--hd-tools)!important;transform:none!important;translate:none!important}
+#game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]{left:var(--hd-pad)!important;top:calc(var(--hd-top) + var(--hd-bar) + 10px)!important;bottom:calc(var(--hd-bottom) + 125px)!important;right:auto!important;max-height:none!important;height:auto!important;transform:none!important;translate:none!important;align-items:stretch!important;justify-content:flex-start!important;overflow-y:auto!important;overflow-x:hidden!important}
+#game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]>button{flex:0 1 clamp(35px,8.5dvh,68px)!important;min-height:32px!important;max-height:68px!important;width:100%!important;padding:3px!important;overflow:hidden!important}
+#game:not([hidden])[data-realm-theme] nav.dock .dock-label{font-size:clamp(9px,1vw,13px)!important;white-space:nowrap!important}
+#game:not([hidden])[data-realm-theme].sheet-open>.bottom{position:fixed!important;left:calc(var(--hd-pad) + var(--hd-side) + 8px)!important;right:var(--hd-right)!important;top:calc(var(--hd-top) + var(--hd-bar) + 9px)!important;bottom:var(--hd-bottom)!important;width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;transform:none!important;translate:none!important;overflow:hidden!important;z-index:75!important}
+#game:not([hidden])[data-realm-theme].sheet-open>.bottom>.panel.active{max-height:100%!important;overflow-y:auto!important}
+#game:not([hidden])[data-realm-theme] .bottom .window-resource-strip{display:none!important}
+#game:not([hidden])[data-realm-theme].sheet-open>.bottom:has(>#buildingDetailsPanel.active){left:auto!important;width:min(540px,55vw)!important;top:auto!important;max-height:55dvh!important;overflow-y:auto!important}
+#game:not([hidden])[data-realm-theme].sheet-open>.bottom:has(>#morePanel.active){left:auto!important;width:min(400px,50vw)!important}
+}
 </style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

@@ -13,7 +13,7 @@
 #game#game#game#game #resourceHud,#game#game#game#game .window-resource-strip{font-variant-numeric:tabular-nums}
 
 /* Surfaces principales : verre dépoli, bord fin, coins arrondis, plus de doubles cadres. */
-#game#game#game#game :is(.hud #villageCard.pill,.bottom .panel.active,#overview,#hudActivities,#tileSelection,.build-sheet,#resourceDetail,.codex-card),#worldMapOverlay#worldMapOverlay#worldMapOverlay .shell,#codexModal#codexModal#codexModal>*{background:var(--m-bg)!important;background-image:none!important;-webkit-backdrop-filter:var(--m-blur)!important;backdrop-filter:var(--m-blur)!important;border:1px solid var(--m-line)!important;border-radius:var(--m-r)!important;box-shadow:var(--m-shadow)!important;outline:none!important;color:var(--m-text)!important}
+#game#game#game#game :is(.hud #villageCard.pill,.bottom .panel.active,#overview,#hudActivities,#tileSelection,.build-sheet,#resourceDetail,.codex-card),#worldMapOverlay#worldMapOverlay#worldMapOverlay :is(.shell,.world-map-card),#citizenRenameDialog#citizenRenameDialog#citizenRenameDialog>*,#codexModal#codexModal#codexModal>*{background:var(--m-bg)!important;background-image:none!important;-webkit-backdrop-filter:var(--m-blur)!important;backdrop-filter:var(--m-blur)!important;border:1px solid var(--m-line)!important;border-radius:var(--m-r)!important;box-shadow:var(--m-shadow)!important;outline:none!important;color:var(--m-text)!important}
 #game#game#game#game .bottom .panel.active{background:rgba(17,19,23,.9)!important}
 
 /* Cartes internes. */

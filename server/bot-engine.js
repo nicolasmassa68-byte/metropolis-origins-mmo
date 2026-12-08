@@ -50,6 +50,63 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
    const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active||played>=schedule.dailyLimit)return false;await action(bot,path,body);last=label;played++;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
+   // Same tutorial API and rewards as human players; do not bypass their schedule.
+   let tutorial=null;
+   try{
+    const response=await fetch('http://127.0.0.1:'+port+'/api/tutorial',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
+    if(response.ok)tutorial=await response.json();
+   }catch(e){error=e.message;}
+   if(tutorial?.current&&tutorial.ready&&await attempt('tutoriel : récompense '+tutorial.current,'/api/tutorial/claim',{step:tutorial.current}))return;
+   if(tutorial?.current&&!tutorial.ready&&free.length){
+    const step=tutorial.current;
+    const vital=Math.max(12,p.length*3);
+    if(Number(r.water)<vital&&await harvest('water',available('porteur d’eau')))return;
+    if(Number(r.food)<vital&&await harvest('food',available('cueilleur')))return;
+    const resource={water:'water',specialwater:'water',wood:'wood',stone:'stone',food:'food'}[step];
+    if(resource){
+     const job={water:'porteur d’eau',wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'}[resource];
+     const worker=step==='specialwater'?free.find(q=>q.job===job):available(job);
+     if(!(v.workOrders||[]).some(w=>w.kind===resource)&&Number(r[resource])<Number(caps[resource]||Infinity)&&await harvest(resource,worker))return;
+    }
+    if(step==='explore'&&!(v.expeditions||[]).length){
+     const guide=free.find(q=>q.job==='explorateur')||free.find(q=>q.job!=='porteur d’eau')||free[0];
+     const discovered=new Set((await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1',[bot.player_id])).rows.map(c=>c.x+','+c.y));
+     for(let i=0;i<16;i++){
+      const angle=(Number(bot.player_id)+i)*2.399963,dist=5+Math.floor(i/4);
+      const x=Math.round(Number(bot.x)+Math.cos(angle)*dist),y=Math.round(Number(bot.y)+Math.sin(angle)*dist);
+      if(x<0||y<0||x>=2048||y>=2048||discovered.has(x+','+y)||!raceTerrainAllowed(bot.race,x,y))continue;
+      if(await attempt('tutoriel : exploration','/api/explore',{x,y,personId:Number(guide.id)}))return;
+     }
+    }
+    if((step==='hut'||step==='housing')&&!(v.constructionSites||[]).length){
+     const cost=costs.hut;
+     if(Object.entries(cost).every(([k,n])=>Number(r[k]||0)>=n)){
+      const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
+      const built=v.buildingLevels||[];
+      for(const c of cells.filter(c=>raceTerrainAllowed(bot.race,Number(c.x),Number(c.y))&&!built.some(d=>Math.hypot(Number(d.x)-Number(c.x),Number(d.y)-Number(c.y))<3)).slice(0,5))
+       if(await attempt('tutoriel : hutte','/api/build',{kind:'hut',x:Number(c.x),y:Number(c.y),rotation:0}))return;
+     }else{
+      const k=['wood','stone','food'].find(k=>Number(r[k]||0)<Number(cost[k]||0));
+      if(k&&await harvest(k,available(({wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'})[k])))return;
+     }
+    }
+    if(step==='pottery'&&!v.workshop?.active){
+     const tech=(v.workshop?.catalog||[]).find(t=>t.id==='pottery'),done=new Set(v.workshop?.researched||[]);
+     const scholar=free.find(q=>q.job==='savant'||q.job===v.culture?.specialty&&v.culture?.passiveJob==='savant');
+     if(tech&&scholar&&(tech.requires||[]).every(k=>done.has(k))&&Object.entries(tech.cost||{}).every(([k,n])=>Number(r[k]||0)>=n)&&await attempt('tutoriel : poterie','/api/workshop/research',{techId:'pottery'}))return;
+     if(tech&&scholar&&Number(r.knowledge)<Number(tech.cost?.knowledge||0)&&await harvest('study',scholar))return;
+     if(tech&&Number(r.stone)<Number(tech.cost?.stone||0)&&await harvest('stone',available('tailleur de pierre')))return;
+     if(!p.some(q=>['savant','érudit des flammes','sculpteur runique'].includes(q.job)||q.training_job==='savant')){
+      const worker=free.find(q=>q.job==='sans métier')||free.find(q=>!['porteur d’eau','explorateur'].includes(q.job));
+      const job=v.availableJobs?.includes('savant')?'savant':v.culture?.passiveJob==='savant'?v.culture.specialty:null;
+      if(worker&&job&&await attempt('tutoriel : formation savant','/api/job',{id:Number(worker.id),job}))return;
+     }
+    }
+    if(['training','specialwater'].includes(step)&&!p.some(q=>q.job==='porteur d’eau'||q.training_job==='porteur d’eau')){
+     const worker=free.find(q=>q.job==='sans métier')||free.find(q=>q.job!=='explorateur');
+     if(worker&&await attempt('tutoriel : formation porteur d’eau','/api/job',{id:Number(worker.id),job:'porteur d’eau'}))return;
+    }
+   }
    // Buy only useful lots at acceptable rates, preserving survival reserves.
    const marketFloor={food:Math.max(18,p.length*4),water:Math.max(24,p.length*4),wood:24,stone:20,knowledge:10};
    const marketValue=k=>k==='knowledge'?3:1;

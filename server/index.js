@@ -818,6 +818,8 @@ async function init(){
   await pool.query(`DROP TRIGGER IF EXISTS origins_citizen_joined_day ON origins_people`);
   await pool.query(`CREATE TRIGGER origins_citizen_joined_day BEFORE INSERT ON origins_people FOR EACH ROW EXECUTE FUNCTION origins_set_citizen_joined_day()`);
   await pool.query('UPDATE origins_people SET city_joined_day=COALESCE(NULLIF(born_day,0),$1) WHERE city_joined_day IS NULL',[worldDay()]);
+  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS mentor_id BIGINT");
+  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS apprentice_job VARCHAR(32)");
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS aged_at_day INTEGER`);
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
   // V28 : migrations additives, sauvegardes V27 préservées.
@@ -1569,7 +1571,7 @@ app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12
   const home=(await client.query(`SELECT b.id FROM origins_buildings b
     LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
     WHERE b.player_id=$1 AND b.kind='hut'
-    GROUP BY b.id HAVING COUNT(p.id)<3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[id])).rows[0];
+    GROUP BY b.id HAVING COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0)+1<=3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[id])).rows[0];
   const citizen=(await client.query(`INSERT INTO origins_people
     (player_id,name,age,sex,job,born_day,aged_at_day,hunger,energy,health,
       home_building_id,rename_allowed,mother_id,father_id)
@@ -1814,13 +1816,16 @@ const HORSE_ADULT_DAYS=15,HORSE_EXPEDITION_SPEED=.35,HORSE_CARAVAN_SPEED=.35;
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
 const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2,cheval:1.5});
 const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3,cheval:1.6});
+const childRation=p=>Number(p.age)<4?.35:Number(p.age)<8?.5:Number(p.age)<12?.65:Number(p.age)<16?.8:1;
+const childHelp=p=>Number(p.age)>=4&&Number(p.age)<16&&Number(p.health)>40&&Number(p.energy)>35&&Number(p.hunger)>35&&Number(p.thirst)>35&&!p.secondary_city_id;
+const apprenticeJobs=race=>allowedJobs(race).filter(j=>!['sans métier','colonisateur'].includes(j));
 function waterRate(peopleCount,animals,race){
- const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_WATER.citizen*racialFactor(race,'waterNeed');
+ const citizens=(Array.isArray(peopleCount)?peopleCount.reduce((n,p)=>n+childRation(p),0):Math.max(0,Number(peopleCount)||0))*HOURLY_WATER.citizen*racialFactor(race,'waterNeed');
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_WATER[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
 function foodRate(peopleCount,animals,race){
- const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen*racialFactor(race,'foodNeed');
+ const citizens=(Array.isArray(peopleCount)?peopleCount.reduce((n,p)=>n+childRation(p),0):Math.max(0,Number(peopleCount)||0))*HOURLY_FOOD.citizen*racialFactor(race,'foodNeed');
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
@@ -1846,6 +1851,12 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const workers=[];
  const jobCounts={};
  for(const p of people){
+  if(childHelp(p)){
+   for(const [resource,amount] of (Number(p.age)<8?[['wood',.5],['food',.5]]:[['food',1]])){
+    daily[resource]+=amount;
+    workers.push({id:p.id,name:p.name,job:'Aide du village',resource,perDay:amount,perHour:amount*2});
+   }
+  }
   const job=p.job,baseJob=baseRacialJob(player.race,job);
   jobCounts[job]=(jobCounts[job]||0)+1;
   if(!citizenFitForWork(p)||p.training_until_day||busy.has(String(p.id)))continue;
@@ -1871,7 +1882,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
- const consumption=foodRate(people.length,animals,player.race),waterConsumption=waterRate(people.length,animals,player.race);
+ const consumption=foodRate(people,animals,player.race),waterConsumption=waterRate(people,animals,player.race);
  const row=keys.map(key=>{
   const productionHour=daily[key]*2;
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
@@ -1894,7 +1905,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(key==='food'||key==='water'){
    const rules=key==='food'?HOURLY_FOOD:HOURLY_WATER;
    for(const p of people){
-    consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)});
+    consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)*childRation(p)*racialFactor(player.race,key==='food'?'foodNeed':'waterNeed')});
    }
    for(const a of animals){
     const type=a.species||'animal';
@@ -1925,8 +1936,9 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const totalHousingSlots=hutCount*3+Math.max(0,Number(buildingLevelExtras.hut||0));
  const maximumPopulation=30; // Limit used by birth and newcomer mechanics.
  const settledCount=people.filter(p=>Boolean(p.home_building_id)).length;
+ const occupiedSlots=people.filter(p=>p.home_building_id).reduce((n,p)=>n+(Number(p.age)<8?.5:1),0);
  const homeless=Math.max(0,people.length-settledCount);
- const availableHousingSlots=Math.max(0,totalHousingSlots-settledCount);
+ const availableHousingSlots=Math.max(0,totalHousingSlots-occupiedSlots);
  const populationHousingDisplayCap=Math.min(maximumPopulation,totalHousingSlots);
  const constructions=constructionSites.map(s=>({id:s.id,kind:s.kind,worker_name:s.worker_name,
   started_at:s.started_at,duration_ms:s.duration_ms}));
@@ -2330,7 +2342,7 @@ const BABY_NAMES={
 // Appel sous verrou transactionnel du joueur (sync ou changement manuel de logement).
 async function autoHouseCitizens(client,playerId){
  const huts=(await client.query(`SELECT b.id,b.level,3+GREATEST(0,b.level-1) AS capacity,
-   COUNT(p.id)::int AS occupied
+   COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied
    FROM origins_buildings b LEFT JOIN origins_people p
      ON p.home_building_id=b.id AND p.player_id=$1
    WHERE b.player_id=$1 AND b.kind='hut'
@@ -2393,11 +2405,11 @@ async function simulateFamilies(client,playerId,day,race){
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
    [playerId,'couple','💞 '+m.name+' et '+f.name+' forment une famille. Leurs ascendances connues ont été vérifiées.',day]);
  }
- const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COUNT(p.id)::int AS occupied FROM origins_buildings b
+ const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
  if(!huts.length||rows.length>=30)return couples;
- const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n<=Number(h.capacity));
+ const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n*.5<=Number(h.capacity));
  let population=rows.length;
  for(const pair of couples){
   if(population>=30)break;
@@ -2427,7 +2439,7 @@ async function simulateFamilies(client,playerId,day,race){
    }
    if(babies===2)await client.query('UPDATE origins_people SET twin_group_id=$1 WHERE id=ANY($2::bigint[]) AND player_id=$3',
     [ids[0],ids,playerId]);
-   home.occupied=Number(home.occupied)+babies;population+=babies;
+   home.occupied=Number(home.occupied)+babies*.5;population+=babies;
    await client.query(`UPDATE origins_couples SET due_day=NULL,expecting_twins=FALSE,
      last_birth_day=$2,next_attempt_day=$2+6 WHERE id=$1`,[pair.id,day]);
    await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
@@ -2486,6 +2498,8 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
  if(current>previous)await client.query(
  'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
  [playerId,'level','⭐ '+name+' est maintenant '+job+' niveau '+current+' ! Ses bonus de métier progressent.',worldDay()]);
+ const pupils=(await client.query("SELECT id FROM origins_people WHERE player_id=$1 AND mentor_id=$2 AND apprentice_job=$3 AND age BETWEEN 12 AND 15 AND health>40 AND energy>35 AND hunger>35 AND thirst>35",[playerId,personId,job])).rows;
+ for(const pupil of pupils)if(Math.floor(points/4)>0)await client.query(`INSERT INTO origins_profession_xp(person_id,player_id,job,xp) VALUES($1,$2,$3,$4) ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp`,[pupil.id,playerId,job,Math.floor(points/4)]);
  return professionSkill(row.xp);
 }
 async function rewardBreeder(client,playerId,points){
@@ -3101,7 +3115,16 @@ async function syncVillage(id){
       }
     }
     // Une année de vie = 30 jours de jeu. Tous les changements d'âge sont transactionnels.
-    await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
+    // Children age every ten game days; adults retain thirty-day years.
+    await client.query(`UPDATE origins_people SET age=age+LEAST(16-age,FLOOR(GREATEST(0,$2-aged_at_day)/10)::int), aged_at_day=aged_at_day+10*LEAST(16-age,FLOOR(GREATEST(0,$2-aged_at_day)/10)::int) WHERE player_id=$1 AND age<16 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
+    await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND age>=16 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
+    await client.query(`UPDATE origins_people p SET job=CASE WHEN p.job='sans métier' AND EXISTS(SELECT 1 FROM origins_profession_xp x WHERE x.person_id=p.id AND x.job=p.apprentice_job AND x.xp>=50) THEN p.apprentice_job ELSE p.job END,mentor_id=NULL,apprentice_job=NULL WHERE p.player_id=$1 AND p.age>=16 AND p.apprentice_job IS NOT NULL`,[id]);
+    await client.query(`UPDATE origins_people p SET mentor_id=NULL,apprentice_job=NULL WHERE p.player_id=$1 AND p.age BETWEEN 12 AND 15 AND p.mentor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM origins_people m WHERE m.id=p.mentor_id AND m.player_id=p.player_id AND m.age>=16 AND m.job=p.apprentice_job AND m.health>0)`,[id]);
+    const youth=(await client.query("SELECT id,mother_id,father_id FROM origins_people WHERE player_id=$1 AND age BETWEEN 12 AND 15 AND mentor_id IS NULL ORDER BY id",[id])).rows;
+    for(const child of youth){
+     const mentor=(await client.query(`SELECT id,job FROM origins_people WHERE player_id=$1 AND age>=16 AND health>20 AND training_until_day IS NULL AND secondary_city_id IS NULL AND job=ANY($4::text[]) ORDER BY CASE WHEN id=$2 OR id=$3 THEN 0 ELSE 1 END,id LIMIT 1`,[id,child.mother_id,child.father_id,apprenticeJobs(player.race)])).rows[0];
+     if(mentor)await client.query('UPDATE origins_people SET mentor_id=$2,apprentice_job=$3 WHERE id=$1',[child.id,mentor.id,mentor.job]);
+    }
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
     const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
@@ -3140,6 +3163,10 @@ async function syncVillage(id){
           ?Math.max(0,Math.min(elapsed,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day)))):elapsed;
         const working=workingPeople.has(String(person.id));
         const active=citizenFitForWork(person)&&!working;
+        if(childHelp(person)&&elapsed>0){
+         if(Number(person.age)<8)gain.wood+=Math.floor(syncDay/2)-Math.floor((syncDay-elapsed)/2);
+         gain.food+=Number(person.age)<8?Math.floor(syncDay/2)-Math.floor((syncDay-elapsed)/2):elapsed;
+        }
         const culture=CULTURES[player.race]||CULTURES.human;
         const baseJob=baseRacialJob(player.race,effectiveJob);
         let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
@@ -3195,7 +3222,7 @@ async function syncVillage(id){
     if(elapsed>0)await randomVillageEvent(client,player,syncDay,bonuses.storageCaps,people);
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
-    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
+    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race);
     const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
@@ -3210,7 +3237,7 @@ async function syncVillage(id){
       await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
-    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
+    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race);
     const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000));
     const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
     const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
@@ -3309,7 +3336,7 @@ async function syncVillage(id){
       EXISTS(SELECT 1 FROM origins_caravans c WHERE c.cart_id=t.id AND c.status<>'completed') AS occupied
       FROM origins_carts t WHERE t.player_id=$1 ORDER BY t.id`,[id])).rows;
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,mentor_id,apprentice_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // V114: retire les anciennes missions ciblées, sans supprimer les contacts acquis.
     await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL',[id]);
@@ -3474,7 +3501,7 @@ async function syncVillage(id){
     const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
     const professionSkills=allSkills.map(q=>({person_id:q.person_id,job:q.job,...professionSkill(q.xp)}));
     for(const person of currentPeople){
-      person.profession=person.training_job||person.job;
+      person.profession=person.training_job||person.apprentice_job||person.job;
       person.skill=skillMap.get(String(person.id)+'|'+person.profession)||professionSkill(0);
     }
     await client.query('COMMIT');
@@ -3694,6 +3721,19 @@ app.post('/api/initiatives/settings',auth,throttle('initiatives-settings',20,60*
   return res.status(500).json({error:'Impossible d’enregistrer ce réglage'});
  }
 });
+app.post('/api/apprentice',auth,throttle('apprentice',30,60000),async(req,res)=>{
+ const id=Number(req.body?.id),mentorId=Number(req.body?.mentorId);
+ if(!Number.isSafeInteger(id)||!Number.isSafeInteger(mentorId)||id<1||mentorId<1)return res.status(400).json({error:'Apprentissage invalide'});
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+ await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+ const child=(await client.query('SELECT id FROM origins_people WHERE id=$1 AND player_id=$2 AND age BETWEEN 12 AND 15 FOR UPDATE',[id,req.player.id])).rows[0];
+ const mentor=(await client.query("SELECT id,job FROM origins_people WHERE id=$1 AND player_id=$2 AND age>=16 AND health>20 AND training_until_day IS NULL AND secondary_city_id IS NULL",[mentorId,req.player.id])).rows[0];
+ if(!child||!mentor||!apprenticeJobs(req.player.race).includes(mentor.job))throw Object.assign(Error('Enfant ou mentor indisponible'),{status:409});
+ await client.query('UPDATE origins_people SET mentor_id=$2,apprentice_job=$3 WHERE id=$1',[id,mentor.id,mentor.job]);
+ await client.query('COMMIT');res.json({ok:true});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Apprentissage impossible'})}finally{client.release()}
+});
 app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
  const id=Number(req.body?.id);
  const auto=req.body?.home==='auto';
@@ -3705,16 +3745,16 @@ app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
   await client.query('BEGIN');
   const player=await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
   if(!player.rowCount)throw Object.assign(Error('Tribu introuvable'),{status:404});
-  const citizen=await client.query('SELECT id FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id]);
+  const citizen=await client.query('SELECT id,age FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id]);
   if(!citizen.rowCount)throw Object.assign(Error('Habitant introuvable'),{status:404});
   if(home!==null){
    const hut=(await client.query("SELECT id,level FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",
      [home,req.player.id])).rows[0];
    if(!hut)throw Object.assign(Error('Cette hutte ne t’appartient pas'),{status:404});
-   const occupied=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_people
+   const occupied=Number((await client.query(`SELECT COALESCE(SUM(CASE WHEN age<8 THEN .5 ELSE 1 END),0) AS n FROM origins_people
      WHERE player_id=$1 AND home_building_id=$2 AND id<>$3`,[req.player.id,home,id])).rows[0].n);
    const capacity=Number(hut.level)+2;
-   if(occupied>=capacity)throw Object.assign(Error('Hutte complète ('+capacity+' habitants maximum)'),{status:409});
+   if(occupied+(Number(citizen.rows[0].age)<8?.5:1)>capacity)throw Object.assign(Error('Hutte complète ('+capacity+' habitants maximum)'),{status:409});
   }
   await client.query(`UPDATE origins_people SET home_building_id=$3,housing_auto_opt_out=$4
     WHERE id=$1 AND player_id=$2`,[id,req.player.id,home,!auto&&home===null]);
@@ -3817,9 +3857,9 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
   if(decision==='accueillir'){
    const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[req.player.id])).rows[0].n);
    if(count>=30)throw Object.assign(Error('Maximum de 30 habitants pour cette version'),{status:409});
-   const hut=(await client.query(`SELECT b.id,COUNT(p.id)::int AS occupied FROM origins_buildings b
+   const hut=(await client.query(`SELECT b.id,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
      LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
-     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COUNT(p.id)<3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
+     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0)+1<=3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
    await client.query(`INSERT INTO origins_people
      (player_id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
      VALUES($1,$2,$3,$4,$5,NULL,NULL,$6,$6,FALSE,$7)`,

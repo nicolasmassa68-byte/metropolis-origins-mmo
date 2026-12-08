@@ -1,3 +1,4 @@
+import {installPush} from './push-notifications.js';
 import {installPlayerProfiles} from './player-profiles.js';
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
 import express from 'express';
@@ -5096,4 +5097,5 @@ const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,va
 const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
 await installPlayerProfiles({app,pool,auth,throttle});
-app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});
+const pushEngine=await installPush({app,pool,auth,throttle,syncVillage});
+app.listen(PORT,'0.0.0.0',()=>{pushEngine.start();console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();territories.start();});

@@ -274,17 +274,17 @@ body{background:#0b1c16}
 }
 
 /* V54 : chronique des expéditions et suivi des naissances autonomes. */
-#game #eventsPanel .event-item,#game #familyPanel .couple-item{
+#game #notificationsTab .event-item,#game #familyPanel .couple-item{
  background:rgba(38,76,56,.8);border:1px solid rgba(220,205,151,.37);
  border-radius:12px;padding:12px;margin:9px 0;font-size:12px;
  color:#f1ead8;line-height:1.55;
 }
-#game #eventsPanel .event-item small{display:block;color:#dac997;margin-top:3px}
-#game #eventsPanel .choice-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
-#game #eventsPanel .choice-buttons button{min-height:44px}
-#game #eventsPanel .choice-buttons button:first-child{background:#52794d;color:#fff4d8}
-#game #eventsPanel .choice-buttons button:last-child{background:#65473e;color:#ffe9da}
-#game #eventsPanel .event-log{max-height:40dvh;overflow-y:auto}
+#game #notificationsTab .event-item small{display:block;color:#dac997;margin-top:3px}
+#game #notificationsTab .choice-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#game #notificationsTab .choice-buttons button{min-height:44px}
+#game #notificationsTab .choice-buttons button:first-child{background:#52794d;color:#fff4d8}
+#game #notificationsTab .choice-buttons button:last-child{background:#65473e;color:#ffe9da}
+#game #notificationsTab .event-log{max-height:40dvh;overflow-y:auto}
 #game #familyPanel #coupleList{max-height:none;overflow:visible}
 
 /* V54.1 — état et actions directement sur une parcelle de piège. */
@@ -1894,7 +1894,7 @@ body:has(#game[data-realm-theme]:not([hidden])) #worldMapOverlay .world-map-card
 @media(prefers-reduced-motion:reduce){#game button{transition:none!important}}
 </style><style id="realm-inner-surfaces-v172">
 /* Keep every nested management surface in the active people's palette. */
-#game:not([hidden])[data-realm-theme] :is(#statisticsPanel,#villagers,#construction,#familyPanel,#eventsPanel,#animalsPanel,#farmPanel,#tradePanel,#workshopPanel,#overview,#actions) :is(.stat-resource,.stat-box,.stat-breakdown,.stat-metric,.citizen-initiative-panel,.citizen-roster-toolbar,.citizen-extra-details,.citizen-stock-goals,.citizen-stock-overview,.citizen-stock-goal-row,.citizen-stock-assignment,.citizen-stock-editor,.citizen-stock-goal-actions,.citizen-family-detail,.citizen-filter-bar,.citizen-card-body,.citizen-tile-footer,.construction-resources,.construction-resource,.event-item,.couple-item,.job-mission,.animal-relative,.territory-resource,.guide,.quick-summary,.fact,.card,.drawer,details) {
+#game:not([hidden])[data-realm-theme] :is(#statisticsPanel,#villagers,#construction,#familyPanel,#notificationsTab,#animalsPanel,#farmPanel,#tradePanel,#workshopPanel,#overview,#actions) :is(.stat-resource,.stat-box,.stat-breakdown,.stat-metric,.citizen-initiative-panel,.citizen-roster-toolbar,.citizen-extra-details,.citizen-stock-goals,.citizen-stock-overview,.citizen-stock-goal-row,.citizen-stock-assignment,.citizen-stock-editor,.citizen-stock-goal-actions,.citizen-family-detail,.citizen-filter-bar,.citizen-card-body,.citizen-tile-footer,.construction-resources,.construction-resource,.event-item,.couple-item,.job-mission,.animal-relative,.territory-resource,.guide,.quick-summary,.fact,.card,.drawer,details) {
  background:linear-gradient(150deg,var(--fx-raised),var(--fx-dark))!important;
  border-color:var(--fx-border)!important;
 }
@@ -2156,7 +2156,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  <div id="hudActivityList" class="hud-activities-list" aria-live="off"><p class="hud-activity-empty">Aucune action en cours.</p></div>
  <small class="hud-activities-hint">Touche une activité pour afficher les détails.</small><div class="tribe-alert-heading">⚠️ À surveiller</div><div id="tribeAlerts" aria-live="polite"></div><div class="tribe-shortcuts"><button type="button" id="tribeStats">📊 Statistiques détaillées</button><button type="button" id="tribeMarket">⚖️ Hôtel des ventes</button></div>
 </section>
-</div></div><div class="actions"><button id="secondaryMenuOpen" data-panel="morePanel" type="button" aria-label="Menu principal" title="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="strategy-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="secondaryMenuBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="eventsDock" data-panel="eventsPanel" type="button" aria-label="Notifications" title="Notifications"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="realm-icons.svg?v=1#bell"/></svg><span id="eventsBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="home" title="Recentrer le village" aria-label="Recentrer le village"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#home"/></svg></button><button id="reload" title="Actualiser le monde" aria-label="Actualiser le monde"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#refresh"/></svg></button><button id="zoomIn" title="Zoom avant" aria-label="Zoom avant"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#plus"/></svg></button><button id="zoomOut" title="Zoom arrière" aria-label="Zoom arrière"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#minus"/></svg></button></div></div><div class="coord">Glisser pour déplacer · Pincer pour zoomer · Toucher pour consulter</div><div id="tileSelection" class="tile-selection" role="region" aria-label="Parcelle sélectionnée" hidden><div class="tile-selection-head"><strong id="tileSelectionTitle">Parcelle</strong><button id="closeTileSelection" type="button" aria-label="Fermer les informations de la parcelle">✕</button></div><button id="openTileActions" type="button" hidden>Actions ▾</button><p id="tileSelectionInfo">Sélectionne une parcelle.</p><button id="exploreSelected" type="button">🧭 Explorer cette parcelle</button>
+</div></div><div class="actions"><button id="secondaryMenuOpen" data-panel="morePanel" type="button" aria-label="Menu principal" title="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="strategy-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="secondaryMenuBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="eventsDock" data-panel="mailPanel" type="button" aria-label="Messagerie et notifications" title="Messagerie et notifications"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="realm-icons.svg?v=1#mail"/></svg><span id="eventsBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="home" title="Recentrer le village" aria-label="Recentrer le village"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#home"/></svg></button><button id="reload" title="Actualiser le monde" aria-label="Actualiser le monde"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#refresh"/></svg></button><button id="zoomIn" title="Zoom avant" aria-label="Zoom avant"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#plus"/></svg></button><button id="zoomOut" title="Zoom arrière" aria-label="Zoom arrière"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#minus"/></svg></button></div></div><div class="coord">Glisser pour déplacer · Pincer pour zoomer · Toucher pour consulter</div><div id="tileSelection" class="tile-selection" role="region" aria-label="Parcelle sélectionnée" hidden><div class="tile-selection-head"><strong id="tileSelectionTitle">Parcelle</strong><button id="closeTileSelection" type="button" aria-label="Fermer les informations de la parcelle">✕</button></div><button id="openTileActions" type="button" hidden>Actions ▾</button><p id="tileSelectionInfo">Sélectionne une parcelle.</p><button id="exploreSelected" type="button">🧭 Explorer cette parcelle</button>
 <div id="trapActions" hidden aria-label="Actions du piège à lapins">
  <div class="trap-status" id="trapStatus" role="status">🐇 Vérification du piège…</div>
  <div class="trap-buttons">
@@ -2396,7 +2396,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  <p id="restartFeedback" class="warning" role="status" aria-live="polite"></p>
 </details>
 <p id="restartLinkHint" class="micro" hidden>🔒 Pour recommencer ta partie, associe d’abord ta tribu à un compte avec un mot de passe.</p>
-</div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div><div id="dailyQuestPanel" class="card panel"><div class="panel-head"><h2>📋 Quêtes quotidiennes</h2><button class="close-panel" type="button" aria-label="Fermer les quêtes">✕</button></div><p class="guide">Trois missions chaque jour · renouvellement à minuit, heure de Paris.</p><div id="dailyQuestList" aria-live="polite"></div></div><div id="eventsPanel" class="card panel"><div class="panel-head"><h2>🔔 Notifications</h2><button class="close-panel" type="button" aria-label="Fermer les notifications">✕</button></div><button id="notificationSound" type="button" aria-pressed="true">Son des notifications activé</button><div id="strangerChoices"></div><div id="encounterChoices"></div><h3 style="margin:12px 0;color:#ffe0a2">📜 Notifications récentes</h3><div id="eventLog" class="event-log"></div></div><div id="mailPanel" class="card panel" aria-label="Messagerie"><div class="panel-head"><h2>📩 Messagerie</h2><button class="close-panel" type="button" aria-label="Fermer la messagerie">✕</button></div><div id="messageTabs" class="message-tabs"><button type="button" data-message-tab="mail" aria-pressed="true" class="active">📜 Courriers</button><button type="button" data-message-tab="private" aria-pressed="false">✉️ Messages privés</button></div><div id="villageMail"></div><div id="socialContent" hidden></div></div><div id="morePanel" class="card panel"><div class="panel-head"><h2>✨ Mon village</h2><button class="close-panel" type="button" aria-label="Fermer le menu">✕</button></div><p class="panel-intro">Gestion, échanges et monde.</p><div class="more-grid secondary-menu-grid"><button data-panel="dailyQuestPanel" type="button" aria-label="Quêtes quotidiennes"><span class="dock-symbol" aria-hidden="true">📋</span><span class="dock-label">Quêtes</span></button><button id="mailDock" data-panel="mailPanel" type="button" aria-label="Messagerie"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="realm-icons.svg?v=1#mail"/></svg></span><span class="dock-label">Messagerie</span><span id="mailBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button data-panel="diplomacyPanel" type="button" aria-label="Diplomatie"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#shield"/></svg></span><span class="dock-label">Diplomatie</span></button><button data-panel="profilePanel" type="button" aria-label="Profil et hauts faits"><span class="dock-symbol" aria-hidden="true">🎖️</span><span class="dock-label">Profil</span></button><button data-panel="guildPanel" type="button"><span class="dock-symbol">🛡️</span><span class="dock-label">Alliances</span></button><button id="civilizationResearchShortcut" type="button" aria-label="Recherches" aria-expanded="false"><span class="dock-symbol" aria-hidden="true">📚</span><span class="dock-label">Recherches</span></button><button data-panel="leaderboardPanel" type="button" aria-label="Classement mondial"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#trophy"/></svg></span><span class="dock-label">Classement</span></button><button data-panel="territoryPanel" type="button" aria-label="Territoires"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#flag"/></svg></span><span class="dock-label">Territoires</span></button><button data-panel="tradePanel" type="button" aria-label="Commerce"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#trade"/></svg></span><span class="dock-label">Commerce</span></button><button data-panel="statisticsPanel" type="button" aria-label="Statistiques"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#chart"/></svg></span><span class="dock-label">Statistiques</span></button><button data-panel="settingsPanel" type="button" aria-label="Options"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#settings"/></svg></span><span class="dock-label">Options</span></button><button id="adminQuickOpen" type="button" hidden aria-label="Administration"><span class="dock-symbol"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#shield"/></svg></span><span class="dock-label">Admin</span></button></div></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
+</div><div class="bar"><button id="refreshPeople">↻ Actualiser</button><button id="exportKey">🔑 Exporter ma clé</button></div><details class="drawer"><summary>Session et sécurité</summary><p class="note">La clé exportée donne accès à ta tribu : garde-la secrète. La déconnexion efface seulement la clé de cet appareil.</p><button id="forget">Déconnecter cet appareil</button></details></div><div id="dailyQuestPanel" class="card panel"><div class="panel-head"><h2>📋 Quêtes quotidiennes</h2><button class="close-panel" type="button" aria-label="Fermer les quêtes">✕</button></div><p class="guide">Trois missions chaque jour · renouvellement à minuit, heure de Paris.</p><div id="dailyQuestList" aria-live="polite"></div></div><div id="mailPanel" class="card panel" aria-label="Messagerie"><div class="panel-head"><h2>📩 Messagerie &amp; notifications</h2><button class="close-panel" type="button" aria-label="Fermer la messagerie">✕</button></div><div id="messageTabs" class="message-tabs"><button type="button" data-message-tab="notifications" aria-pressed="false">🔔 Notifications</button><button type="button" data-message-tab="mail" aria-pressed="true" class="active">📜 Courriers</button><button type="button" data-message-tab="private" aria-pressed="false">✉️ Messages</button></div><div id="notificationsTab" hidden><button id="notificationSound" type="button" aria-pressed="true">Son des notifications activé</button><div id="strangerChoices"></div><div id="encounterChoices"></div><h3 style="margin:12px 0;color:#ffe0a2">📜 Notifications récentes</h3><div id="eventLog" class="event-log"></div></div><div id="villageMail"></div><div id="socialContent" hidden></div></div><div id="morePanel" class="card panel"><div class="panel-head"><h2>✨ Mon village</h2><button class="close-panel" type="button" aria-label="Fermer le menu">✕</button></div><p class="panel-intro">Gestion, échanges et monde.</p><div class="more-grid secondary-menu-grid"><button data-panel="dailyQuestPanel" type="button" aria-label="Quêtes quotidiennes"><span class="dock-symbol" aria-hidden="true">📋</span><span class="dock-label">Quêtes</span></button><button id="mailDock" data-panel="mailPanel" type="button" aria-label="Messagerie"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="realm-icons.svg?v=1#mail"/></svg></span><span class="dock-label">Messagerie</span><span id="mailBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button data-panel="diplomacyPanel" type="button" aria-label="Diplomatie"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#shield"/></svg></span><span class="dock-label">Diplomatie</span></button><button data-panel="profilePanel" type="button" aria-label="Profil et hauts faits"><span class="dock-symbol" aria-hidden="true">🎖️</span><span class="dock-label">Profil</span></button><button data-panel="guildPanel" type="button"><span class="dock-symbol">🛡️</span><span class="dock-label">Alliances</span></button><button id="civilizationResearchShortcut" type="button" aria-label="Recherches" aria-expanded="false"><span class="dock-symbol" aria-hidden="true">📚</span><span class="dock-label">Recherches</span></button><button data-panel="leaderboardPanel" type="button" aria-label="Classement mondial"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#trophy"/></svg></span><span class="dock-label">Classement</span></button><button data-panel="territoryPanel" type="button" aria-label="Territoires"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#flag"/></svg></span><span class="dock-label">Territoires</span></button><button data-panel="tradePanel" type="button" aria-label="Commerce"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#trade"/></svg></span><span class="dock-label">Commerce</span></button><button data-panel="statisticsPanel" type="button" aria-label="Statistiques"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#chart"/></svg></span><span class="dock-label">Statistiques</span></button><button data-panel="settingsPanel" type="button" aria-label="Options"><span class="dock-symbol" aria-hidden="true"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#settings"/></svg></span><span class="dock-label">Options</span></button><button id="adminQuickOpen" type="button" hidden aria-label="Administration"><span class="dock-symbol"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#shield"/></svg></span><span class="dock-label">Admin</span></button></div></div></section><div id="codexModal" class="codex-backdrop" hidden><section class="codex-card" role="dialog" aria-modal="true" aria-labelledby="codexTitle"><div class="panel-head"><h2 id="codexTitle">Encyclopédie</h2><button id="codexClose" aria-label="Fermer la fiche">✕</button></div><div id="codexBody"></div><button id="codexSelect" class="primary" type="button" hidden style="width:100%;margin-top:12px">🔨 Choisir ce bâtiment</button><button id="codexDone" class="primary" style="width:100%;margin-top:12px">Compris</button></section></div><div id="toast" role="status" aria-live="polite" hidden></div><div id="status" class="sr-only" aria-live="polite"></div></main></div>
 
 <style>
 /* V63 — installation mobile accessible, sans gêner la carte ou les panneaux. */
@@ -2825,12 +2825,15 @@ function socialCard(parent,title){const c=socialNode('section');c.className='soc
 let socialTarget=null,socialRequest=0,guildRequest=0;
 let messageTab='mail';
 function selectMessageTab(tab){
- messageTab=tab==='private'?'private':'mail';
+ messageTab=tab==='private'||tab==='notifications'?tab:'mail';
  $('villageMail').hidden=messageTab!=='mail';
+ $('notificationsTab').hidden=messageTab!=='notifications';
  $('socialContent').hidden=messageTab!=='private';
  for(const b of $('messageTabs').querySelectorAll('[data-message-tab]')){const active=b.dataset.messageTab===messageTab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}
  if(messageTab==='private')loadSocialMessages();
+ if(messageTab==='notifications')updateEventNotification(true);
 }
+function notificationsOpen(){return document.querySelector('.bottom .panel.active')?.id==='mailPanel'&&messageTab==='notifications';}
 $('messageTabs').addEventListener('click',e=>{const b=e.target.closest('[data-message-tab]');if(b)selectMessageTab(b.dataset.messageTab);});
 function openPrivateMessage(id,name){socialTarget={id:String(id),name};messageTab='private';showPanel('mailPanel',true);}
 async function loadSocialMessages(){
@@ -3503,6 +3506,7 @@ function renderDailyQuests(data){
  }
 }
 function showPanel(id,keepOpen=false){
+ if(id==='eventsPanel'){messageTab='notifications';id='mailPanel';keepOpen=true;}
  if(id!=='buildingDetailsPanel')$('barracksTraining').hidden=true;
  if(id!=='buildingDetailsPanel')restoreBuildingResearch();
  if(id!=='diplomacyPanel')restoreDiplomaticGift();
@@ -3527,7 +3531,6 @@ function showPanel(id,keepOpen=false){
  if(id==='actions'&&!scoutDirectoryLoaded&&!scoutBusy)
    fetchScoutTargets().catch(e=>status('⚠️ Liste des tribus : '+e.message));
  if(id==='dailyQuestPanel')void loadDailyQuests();
- if(id==='eventsPanel')updateEventNotification(true);
  if(id==='territoryPanel')loadTerritories();
  if(id==='leaderboardPanel')loadLeaderboard();
  if(id==='profilePanel')loadProfile();
@@ -3593,6 +3596,13 @@ citizenPanel.querySelector('.panel-head').after(citizenTabs);
 function setCitizenSection(section){const family=section==='family';for(const el of [citizenInitiativeSection,citizenToolbar,$('citizenFilterBar'),$('people'),citizenMore])el.hidden=family;$('familyPanel').hidden=!family;for(const b of citizenTabs.children){b.classList.toggle('active',b.dataset.citizenTab===section);b.setAttribute('aria-pressed',String(b.dataset.citizenTab===section));}}
 setCitizenSection('roster');
 document.querySelectorAll('[data-panel]').forEach(e=>e.onclick=()=>showPanel(e.dataset.panel));
+$('eventsDock').onclick=()=>{
+ if(document.querySelector('.bottom .panel.active')?.id!=='mailPanel'){
+  if(unreadEventCount)messageTab='notifications';
+  else if(unreadMailCount())messageTab='mail';
+ }
+ showPanel('mailPanel');
+};
 document.querySelectorAll('.close-panel').forEach(e=>e.onclick=closePanels);
 $('buildingGoVillagers').onclick=()=>showPanel('villagers',true);
 $('buildingGoAnimals').onclick=()=>showPanel('animalsPanel',true);
@@ -5758,7 +5768,7 @@ function showWorldEvents(){
  const previous=lastNotificationBatch.get(villageId);
  if(previous && [...batch].some(id=>!previous.has(id)))playNotificationChime();
  lastNotificationBatch.set(villageId,batch);
- updateEventNotification(document.querySelector('.bottom .panel.active')?.id==='eventsPanel');
+ updateEventNotification(notificationsOpen());
 }
 function updateEventNotification(read=false){
  const strangers=village?.strangers||[],animals=village?.encounters||[],log=(village?.eventLog||[]).filter(event=>!dismissedNotifications().has(String(event.id)));
@@ -5773,10 +5783,18 @@ function updateEventNotification(read=false){
  const known=new Set(seenIds);
  const count=read?0:log.filter(e=>Number(e.id)>saved).length+pendingIds.filter(id=>!known.has(id)).length;
  if(read){localStorage.setItem(key,String(last));localStorage.setItem(pendingKey,JSON.stringify([...new Set([...seenIds,...pendingIds])].slice(-100)));}
- const button=$('eventsDock'),badge=$('eventsBadge');
- button.classList.toggle('has-unread',count>0);badge.hidden=!count;badge.textContent=count>99?'99+':String(count);
- button.setAttribute('aria-label',count?'Notifications · '+count+' non consultées':'Notifications');
+ unreadEventCount=count;
+ syncHudMailBadge();
 }
+var unreadEventCount=0;
+function unreadMailCount(){const b=$('mailBadge');return !b||b.hidden?0:(parseInt(b.textContent,10)||0);}
+function syncHudMailBadge(){
+ const button=$('eventsDock'),badge=$('eventsBadge');if(!button||!badge)return;
+ const count=unreadEventCount+unreadMailCount();
+ button.classList.toggle('has-unread',count>0);badge.hidden=!count;badge.textContent=count>99?'99+':String(count);
+ button.setAttribute('aria-label',count?'Messagerie et notifications · '+count+' non lus':'Messagerie et notifications');
+}
+new MutationObserver(syncHudMailBadge).observe($('mailBadge'),{attributes:true,childList:true,characterData:true,subtree:true});
 
 let worldClockSyncedAt=0;
 function worldMinutesSinceSync(){
@@ -7491,7 +7509,7 @@ async function loadVillage(){
  }
  applyCitizenListFilter();
  renderConstructionSites();renderHudActivities();renderWorkOrders();showFamilyStories();showWorldEvents();renderScoutPanel();renderDiplomacy();renderCommercePanel();renderTribeStatistics();renderTribeAlerts();spawnVillagers();
- if(previousEvent!=null && document.querySelector('.bottom .panel.active')?.id!=='eventsPanel'){
+ if(previousEvent!=null && !notificationsOpen()){
   const reports=(village.eventLog||[]).filter(event=>event.kind==='expedition'&&event.details&&Number(event.id)>Number(previousEvent));
   if(reports.length===1)status('🧭 '+reports[0].details.guide+' est de retour. Rapport disponible dans Mail.');
   if(reports.length>1)status('🧭 '+reports.length+' expéditions sont de retour. Rapports disponibles dans Mail.');
@@ -9057,6 +9075,24 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden])[data-realm-theme]>.bottom:has(>#construction.active){width:min(760px,60vw)!important}
 }
 @media(min-width:1000px) and (max-width:1250px) and (hover:hover) and (pointer:fine){#game:not([hidden])[data-realm-theme]{--pc-card:185px}#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill{grid-template-columns:var(--pc-card) minmax(0,1fr) 110px!important;gap:4px 7px!important;padding:7px!important}}
+</style><style id="compact-village-card-v1">
+.message-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important}
+.message-tabs button{font-size:12px!important;padding-inline:4px!important}
+@media not all and (min-width:1000px) and (hover:hover) and (pointer:fine){
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill{padding:5px 6px!important;gap:3px!important;border-width:2px!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard .village-card-head{gap:4px!important;margin:0!important;align-items:center!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #identity{font-size:15px!important;line-height:1.1!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #raceIdentity{font-size:11px!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #hudExpand{width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;font-size:13px!important;border-radius:6px!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard :is(#climate,#clockTime){font-size:10.5px!important;margin:0!important;line-height:1.2!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #clockTime{margin-left:6px!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #hudCompactActions{min-height:22px!important;height:auto!important;padding:2px 8px!important;font-size:10px!important;margin:1px 0!important;width:auto!important}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud{gap:3px!important;margin-top:2px!important}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button{min-height:0!important;height:auto!important;padding:2px 1px!important;gap:0!important;border-radius:5px!important}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button strong{font-size:12.5px!important;line-height:1.1!important}
+#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button small{font-size:8.5px!important;line-height:1.05!important}
+#game:not([hidden])[data-realm-theme] .hud #villageCard #resourceHud.resource-hud :is(.realm-glyph,.strategy-icon){width:14px!important;height:14px!important}
+}
 </style><link rel="stylesheet" id="ui-minimal-v1" href="ui-minimal.css?v=1"></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

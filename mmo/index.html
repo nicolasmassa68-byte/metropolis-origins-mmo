@@ -2613,7 +2613,7 @@ function buildingFootprint(kind,race,rotation=0){
 }
 function buildingCollision(x,y,kind,rotation){
  const footprint=buildingFootprint(kind,player?.race||'human',rotation);
- const gap=Number(config?.buildingGap??-.32);
+ const gap=Number(config?.buildingGap??-.85);
  return [...(chunk?.buildings||[]),...(chunk?.constructionSites||[])].find(b=>{
   const existing=buildingFootprint(b.kind,b.race||player?.race||'human',b.rotation);
   return Math.abs(x-Number(b.x))<(footprint[0]+existing[0])/2+gap &&

@@ -698,6 +698,8 @@ async function init(){
     source VARCHAR(20) NOT NULL DEFAULT 'piège'
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_owner ON origins_animals(player_id)`);
+  await pool.query("ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS training_progress INTEGER NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS last_training_day INTEGER");
   // V58.17 : les vaches sont femelles et les taureaux mâles (migration préservant les animaux).
   await pool.query('ALTER TABLE origins_animals DROP CONSTRAINT IF EXISTS origins_animals_species_check');
   await pool.query("UPDATE origins_animals SET species='taureau' WHERE species='vache' AND sex='M'");
@@ -2756,7 +2758,7 @@ async function advanceTradeRoutes(client,ownerId){
   }
   if(route.horse_id){
    const animal=(await client.query(`SELECT id FROM origins_animals WHERE id=$1 AND player_id=$2 AND species='cheval'
-     AND health>20`,[route.horse_id,ownerId])).rows[0];
+     AND training_progress>=100 AND health>=60 AND hunger>=50 AND thirst>=50 AND created_day<=$3`,[route.horse_id,ownerId,worldDay()-HORSE_ADULT_DAYS])).rows[0];
    if(!animal)continue;
    const hb=(await client.query(`SELECT 1 FROM origins_caravans WHERE horse_id=$1 AND status<>'completed'
       UNION ALL SELECT 1 FROM origins_expeditions WHERE horse_id=$1 AND completed_at IS NULL`,[animal.id])).rowCount;
@@ -3431,7 +3433,7 @@ async function syncVillage(id){
       FROM origins_expeditions e LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
       WHERE e.player_id=$1 AND e.completed_at IS NULL ORDER BY e.id`,[id])).rows;
     const expedition=expeditions[0]||null; // compatibilité avec les anciennes interfaces
-    const animals=(await client.query(`SELECT a.id,a.species,a.sex,a.created_day,a.source,a.hunger,a.thirst,a.health,a.pen_building_id,
+    const animals=(await client.query(`SELECT a.id,a.species,a.sex,a.created_day,a.source,a.hunger,a.thirst,a.health,a.pen_building_id,a.training_progress,a.last_training_day,
       reg.name,reg.mother_id,reg.father_id,reg.births_count,reg.last_birth_day,
       reg.lactation_until_day,reg.last_milk_day,reg.milk_total,
       preg.conceived_day,preg.due_day
@@ -3734,9 +3736,10 @@ async function reserveHorse(client,playerId,horseId){
  const n=Number(horseId);
  if(!Number.isSafeInteger(n)||n<=0)throw Object.assign(Error('Cheval invalide'),{status:400});
  const animal=(await client.query(
-  "SELECT id,species,created_day,hunger,thirst,health,pen_building_id FROM origins_animals WHERE player_id=$1 AND id=$2 FOR UPDATE",
+  "SELECT id,species,created_day,hunger,thirst,health,pen_building_id,training_progress FROM origins_animals WHERE player_id=$1 AND id=$2 FOR UPDATE",
   [playerId,n])).rows[0];
  if(!animal||animal.species!=='cheval')throw Object.assign(Error('Ce cheval n’appartient pas à ta tribu'),{status:404});
+ if(Number(animal.training_progress)<100)throw Object.assign(Error('Ce cheval doit terminer son dressage avant de servir de monture'),{status:409});
  if(worldDay()-Number(animal.created_day)<HORSE_ADULT_DAYS)
   throw Object.assign(Error('Ce cheval est trop jeune pour le transport (maturité : '+HORSE_ADULT_DAYS+' jours de jeu)'),{status:409});
  if(Number(animal.health)<60||Number(animal.hunger)<50||Number(animal.thirst)<50)
@@ -3884,6 +3887,32 @@ app.post('/api/animals/assign-pen',auth,throttle('animal-pen',40,60*1000),async(
   await client.query('COMMIT');res.json({ok:true,id,penId:enclosure});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de changer l’enclos'})}
  finally{client.release()}
+});
+// Horse training: one completed session per horse per game day.
+app.post('/api/animals/train-horse',auth,throttle('horse-training',25,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Cheval invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owner=(await client.query('SELECT food,water FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const horse=(await client.query("SELECT * FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval' FOR UPDATE",[req.player.id,id])).rows[0];
+  const fail=message=>{throw Object.assign(Error(message),{status:409})};
+  if(!horse)fail('Cheval introuvable');
+  if(Number(horse.training_progress)>=100)fail('Ce cheval est déjà dressé');
+  if(worldDay()-Number(horse.created_day)<HORSE_ADULT_DAYS)fail('Ce cheval doit être adulte');
+  if(horse.last_training_day!==null&&Number(horse.last_training_day)>=worldDay())fail('Ce cheval a déjà été entraîné aujourd’hui');
+  if(!horse.pen_building_id||Number(horse.health)<60||Number(horse.hunger)<50||Number(horse.thirst)<50)fail('Le cheval doit être en enclos, nourri, abreuvé et en bonne santé');
+  if(Number(owner.food)<3||Number(owner.water)<2)fail('Il faut 3 nourritures et 2 eaux');
+  if((await client.query("SELECT 1 FROM origins_expeditions WHERE horse_id=$1 AND completed_at IS NULL UNION ALL SELECT 1 FROM origins_caravans WHERE horse_id=$1 AND status<>'completed'",[id])).rowCount)fail('Ce cheval est en mission');
+  if(!await rewardBreeder(client,req.player.id,20))fail('Un éleveur disponible est nécessaire');
+  const progress=Math.min(100,Number(horse.training_progress)+20);
+  await client.query('UPDATE origins_players SET food=food-3,water=water-2 WHERE id=$1',[req.player.id]);
+  await client.query('UPDATE origins_animals SET training_progress=$1,last_training_day=$2 WHERE id=$3',[progress,worldDay(),id]);
+  if(progress===100)await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'animal_training',$2,$3)",[req.player.id,'🐎 Un cheval a terminé son dressage et peut servir de monture !',worldDay()]);
+  await client.query('COMMIT');res.json({ok:true,progress,xp:20});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Dressage impossible'})}finally{client.release()}
 });
 // V33: soins manuels : commande cote serveur, depense reelle et atomique.
 app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,res)=>{
@@ -4116,7 +4145,7 @@ app.post('/api/trade-routes',auth,throttle('route-create',12,60000),async(req,re
    throw Object.assign(Error('Transporteur introuvable'),{status:404});
   if(cartId&&!(await client.query('SELECT 1 FROM origins_carts WHERE player_id=$1 AND id=$2',[req.player.id,cartId])).rowCount)
    throw Object.assign(Error('Chariot introuvable'),{status:404});
-  if(horseId&&!(await client.query("SELECT 1 FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval'",[req.player.id,horseId])).rowCount)
+  if(horseId&&!(await client.query("SELECT 1 FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval' AND training_progress>=100",[req.player.id,horseId])).rowCount)
    throw Object.assign(Error('Cheval introuvable'),{status:404});
   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_trade_routes WHERE player_id=$1',[req.player.id])).rows[0].n);
   if(count>=8)throw Object.assign(Error('Maximum de huit routes commerciales'),{status:409});

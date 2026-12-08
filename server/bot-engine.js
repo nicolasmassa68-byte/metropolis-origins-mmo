@@ -302,8 +302,21 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
      else try{
       const response=await fetch('http://127.0.0.1:'+port+'/api/military',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
       if(response.ok){const {army,creatures}=await response.json();
-       if(army?.soldiers&&army.attack>0){
-        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=12&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=army.attack&&m.attack<army.defense/army.soldiers+1).sort((a,b)=>b.level-a.level)[0];
+       const patrol=(army?.groups||[]).find(g=>g.name==='Patrouille de la tribu');
+       if(!patrol&&Number(army?.unassignedSoldiers)>=3){
+        const composition={};let remaining=Math.max(2,Math.floor(army.unassignedSoldiers*.6));
+        for(const u of [...(army.catalog||[])].sort((a,b)=>b.attack-a.attack)){const n=Math.min(remaining,Number(army.unassigned?.[u.id]||0));if(n){composition[u.id]=n;remaining-=n;}if(!remaining)break;}
+        if(await attempt('création patrouille','/api/military/groups',{action:'create',name:'Patrouille de la tribu',composition}))return;
+       }
+       if(patrol&&!patrol.arrival_at){
+        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=12&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=patrol.attack&&m.attack<patrol.defense/Math.max(1,patrol.soldiers)+1).sort((a,b)=>Math.hypot(a.x-patrol.x,a.y-patrol.y)-Math.hypot(b.x-patrol.x,b.y-patrol.y))[0];
+        if(prey&&Math.hypot(prey.x-patrol.x,prey.y-patrol.y)<=1.5&&await attempt('patrouille : combat','/api/military/hunt',{groupId:patrol.id,targetId:Number(prey.id)}))return;
+        if(prey&&patrol.soldiers&&await attempt('patrouille : déplacement','/api/military/groups',{action:'move',groupId:patrol.id,x:prey.x,y:prey.y}))return;
+        if(!prey&&patrol.soldiers&&(Number(patrol.x)!==Number(bot.x)||Number(patrol.y)!==Number(bot.y))&&await attempt('patrouille : retour','/api/military/groups',{action:'move',groupId:patrol.id,x:bot.x,y:bot.y}))return;
+        if(Number(patrol.x)===Number(bot.x)&&Number(patrol.y)===Number(bot.y)&&patrol.soldiers<2&&await attempt('patrouille : dissolution','/api/military/groups',{action:'delete',groupId:patrol.id}))return;
+       }
+       if(army?.unassignedSoldiers&&army.attack>0){
+        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=12&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=Object.entries(army.unassigned||{}).reduce((n,[k,v])=>n+v*((army.catalog||[]).find(u=>u.id===k)?.attack||0),0)&&m.attack<2).sort((a,b)=>b.level-a.level)[0];
         if(prey&&await attempt('chasse PvE '+prey.kind,'/api/military/hunt',{targetId:Number(prey.id)}))return;
        }
        if(army&&!army.training_until&&army.soldiers<army.capacity){

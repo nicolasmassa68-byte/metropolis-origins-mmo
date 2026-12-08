@@ -8198,6 +8198,7 @@ function renderWorkshopPanel(){
   const card=document.createElement('article');
   card.className='workshop-tech'+(learned?' mastered':isActive?' researching':ready?' ready':' locked');
   card.id='tech-'+tech.id;
+  const tile=document.createElement('button');tile.type='button';tile.className='research-art-tile';tile.setAttribute('aria-label','Afficher '+tech.name);const fallback=document.createElement('span');fallback.className='research-art-fallback';fallback.textContent=tech.icon||'📚';tile.append(fallback);card.append(tile);
   const genericArt=['stone_tools','basketry','pottery','herbalism','carpentry','masonry','irrigation','animal_care','writing','aqueducts','rotation','advanced_tools','archives','healing','food_preservation','wells','survey_methods','trade_routes'];
   const raceArt={human:['stone_tools','basketry','pottery','herbalism','carpentry','masonry','irrigation','animal_care'],dwarf:['racial_dwarf_1_1','racial_dwarf_2_1','racial_dwarf_2_2','masonry','master_craftsmen','racial_dwarf_1_3'],mermaid:['racial_mermaid_2_5'],myconid:['racial_myconid_3_5']};
   const artRace=village.race||'human',specific=raceArt[artRace]?.includes(tech.id),generic=genericArt.includes(tech.id);
@@ -8209,19 +8210,19 @@ function renderWorkshopPanel(){
    illustration.decoding='async';
    illustration.style.cssText='display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center;border-radius:10px;margin-bottom:8px;flex-shrink:0';
    illustration.addEventListener('error',()=>{if(specific&&generic&&!illustration.dataset.fallback){illustration.dataset.fallback='1';illustration.src='assets/research/'+tech.id+'.webp';}else illustration.remove();});
-   card.append(illustration);
+   tile.append(illustration);
   }
   card.dataset.search=[tech.name,tech.description,tech.effect,tech.category,tech.branch,tech.id,...(tech.requires||[]).map(id=>list.find(t=>t.id===id)?.name||id)].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const top=document.createElement('div');top.className='workshop-tech-head';
-  const title=document.createElement('strong');title.textContent=tech.icon+' '+tech.name;
+  const title=document.createElement('strong');title.textContent=tech.name;
   const tier=document.createElement('small');tier.textContent=learned?'✓ Acquise':isActive?'En cours':ready?'Disponible':'Verrouillée';
-  top.append(title,tier);card.append(top);
-  const more=document.createElement('details');more.className='research-card-details';more.open=expandedResearchCards.has(tech.id);const moreLabel=document.createElement('summary');moreLabel.textContent='Détails et prérequis';more.append(moreLabel);more.ontoggle=()=>{if(more.open)expandedResearchCards.add(tech.id);else expandedResearchCards.delete(tech.id);};
+  top.append(title,tier);tile.append(top);
+  const more=document.createElement('details');more.className='research-card-details';more.open=expandedResearchCards.has(tech.id);const moreLabel=document.createElement('summary');moreLabel.textContent='Détails et prérequis';more.append(moreLabel);tile.setAttribute('aria-expanded',String(more.open));tile.onclick=()=>{const was=more.open;for(const other of tree.querySelectorAll('.research-card-details[open]'))if(other!==more)other.open=false;more.open=!was;};more.ontoggle=()=>{tile.setAttribute('aria-expanded',String(more.open));if(more.open)expandedResearchCards.add(tech.id);else expandedResearchCards.delete(tech.id);};
   const category=document.createElement('small');category.className='workshop-tech-category';
   category.textContent=tech.race?'🔒 Exclusivité du peuple · '+tech.branch:tech.category;more.append(category);
   const detail=document.createElement('p');detail.textContent=tech.description;more.append(detail);
   const effect=document.createElement('p');effect.className='workshop-tech-effect';
-  effect.textContent='✨ '+tech.effect;card.append(effect);
+  effect.textContent='✨ '+tech.effect;more.append(effect);
   const unlocks=tech.unlocks||{};
   const buildingLabels=(unlocks.buildings||[]).map(id=>buildNames[id]||id);
   const jobLabels=unlocks.jobs||[];
@@ -8235,7 +8236,7 @@ function renderWorkshopPanel(){
    ].filter(Boolean).join(' · ');more.append(unlock);
   }
   const price=document.createElement('div');price.className='workshop-tech-price';
-  price.textContent=workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min';card.append(price);const buildingRequirement=document.createElement('p');buildingRequirement.textContent='Bâtiment niveau '+requiredLevel+' requis · durée avant bonus des savants';more.append(buildingRequirement);
+  price.textContent=workshopPrice(tech)+' · ⏱️ '+tech.minutes+' min';tile.append(price);const buildingRequirement=document.createElement('p');buildingRequirement.textContent='Bâtiment niveau '+requiredLevel+' requis · durée avant bonus des savants';more.append(buildingRequirement);
   const prerequisites=document.createElement('div');prerequisites.className='workshop-tech-requirements';
   if((tech.requires||[]).length){
    prerequisites.textContent='Prérequis : '+tech.requires.map(id=>{
@@ -8279,7 +8280,7 @@ function renderWorkshopPanel(){
    }catch(e){status('⚠️ '+e.message);renderWorkshopPanel()}
    finally{workshopBusy=false}
   };
-  card.append(button,more);tierGroups.get(tech.tier).append(card);
+  more.append(button);card.append(more);tierGroups.get(tech.tier).append(card);
  }
  if(workshopSearch.trim()){
   const term=workshopSearch.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -11001,6 +11002,25 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game #workshopPanel .research-card-details p{font-size:11px!important;margin:5px 0!important}
 #game #workshopPanel .workshop-tech[hidden],#game #workshopPanel .workshop-tier[hidden]{display:none!important}
 @media(min-width:650px){#game #workshopPanel .workshop-tier-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important}}
+</style><style id="research-building-style">
+#game:not([hidden]) #workshopPanel .workshop-tier-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;align-items:start!important}
+#game:not([hidden]) #workshopPanel .workshop-tech:not([hidden]){padding:0!important;gap:0!important;border:1px solid var(--fx-border,#ac905c)!important;border-radius:10px!important;overflow:hidden!important;background:var(--fx-surface,#162630)!important;box-shadow:0 3px 8px #0006}
+#game:not([hidden]) #workshopPanel .workshop-tech:has(.research-card-details[open]){grid-column:1/-1}
+#game:not([hidden]) #workshopPanel .research-art-tile{position:relative!important;display:flex!important;flex-direction:column!important;justify-content:flex-end!important;align-items:stretch!important;isolation:isolate;overflow:hidden;width:100%!important;aspect-ratio:1.04!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:var(--fx-dark,#152532)!important;text-align:center!important;min-height:0!important}
+#game:not([hidden]) #workshopPanel .research-art-tile>img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;aspect-ratio:auto!important;object-fit:cover!important;object-position:center!important;border-radius:0!important;margin:0!important;z-index:0}
+#game #workshopPanel .research-art-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:52px;padding-bottom:24px;opacity:.8}
+#game #workshopPanel .research-art-tile::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,transparent 30%,#08121d42 48%,#08121de8 80%,#08121df5 100%)}
+#game:not([hidden]) #workshopPanel .research-art-tile .workshop-tech-head{position:relative;z-index:2;display:flex!important;flex-direction:column;align-items:center!important;gap:3px!important;padding:24px 5px 2px!important}
+#game:not([hidden]) #workshopPanel .research-art-tile .workshop-tech-head strong{font-family:Georgia,serif!important;text-transform:uppercase!important;color:#fff4df!important;font-size:clamp(11px,3.2vw,16px)!important;text-shadow:0 2px 4px #000;overflow-wrap:anywhere}
+#game #workshopPanel .research-art-tile .workshop-tech-head small{color:#f3dcc0!important;opacity:1!important;font-size:11px!important}
+#game #workshopPanel .workshop-tech.ready .research-art-tile .workshop-tech-head small,#game #workshopPanel .workshop-tech.mastered .research-art-tile .workshop-tech-head small{color:#a7e6a3!important}
+#game #workshopPanel .research-art-tile .workshop-tech-price{position:relative;z-index:2;background:transparent!important;color:#fff4df!important;font-size:10px!important;padding:3px 4px 8px!important;line-height:1.25!important}
+#game #workshopPanel .research-card-details{padding:0!important;border:0!important}
+#game #workshopPanel .research-card-details>summary{display:none!important}
+#game #workshopPanel .research-card-details[open]{padding:10px!important}
+#game #workshopPanel .research-card-details .workshop-start{width:100%;margin-top:8px!important}
+#game #workshopPanel .workshop-tech:has(.research-card-details[open]) .research-art-tile{aspect-ratio:16/9!important}
+@media(min-width:650px){#game:not([hidden]) #workshopPanel .workshop-tier-grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))!important}}
 </style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

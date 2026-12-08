@@ -1,11 +1,11 @@
 import {tradeDecision,chooseTrade,rankShortages} from './bot-policy.js';
 import {botPlaySchedule} from './bot-playtime.js';
 // Live autonomous tribes; all gameplay actions use authenticated public routes.
-export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races,names,arrivalNames,terrain,raceTerrainAllowed,waterSourceInfo,costs,crops,myconidCrops,season,port,secret}){
+export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races,names,arrivalNames,terrain,raceTerrainAllowed,waterSourceInfo,costs,crops,myconidCrops,season,port,secret}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bots(player_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE,race TEXT NOT NULL,slot INTEGER NOT NULL,profile TEXT NOT NULL,token TEXT NOT NULL,created_day INTEGER NOT NULL,last_tick TIMESTAMPTZ,last_action TEXT,last_error TEXT,UNIQUE(race,slot))`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_metrics(player_id BIGINT REFERENCES origins_bots(player_id) ON DELETE CASCADE,day INTEGER,population INTEGER,wood INTEGER,stone INTEGER,food INTEGER,water INTEGER,knowledge INTEGER,buildings INTEGER,technologies INTEGER,discovered INTEGER,average_health REAL,PRIMARY KEY(player_id,day))`);
- await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled BOOLEAN NOT NULL DEFAULT TRUE,per_race INTEGER NOT NULL DEFAULT 2 CHECK(per_race BETWEEN 0 AND 10))`);
- await pool.query('INSERT INTO origins_bot_settings(id) VALUES(1) ON CONFLICT DO NOTHING');
+ await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled BOOLEAN NOT NULL DEFAULT TRUE,per_race INTEGER NOT NULL DEFAULT 5 CHECK(per_race BETWEEN 0 AND 10))`);
+ await pool.query('INSERT INTO origins_bot_settings(id,per_race) VALUES(1,5) ON CONFLICT DO NOTHING');
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_actions(id BIGSERIAL PRIMARY KEY,player_id BIGINT REFERENCES origins_bots(player_id) ON DELETE CASCADE,day INTEGER NOT NULL,action TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT now())`);
  await pool.query('CREATE INDEX IF NOT EXISTS origins_bot_actions_owner ON origins_bot_actions(player_id,day)');
  let running=false,cursor=0;
@@ -74,7 +74,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
      for(let i=0;i<16;i++){
       const angle=(Number(bot.player_id)+i)*2.399963,dist=5+Math.floor(i/4);
       const x=Math.round(Number(bot.x)+Math.cos(angle)*dist),y=Math.round(Number(bot.y)+Math.sin(angle)*dist);
-      if(x<0||y<0||x>=2048||y>=2048||discovered.has(x+','+y)||!raceTerrainAllowed(bot.race,x,y))continue;
+      if(x<0||y<0||x>=worldSize||y>=worldSize||discovered.has(x+','+y)||!raceTerrainAllowed(bot.race,x,y))continue;
       if(await attempt('tutoriel : exploration','/api/explore',{x,y,personId:Number(guide.id)}))return;
      }
     }
@@ -230,7 +230,7 @@ export async function installBotEngine({app,pool,adminAuth,worldDay,syncVillage,
     for(let i=0;i<8;i++){
      const angle=(worldDay()+Number(bot.player_id)+i)*2.399963,dist=6+Math.min(18,Math.floor(worldDay()-bot.created_day)/3);
      const x=Math.round(Number(bot.x)+Math.cos(angle)*dist),y=Math.round(Number(bot.y)+Math.sin(angle)*dist);
-     if(x<0||y<0||x>=2048||y>=2048||known.has(x+','+y)||!raceTerrainAllowed(bot.race,x,y))continue;
+     if(x<0||y<0||x>=worldSize||y>=worldSize||known.has(x+','+y)||!raceTerrainAllowed(bot.race,x,y))continue;
      if(await attempt('exploration','/api/explore',{x,y,personId:Number(guide.id)}))return;
     }
    }

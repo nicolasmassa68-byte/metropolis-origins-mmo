@@ -24,23 +24,69 @@ ant:'<circle cx="40" cy="28" r="10"/><ellipse cx="40" cy="45" rx="8" ry="11"/><e
 myconid:'<path d="M13 40C13 13 67 13 67 40H13Zm21 3h12l4 24H30Z"/><circle cx="27" cy="30" r="4" fill="#f3e7dd"/><circle cx="47" cy="24" r="5" fill="#f3e7dd"/>'};
 const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><radialGradient id="g"><stop stop-color="'+color+'" stop-opacity=".35"/><stop offset="1" stop-color="#101c19"/></radialGradient></defs><rect width="80" height="80" rx="13" fill="url(#g)"/><circle cx="40" cy="40" r="33" fill="none" stroke="'+color+'" stroke-opacity=".6"/><path d="M40 5 75 40 40 75 5 40Z" fill="none" stroke="'+color+'" stroke-opacity=".2"/><g fill="'+color+'" color="'+color+'">'+shapes[key]+'</g></svg>';
 const img=el('img');img.src='data:image/svg+xml,'+encodeURIComponent(svg);img.alt='Blason '+d[0];return img}
+const artOrder=['human','dwarf','elf','dragon','orc','fairy','troll','tree','toad','mermaid','centaur','naga','penguin','golem','ant','myconid'];
+const sheet='race-gallery-art.webp?v=138';
+function raceArt(key,large=false){
+ const n=el('div',null,'race-art '+(large?'race-art-large':'race-art-thumb'));n.setAttribute('role','img');n.setAttribute('aria-label','Illustration des '+races[key][0]);n.style.setProperty('--race-art-x',String(artOrder.indexOf(key)%4));n.style.setProperty('--race-art-y',String(Math.floor(artOrder.indexOf(key)/4)));n.style.backgroundImage='url("'+sheet+'")';
+ const img=el('img');img.alt='';img.decoding='async';img.loading=large?'eager':'lazy';img.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 35%;border-radius:0;visibility:hidden';if(['dwarf','orc','tree','toad','naga','golem','myconid'].includes(key)){img.style.transform='scaleX(-1)';}img.style.setProperty('height','100%','important');img.style.setProperty('width','100%','important');n.style.position=large?'relative':'absolute';img.onload=()=>{img.style.visibility='visible';n.style.backgroundImage='none'};img.onerror=()=>img.remove();img.src='race-art-hd/'+key+(large?'':'-thumb')+'.webp';n.append(img);return n;
+}
 function init(){
 const select=$('regRace');if(!select||$('realmRaceGallery'))return;
 const gallery=el('div',null,'realm-race-gallery');gallery.id='realmRaceGallery';gallery.setAttribute('role','group');gallery.setAttribute('aria-label','Choisir ton peuple');
 const detail=el('section',null,'realm-race-detail');detail.setAttribute('aria-live','polite');
-select.after(gallery,detail);select.classList.add('realm-native-race');$('raceDescription')?.classList.add('realm-native-race');
+const intro=el('div',null,'race-picker-intro');intro.append(el('h3','Choix de votre peuple'),el('p','Sélectionnez le peuple qui écrira votre histoire.'));const random=el('button','🎲 Peuple aléatoire','race-random');random.type='button';random.onclick=()=>{const options=[...select.options].filter(o=>races[o.value]&&o.value!==select.value);if(!options.length)return;select.value=options[Math.floor(Math.random()*options.length)].value;select.dispatchEvent(new Event('change',{bubbles:true}))};intro.append(random);const nav=el('div',null,'race-nav'),prev=el('button','‹'),next=el('button','›'),position=el('strong');prev.type=next.type='button';prev.setAttribute('aria-label','Peuple précédent');next.setAttribute('aria-label','Peuple suivant');function move(delta){const choices=[...select.options].filter(o=>races[o.value]);const current=choices.findIndex(o=>o.value===select.value);select.value=choices[(current+delta+choices.length)%choices.length].value;select.dispatchEvent(new Event('change',{bubbles:true}))}prev.onclick=()=>move(-1);next.onclick=()=>move(1);nav.append(prev,position,next);select.after(intro,detail,nav,gallery);select.classList.add('realm-native-race');$('raceDescription')?.classList.add('realm-native-race');
 function paint(){
-const key=select.value,d=races[key];if(!d)return;
+const key=select.value,d=races[key];if(!d)return;position.textContent=d[0]+' · '+(artOrder.indexOf(key)+1)+' / '+artOrder.length;
 gallery.querySelectorAll('button').forEach(b=>{b.classList.toggle('chosen',b.dataset.race===key);b.setAttribute('aria-pressed',String(b.dataset.race===key))});
 detail.replaceChildren();detail.style.setProperty('--race-accent',d[7]);
-const head=el('div',null,'realm-race-heading');const words=el('div');words.append(el('small',d[1]),el('h3',d[0]));head.append(crest(key),words);detail.append(head,el('p',d[3]));
-const info=el('div',null,'realm-race-info');for(const [a,b] of [['Habitat',d[2]],['Métier unique',d[4]],['Objet racial',d[5]],['Talents',d[8]]]){const n=el('div');n.append(el('small',a),el('strong',b));info.append(n)}detail.append(info);
+const head=el('div',null,'realm-race-heading');const words=el('div');words.append(el('h3',d[0]),el('small',d[1]));head.append(words);const scene=el('div',null,'realm-race-stage');scene.append(raceArt(key,true),head);detail.append(scene,el('p',d[3]));
+const more=el('details',null,'race-more');more.append(el('summary','Caractéristiques, bonus et ressources'));detail.append(more);const info=el('div',null,'realm-race-info');for(const [a,b] of [['Habitat',d[2]],['Métier unique',d[4]],['Objet racial',d[5]],['Talents',d[8]]]){const n=el('div');n.append(el('small',a),el('strong',b));info.append(n)}more.append(info);
 const mods=el('div',null,'realm-race-mods');mods.append(el('h4','Bonus et contraintes'));
-for(const [k,v] of Object.entries(balance[key][1])){const n=el('div');const p=Math.round((v-1)*100);const good=lowerBetter.has(k)?p<0:p>0;n.append(el('span',labels[k]||k),el('b',(p>0?'+':'')+p+' %',k==='arrival'?'':good?'positive':'negative'));mods.append(n)}detail.append(mods);
-const [w,s,f]=balance[key][0];detail.append(el('small','Départ : '+w+' bois · '+s+' pierre · '+f+' nourriture · 120 eau/corail','realm-stock'));
+for(const [k,v] of Object.entries(balance[key][1])){const n=el('div');const p=Math.round((v-1)*100);const good=lowerBetter.has(k)?p<0:p>0;n.append(el('span',labels[k]||k),el('b',(p>0?'+':'')+p+' %',k==='arrival'?'':good?'positive':'negative'));mods.append(n)}more.append(mods);
+const [w,s,f]=balance[key][0];const stock=el('div',null,'realm-stock');stock.append(el('h4','Ressources de départ'));for(const [label,value] of [['🪵 Bois',w],['🪨 Pierre',s],['🍖 Nourriture',f],['💧 Eau / corail',120]]){const item=el('span',label+' : '+value);stock.append(item)}more.append(stock);
 }
-for(const opt of select.options){const d=races[opt.value];if(!d)continue;const b=el('button',null,'realm-race-option');b.type='button';b.dataset.race=opt.value;b.append(crest(opt.value),el('span',d[0]));b.onclick=()=>{select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}))};gallery.append(b)}
+for(const opt of select.options){const d=races[opt.value];if(!d)continue;const b=el('button',null,'realm-race-option');b.type='button';b.dataset.race=opt.value;b.append(raceArt(opt.value),el('span',d[0],'race-name'));b.onclick=()=>{select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}))};gallery.append(b)}
 select.addEventListener('change',paint);paint();
+// Dedicated, uncropped founding artwork, with the form over a soft ambient backdrop.
+const login=$('login'),nameStep=$('nameStep'),founding=$('foundingFields');
+if(login&&nameStep&&founding){
+ const hero=el('div',null,'founding-race-hero');hero.hidden=true;
+ const picture=el('img');picture.alt='';picture.decoding='async';
+ const title=el('strong');hero.append(picture,title);
+ const form=login.querySelector('.login-form');form.after(hero);
+ const style=el('style');style.textContent=`
+ #login .founding-race-hero[hidden]{display:none!important}
+ #login.founding-mode.race-founding-art:not([hidden]){position:relative;isolation:isolate;min-height:calc(100dvh - 70px)}
+ #login.founding-mode.race-founding-art::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#091c20bb,#091c20aa),var(--founding-race-image) center/cover no-repeat;filter:blur(12px)}
+ #login.founding-mode.race-founding-art .login-form{position:relative;box-sizing:border-box;width:100%;max-width:520px;margin:0 auto;background:linear-gradient(145deg,rgba(22,57,45,.60),rgba(8,28,23,.64))!important;border:1px solid #aa956b70!important;border-radius:14px!important;padding:10px 12px!important;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+ #login.founding-mode.race-founding-art .founding-step-label{margin:2px 0 8px!important;font-size:11px!important}
+ #login.founding-mode.race-founding-art #nameStep label{margin:5px 0 3px!important;font-size:12px!important;line-height:1.25}
+ #login.founding-mode.race-founding-art #nameStep input:not([type=checkbox]){min-height:38px!important;height:38px!important;padding:6px 9px!important;margin:0!important;font-size:16px!important;background:rgba(12,27,34,.76)!important}
+ #login.founding-mode.race-founding-art #nameStep button:not(#accountRegister){min-height:38px!important;padding:6px 10px!important;font-size:13px!important;margin-top:3px!important}
+ #login.founding-mode.race-founding-art #accountRegister{min-height:42px!important;padding:9px 12px!important;margin-top:8px!important;font-size:15px!important}
+ #login.founding-mode.race-founding-art #leaveFounding{min-height:36px!important;padding:6px 10px!important;margin-top:6px!important;font-size:13px!important}
+ #login.founding-mode.race-founding-art #foundingFields label:has(input[type=checkbox]){margin:8px 0!important;padding:0!important;font-size:12px!important;min-height:24px!important}
+ #login.founding-mode.race-founding-art #nameStep input[type=checkbox]{width:19px!important;height:19px!important;min-height:0!important}
+ #login .founding-race-hero{position:relative;margin:10px auto 0;width:100%;overflow:hidden;border-radius:14px;min-height:0}
+ #login .founding-race-hero img{display:block;width:100%!important;height:auto!important;max-height:none!important;object-fit:contain!important;object-position:center!important;border-radius:14px;mask-image:linear-gradient(to bottom,transparent 0%,black 7%,black 94%,transparent 100%)}
+ #login .founding-race-hero strong{position:absolute;bottom:8%;left:0;right:0;text-align:center;color:#ffe4ad;font-family:Cinzel,Georgia,serif;font-size:clamp(19px,5vw,32px);text-shadow:0 2px 6px #000,0 0 15px #000}
+
+ #login.founding-mode.race-founding-art .login-form{max-width:440px;background:linear-gradient(145deg,rgba(16,39,32,.32),rgba(8,24,22,.40))!important;border-color:#c3a97945!important;padding:8px 10px!important;box-shadow:none!important;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+ #login.founding-mode.race-founding-art #foundingFields,#login.founding-mode.race-founding-art #nameStep{background:transparent!important;padding:0!important;margin:0!important;box-shadow:none!important;border:0!important}
+ #login.founding-mode.race-founding-art #nameStep input:not([type=checkbox]){background:rgba(9,24,27,.56)!important;border-color:#a9b5a680!important;min-height:36px!important;height:36px!important}
+ #login.founding-mode.race-founding-art #nameStep label{margin:4px 0 2px!important;text-shadow:0 1px 3px #000}
+ #login.founding-mode.race-founding-art #nameStep button:not(#accountRegister),#login.founding-mode.race-founding-art #leaveFounding{background:rgba(26,53,43,.52)!important;box-shadow:none!important}
+ #login.founding-mode.race-founding-art #foundingFields label:has(input[type=checkbox]){margin:5px 0!important}
+ #login.founding-mode.race-founding-art::before{background:linear-gradient(#091c2080,#091c2066),var(--founding-race-image) center/cover no-repeat;filter:blur(5px)}
+ @media(max-width:849px){#login.founding-mode.race-founding-art .login-grid{display:flex!important;flex-direction:column!important;gap:0!important}#login.founding-mode.race-founding-art .founding-race-hero{margin:0 auto!important;flex:1 0 auto;width:100%;border-radius:0}#login.founding-mode.race-founding-art .founding-race-hero img{min-height:0!important;object-fit:contain!important}}
+ @media(min-width:850px){#login.founding-mode.race-founding-art .login-grid{display:grid!important;grid-template-columns:1fr 1fr;align-items:center;gap:14px}#login .founding-race-hero{margin:0}}
+ `;document.head.append(style);
+ let lastKey='';
+ const syncFoundingArt=()=>{const key=select.value;const active=login.classList.contains('founding-mode')&&!login.hidden&&!founding.hidden&&!nameStep.hidden&&artOrder.includes(key);if(active&&lastKey!==key){lastKey=key;const src='race-art-hd/'+key+'.webp';picture.src=src;picture.alt='Illustration des '+races[key][0];title.textContent=races[key][0];login.style.setProperty('--founding-race-image','url("'+src+'")')}if(login.classList.contains('race-founding-art')!==active)login.classList.toggle('race-founding-art',active);hero.hidden=!active};
+ const observer=new MutationObserver(syncFoundingArt);observer.observe(login,{attributes:true,attributeFilter:['class','hidden']});observer.observe(nameStep,{attributes:true,attributeFilter:['hidden']});observer.observe(founding,{attributes:true,attributeFilter:['hidden']});select.addEventListener('change',syncFoundingArt);syncFoundingArt();
+}
+
+
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

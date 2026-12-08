@@ -9,7 +9,7 @@ export async function finishMining(c,id){
  const rows=(await c.query("UPDATE origins_mining SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL AND ready_at<=now() RETURNING kind,worker_id,sx,sy",[id])).rows;
  for(const row of rows){const owned=(await c.query('SELECT 1 FROM origins_territories WHERE sx=$1 AND sy=$2 AND owner_id=$3',[row.sx,row.sy,id])).rowCount;if(!owned)continue;await c.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,1) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+1',[id,row.kind]);await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,job,35 FROM origins_people WHERE id=$1 AND player_id=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+35",[row.worker_id,id]);}
 }
-export async function installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps}){
+export async function installTerritories({worldSize=2048,app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_territories(sx int NOT NULL,sy int NOT NULL,owner_id bigint NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,claimed_day int NOT NULL,last_extract_day int NOT NULL DEFAULT -1,PRIMARY KEY(sx,sy));
  CREATE INDEX IF NOT EXISTS origins_territories_owner ON origins_territories(owner_id);
  CREATE TABLE IF NOT EXISTS origins_rare_inventory(player_id bigint REFERENCES origins_players(id) ON DELETE CASCADE,kind text NOT NULL,quantity int NOT NULL DEFAULT 0 CHECK(quantity>=0),PRIMARY KEY(player_id,kind));
@@ -19,7 +19,7 @@ export async function installTerritories({app,pool,auth,throttle,worldDay,worldC
  CREATE TABLE IF NOT EXISTS origins_territory_growth(player_id bigint PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE,last_day int NOT NULL);`);
  const fail=(message,status=409)=>Object.assign(Error(message),{status});
  const tx=async(res,fn)=>{const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('territory',e);res.status(e.status||500).json({error:e.status?e.message:'Action territoriale indisponible'});}finally{c.release();}};
- const valid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<256&&y<256;
+ const valid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<worldSize/SECTOR&&y<worldSize/SECTOR;
  const key=(x,y)=>x+','+y;
  const event=(c,id,msg)=>c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'territory',$2,$3)",[id,msg,worldDay()]);
  async function context(c,id){const p=(await c.query('SELECT id,x,y,race,wood,stone,food,created_at FROM origins_players WHERE id=$1',[id])).rows[0];if(!p)throw fail('Tribu introuvable',404);

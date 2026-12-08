@@ -10,6 +10,14 @@ export const isVillageMail = event => Object.hasOwn(categories,event.kind);
 const subject = event => event.details?.title ||
   (event.kind==='military' && /raid|attaqu/i.test(event.message) ? 'Alerte d’attaque' : categories[event.kind][1]);
 
+export function realEventTime(event){
+ const raw=event?.created_at;
+ if(!raw)return 'Jour '+(event?.created_day??'—');
+ const date=new Date(raw);
+ if(!Number.isFinite(date.getTime()))return 'Jour '+(event?.created_day??'—');
+ return new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(date);
+}
+
 function element(tag,text,className){
   const node=document.createElement(tag);
   if(text)node.textContent=text;
@@ -33,7 +41,7 @@ function loadFlags(key){
 export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
   let key='', flags={}, items=[], archived=false, selected=null, signature='';
   function flag(event){return flags[event.id]||{};}
-  function isUnread(event){return !flag(event).read && !flag(event).archived;}
+  function isUnread(event){return !flag(event).read && !flag(event).archived && !flag(event).deleted;}
   function updateFlag(event,changes){
     flags[event.id]={...flag(event),...changes};
     try{localStorage.setItem(key,JSON.stringify(flags));}catch{}
@@ -57,12 +65,14 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
   }
   function open(id){
     const event=items.find(item=>String(item.id)===String(id));
-    if(!event)return;
+    if(!event||flag(event).deleted)return;
     selected=String(id);
     updateFlag(event,{read:true});
     render();
     focusHeading();
   }
+  function remove(event){updateFlag(event,{deleted:true,read:true});showList();}
+  function deleteButton(event){const b=button('×',()=>remove(event),'mail-delete');b.title='Supprimer le mail';b.setAttribute('aria-label','Supprimer le mail : '+subject(event));return b;}
   function render(){
     root.replaceChildren();
     const current=items.find(event=>String(event.id)===selected);
@@ -74,11 +84,12 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
         updateFlag(current,{archived:!inArchive,read:true});
         showList(current.id);
       }));
+      toolbar.append(deleteButton(current));
       root.append(toolbar);
-      if(current.kind==='expedition'&&current.details)root.append(renderExpeditionReport(current));
+      if(current.kind==='expedition'&&current.details)root.append(element('p',realEventTime(current),'micro'),renderExpeditionReport(current));
       else{
         const message=element('article',null,'mail-letter');
-        message.append(element('p','Jour '+current.created_day,'micro'),element('h3',subject(current)),element('p',current.message));
+        message.append(element('p',realEventTime(current),'micro'),element('h3',subject(current)),element('p',current.message));
         if(current.kind==='diplomacy'||current.kind==='scout')message.append(button('Ouvrir la diplomatie',onDiplomacy));
         if(current.kind==='military')message.append(button('Voir la défense',onMilitary));
         root.append(message);
@@ -95,7 +106,7 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
       toolbar.append(tab);
     }
     const list=element('ul',null,'mail-list');
-    const shown=items.filter(event=>Boolean(flag(event).archived)===archived);
+    const shown=items.filter(event=>!flag(event).deleted&&Boolean(flag(event).archived)===archived);
     for(const event of shown){
       const [icon,category]=categories[event.kind];
       const row=button(null,()=>open(event.id),'mail-row');
@@ -106,9 +117,10 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
       const text=element('span',null,'mail-row-text');
       text.append(element('strong',subject(event)),element('small',category+
         (event.details?.guide?' · '+event.details.guide:'')+(unread?' · Non lu':'')));
-      row.append(text,element('small','Jour '+event.created_day));
+      row.append(text,element('small',realEventTime(event)));
       const li=element('li');
-      li.append(row);
+      li.className='mail-deletable';
+      li.append(row,deleteButton(event));
       list.append(li);
     }
     root.append(toolbar,shown.length?list:element('p',archived?'Aucun courrier archivé.':'Aucun courrier en réception.','note'));

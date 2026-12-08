@@ -23,5 +23,7 @@ jobs:
           node-version: '22'
       - name: Syntax check server
         run: node --check index.js
+      - name: Install server dependencies
+        run: npm install --no-package-lock --no-audit --no-fund
       - name: Run regression tests
         run: npm test

@@ -1,4 +1,5 @@
-import {deflateSync} from 'node:zlib';
+import {installDailyQuests} from './daily-quests.js';
+import {installPlayerProfiles} from './player-profiles.js';
 import {readFileSync} from 'node:fs';
 import {botPlaySchedule} from './bot-playtime.js';
 // Deploy sync: restore fairy wings and avoid overlaying citizen GLBs; saves unchanged.
@@ -6,11 +7,12 @@ import express from 'express';
 import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
+import {installMilitary,CREATURES} from './military-world.js';
 import {installLabSurvival} from './lab-survival.js';
-import {installMilitary} from './military-world.js';
 import {rareDeposit,installTerritories,finishMining} from './territories.js';
 import {installMarket} from './global-market.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
+import { HYDROLOGY_RELEASE, newWaterway, keepsNaturalResource } from './world-hydrology.js';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import helmet from 'helmet';
@@ -28,6 +30,12 @@ import {EXTENDED_TECHS} from './workshop-extended.js';
 import {installEquipment,finishEquipment,harvestEquipment,equipmentState} from './equipment.js';
 import {RACIAL_TECHS,racialCatalog,canResearchRacial,applyRacialBonuses} from './racial-techs.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
+const POPULATION_CAPS=Object.freeze([30,30,60,120,250,500]);
+const populationCap=level=>POPULATION_CAPS[Math.max(1,Math.min(5,Math.trunc(Number(level)||1)))];
+async function villagePopulationCap(db,id){
+ const result=await db.query("SELECT COALESCE(MAX(level),1) AS level FROM origins_buildings WHERE player_id=$1 AND kind='chief'",[id]);
+ return populationCap(result.rows[0].level);
+}
 const scrypt=promisify(crypto.scrypt);
 
 const PORT = Number(process.env.PORT || 10000);
@@ -46,8 +54,10 @@ app.disable('x-powered-by');
 app.set('trust proxy',1);
 const webRoot=fileURLToPath(new URL('../',import.meta.url));
 app.use(helmet());
-const gameHeaders=helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'","https://cdn.jsdelivr.net"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'","data:","blob:"],connectSrc:["'self'","https://cdn.jsdelivr.net"],workerSrc:["'self'","blob:"]}},crossOriginEmbedderPolicy:false});
-app.get('/',(req,res)=>res.redirect('/mmo/'));
+const gameHeaders=helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'","https://cdn.jsdelivr.net"],styleSrc:["'self'","'unsafe-inline'","https://fonts.googleapis.com"],fontSrc:["'self'","https://fonts.gstatic.com"],imgSrc:["'self'","data:","blob:"],connectSrc:["'self'","https://cdn.jsdelivr.net"],workerSrc:["'self'","blob:"]}},crossOriginEmbedderPolicy:false});
+app.get('/',(req,res)=>res.redirect('/simulation'));
+// Approved Metropolis game icons (versioned URLs avoid old home-screen caches).
+app.get(['/game-icon-192.png','/game-icon-512.png'],(req,res)=>res.sendFile(path.join(webRoot,req.path.slice(1))));
 app.use('/mmo',gameHeaders,express.static(path.join(webRoot,'mmo')));
 app.use('/solo',gameHeaders,express.static(path.join(webRoot,'solo')));
 app.use(cors({origin:FRONTEND_ORIGIN.split(',').map(v=>v.trim())}));
@@ -58,7 +68,7 @@ app.use((req,res,next)=>{
  next();
 });
 installAsyncRouteSafety(app);
-const WORLD=2048, CHUNK=32;
+let WORLD=2048; const CHUNK=32, NEW_WORLD=512;
 const ACCOUNT_SESSION_DAYS=30;
 const ADMIN_EMAIL=(process.env.ADMIN_EMAIL||'').trim().toLowerCase();
 const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD||'';
@@ -84,6 +94,7 @@ const COSTS=Object.freeze({
   port:{wood:30,stone:12,food:0},
   rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0},
   reservoir:{wood:18,stone:10,food:0},
+  rain_collector:{wood:15,stone:6,food:0},
   quarry:{wood:24,stone:12,food:0}
 });
 // Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
@@ -94,8 +105,8 @@ const COSTS=Object.freeze({
 const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
 const fairyPenFootprint=[6,4];
 const RACIAL_MATERIALS=Object.freeze({fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'});
-const CHIEF_TRADE_COSTS=Object.freeze({"fairy":{"1":{"dragon_fire":3},"2":{"naga_venom":6},"3":{"mermaid_scale":5,"human_parchment":4},"4":{"dwarf_rune":5,"elf_heartwood":4,"orc_fang":3}},"dragon":{"1":{"naga_venom":3},"2":{"mermaid_scale":6},"3":{"human_parchment":5,"dwarf_rune":4},"4":{"elf_heartwood":5,"orc_fang":4,"troll_resin":3}},"naga":{"1":{"mermaid_scale":3},"2":{"human_parchment":6},"3":{"dwarf_rune":5,"elf_heartwood":4},"4":{"orc_fang":5,"troll_resin":4,"tree_sap":3}},"mermaid":{"1":{"human_parchment":3},"2":{"dwarf_rune":6},"3":{"elf_heartwood":5,"orc_fang":4},"4":{"troll_resin":5,"tree_sap":4,"toad_mucus":3}},"human":{"1":{"dwarf_rune":3},"2":{"elf_heartwood":6},"3":{"orc_fang":5,"troll_resin":4},"4":{"tree_sap":5,"toad_mucus":4,"centaur_hair":3}},"dwarf":{"1":{"elf_heartwood":3},"2":{"orc_fang":6},"3":{"troll_resin":5,"tree_sap":4},"4":{"toad_mucus":5,"centaur_hair":4,"penguin_ice":3}},"elf":{"1":{"orc_fang":3},"2":{"troll_resin":6},"3":{"tree_sap":5,"toad_mucus":4},"4":{"centaur_hair":5,"penguin_ice":4,"golem_core":3}},"orc":{"1":{"troll_resin":3},"2":{"tree_sap":6},"3":{"toad_mucus":5,"centaur_hair":4},"4":{"penguin_ice":5,"golem_core":4,"ant_chitin":3}},"troll":{"1":{"tree_sap":3},"2":{"toad_mucus":6},"3":{"centaur_hair":5,"penguin_ice":4},"4":{"golem_core":5,"ant_chitin":4,"myconid_spore":3}},"tree":{"1":{"toad_mucus":3},"2":{"centaur_hair":6},"3":{"penguin_ice":5,"golem_core":4},"4":{"ant_chitin":5,"myconid_spore":4,"fairy_essence":3}},"toad":{"1":{"centaur_hair":3},"2":{"penguin_ice":6},"3":{"golem_core":5,"ant_chitin":4},"4":{"myconid_spore":5,"fairy_essence":4,"dragon_fire":3}},"centaur":{"1":{"penguin_ice":3},"2":{"golem_core":6},"3":{"ant_chitin":5,"myconid_spore":4},"4":{"fairy_essence":5,"dragon_fire":4,"naga_venom":3}},"penguin":{"1":{"golem_core":3},"2":{"ant_chitin":6},"3":{"myconid_spore":5,"fairy_essence":4},"4":{"dragon_fire":5,"naga_venom":4,"mermaid_scale":3}},"golem":{"1":{"ant_chitin":3},"2":{"myconid_spore":6},"3":{"fairy_essence":5,"dragon_fire":4},"4":{"naga_venom":5,"mermaid_scale":4,"human_parchment":3}},"ant":{"1":{"myconid_spore":3},"2":{"fairy_essence":6},"3":{"dragon_fire":5,"naga_venom":4},"4":{"mermaid_scale":5,"human_parchment":4,"dwarf_rune":3}},"myconid":{"1":{"fairy_essence":3},"2":{"dragon_fire":6},"3":{"naga_venom":5,"mermaid_scale":4},"4":{"human_parchment":5,"dwarf_rune":4,"elf_heartwood":3}}});
-const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','fire','guard','palisade']);
+const CHIEF_TRADE_COSTS=Object.freeze({"fairy":{"1":{"fairy_essence":3},"2":{"naga_venom":6},"3":{"mermaid_scale":5,"human_parchment":4},"4":{"dwarf_rune":5,"elf_heartwood":4,"orc_fang":3}},"dragon":{"1":{"dragon_fire":3},"2":{"mermaid_scale":6},"3":{"human_parchment":5,"dwarf_rune":4},"4":{"elf_heartwood":5,"orc_fang":4,"troll_resin":3}},"naga":{"1":{"naga_venom":3},"2":{"human_parchment":6},"3":{"dwarf_rune":5,"elf_heartwood":4},"4":{"orc_fang":5,"troll_resin":4,"tree_sap":3}},"mermaid":{"1":{"mermaid_scale":3},"2":{"dwarf_rune":6},"3":{"elf_heartwood":5,"orc_fang":4},"4":{"troll_resin":5,"tree_sap":4,"toad_mucus":3}},"human":{"1":{"human_parchment":3},"2":{"elf_heartwood":6},"3":{"orc_fang":5,"troll_resin":4},"4":{"tree_sap":5,"toad_mucus":4,"centaur_hair":3}},"dwarf":{"1":{"dwarf_rune":3},"2":{"orc_fang":6},"3":{"troll_resin":5,"tree_sap":4},"4":{"toad_mucus":5,"centaur_hair":4,"penguin_ice":3}},"elf":{"1":{"elf_heartwood":3},"2":{"troll_resin":6},"3":{"tree_sap":5,"toad_mucus":4},"4":{"centaur_hair":5,"penguin_ice":4,"golem_core":3}},"orc":{"1":{"orc_fang":3},"2":{"tree_sap":6},"3":{"toad_mucus":5,"centaur_hair":4},"4":{"penguin_ice":5,"golem_core":4,"ant_chitin":3}},"troll":{"1":{"troll_resin":3},"2":{"toad_mucus":6},"3":{"centaur_hair":5,"penguin_ice":4},"4":{"golem_core":5,"ant_chitin":4,"myconid_spore":3}},"tree":{"1":{"tree_sap":3},"2":{"centaur_hair":6},"3":{"penguin_ice":5,"golem_core":4},"4":{"ant_chitin":5,"myconid_spore":4,"fairy_essence":3}},"toad":{"1":{"toad_mucus":3},"2":{"penguin_ice":6},"3":{"golem_core":5,"ant_chitin":4},"4":{"myconid_spore":5,"fairy_essence":4,"dragon_fire":3}},"centaur":{"1":{"centaur_hair":3},"2":{"golem_core":6},"3":{"ant_chitin":5,"myconid_spore":4},"4":{"fairy_essence":5,"dragon_fire":4,"naga_venom":3}},"penguin":{"1":{"penguin_ice":3},"2":{"ant_chitin":6},"3":{"myconid_spore":5,"fairy_essence":4},"4":{"dragon_fire":5,"naga_venom":4,"mermaid_scale":3}},"golem":{"1":{"golem_core":3},"2":{"myconid_spore":6},"3":{"fairy_essence":5,"dragon_fire":4},"4":{"naga_venom":5,"mermaid_scale":4,"human_parchment":3}},"ant":{"1":{"ant_chitin":3},"2":{"fairy_essence":6},"3":{"dragon_fire":5,"naga_venom":4},"4":{"mermaid_scale":5,"human_parchment":4,"dwarf_rune":3}},"myconid":{"1":{"myconid_spore":3},"2":{"dragon_fire":6},"3":{"naga_venom":5,"mermaid_scale":4},"4":{"human_parchment":5,"dwarf_rune":4,"elf_heartwood":3}}});
+const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','rain_collector','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level};const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 const BUILDING_GAP=-0.32;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65],myconid:[2.85,2.65]};
@@ -118,7 +129,7 @@ const FOOTPRINTS=Object.freeze({
  fairy:{chief:[3.22,3.16],hut:[3.14,3.02],store:[2.79,2.79],work:[2.63,2.63],guard:[2.47,2.47],pen:fairyPenFootprint,fire:[1.81,1.96],port:[1.89,2.65],palisade:[2.73,.44],farm:[2.05,2.01],gather:[1.83,1.77]}
 });
 function footprint(kind,race){
- return kind==='rabbit_trap'?[.96,.93]:kind==='reservoir'?[2.05,2.05]:kind==='quarry'?[2.80,2.60]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
+ return kind==='rabbit_trap'?[.96,.93]:kind==='rain_collector'?[1.6,1.6]:kind==='reservoir'?[2.05,2.05]:kind==='quarry'?[2.80,2.60]:kind==='sawmill'?(SAWMILL_FOOTPRINTS[race]||SAWMILL_FOOTPRINTS.human):(FOOTPRINTS[race]||FOOTPRINTS.human)[kind]||[2.2,2.2];
 }
 const validBuildingRotation=rotation=>[0,90,180,270].includes(rotation);
 function buildingsOverlap(a,b){
@@ -199,7 +210,7 @@ const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
- chief:'Centre de la tribu : bâtiment fondateur.',
+ chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
  fire:'+2 énergie par habitant et par jour/foyer (2 foyers pris en compte).',
  farm:'Champ interactif : choisis une culture, arrose si nécessaire, attends la saison favorable et récolte manuellement.',
@@ -212,6 +223,7 @@ const BUILDING_EFFECTS=Object.freeze({
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
  pen:'8 places au niveau 1 ; +4 places par niveau pour les enclos des fées.',
+ rain_collector:'🌧️ Récolte automatiquement 12 eau par niveau et jour de pluie ou d’orage, sans habitant. Ne produit rien par temps sec.',
  reservoir:'💧 +120 unités de stockage d’eau par réservoir (10 maximum). Un porteur d’eau actif remplit les réservoirs : 12 unités par jour de jeu avant bonus de compétence. L’eau est consommée par les habitants et les animaux.',
  rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
 });
@@ -435,13 +447,15 @@ const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','taill
 
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
-// V108: deterministic regional world, freshwater ribbons and large oceans.
-function worldRegion(x,y){
+const legacyShoreCells=new Set();
+function worldRegion(x,y,legacy=false){
+ const cellX=x,cellY=y,scale=2048/WORLD;x*=scale;y*=scale;
  const warpX=x+55*Math.sin(y*.013)+22*Math.sin(y*.037),warpY=y+55*Math.sin(x*.011)+22*Math.cos(x*.033);
  const continent=Math.sin(warpX*.0041)+.72*Math.cos(warpY*.0053)+.46*Math.sin((warpX+warpY)*.0081);
  if(continent<-.72)return 'water';
  const river=Math.abs(Math.sin(warpX*.021+Math.sin(warpY*.009)*2.1));
  if(river<.035)return 'water';
+ if(!legacy&&!legacyShoreCells.has(cellY*WORLD+cellX)&&newWaterway(x,y,continent,warpX,warpY))return 'water';
  const climate=1-Math.abs(y-1024)/1024+.10*Math.sin(x*.009);
  const ridge=Math.sin(warpX*.018)+Math.cos(warpY*.016);
  const wet=Math.sin(warpX*.0087-warpY*.0063)+Math.cos(warpY*.011);
@@ -456,6 +470,36 @@ function worldRegion(x,y){
  return wet<-.35?'drygrass':'grass';
 }
 function biome(x,y){return worldRegion(x,y)}
+async function preserveExistingShorelines(){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(51003151)');
+  await client.query(`CREATE TABLE IF NOT EXISTS origins_world_shoreline (
+   release TEXT PRIMARY KEY, cells INTEGER[] NOT NULL
+  )`);
+  let saved=(await client.query('SELECT cells FROM origins_world_shoreline WHERE release=$1',[HYDROLOGY_RELEASE])).rows[0];
+  if(!saved){
+   const {rows}=await client.query(`SELECT x,y,7 AS radius FROM origins_players
+    UNION SELECT x,y,7 FROM origins_secondary_cities
+    UNION SELECT x,y,4 FROM origins_buildings
+    UNION SELECT x,y,4 FROM origins_construction_sites WHERE completed_at IS NULL
+    UNION SELECT x,y,1 FROM origins_work_orders WHERE completed_at IS NULL`);
+   const protectedCells=new Set();
+   for(const {x,y,radius} of rows){
+    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+     const px=x+dx,py=y+dy;
+     if(!validateCoord(px,py))continue;
+     if(worldRegion(px,py,true)!=='water'&&worldRegion(px,py)==='water')protectedCells.add(py*WORLD+px);
+    }
+   }
+   saved={cells:[...protectedCells]};
+   await client.query('INSERT INTO origins_world_shoreline(release,cells) VALUES($1,$2)',[HYDROLOGY_RELEASE,saved.cells]);
+  }
+  await client.query('COMMIT');
+  for(const cell of saved.cells)legacyShoreCells.add(cell);
+ }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
+}
 function terrain(x,y){const b=biome(x,y);return b==='water'?'water':['forest','pine','rainforest','scrub','enchanted'].includes(b)?'forest':['rock','highland','snowrock'].includes(b)?'rock':'grass'}
 // V58.20 : l'ancien terrain n'avait qu'un biome « eau ».
 // Classification déterministe par étendue locale, sans modifier la carte existante.
@@ -490,7 +534,7 @@ function preferredRaceBiome(race,x,y){return (SPAWN_BIOMES[race]||SPAWN_BIOMES.h
 function spawnCandidate(count,i,race){
  const salt=Object.keys(SPAWN_BIOMES).indexOf(race)+1;
  const f=v=>v-Math.floor(v);
- return [Math.floor(12+2024*f((i+count*17+salt*101+1)*.618033988749895)),Math.floor(12+2024*f((i+count*31+salt*173+1)*.754877666246693))];
+ return [Math.floor(12+(WORLD-24)*f((i+count*17+salt*101+1)*.618033988749895)),Math.floor(12+(WORLD-24)*f((i+count*31+salt*173+1)*.754877666246693))];
 }
 function aquaticStart(x,y){if(terrain(x,y)!=='water')return false;let count=0;for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++)if(dx*dx+dy*dy<=25&&terrain(x+dx,y+dy)==='water')count++;return count>=35}
 function hasNearbyFreshWater(x,y){
@@ -534,7 +578,7 @@ function naturalKind(x,y,race){
  if(!validateCoord(x,y))return null;
  const type=biome(x,y);
  if((type==='water')!==aquaticRace(race))return null;
- return resourceKind(type,naturalNoise(x,y));
+ return keepsNaturalResource(x,y)?resourceKind(type,naturalNoise(x,y)):null;
 }
 function starterResourcesAvailable(race,x,y){
  const nodes=[];
@@ -579,6 +623,7 @@ async function init(){
     x INTEGER NOT NULL, y INTEGER NOT NULL, created_at TIMESTAMPTZ DEFAULT now(), last_seen TIMESTAMPTZ DEFAULT now()
   )`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS race VARCHAR(16) NOT NULL DEFAULT 'human'`);
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS admin_test BOOLEAN NOT NULL DEFAULT FALSE');
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS heritage_researched BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_secondary_cities (
     id BIGSERIAL PRIMARY KEY, player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -669,6 +714,8 @@ async function init(){
     source VARCHAR(20) NOT NULL DEFAULT 'piège'
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS origins_animals_owner ON origins_animals(player_id)`);
+  await pool.query("ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS training_progress INTEGER NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE origins_animals ADD COLUMN IF NOT EXISTS last_training_day INTEGER");
   // V58.17 : les vaches sont femelles et les taureaux mâles (migration préservant les animaux).
   await pool.query('ALTER TABLE origins_animals DROP CONSTRAINT IF EXISTS origins_animals_species_check');
   await pool.query("UPDATE origins_animals SET species='taureau' WHERE species='vache' AND sex='M'");
@@ -787,6 +834,9 @@ async function init(){
   await pool.query(`DROP TRIGGER IF EXISTS origins_citizen_joined_day ON origins_people`);
   await pool.query(`CREATE TRIGGER origins_citizen_joined_day BEFORE INSERT ON origins_people FOR EACH ROW EXECUTE FUNCTION origins_set_citizen_joined_day()`);
   await pool.query('UPDATE origins_people SET city_joined_day=COALESCE(NULLIF(born_day,0),$1) WHERE city_joined_day IS NULL',[worldDay()]);
+  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS mentor_id BIGINT");
+  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS apprentice_job VARCHAR(32)");
+  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS child_activity VARCHAR(20) NOT NULL DEFAULT 'auto'");
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS aged_at_day INTEGER`);
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
   // V28 : migrations additives, sauvegardes V27 préservées.
@@ -955,6 +1005,14 @@ async function init(){
     PRIMARY KEY(player_id,target_player_id),
     CHECK(player_id<>target_player_id)
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_location_shares (
+    owner_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    viewer_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL,
+    PRIMARY KEY(owner_id,viewer_id),CHECK(owner_id<>viewer_id)
+  )`);
+  await pool.query(`INSERT INTO origins_known_tribes(player_id,target_player_id)
+    SELECT target_player_id,player_id FROM origins_known_tribes ON CONFLICT DO NOTHING`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_diplomacy (
     a BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     b BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -1218,6 +1276,18 @@ app.post('/api/accounts/register',throttle('register',6,60*60*1000),async(req,re
   const token=await issueSession(a.rows[0].id);res.status(201).json({token,account:a.rows[0]});
  }catch(e){if(e.code==='23505')return res.status(409).json({error:'E-mail déjà enregistré ou village déjà associé à un compte'});console.error(e);res.status(500).json({error:'Inscription impossible'})}
 });
+// Two-stage registration: an account may exist without a village.
+app.post('/api/accounts/create',throttle('register',6,60*60*1000),async(req,res)=>{
+ const email=String(req.body?.email||'').trim().toLowerCase(),password=req.body?.password;
+ if(!emailOk(email)||!passwordOk(password))return res.status(400).json({error:'E-mail invalide ou mot de passe invalide'});
+ try{const secret=await passwordHash(password);const a=(await pool.query('INSERT INTO origins_accounts(email,password_hash) VALUES($1,$2) RETURNING id,email,role,player_id',[email,secret])).rows[0];res.status(201).json({token:await issueSession(a.id),account:a});}
+ catch(e){if(e.code==='23505')return res.status(409).json({error:'E-mail déjà enregistré. Connecte-toi pour continuer.'});throw e}
+});
+app.post('/api/accounts/found',accountAuth,throttle('found',6,60*60*1000),async(req,res)=>{
+ const {name,race,femaleName,maleName}=req.body||{};
+ if(![name,femaleName,maleName].every(v=>typeof v==='string'&&nameOk(v.trim()))||typeof race!=='string'||!Object.hasOwn(RACES,race))return res.status(400).json({error:'Vérifie les noms et le peuple'});
+ try{const result=await createStartingTribe({name:name.trim(),race,femaleName:femaleName.trim(),maleName:maleName.trim(),accountId:req.account.id});res.status(201).json({account:{...req.account,player_id:result.player.id}})}catch(e){if(!e.status)console.error(e);res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'})}
+});
 app.post('/api/accounts/login',throttle('login',15,15*60*1000),async(req,res)=>{
  const email=String(req.body?.email||'').trim().toLowerCase(),password=req.body?.password;
  if(!emailOk(email)||typeof password!=='string')return res.status(401).json({error:'Identifiants invalides'});
@@ -1333,6 +1403,22 @@ app.post('/api/admin/accounts/:id/suspension',adminAuth,throttle('admin-action',
   await client.query('COMMIT');res.json({ok:true});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 });
+// Read-only administrator spectator: never changes discoveries or active village.
+app.get('/api/admin/spectator',adminAuth,async(req,res)=>{
+ const x=Number(req.query.x),y=Number(req.query.y);
+ if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=WORLD||y>=WORLD)return res.status(400).json({error:'Coordonnées invalides'});
+ const x0=Math.max(0,Math.min(WORLD-32,x-16)),y0=Math.max(0,Math.min(WORLD-32,y-16)),bounds=[x0,x0+31,y0,y0+31];
+ const [villages,buildings,sites,works,trips,factions]=await Promise.all([
+ pool.query('SELECT p.id,p.name,p.race,p.x,p.y,(SELECT count(*)::int FROM origins_people c WHERE c.player_id=p.id) AS population FROM origins_players p ORDER BY p.id'),
+ pool.query('SELECT b.id,b.x,b.y,b.kind,b.level,b.player_id,p.name AS village FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.x BETWEEN $1 AND $2 AND b.y BETWEEN $3 AND $4',bounds),
+ pool.query('SELECT c.x,c.y,c.kind,c.started_at,c.duration_ms,c.player_id,p.name AS village FROM origins_construction_sites c JOIN origins_players p ON p.id=c.player_id WHERE c.completed_at IS NULL AND c.x BETWEEN $1 AND $2 AND c.y BETWEEN $3 AND $4',bounds),
+ pool.query('SELECT w.x,w.y,w.kind,w.started_at,w.outward_ms,w.work_ms,w.return_ms,p.x AS home_x,p.y AS home_y,c.name,p.name AS village FROM origins_work_orders w JOIN origins_people c ON c.id=w.person_id JOIN origins_players p ON p.id=w.player_id WHERE w.completed_at IS NULL LIMIT 3000'),
+ pool.query('SELECT e.x,e.y,e.started_at,e.outward_ms,e.stay_ms,e.return_ms,p.x AS home_x,p.y AS home_y,c.name,p.name AS village FROM origins_expeditions e JOIN origins_players p ON p.id=e.player_id LEFT JOIN origins_people c ON c.id=e.person_id WHERE e.completed_at IS NULL LIMIT 3000'),
+ pool.query('SELECT x,y,name,kind,strength FROM origins_factions WHERE strength>0 AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4',bounds)
+ ]);
+ const terrainRows=Array.from({length:32},(_,dy)=>Array.from({length:32},(_,dx)=>biome(x0+dx,y0+dy)));
+ res.json({x0,y0,terrain:terrainRows,villages:villages.rows,buildings:buildings.rows,sites:sites.rows,works:works.rows,trips:trips.rows,factions:factions.rows,now:Date.now()});
+});
 app.get('/api/admin/players',adminAuth,async(req,res)=>{
  const rows=await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.created_at,a.email AS account_email
  FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id ORDER BY p.id DESC LIMIT 100`);
@@ -1391,6 +1477,62 @@ app.get('/api/admin/audit',adminAuth,async(req,res)=>{
  res.json({entries:rows.rows});
 });
 // Mutations administrateur V58 : transactions, rôle, limites et journal obligatoires.
+// Administrative relocation: preview and commit use the same validated plan.
+app.post('/api/admin/tribes/:id/relocate',adminAuth,throttle('admin-relocate',15,60000),async(req,res)=>{
+ if(!validAdminId(req.params.id)||!validateCoord(req.body?.x,req.body?.y))return res.status(400).json({error:'Coordonnées ou tribu invalides'});
+ const id=Number(req.params.id),tx=req.body.x,ty=req.body.y,preview=req.body.preview!==false;
+ const c=await pool.connect();
+ const reject=message=>{throw Object.assign(Error(message),{status:409})};
+ try{
+  await c.query('BEGIN');
+  await c.query('SELECT pg_advisory_xact_lock(894011)');
+  await c.query('SELECT pg_advisory_xact_lock(511303)');
+  const p=(await c.query('SELECT id,name,race,x,y FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!p)reject('Tribu introuvable');
+  if((await c.query('SELECT 1 FROM origins_secondary_cities WHERE player_id=$1 LIMIT 1',[id])).rowCount)reject('Déménagement indisponible pour les tribus possédant une colonie');
+  const buildings=(await c.query('SELECT id,kind,x,y,rotation FROM origins_buildings WHERE player_id=$1 FOR UPDATE',[id])).rows;
+  const sites=(await c.query('SELECT id,kind,x,y,rotation FROM origins_construction_sites WHERE player_id=$1 AND completed_at IS NULL FOR UPDATE',[id])).rows;
+  const active=(await c.query(`SELECT EXISTS(SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND completed_at IS NULL) OR EXISTS(SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL) OR EXISTS(SELECT 1 FROM origins_scout_missions WHERE (player_id=$1 OR target_player_id=$1) AND completed_at IS NULL) OR EXISTS(SELECT 1 FROM origins_caravans WHERE (sender_id=$1 OR target_id=$1) AND status<>'completed') OR EXISTS(SELECT 1 FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL) AS busy`,[id])).rows[0].busy;
+  if(active)reject('Attends le retour des expéditions, récoltes, caravanes et missions avant de déménager');
+  const others=(await c.query('SELECT id,x,y FROM origins_players WHERE id<>$1 UNION ALL SELECT player_id AS id,x,y FROM origins_secondary_cities',[id])).rows;
+  const occupied=(await c.query(`SELECT b.x,b.y,b.kind,b.rotation,p.race FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id WHERE b.player_id<>$1
+   UNION ALL SELECT b.x,b.y,b.kind,b.rotation,p.race FROM origins_construction_sites b JOIN origins_players p ON p.id=b.player_id WHERE b.player_id<>$1 AND b.completed_at IS NULL`,[id])).rows;
+  const territories=(await c.query('SELECT sx,sy,owner_id FROM origins_territories WHERE owner_id<>$1',[id])).rows;
+  const factions=(await c.query('SELECT x,y FROM origins_factions WHERE strength>0')).rows;
+  const candidates=[];
+  const radius=req.body.nearby===true?35:0;
+  for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+   const x=tx+dx,y=ty+dy;
+   if(Math.hypot(dx,dy)>radius||!validateCoord(x,y)||!raceTerrainAllowed(p.race,x,y))continue;
+   if(others.some(q=>Math.hypot(q.x-x,q.y-y)<15)||factions.some(q=>Math.hypot(q.x-x,q.y-y)<5))continue;
+   if(!aquaticRace(p.race)&&!hasNearbyFreshWater(x,y))continue;
+   if(!starterResourcesAvailable(p.race,x,y))continue;
+   const shiftX=x-p.x,shiftY=y-p.y;
+   const moved=[...buildings,...sites].map(b=>({...b,race:p.race,x:b.x+shiftX,y:b.y+shiftY}));
+   if(moved.some(b=>!validateCoord(b.x,b.y)||!raceTerrainAllowed(p.race,b.x,b.y)||occupied.some(q=>Math.abs(q.x-b.x)<12&&Math.abs(q.y-b.y)<12&&buildingsOverlap(b,q))||territories.some(q=>q.sx===Math.floor(b.x/8)&&q.sy===Math.floor(b.y/8))))continue;
+   if(territories.some(q=>q.sx===Math.floor(x/8)&&q.sy===Math.floor(y/8)))continue;
+   candidates.push({x,y,distance:Math.hypot(dx,dy),preferred:preferredRaceBiome(p.race,x,y)});
+  }
+  candidates.sort((a,b)=>a.distance-b.distance||Number(b.preferred)-Number(a.preferred));
+  const dest=candidates[0];if(!dest)reject('Aucun terrain libre et viable trouvé : essaie d’autres coordonnées');
+  const dx=dest.x-p.x,dy=dest.y-p.y;
+  const plan={name:p.name,from:{x:p.x,y:p.y},to:{x:dest.x,y:dest.y},buildings:buildings.length,sites:sites.length};
+  if(preview){await c.query('ROLLBACK');return res.json({ok:true,preview:true,...plan});}
+  if(req.body.nearby===true)reject('Confirme les coordonnées exactes proposées par l’aperçu');
+  if(dx||dy){
+   await c.query('UPDATE origins_buildings SET x=x+$2,y=y+$3 WHERE player_id=$1',[id,dx,dy]);
+   await c.query('UPDATE origins_construction_sites SET x=x+$2,y=y+$3 WHERE player_id=$1 AND completed_at IS NULL',[id,dx,dy]);
+   await c.query('UPDATE origins_players SET x=$2,y=$3 WHERE id=$1',[id,dest.x,dest.y]);
+   const reveal=new Map();
+   for(const b of [{x:p.x,y:p.y},...buildings,...sites])for(let ay=-5;ay<=5;ay++)for(let ax=-5;ax<=5;ax++){
+    const x=b.x+dx+ax,y=b.y+dy+ay;if(ax*ax+ay*ay<=25&&validateCoord(x,y))reveal.set(x+','+y,[x,y]);
+   }
+   for(const [x,y] of reveal.values())await c.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,x,y]);
+   await appendAdminAudit(c,req.account.id,id,'village_relocation',plan);
+  }
+  await c.query('COMMIT');res.json({ok:true,...plan});
+ }catch(e){await c.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Déménagement impossible : aucune modification enregistrée'});}finally{c.release();}
+});
 app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',35,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id))return res.status(400).json({error:'Tribu invalide'});
  const id=Number(req.params.id),kind=req.body?.resource,mode=req.body?.mode,amount=req.body?.amount;
@@ -1442,11 +1584,12 @@ app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12
   const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[id])).rows[0].n);
-  if(count>=30)throw Object.assign(Error('Maximum de 30 habitants : impossible d’en ajouter davantage'),{status:409});
+  const maxPopulation=await villagePopulationCap(client,id);
+  if(count>=maxPopulation)throw Object.assign(Error('Maximum de '+maxPopulation+' habitants : améliore le centre de civilisation'),{status:409});
   const home=(await client.query(`SELECT b.id FROM origins_buildings b
     LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
     WHERE b.player_id=$1 AND b.kind='hut'
-    GROUP BY b.id HAVING COUNT(p.id)<3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[id])).rows[0];
+    GROUP BY b.id HAVING COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0)+1<=3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[id])).rows[0];
   const citizen=(await client.query(`INSERT INTO origins_people
     (player_id,name,age,sex,job,born_day,aged_at_day,hunger,energy,health,
       home_building_id,rename_allowed,mother_id,father_id)
@@ -1637,12 +1780,13 @@ app.post('/api/admin/tribes/:id/sites/:siteId/complete',adminAuth,throttle('admi
  finally{client.release()}
 });
 function validateCoord(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<WORLD&&y<WORLD;}
-app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:133,release:'133.0',day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
-async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
+app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,world:WORLD,version:133,release:'133.0',geography:HYDROLOGY_RELEASE,day:worldDay(),season:season(),weather:weather(),clock:worldClock()})}catch{res.status(503).json({ok:false})}});
+async function createStartingTribe({name,race,femaleName,maleName,bot=null,accountId=null,adminTest=false}){
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(894011)');
+    if(accountId!==null){const a=(await client.query('SELECT player_id,role FROM origins_accounts WHERE id=$1 AND suspended_at IS NULL FOR UPDATE',[accountId])).rows[0];if(!a||(adminTest?(a.role!=='admin'||!a.player_id):!!a.player_id))throw Object.assign(Error('Compte indisponible pour cette fondation'),{status:409});if(adminTest){const existing=await client.query('SELECT 1 FROM origins_account_villages v JOIN origins_players p ON p.id=v.village_id WHERE v.account_id=$1 AND p.admin_test AND p.race=$2',[accountId,race]);if(existing.rowCount)throw Object.assign(Error('Un profil de test existe déjà pour ce peuple'),{status:409});}}
     const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_players')).rows[0].n);
     if(count>=2000)throw Object.assign(Error('Monde complet'),{status:409});
     let x,y,found=false;
@@ -1654,7 +1798,7 @@ async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
    if(aquaticRace(race)&&(!aquaticStart(x,y)||waterSourceInfo(x,y)?.type!=='sea'))continue;
    if(!aquaticRace(race)&&!hasNearbyFreshWater(x,y))continue;
    if(!starterResourcesAvailable(race,x,y))continue;
-      const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<100 LIMIT 1',[x,y]);
+      const near=await client.query('SELECT 1 FROM origins_players WHERE (x-$1)*(x-$1)+(y-$2)*(y-$2)<$3 LIMIT 1',[x,y,WORLD===512?225:100]);
       if(!near.rowCount){found=true;break}
     }
     if(!found)throw Object.assign(Error('Aucun emplacement disponible'),{status:503});
@@ -1669,9 +1813,11 @@ async function createStartingTribe({name,race,femaleName,maleName,bot=null}){
     await client.query(`INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex) VALUES
       ($1,$3,24,'explorateur',$2,$2,'F'),($1,$4,26,'savant',$2,$2,'M')`,[p.id,worldDay(),femaleName,maleName]);
     if(bot)await client.query('INSERT INTO origins_bots(player_id,race,slot,profile,token,created_day) VALUES($1,$2,$3,$4,$5,$6)',[p.id,race,bot.slot,bot.profile,token,worldDay()]);
-    await client.query('COMMIT');return {token,player:p,worldSize:WORLD};
+    if(accountId!==null){if(adminTest){await client.query('UPDATE origins_players SET admin_test=TRUE WHERE id=$1',[p.id]);await client.query('INSERT INTO origins_account_villages(account_id,village_id) VALUES($1,$2)',[accountId,p.id]);}else await client.query('UPDATE origins_accounts SET player_id=$1 WHERE id=$2',[p.id,accountId]);await client.query('UPDATE origins_players SET token_hash=$2 WHERE id=$1',[p.id,hash(crypto.randomBytes(32).toString('hex'))]);}
+    await client.query('COMMIT');return {token:accountId===null?token:undefined,player:p,worldSize:WORLD};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
+app.post('/api/admin/test-peoples',adminAuth,throttle('admin-test-peoples',20,60*60*1000),async(req,res)=>{const race=req.body?.race;if(typeof race!=='string'||!Object.hasOwn(RACES,race))return res.status(400).json({error:'Peuple invalide'});try{const result=await createStartingTribe({name:'Test '+RACES[race],race,femaleName:'Ada',maleName:'Noé',accountId:req.account.id,adminTest:true});res.status(201).json({city:result.player});}catch(e){if(!e.status)console.error(e);res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'});}});
 app.post('/api/join',throttle('join',8,60*60*1000),async(req,res)=>{
   if(!nameOk(req.body?.name))return res.status(400).json({error:'Nom entre 2 et 25 caractères'});
   const femaleName=String(req.body?.femaleName??'Ada').trim(),maleName=String(req.body?.maleName??'Noé').trim();
@@ -1688,13 +1834,35 @@ const HORSE_ADULT_DAYS=15,HORSE_EXPEDITION_SPEED=.35,HORSE_CARAVAN_SPEED=.35;
 // Les taux sont en nourriture par heure REELLE (une journée de jeu dure 30 minutes).
 const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1.2,cheval:1.5});
 const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3,cheval:1.6});
+const childRation=p=>Number(p.age)<4?.35:Number(p.age)<8?.5:Number(p.age)<12?.65:Number(p.age)<16?.8:1;
+const childHelp=p=>Number(p.age)>=4&&Number(p.age)<16&&Number(p.health)>40&&Number(p.energy)>35&&Number(p.hunger)>35&&Number(p.thirst)>35&&!p.secondary_city_id;
+const CHILD_ACTIVITIES={berries:4,twigs:4,garden:8,animals:8,study:12,home:8,rest:4,auto:4};
+function childActivity(p,buildings={},animals=0){
+ if(!childHelp(p))return 'rest';
+ const age=Number(p.age),choice=p.child_activity||'auto';
+ const available=a=>Object.hasOwn(CHILD_ACTIVITIES,a)&&age>=CHILD_ACTIVITIES[a]&&(a!=='garden'||buildings.farm>0)&&(a!=='animals'||(buildings.pen>0&&animals>0))&&(a!=='home'||p.home_building_id)&&(a!=='study'||buildings.chief>0);
+ if(choice!=='auto')return available(choice)?choice:'rest';
+ if(age>=12&&p.apprentice_job==='savant'&&available('study'))return 'study';
+ if(age>=8&&p.apprentice_job==='éleveur'&&available('animals'))return 'animals';
+ if(age>=8&&available('garden'))return 'garden';
+ return age<8?'mixed':'berries';
+}
+function childOutput(activity,age){
+ if(activity==='mixed')return [['wood',.5],['food',.5]];
+ if(activity==='berries')return [['food',1]];
+ if(activity==='twigs')return [['wood',1]];
+ if(activity==='garden')return [['food',2]];
+ if(activity==='study')return [['knowledge',1]];
+ return [];
+}
+const apprenticeJobs=race=>allowedJobs(race).filter(j=>!['sans métier','colonisateur'].includes(j));
 function waterRate(peopleCount,animals,race){
- const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_WATER.citizen*racialFactor(race,'waterNeed');
+ const citizens=(Array.isArray(peopleCount)?peopleCount.reduce((n,p)=>n+childRation(p),0):Math.max(0,Number(peopleCount)||0))*HOURLY_WATER.citizen*racialFactor(race,'waterNeed');
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_WATER[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
 function foodRate(peopleCount,animals,race){
- const citizens=Math.max(0,Number(peopleCount)||0)*HOURLY_FOOD.citizen*racialFactor(race,'foodNeed');
+ const citizens=(Array.isArray(peopleCount)?peopleCount.reduce((n,p)=>n+childRation(p),0):Math.max(0,Number(peopleCount)||0))*HOURLY_FOOD.citizen*racialFactor(race,'foodNeed');
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
@@ -1706,6 +1874,8 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
                           enclosures,couples,discoveryCount,buildingLevelExtras={}}){
  const keys=['wood','stone','food','water','knowledge'];
  const daily=Object.fromEntries(keys.map(k=>[k,Number(bonuses.passive?.[k]||0)]));
+ const rainDaily=!aquaticRace(player.race)&&['Pluie','Orage'].includes(weather().kind)?12*(Math.min(3,Number(buildingCounts.rain_collector||0))+Number(buildingLevelExtras.rain_collector||0)):0;
+ daily.water+=rainDaily;
  const byJob={};
  const busy=new Set([
   ...workOrders.map(w=>String(w.person_id)),
@@ -1718,6 +1888,12 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const workers=[];
  const jobCounts={};
  for(const p of people){
+  if(childHelp(p)){
+   for(const [resource,amount] of childOutput(childActivity(p,buildingCounts,animals.length),Number(p.age))){
+    daily[resource]+=amount;
+    workers.push({id:p.id,name:p.name,job:'Aide du village · '+childActivity(p,buildingCounts,animals.length),resource,perDay:amount,perHour:amount*2});
+   }
+  }
   const job=p.job,baseJob=baseRacialJob(player.race,job);
   jobCounts[job]=(jobCounts[job]||0)+1;
   if(!citizenFitForWork(p)||p.training_until_day||busy.has(String(p.id)))continue;
@@ -1743,7 +1919,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
- const consumption=foodRate(people.length,animals,player.race),waterConsumption=waterRate(people.length,animals,player.race);
+ const consumption=foodRate(people,animals,player.race),waterConsumption=waterRate(people,animals,player.race);
  const row=keys.map(key=>{
   const productionHour=daily[key]*2;
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
@@ -1752,6 +1928,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   // Décomposition chiffrée avec les mêmes calculs que les totaux affichés.
   // Les travailleurs en mission, construction ou formation sont déjà exclus de "workers".
   const productionSources=[];
+  if(key==='water'&&rainDaily>0)productionSources.push({label:'Récupérateurs de pluie',amountHour:rainDaily*2});
   const passive=Number(bonuses.passive?.[key]||0)*2;
   if(passive>0)productionSources.push({
    type:'building',
@@ -1765,7 +1942,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(key==='food'||key==='water'){
    const rules=key==='food'?HOURLY_FOOD:HOURLY_WATER;
    for(const p of people){
-    consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)});
+    consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)*childRation(p)*racialFactor(player.race,key==='food'?'foodNeed':'waterNeed')});
    }
    for(const a of animals){
     const type=a.species||'animal';
@@ -1794,10 +1971,11 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const adults=people.filter(p=>Number(p.age)>=16);
  const hutCount=Number(buildingCounts.hut||0);
  const totalHousingSlots=hutCount*3+Math.max(0,Number(buildingLevelExtras.hut||0));
- const maximumPopulation=30; // Limit used by birth and newcomer mechanics.
+ const maximumPopulation=populationCap(buildingCounts.chief?1+Number(buildingLevelExtras.chief||0):1);
  const settledCount=people.filter(p=>Boolean(p.home_building_id)).length;
+ const occupiedSlots=people.filter(p=>p.home_building_id).reduce((n,p)=>n+(Number(p.age)<8?.5:1),0);
  const homeless=Math.max(0,people.length-settledCount);
- const availableHousingSlots=Math.max(0,totalHousingSlots-settledCount);
+ const availableHousingSlots=Math.max(0,totalHousingSlots-occupiedSlots);
  const populationHousingDisplayCap=Math.min(maximumPopulation,totalHousingSlots);
  const constructions=constructionSites.map(s=>({id:s.id,kind:s.kind,worker_name:s.worker_name,
   started_at:s.started_at,duration_ms:s.duration_ms}));
@@ -2201,7 +2379,7 @@ const BABY_NAMES={
 // Appel sous verrou transactionnel du joueur (sync ou changement manuel de logement).
 async function autoHouseCitizens(client,playerId){
  const huts=(await client.query(`SELECT b.id,b.level,3+GREATEST(0,b.level-1) AS capacity,
-   COUNT(p.id)::int AS occupied
+   COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied
    FROM origins_buildings b LEFT JOIN origins_people p
      ON p.home_building_id=b.id AND p.player_id=$1
    WHERE b.player_id=$1 AND b.kind='hut'
@@ -2264,14 +2442,15 @@ async function simulateFamilies(client,playerId,day,race){
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
    [playerId,'couple','💞 '+m.name+' et '+f.name+' forment une famille. Leurs ascendances connues ont été vérifiées.',day]);
  }
- const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COUNT(p.id)::int AS occupied FROM origins_buildings b
+ const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
- if(!huts.length||rows.length>=30)return couples;
- const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n<=Number(h.capacity));
+ const maxPopulation=await villagePopulationCap(client,playerId);
+ if(!huts.length||rows.length>=maxPopulation)return couples;
+ const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n*.5<=Number(h.capacity));
  let population=rows.length;
  for(const pair of couples){
-  if(population>=30)break;
+  if(population>=maxPopulation)break;
   const m=known.get(String(pair.mother_id)),f=known.get(String(pair.father_id));
   if(!m||!f||m.sex!=='F'||f.sex!=='M'||!unrelated(m,f,known))continue;
   if(m.age<18||m.age>45||f.age<18||f.age>65
@@ -2279,7 +2458,7 @@ async function simulateFamilies(client,playerId,day,race){
   if(pair.due_day!==null){
    if(day<Number(pair.due_day))continue;
    const babies=pair.expecting_twins?2:1,home=homeWithSpace(babies);
-   if(!home||population+babies>30)continue; // Pas de naissance sans places pour les enfants.
+   if(!home||population+babies>maxPopulation)continue; // Pas de naissance sans places pour les enfants.
    const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
    const price=babies===2?30:20;
    if(Number(resources.food)<price)continue; // La grossesse reste prévue jusqu'aux réserves suffisantes.
@@ -2298,7 +2477,7 @@ async function simulateFamilies(client,playerId,day,race){
    }
    if(babies===2)await client.query('UPDATE origins_people SET twin_group_id=$1 WHERE id=ANY($2::bigint[]) AND player_id=$3',
     [ids[0],ids,playerId]);
-   home.occupied=Number(home.occupied)+babies;population+=babies;
+   home.occupied=Number(home.occupied)+babies*.5;population+=babies;
    await client.query(`UPDATE origins_couples SET due_day=NULL,expecting_twins=FALSE,
      last_birth_day=$2,next_attempt_day=$2+6 WHERE id=$1`,[pair.id,day]);
    await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
@@ -2314,7 +2493,7 @@ async function simulateFamilies(client,playerId,day,race){
    await client.query('UPDATE origins_couples SET next_attempt_day=$2 WHERE id=$1',[pair.id,day+2]);continue;
   }
   const expecting=crypto.randomInt(100)<38;
-  const twins=expecting&&Boolean(homeWithSpace(2))&&population<=28&&crypto.randomInt(100)<8;
+  const twins=expecting&&Boolean(homeWithSpace(2))&&population<=maxPopulation-2&&crypto.randomInt(100)<8;
   await client.query('UPDATE origins_couples SET next_attempt_day=$2,due_day=$3,expecting_twins=$4 WHERE id=$1',
     [pair.id,day+3,expecting?day+4:null,Boolean(twins)]);
   if(expecting)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
@@ -2357,7 +2536,21 @@ async function grantProfessionXp(client,playerId,personId,job,points,name){
  if(current>previous)await client.query(
  'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
  [playerId,'level','⭐ '+name+' est maintenant '+job+' niveau '+current+' ! Ses bonus de métier progressent.',worldDay()]);
+ const pupils=(await client.query("SELECT id FROM origins_people WHERE player_id=$1 AND mentor_id=$2 AND apprentice_job=$3 AND age BETWEEN 12 AND 15 AND health>40 AND energy>35 AND hunger>35 AND thirst>35",[playerId,personId,job])).rows;
+ for(const pupil of pupils)if(Math.floor(points/4)>0)await client.query(`INSERT INTO origins_profession_xp(person_id,player_id,job,xp) VALUES($1,$2,$3,$4) ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp`,[pupil.id,playerId,job,Math.floor(points/4)]);
  return professionSkill(row.xp);
+}
+async function rewardBreeder(client,playerId,points){
+ const breeder=(await client.query(`SELECT p.id,p.name FROM origins_people p LEFT JOIN origins_profession_xp xp ON xp.person_id=p.id AND xp.job='éleveur'
+ WHERE p.player_id=$1 AND p.job='éleveur' AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL AND p.secondary_city_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
+ ORDER BY COALESCE(xp.xp,0),p.id LIMIT 1 FOR UPDATE OF p`,[playerId])).rows[0];
+ if(!breeder)return 0;
+ await grantProfessionXp(client,playerId,breeder.id,'éleveur',points,breeder.name);
+ return points;
 }
 const WORK_REQUIRED_JOB={wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur',water:'porteur d’eau',study:'savant'};
 function qualifiedHarvestJob(kind,job,race){
@@ -2372,7 +2565,7 @@ function randomHarvestYield(level,basic=false){
  return Math.round(crypto.randomInt(10,16)*factor);
 }
 function workDuration(kind,level,distance){
- const factor=1;
+ const factor=0.25;
  const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
  const workMs=Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor);
  return {outward_ms:simMs(eachLeg),work_ms:simMs(workMs),return_ms:simMs(eachLeg)};
@@ -2471,13 +2664,13 @@ async function completeWorkOrders(client,playerId,caps){
 
 const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
- hut:6,store:6,reservoir:5,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
+ hut:6,store:6,reservoir:5,rain_collector:4,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
 });
 const constructionDurationMs=kind=>simMs((BUILD_TIME_MINUTES[kind]||6)*60*1000);
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
 // Un chantier d'amélioration utilise les mêmes verrous et le même chronomètre
 // que les constructions neuves ; aucun niveau ni bonus avant sa finalisation.
-const upgradeDurationMs=(kind,level)=>Math.max(3*60e3,
+const upgradeDurationMs=(kind,level)=>Math.max(45e3,
  Math.round(constructionDurationMs(kind)*(0.7+0.45*level)));
 async function finishConstructions(client,playerId,siteId=null){
  const sites=(await client.query(`SELECT id,x,y,kind,started_at,duration_ms,building_id,upgrade_to_level,rotation
@@ -2540,9 +2733,14 @@ function caravanDuration(origin,destination){
 async function advanceCaravans(client,ownerId,caps){
  // Seul le village expéditeur met à jour son convoi ; la réception déduit
  // l'arrivée de son horodatage, évitant les interblocages entre villages.
- await client.query(`UPDATE origins_caravans SET status='awaiting'
+ const arrived=(await client.query(`UPDATE origins_caravans SET status='awaiting'
    WHERE sender_id=$1 AND status='travel' AND target_id IS NOT NULL
-     AND started_at+(outward_ms*interval '1 millisecond')<=now()`,[ownerId]);
+     AND started_at+(outward_ms*interval '1 millisecond')<=now()
+   RETURNING target_id,kind,offered_kind,offered_amount`,[ownerId])).rows;
+  if(arrived.length){
+   const senderName=(await client.query('SELECT name FROM origins_players WHERE id=$1',[ownerId])).rows[0]?.name||'Une tribu';
+   for(const shipment of arrived)await diplomaticLetter(client,shipment.target_id,shipment.kind==='gift'?'Don arrivé':'Convoi commercial arrivé',senderName+' : '+diplomaticCargo(shipment.offered_kind,shipment.offered_amount)+' sont arrivés. Ouvre la diplomatie pour accepter ou refuser le convoi.',senderName);
+  }
  // Si le village destinataire a été supprimé, rien n'est perdu :
  // le porteur revient avec son chargement initial.
  await client.query(`UPDATE origins_caravans
@@ -2587,7 +2785,7 @@ async function advanceTradeRoutes(client,ownerId){
   if(!route.target_id||!route.courier_id){await client.query('UPDATE origins_trade_routes SET enabled=false WHERE id=$1',[route.id]);continue}
   const target=(await client.query(`SELECT p.id,p.x,p.y FROM origins_players p
     JOIN origins_known_tribes k ON k.target_player_id=p.id AND k.player_id=$1
-    WHERE p.id=$2`,[ownerId,route.target_id])).rows[0];
+    WHERE p.id=$2 AND EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y)`,[ownerId,route.target_id])).rows[0];
   if(!target){await client.query('UPDATE origins_trade_routes SET enabled=false WHERE id=$1',[route.id]);continue}
   const active=Number((await client.query("SELECT COUNT(*)::int AS n FROM origins_caravans WHERE sender_id=$1 AND status<>'completed'",[ownerId])).rows[0].n);
   if(active>=3)continue;
@@ -2612,7 +2810,7 @@ async function advanceTradeRoutes(client,ownerId){
   }
   if(route.horse_id){
    const animal=(await client.query(`SELECT id FROM origins_animals WHERE id=$1 AND player_id=$2 AND species='cheval'
-     AND health>20`,[route.horse_id,ownerId])).rows[0];
+     AND training_progress>=100 AND health>=60 AND hunger>=50 AND thirst>=50 AND created_day<=$3`,[route.horse_id,ownerId,worldDay()-HORSE_ADULT_DAYS])).rows[0];
    if(!animal)continue;
    const hb=(await client.query(`SELECT 1 FROM origins_caravans WHERE horse_id=$1 AND status<>'completed'
       UNION ALL SELECT 1 FROM origins_expeditions WHERE horse_id=$1 AND completed_at IS NULL`,[animal.id])).rowCount;
@@ -2626,6 +2824,8 @@ async function advanceTradeRoutes(client,ownerId){
     requested_kind,requested_amount,outward_ms,return_ms,horse_id,cart_id)
     VALUES($1,$2,$3,'gift',$4,$5,NULL,0,$6,$6,$7,$8)`,
     [ownerId,target.id,courier.id,offered,amount,travel,horse?.id||null,cart?.id||null]);
+  const routeSender=(await client.query('SELECT name FROM origins_players WHERE id=$1',[ownerId])).rows[0]?.name||'Une tribu';
+  await diplomaticLetter(client,target.id,'Don automatique en route',routeSender+' t’envoie '+diplomaticCargo(offered,amount)+' par sa route commerciale. Tu pourras répondre à l’arrivée.',routeSender);
   await client.query(`UPDATE origins_trade_routes SET last_departure=now(),
     next_departure=now()+(interval_minutes*interval '1 minute') WHERE id=$1`,[route.id]);
   await client.query(`INSERT INTO origins_village_events(player_id,kind,message,created_day)
@@ -2725,6 +2925,48 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
    plan.x+', '+plan.y+').',worldDay()]);
  return {id:site.id,person_name:person.name,kind:plan.kind};
 }
+// Événements de village : tirage stable par joueur et jour, sous le verrou de syncVillage.
+async function randomVillageEvent(client,player,day,caps,people){
+ const id=player.id;
+ if(!people.some(p=>Number(p.health)>0))return;
+ const roll=crypto.createHash('sha256').update('village-event-v1:'+id+':'+day).digest();
+ // 20 % par jour de jeu ; jamais plus d'un événement toutes les 6 heures réelles.
+ if(roll[0]>=51)return;
+ const recent=(await client.query("SELECT 1 FROM origins_village_events WHERE player_id=$1 AND kind='random' AND (created_at>now()-interval '6 hours' OR created_day=$2) LIMIT 1",[id,day])).rows.length;
+ if(recent)return;
+ const stock=(await client.query('SELECT wood,stone,food,knowledge FROM origins_players WHERE id=$1',[id])).rows[0];
+ const events=[
+  {title:'🎁 Cache oubliée',story:'Des habitants ont retrouvé une cache de bois.',resource:'wood',amount:12},
+  {title:'🌾 Abondance',story:'Une belle journée de collecte a rempli les paniers.',resource:'food',amount:15},
+  {title:'📜 Vestiges anciens',story:'Des inscriptions anciennes ont révélé un nouveau savoir.',resource:'knowledge',amount:8},
+  {title:'🪨 Veine de pierre',story:'Une nouvelle réserve de pierre a été découverte.',resource:'stone',amount:12},
+  {title:'🧳 Voyageur de passage',story:'Un voyageur demande à rejoindre la tribu.',traveler:true},
+  {title:'⛈️ Intempéries',story:'Une partie des réserves de bois a été abîmée.',resource:'wood',amount:-6},
+  {title:'🐀 Nuisibles',story:'Des nuisibles ont grignoté quelques provisions.',resource:'food',amount:-5},
+  {title:'🪨 Éboulement',story:'Un petit éboulement a endommagé les réserves de pierre.',resource:'stone',amount:-5}
+ ];
+ // Protéger les petites tribus et leurs stocks de survie.
+ const living=people.filter(p=>Number(p.health)>0);
+ const eligible=events.filter(e=>e.amount>=0||e.traveler||living.length>=5);
+ let event=eligible[roll[1]%eligible.length],delta=0;
+ if(event.traveler){
+  const pending=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL',[id])).rows[0].n);
+  if(people.length>=await villagePopulationCap(client,id)||pending>=2)event=events[2];
+  else{
+   const newcomer=strangerForTrip({id:'village-'+id+'-'+day,x:player.x,y:player.y},player.race,people.map(p=>p.name));
+   await client.query('INSERT INTO origins_stranger_encounters(player_id,name,age,sex,job,biome) VALUES($1,$2,$3,$4,$5,$6)',[id,newcomer.name,newcomer.age,newcomer.sex,newcomer.job,newcomer.biome]);
+   event={...event,story:newcomer.name+' souhaite rejoindre la tribu. Accepte ou refuse sa demande dans les rencontres.'};
+  }
+ }
+ if(event.resource){
+  const key=event.resource,available=Number(stock[key]||0);
+  delta=event.amount>0?Math.min(event.amount,Math.max(0,Math.floor(Number(caps[key]||0))-available)):-Math.min(-event.amount,Math.floor(available*.1),Math.max(0,available-(key==='food'?Math.max(20,living.length*4):10)));
+  if(delta)await client.query('UPDATE origins_players SET '+key+'='+key+'+$2 WHERE id=$1',[id,delta]);
+ }
+ const names={wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir'};
+ const result=event.resource?(delta===0?' · Stock inchangé.':' · '+(delta>0?'+':'')+delta+' '+names[event.resource]+'.'):'';
+ await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'random',$2,$3)",[id,event.title+' — '+event.story+result,day]);
+}
 async function syncVillage(id){
   const client=await pool.connect();
   try{
@@ -2787,6 +3029,8 @@ async function syncVillage(id){
         AND cv.courier_id=p.id AND cv.status<>'completed')`,[id])).rows;
     const activeBreeder=breeders.length>0;
     const breederLevel=breeders.reduce((max,b)=>Math.max(max,professionLevel(b.experience)),1);
+    const helpers=(await client.query("SELECT age,health,energy,hunger,thirst,child_activity,apprentice_job,secondary_city_id,home_building_id FROM origins_people WHERE player_id=$1 AND age BETWEEN 8 AND 15",[id])).rows;
+    const animalHelpers=Math.min(2,helpers.filter(p=>childActivity(p,{pen:pens},animalCount)==='animals').length);
     const breederCareBonus=Math.min(5,Math.floor((breederLevel-1)/2));
     // Les animaux se nourrissent via la consommation horaire commune.
     // L'éleveur complète les soins et l'eau ; il ne prélève plus une deuxième ration.
@@ -2796,8 +3040,8 @@ async function syncVillage(id){
       if(!days)continue;
       const hydrationDays=Math.min(days,Math.max(0,worldDay()-Number(player.water_started_day)));
       const fed=Number(player.food)>0,hydrated=Number(player.water)>0,care=activeBreeder&&fed&&hydrated;
-      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus:2):-9)*days));
-      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus:3):-12)*hydrationDays));
+      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus+animalHelpers:2):-9)*days));
+      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus+animalHelpers:3):-12)*hydrationDays));
       const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
@@ -2833,6 +3077,7 @@ async function syncVillage(id){
       await client.query(`INSERT INTO origins_animal_registry(animal_id,player_id,species,sex,born_day,mother_id,father_id)
         VALUES($1,$2,$3,$4,$5,$6,$7)`,
         [baby.id,id,species,sex,today,preg.mother_id,preg.father_id]);
+       await rewardBreeder(client,id,20);
       await client.query(`UPDATE origins_animal_registry
         SET births_count=births_count+1,last_birth_day=$2,
             lactation_until_day=CASE WHEN species='vache' THEN $2+18 ELSE lactation_until_day END,
@@ -2899,10 +3144,10 @@ async function syncVillage(id){
       const until=Number(cow.lactation_until_day)||0;
       const days=Math.max(0,Math.min(14,Math.min(today,until)-Math.max(last,today-14)));
       const healthy=Number(cow.hunger)>=40&&Number(cow.thirst)>=50&&Number(cow.health)>=50;
-      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonusForBuildings({},techs).milkYieldBonus||0))*racialFactor(player.race,'milk')):0;
+      const potential=activeBreeder&&healthy?Math.round(days*(2+Number(bonusForBuildings({},techs).milkYieldBonus||0))*racialFactor(player.race,'milk')*(1+breederLevel*.02)):0;
       const gained=Math.min(potential,Math.max(0,milkCap-stockMilk));
       stockMilk+=gained;
-      if(gained)await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]);
+      if(gained){await client.query('UPDATE origins_players SET milk=milk+$2 WHERE id=$1',[id,gained]); await rewardBreeder(client,id,10);}
       if(today>last){
         await client.query(`UPDATE origins_animal_registry
           SET last_milk_day=$2,milk_total=milk_total+$3 WHERE animal_id=$1 AND player_id=$4`,
@@ -2910,10 +3155,19 @@ async function syncVillage(id){
       }
     }
     // Une année de vie = 30 jours de jeu. Tous les changements d'âge sont transactionnels.
-    await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
+    // Children age every ten game days; adults retain thirty-day years.
+    await client.query(`UPDATE origins_people SET age=age+LEAST(16-age,FLOOR(GREATEST(0,$2-aged_at_day)/10)::int), aged_at_day=aged_at_day+10*LEAST(16-age,FLOOR(GREATEST(0,$2-aged_at_day)/10)::int) WHERE player_id=$1 AND age<16 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
+    await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/30)::int), aged_at_day=aged_at_day+30*FLOOR(GREATEST(0,$2-aged_at_day)/30)::int WHERE player_id=$1 AND age>=16 AND aged_at_day IS NOT NULL`,[id,worldDay()]);
+    await client.query(`UPDATE origins_people p SET job=CASE WHEN p.job='sans métier' AND EXISTS(SELECT 1 FROM origins_profession_xp x WHERE x.person_id=p.id AND x.job=p.apprentice_job AND x.xp>=50) THEN p.apprentice_job ELSE p.job END,mentor_id=NULL,apprentice_job=NULL WHERE p.player_id=$1 AND p.age>=16 AND p.apprentice_job IS NOT NULL`,[id]);
+    await client.query(`UPDATE origins_people p SET mentor_id=NULL,apprentice_job=NULL WHERE p.player_id=$1 AND p.age BETWEEN 12 AND 15 AND p.mentor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM origins_people m WHERE m.id=p.mentor_id AND m.player_id=p.player_id AND m.age>=16 AND m.job=p.apprentice_job AND m.health>0)`,[id]);
+    const youth=(await client.query("SELECT id,mother_id,father_id FROM origins_people WHERE player_id=$1 AND age BETWEEN 12 AND 15 AND mentor_id IS NULL ORDER BY id",[id])).rows;
+    for(const child of youth){
+     const mentor=(await client.query(`SELECT id,job FROM origins_people WHERE player_id=$1 AND age>=16 AND health>20 AND training_until_day IS NULL AND secondary_city_id IS NULL AND job=ANY($4::text[]) ORDER BY CASE WHEN id=$2 OR id=$3 THEN 0 ELSE 1 END,id LIMIT 1`,[id,child.mother_id,child.father_id,apprenticeJobs(player.race)])).rows[0];
+     if(mentor)await client.query('UPDATE origins_people SET mentor_id=$2,apprentice_job=$3 WHERE id=$1',[child.id,mentor.id,mentor.job]);
+    }
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
-    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,child_activity,apprentice_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,syncDay-player.last_day));
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n, SUM(GREATEST(0,level-1))::int AS upgrades FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
@@ -2949,6 +3203,9 @@ async function syncVillage(id){
           ?Math.max(0,Math.min(elapsed,worldDay()-Math.max(Number(player.last_day),Number(person.training_until_day)))):elapsed;
         const working=workingPeople.has(String(person.id));
         const active=citizenFitForWork(person)&&!working;
+        if(childHelp(person)&&elapsed>0){
+         for(const [resource,amount] of childOutput(childActivity(person,buildingCounts,animalCount),Number(person.age)))gain[resource]+=Math.floor(syncDay*amount)-Math.floor((syncDay-elapsed)*amount);
+        }
         const culture=CULTURES[player.race]||CULTURES.human;
         const baseJob=baseRacialJob(player.race,effectiveJob);
         let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
@@ -2979,6 +3236,10 @@ async function syncVillage(id){
       gain.wood+=bonuses.passive.wood*elapsed;
       gain.food+=bonuses.passive.food*elapsed;
       gain.knowledge+=bonuses.passive.knowledge*elapsed;
+      if(!aquaticRace(player.race)&&buildingCounts.rain_collector){
+       const collectors=buildingLevels.filter(b=>b.kind==='rain_collector').slice(0,3);
+       for(let day=syncDay-elapsed;day<syncDay;day++)if(['Pluie','Orage'].includes(weather(day).kind))for(const b of collectors)gain.water+=12*Math.max(1,Math.min(5,Number(b.level)||1));
+      }
       const racialRare=RACIAL_MATERIALS[player.race];
       if(racialRare){
         const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
@@ -2997,9 +3258,10 @@ async function syncVillage(id){
         [id,Math.round(gain.wood),Math.round(gain.stone),Math.round(gain.food),Math.round(gain.knowledge),
           Math.floor(caps.wood),Math.floor(caps.stone),Math.floor(caps.food),Math.floor(caps.knowledge),syncDay,Math.floor(caps.water),Math.round(gain.water)]);
     }
+    if(elapsed>0)await randomVillageEvent(client,player,syncDay,bonuses.storageCaps,people);
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
-    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
+    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race);
     const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000*SIMULATION_SPEED));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
@@ -3014,7 +3276,7 @@ async function syncVillage(id){
       await client.query('UPDATE origins_animals SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
-    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id).length,animalsForUpkeep,player.race);
+    const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race);
     const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000*SIMULATION_SPEED));
     const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
     const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
@@ -3059,7 +3321,7 @@ async function syncVillage(id){
       for(const person of people){
         const care=advanceCitizenNeeds({
           person,elapsed,hydrationElapsed,foodCoverage,waterCoverage,
-          dailyEnergy:bonuses.dailyEnergy,dailyHealth:bonuses.dailyHealth*racialFactor(player.race,'health'),
+          dailyEnergy:bonuses.dailyEnergy+Math.min(2,people.filter(p=>person.home_building_id&&String(p.home_building_id)===String(person.home_building_id)&&childActivity(p,buildingCounts,animalCount)==='home').length),dailyHealth:bonuses.dailyHealth*racialFactor(player.race,'health'),
           familyAtHome:Boolean(person.home_building_id&&[...(relatives.get(String(person.id))||[])].some(
             relative=>living.get(relative)===String(person.home_building_id))),
           adverseWeather,day:syncDay
@@ -3086,7 +3348,7 @@ async function syncVillage(id){
     const forecastResources=(await client.query(
       'SELECT wood,stone,food,water,knowledge,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
     const forecastPeople=(await client.query(`SELECT id,age,job,health,energy,hunger,thirst,
-      training_until_day,home_building_id FROM origins_people WHERE player_id=$1 ORDER BY id`,[id])).rows;
+      training_until_day,home_building_id,child_activity,apprentice_job,secondary_city_id FROM origins_people WHERE player_id=$1 ORDER BY id`,[id])).rows;
     for(const resident of forecastPeople){
       resident.skill=professionSkill(experience.get(String(resident.id)+'|'+resident.job)||0);
     }
@@ -3113,7 +3375,7 @@ async function syncVillage(id){
       EXISTS(SELECT 1 FROM origins_caravans c WHERE c.cart_id=t.id AND c.status<>'completed') AS occupied
       FROM origins_carts t WHERE t.player_id=$1 ORDER BY t.id`,[id])).rows;
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,mentor_id,apprentice_job,child_activity,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // V114: retire les anciennes missions ciblées, sans supprimer les contacts acquis.
     await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL',[id]);
@@ -3211,16 +3473,22 @@ async function syncVillage(id){
       INSERT INTO origins_known_tribes(player_id,target_player_id)
       SELECT $1,p.id FROM origins_players p JOIN origins_discoveries d
         ON d.player_id=$1 AND d.x=p.x AND d.y=p.y WHERE p.id<>$1
-      ON CONFLICT(player_id,target_player_id) DO NOTHING RETURNING target_player_id
+      ON CONFLICT DO NOTHING RETURNING target_player_id
     ) SELECT p.id,p.name,p.race FROM added JOIN origins_players p ON p.id=added.target_player_id`,[id])).rows;
-    for(const contact of newContacts)await client.query(
-      'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
-      [id,'scout','🤝 Premier contact : '+contact.name+' a été découvert sur le territoire exploré. Les échanges sont désormais possibles.',worldDay()]);
-    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at,
+    for(const contact of newContacts){
+      const reciprocal=await client.query('INSERT INTO origins_known_tribes(player_id,target_player_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING player_id',[contact.id,id]);
+      await diplomaticLetter(client,id,'Premier contact',contact.name+' a été découvert. Les échanges diplomatiques sont possibles.',contact.name);
+      if(reciprocal.rowCount)await diplomaticLetter(client,contact.id,'Premier contact',player.name+' a découvert ta tribu. Vous pouvez désormais communiquer sans révéler son emplacement.',player.name);
+    }
+    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,
+      CASE WHEN loc.visible THEN p.x ELSE NULL END AS x,
+      CASE WHEN loc.visible THEN p.y ELSE NULL END AS y,
+      loc.visible AS location_known,k.discovered_at,
       COALESCE(d.reputation,0) AS reputation,COALESCE(d.treaty,'none') AS treaty,d.proposed_by,
       CASE WHEN $1=d.a THEN d.last_greeting_a ELSE d.last_greeting_b END AS last_greeting_day,
       EXISTS(SELECT 1 FROM origins_known_tribes other WHERE other.player_id=p.id AND other.target_player_id=$1) AS mutual
       FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
+      CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y) OR EXISTS(SELECT 1 FROM origins_location_shares sh WHERE sh.owner_id=p.id AND sh.viewer_id=$1 AND sh.x=p.x AND sh.y=p.y) AS visible) loc
       LEFT JOIN origins_diplomacy d ON d.a=LEAST($1::bigint,p.id) AND d.b=GREATEST($1::bigint,p.id)
       WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
     const diplomacyClue=Boolean((await client.query(`SELECT 1 FROM origins_players p WHERE p.id<>$1
@@ -3231,7 +3499,7 @@ async function syncVillage(id){
       FROM origins_expeditions e LEFT JOIN origins_people p ON p.id=e.person_id AND p.player_id=e.player_id
       WHERE e.player_id=$1 AND e.completed_at IS NULL ORDER BY e.id`,[id])).rows;
     const expedition=expeditions[0]||null; // compatibilité avec les anciennes interfaces
-    const animals=(await client.query(`SELECT a.id,a.species,a.sex,a.created_day,a.source,a.hunger,a.thirst,a.health,a.pen_building_id,
+    const animals=(await client.query(`SELECT a.id,a.species,a.sex,a.created_day,a.source,a.hunger,a.thirst,a.health,a.pen_building_id,a.training_progress,a.last_training_day,
       reg.name,reg.mother_id,reg.father_id,reg.births_count,reg.last_birth_day,
       reg.lactation_until_day,reg.last_milk_day,reg.milk_total,
       preg.conceived_day,preg.due_day
@@ -3272,13 +3540,14 @@ async function syncVillage(id){
     const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
     const professionSkills=allSkills.map(q=>({person_id:q.person_id,job:q.job,...professionSkill(q.xp)}));
     for(const person of currentPeople){
-      person.profession=person.training_job||person.job;
+      person.childActivity=childActivity(person,buildingCounts,animalCount);
+      person.profession=person.training_job||person.apprentice_job||person.job;
       person.skill=skillMap.get(String(person.id)+'|'+person.profession)||professionSkill(0);
     }
     await client.query('COMMIT');
     const strangers=(await client.query('SELECT id,name,age,sex,job,biome FROM origins_stranger_encounters WHERE player_id=$1 AND resolved_at IS NULL ORDER BY id LIMIT 8',[id])).rows;
-    const eventLog=(await client.query('SELECT id,kind,message,created_day,details FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
-    const mailLog=(await client.query(`SELECT id,kind,message,created_day,details FROM origins_village_events
+    const eventLog=(await client.query('SELECT id,kind,message,created_day,created_at,details FROM origins_village_events WHERE player_id=$1 ORDER BY id DESC LIMIT 25',[id])).rows;
+    const mailLog=(await client.query(`SELECT id,kind,message,created_day,created_at,details FROM origins_village_events
       WHERE player_id=$1 AND kind IN ('expedition','diplomacy','scout','military') ORDER BY id DESC LIMIT 100`,[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
@@ -3346,6 +3615,25 @@ async function syncVillage(id){
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
+async function diplomaticLetter(client,recipient,title,message,guide){
+ await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day,details) VALUES($1,$2,$3,$4,$5::jsonb)',[recipient,'diplomacy',message,worldDay(),JSON.stringify({title,guide})]);
+}
+function diplomaticCargo(kind,amount){return amount+' '+({wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir'}[kind]||kind);}
+app.post('/api/diplomacy/share-location',auth,throttle('share-location',10,60000),async(req,res)=>{
+ const me=Number(req.player.id),target=Number(req.body?.targetId);
+ if(!Number.isSafeInteger(target)||target<1||target===me)return res.status(400).json({error:'Destinataire invalide'});
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+ const own=(await client.query('SELECT name,x,y FROM origins_players WHERE id=$1',[me])).rows[0];
+ const known=(await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',[me,target])).rowCount;
+ if(!known||!own)throw Object.assign(Error('Tribu inconnue'),{status:404});
+ const shared=await client.query(`INSERT INTO origins_location_shares(owner_id,viewer_id,x,y) VALUES($1,$2,$3,$4)
+ ON CONFLICT(owner_id,viewer_id) DO UPDATE SET x=EXCLUDED.x,y=EXCLUDED.y WHERE (origins_location_shares.x,origins_location_shares.y) IS DISTINCT FROM (EXCLUDED.x,EXCLUDED.y) RETURNING owner_id`,[me,target,own.x,own.y]);
+ await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[target,own.x,own.y]);
+ if(shared.rowCount)await diplomaticLetter(client,target,'Position partagée',own.name+' partage sa position : X '+own.x+' · Y '+own.y+'.',own.name);
+ await client.query('COMMIT');res.json({ok:true,message:'Position partagée.'});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Partage impossible'});}finally{client.release();}
+});
 app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),async(req,res)=>{
  const me=Number(req.player.id),target=Number(req.body?.targetId),action=req.body?.action;
  if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
@@ -3374,7 +3662,12 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
    await client.query("UPDATE origins_diplomacy SET treaty='none',proposed_by=NULL,reputation=GREATEST(-100,reputation-20) WHERE a=$1 AND b=$2",[a,b]);message='Alliance rompue avec '+known.name+'.';
   }
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[me,'diplomacy',message,day]);
-  if(known.mutual&&!['observe','leave'].includes(action)){const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[target,'diplomacy','Diplomatie avec '+actor.name+' : '+({greet:'signe de paix',propose:'proposition d’alliance',accept:'alliance acceptée',decline:'alliance refusée',break:'alliance rompue'})[action],day]);}
+  if(!['observe','leave'].includes(action)){
+   const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];
+   const letters={greet:['Signe de paix','t’adresse un signe de paix.'],propose:['Proposition d’alliance','te propose une alliance. Ouvre la diplomatie pour répondre.'],accept:['Alliance conclue','a accepté ton alliance.'],decline:['Alliance refusée','a refusé ta proposition d’alliance.'],break:['Alliance rompue','a rompu votre alliance.']};
+   const [title,body]=letters[action];
+   await diplomaticLetter(client,target,title,actor.name+' '+body,actor.name);
+  }
   await client.query('COMMIT');res.json({ok:true,message});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Action diplomatique impossible'});}finally{client.release()}
 });
@@ -3468,6 +3761,36 @@ app.post('/api/initiatives/settings',auth,throttle('initiatives-settings',20,60*
   return res.status(500).json({error:'Impossible d’enregistrer ce réglage'});
  }
 });
+app.post('/api/child/activity',auth,throttle('child-activity',30,60000),async(req,res)=>{
+ const id=Number(req.body?.id),activity=req.body?.activity;
+ if(!Number.isSafeInteger(id)||id<1||!Object.hasOwn(CHILD_ACTIVITIES,activity))return res.status(400).json({error:'Activité invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+ await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+ const child=(await client.query('SELECT id,age,home_building_id FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
+ if(!child||Number(child.age)>=16||Number(child.age)<CHILD_ACTIVITIES[activity])throw Object.assign(Error('Activité indisponible à cet âge'),{status:409});
+ const required={garden:'farm',animals:'pen',study:'chief'}[activity];
+ if(required&&!(await client.query('SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind=$2 LIMIT 1',[req.player.id,required])).rowCount)throw Object.assign(Error('Bâtiment nécessaire absent'),{status:409});
+ if(activity==='animals'&&!(await client.query('SELECT 1 FROM origins_animals WHERE player_id=$1 LIMIT 1',[req.player.id])).rowCount)throw Object.assign(Error('Aucun animal à soigner'),{status:409});
+ if(activity==='home'&&!child.home_building_id)throw Object.assign(Error('Logement nécessaire'),{status:409});
+ await client.query('UPDATE origins_people SET child_activity=$2 WHERE id=$1',[id,activity]);
+ await client.query('COMMIT');res.json({ok:true,activity});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Activité impossible'})}finally{client.release()}
+});
+app.post('/api/apprentice',auth,throttle('apprentice',30,60000),async(req,res)=>{
+ const id=Number(req.body?.id),mentorId=Number(req.body?.mentorId);
+ if(!Number.isSafeInteger(id)||!Number.isSafeInteger(mentorId)||id<1||mentorId<1)return res.status(400).json({error:'Apprentissage invalide'});
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+ await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+ const child=(await client.query('SELECT id FROM origins_people WHERE id=$1 AND player_id=$2 AND age BETWEEN 12 AND 15 FOR UPDATE',[id,req.player.id])).rows[0];
+ const mentor=(await client.query("SELECT id,job FROM origins_people WHERE id=$1 AND player_id=$2 AND age>=16 AND health>20 AND training_until_day IS NULL AND secondary_city_id IS NULL",[mentorId,req.player.id])).rows[0];
+ if(!child||!mentor||!apprenticeJobs(req.player.race).includes(mentor.job))throw Object.assign(Error('Enfant ou mentor indisponible'),{status:409});
+ await client.query('UPDATE origins_people SET mentor_id=$2,apprentice_job=$3 WHERE id=$1',[id,mentor.id,mentor.job]);
+ await client.query('COMMIT');res.json({ok:true});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Apprentissage impossible'})}finally{client.release()}
+});
 app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
  const id=Number(req.body?.id);
  const auto=req.body?.home==='auto';
@@ -3479,16 +3802,16 @@ app.post('/api/housing',auth,throttle('housing',60,60*1000),async(req,res)=>{
   await client.query('BEGIN');
   const player=await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
   if(!player.rowCount)throw Object.assign(Error('Tribu introuvable'),{status:404});
-  const citizen=await client.query('SELECT id FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id]);
+  const citizen=await client.query('SELECT id,age FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id]);
   if(!citizen.rowCount)throw Object.assign(Error('Habitant introuvable'),{status:404});
   if(home!==null){
    const hut=(await client.query("SELECT id,level FROM origins_buildings WHERE id=$1 AND player_id=$2 AND kind='hut'",
      [home,req.player.id])).rows[0];
    if(!hut)throw Object.assign(Error('Cette hutte ne t’appartient pas'),{status:404});
-   const occupied=Number((await client.query(`SELECT COUNT(*)::int AS n FROM origins_people
+   const occupied=Number((await client.query(`SELECT COALESCE(SUM(CASE WHEN age<8 THEN .5 ELSE 1 END),0) AS n FROM origins_people
      WHERE player_id=$1 AND home_building_id=$2 AND id<>$3`,[req.player.id,home,id])).rows[0].n);
    const capacity=Number(hut.level)+2;
-   if(occupied>=capacity)throw Object.assign(Error('Hutte complète ('+capacity+' habitants maximum)'),{status:409});
+   if(occupied+(Number(citizen.rows[0].age)<8?.5:1)>capacity)throw Object.assign(Error('Hutte complète ('+capacity+' habitants maximum)'),{status:409});
   }
   await client.query(`UPDATE origins_people SET home_building_id=$3,housing_auto_opt_out=$4
     WHERE id=$1 AND player_id=$2`,[id,req.player.id,home,!auto&&home===null]);
@@ -3510,9 +3833,10 @@ async function reserveHorse(client,playerId,horseId){
  const n=Number(horseId);
  if(!Number.isSafeInteger(n)||n<=0)throw Object.assign(Error('Cheval invalide'),{status:400});
  const animal=(await client.query(
-  "SELECT id,species,created_day,hunger,thirst,health,pen_building_id FROM origins_animals WHERE player_id=$1 AND id=$2 FOR UPDATE",
+  "SELECT id,species,created_day,hunger,thirst,health,pen_building_id,training_progress FROM origins_animals WHERE player_id=$1 AND id=$2 FOR UPDATE",
   [playerId,n])).rows[0];
  if(!animal||animal.species!=='cheval')throw Object.assign(Error('Ce cheval n’appartient pas à ta tribu'),{status:404});
+ if(Number(animal.training_progress)<100)throw Object.assign(Error('Ce cheval doit terminer son dressage avant de servir de monture'),{status:409});
  if(worldDay()-Number(animal.created_day)<HORSE_ADULT_DAYS)
   throw Object.assign(Error('Ce cheval est trop jeune pour le transport (maturité : '+HORSE_ADULT_DAYS+' jours de jeu)'),{status:409});
  if(Number(animal.health)<60||Number(animal.hunger)<50||Number(animal.thirst)<50)
@@ -3565,6 +3889,7 @@ app.post('/api/encounter/decide',auth,throttle('encounter',20,60*1000),async(req
         [req.player.id,event.species,event.sex,tamingBreeder?worldDay()-HORSE_ADULT_DAYS:worldDay(),tamingBreeder?'apprivoisement':'expédition',enclosureId]);
       if(tamingBreeder)
        await grantProfessionXp(client,req.player.id,tamingBreeder.id,'éleveur',45,tamingBreeder.name);
+       else await rewardBreeder(client,req.player.id,25);
     }else{
       await client.query(`UPDATE origins_players SET food=food+LEAST(
  GREATEST(0,$3-food),$2)
@@ -3588,10 +3913,11 @@ app.post('/api/stranger/decide',auth,throttle('stranger',20,60*1000),async(req,r
   if(!encounter)throw Object.assign(Error('Rencontre déjà résolue ou introuvable'),{status:409});
   if(decision==='accueillir'){
    const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[req.player.id])).rows[0].n);
-   if(count>=30)throw Object.assign(Error('Maximum de 30 habitants pour cette version'),{status:409});
-   const hut=(await client.query(`SELECT b.id,COUNT(p.id)::int AS occupied FROM origins_buildings b
+   const maxPopulation=await villagePopulationCap(client,req.player.id);
+   if(count>=maxPopulation)throw Object.assign(Error('Maximum de '+maxPopulation+' habitants : améliore le centre de civilisation'),{status:409});
+   const hut=(await client.query(`SELECT b.id,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
      LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
-     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COUNT(p.id)<3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
+     WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id HAVING COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0)+1<=3+GREATEST(0,MAX(b.level)-1) ORDER BY b.id LIMIT 1`,[req.player.id])).rows[0];
    await client.query(`INSERT INTO origins_people
      (player_id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,rename_allowed,home_building_id)
      VALUES($1,$2,$3,$4,$5,NULL,NULL,$6,$6,FALSE,$7)`,
@@ -3660,6 +3986,32 @@ app.post('/api/animals/assign-pen',auth,throttle('animal-pen',40,60*1000),async(
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de changer l’enclos'})}
  finally{client.release()}
 });
+// Horse training: one completed session per horse per game day.
+app.post('/api/animals/train-horse',auth,throttle('horse-training',25,60*1000),async(req,res)=>{
+ const id=Number(req.body?.id);
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Cheval invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const owner=(await client.query('SELECT food,water FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
+  const horse=(await client.query("SELECT * FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval' FOR UPDATE",[req.player.id,id])).rows[0];
+  const fail=message=>{throw Object.assign(Error(message),{status:409})};
+  if(!horse)fail('Cheval introuvable');
+  if(Number(horse.training_progress)>=100)fail('Ce cheval est déjà dressé');
+  if(worldDay()-Number(horse.created_day)<HORSE_ADULT_DAYS)fail('Ce cheval doit être adulte');
+  if(horse.last_training_day!==null&&Number(horse.last_training_day)>=worldDay())fail('Ce cheval a déjà été entraîné aujourd’hui');
+  if(!horse.pen_building_id||Number(horse.health)<60||Number(horse.hunger)<50||Number(horse.thirst)<50)fail('Le cheval doit être en enclos, nourri, abreuvé et en bonne santé');
+  if(Number(owner.food)<3||Number(owner.water)<2)fail('Il faut 3 nourritures et 2 eaux');
+  if((await client.query("SELECT 1 FROM origins_expeditions WHERE horse_id=$1 AND completed_at IS NULL UNION ALL SELECT 1 FROM origins_caravans WHERE horse_id=$1 AND status<>'completed'",[id])).rowCount)fail('Ce cheval est en mission');
+  if(!await rewardBreeder(client,req.player.id,20))fail('Un éleveur disponible est nécessaire');
+  const progress=Math.min(100,Number(horse.training_progress)+10);
+  await client.query('UPDATE origins_players SET food=food-3,water=water-2 WHERE id=$1',[req.player.id]);
+  await client.query('UPDATE origins_animals SET training_progress=$1,last_training_day=$2 WHERE id=$3',[progress,worldDay(),id]);
+  if(progress===100)await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'animal_training',$2,$3)",[req.player.id,'🐎 Un cheval a terminé son dressage et peut servir de monture !',worldDay()]);
+  await client.query('COMMIT');res.json({ok:true,progress,xp:20});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Dressage impossible'})}finally{client.release()}
+});
 // V33: soins manuels : commande cote serveur, depense reelle et atomique.
 app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,res)=>{
   const id=Number(req.body?.id);
@@ -3675,7 +4027,8 @@ app.post('/api/animals/care',auth,throttle('animal-care',25,60*1000),async(req,r
     if(Number(owner.water)<2)throw Object.assign(Error('Il faut 2 eaux pour soigner cet animal'),{status:409});
     await client.query('UPDATE origins_players SET food=food-3,water=water-2 WHERE id=$1',[req.player.id]);
     await client.query('UPDATE origins_animals SET hunger=LEAST(100,hunger+25),thirst=LEAST(100,thirst+25),health=LEAST(100,health+12) WHERE id=$1',[id]);
-    await client.query('COMMIT');res.json({ok:true,cost:{food:3,water:2}});
+    const xp=(Number(a.hunger)<100||Number(a.thirst)<100||Number(a.health)<100)?await rewardBreeder(client,req.player.id,5):0;
+    await client.query('COMMIT');res.json({ok:true,xp,cost:{food:3,water:2}});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Soin impossible'});}finally{client.release()}
 });
 // V58.16 : abattage honnête, quantité réellement conservée dans les réserves.
@@ -3705,7 +4058,8 @@ app.post('/api/animals/slaughter',auth,throttle('slaughter',30,60*1000),async(re
     await client.query('DELETE FROM origins_animal_pregnancies WHERE mother_id=$1 AND player_id=$2',[id,req.player.id]);
     await client.query('DELETE FROM origins_animals WHERE id=$1 AND player_id=$2',[id,req.player.id]);
     await client.query('UPDATE origins_players SET food=food+$2 WHERE id=$1',[req.player.id,gained]);
-    await client.query('COMMIT');
+    await rewardBreeder(client,req.player.id,15);
+   await client.query('COMMIT');
     res.json({animal,food:gained,potentialFood:potential,limitedByStorage:gained<potential});
   }catch(e){
     await client.query('ROLLBACK');
@@ -3837,7 +4191,7 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
-app.get('/api/config',(req,res)=>res.json({version:133,release:'133.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],quarry:[2.80,2.60],smelter:[2.2,2.2]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,chiefTradeCosts:CHIEF_TRADE_COSTS,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','expedition-reports','village-mail','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
+app.get('/api/config',(req,res)=>res.json({version:133,release:'133.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],rain_collector:[1.6,1.6],quarry:[2.80,2.60],smelter:[2.2,2.2]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,chiefTradeCosts:CHIEF_TRADE_COSTS,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','expedition-reports','village-mail','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 
 // Fabriquer un chariot dans un atelier après avoir découvert la charpenterie.
 app.post('/api/carts/build',auth,throttle('cart-build',15,60*1000),async(req,res)=>{
@@ -3889,7 +4243,7 @@ app.post('/api/trade-routes',auth,throttle('route-create',12,60000),async(req,re
    throw Object.assign(Error('Transporteur introuvable'),{status:404});
   if(cartId&&!(await client.query('SELECT 1 FROM origins_carts WHERE player_id=$1 AND id=$2',[req.player.id,cartId])).rowCount)
    throw Object.assign(Error('Chariot introuvable'),{status:404});
-  if(horseId&&!(await client.query("SELECT 1 FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval'",[req.player.id,horseId])).rowCount)
+  if(horseId&&!(await client.query("SELECT 1 FROM origins_animals WHERE player_id=$1 AND id=$2 AND species='cheval' AND training_progress>=100",[req.player.id,horseId])).rowCount)
    throw Object.assign(Error('Cheval introuvable'),{status:404});
   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_trade_routes WHERE player_id=$1',[req.player.id])).rows[0].n);
   if(count>=8)throw Object.assign(Error('Maximum de huit routes commerciales'),{status:409});
@@ -3939,7 +4293,7 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
   await client.query('BEGIN');
   const owner=(await client.query('SELECT id,x,y,wood,stone,food,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',
     [req.player.id])).rows[0];
-  const known=(await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',
+  const known=(await client.query('SELECT 1 FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id WHERE k.player_id=$1 AND k.target_player_id=$2 AND EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y)',
     [owner.id,targetId])).rowCount;
   if(!known)throw Object.assign(Error('Découvre cette tribu avec un éclaireur avant de commercer'),{status:403});
   const target=(await client.query('SELECT id,name,x,y FROM origins_players WHERE id=$1',[targetId])).rows[0];
@@ -3986,6 +4340,8 @@ app.post('/api/caravans/send',auth,throttle('caravan-send',12,60*1000),async(req
     'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11) RETURNING id,kind,status,started_at,outward_ms,return_ms,horse_id,cart_id',
     [owner.id,target.id,courier.id,kind,offered,offerAmount,
       kind==='trade'?requested:null,kind==='trade'?requestAmount:0,travel,horse?.id||null,cart?.id||null])).rows[0];
+  const senderName=(await client.query('SELECT name FROM origins_players WHERE id=$1',[owner.id])).rows[0].name;
+  await diplomaticLetter(client,target.id,kind==='gift'?'Don de ressources en route':'Proposition commerciale en route',senderName+' t’envoie '+diplomaticCargo(offered,offerAmount)+(kind==='trade'?' en échange de '+diplomaticCargo(requested,requestAmount):' en cadeau')+'. Le convoi est en chemin ; tu pourras répondre à son arrivée.',senderName);
   await client.query('COMMIT');
   res.status(202).json({ok:true,shipment,
     message:(cart?'🛞 Chariot attelé : jusqu’à 150 unités et trajet accéléré de 25 %. ':(horse?'🐎 Convoi à cheval : trajet accéléré de 35 %. ':''))+(kind==='gift'?'Don envoyé : le destinataire pourra l’accepter à l’arrivée.':
@@ -4031,6 +4387,11 @@ app.post('/api/caravans/decide',auth,throttle('caravan-decide',40,60000),async(r
   await client.query('UPDATE origins_caravans SET status=$2,return_started_at=now() WHERE id=$1',[shipment.id,returning]);
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
     [target.id,'caravan',decision==='accept'?'📦 Marchandises acceptées.':'↩️ Convoi refusé.',worldDay()]);
+  if(shipment.sender_id){
+   const recipientName=(await client.query('SELECT name FROM origins_players WHERE id=$1',[target.id])).rows[0].name;
+   const gift=shipment.kind==='gift';
+   await diplomaticLetter(client,shipment.sender_id,(gift?'Don':'Échange')+(decision==='accept'?' accepté':' refusé'),recipientName+(decision==='accept'?' a accepté ':' a refusé ')+(gift?'ton don de ':'ton échange de ')+diplomaticCargo(shipment.offered_kind,shipment.offered_amount)+(decision==='decline'?'. Les marchandises reviennent.':'. Votre réputation mutuelle augmente dans la limite de 100.'),recipientName);
+  }
   await client.query('COMMIT');
   res.json({ok:true,decision,shipmentId:id});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de traiter le convoi'});}
@@ -4062,14 +4423,15 @@ app.get('/api/cities',auth,async(req,res)=>{
  if(!req.account)return res.json({cities:[{...req.player,capital:true,active:true}],sharedResources:false});
  const rows=(await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.wood,p.stone,p.food,p.water,p.knowledge,
  (SELECT COUNT(*)::int FROM origins_people WHERE player_id=p.id) AS population,
- p.id=$2 AS capital,p.id=$3 AS active FROM origins_players p
+ p.admin_test,p.id=$2 AS capital,p.id=$3 AS active FROM origins_players p
  WHERE p.id=$2 OR EXISTS(SELECT 1 FROM origins_account_villages v WHERE v.village_id=p.id AND v.account_id=$1)
  ORDER BY capital DESC,p.id`,[req.account.id,req.account.player_id,req.player.id])).rows;
- res.json({cities:rows,maxCities:null,sharedResources:false});
+ res.json({cities:rows,maxCities:null,sharedResources:false,testRaces:req.account.role==='admin'?RACES:null});
 });
 app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>{
  const x=req.body?.x,y=req.body?.y,name=String(req.body?.name||'').trim(),founderId=Number(req.body?.founderId);
  if(!req.account)return res.status(403).json({error:'Compte requis pour fonder une colonie'});
+ if((await pool.query('SELECT admin_test FROM origins_players WHERE id=$1',[req.player.id])).rows[0]?.admin_test)return res.status(403).json({error:'Les profils de test ne peuvent pas fonder de colonies.'});
  if(!validateCoord(x,y)||name.length<2||name.length>25||!Number.isSafeInteger(founderId))return res.status(400).json({error:'Nom, parcelle et colonisateur requis'});
  if(!raceTerrainAllowed(req.player.race,x,y))return res.status(400).json({error:aquaticRace(req.player.race)?'Choisis une parcelle aquatique':'Choisis une parcelle terrestre'});
  await syncVillage(req.player.id);
@@ -4172,12 +4534,13 @@ app.get('/api/chunk',auth,async(req,res)=>{
     WHERE player_id=$1 AND x BETWEEN $2 AND $3 AND y BETWEEN $4 AND $5`,
     [req.player.id,x0,x0+31,y0,y0+31])).rows.filter(p=>visible.has(p.x+','+p.y));
   const factions=(await pool.query('SELECT id,kind,name,specialty,x,y,strength FROM origins_factions WHERE strength>0 AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4',[x0,x0+31,y0,y0+31])).rows.filter(f=>visible.has(f.x+','+f.y));
+  const creatures=(await pool.query('SELECT id,kind,x,y,hp FROM origins_creatures WHERE hp>0 AND x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4',[x0,x0+31,y0,y0+31])).rows.filter(m=>visible.has(m.x+','+m.y)&&CREATURES[m.kind]).map(m=>({...CREATURES[m.kind],...m,maxHp:CREATURES[m.kind].hp}));
   const army=(await pool.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[req.player.id])).rows[0]||{soldiers:0};
   const sectorRows=(await pool.query(`SELECT t.sx,t.sy,t.owner_id,p.name FROM origins_territories t JOIN origins_players p ON p.id=t.owner_id WHERE t.sx BETWEEN $1 AND $2 AND t.sy BETWEEN $3 AND $4 UNION ALL SELECT x/8,y/8,id,name FROM origins_players WHERE x/8 BETWEEN $1 AND $2 AND y/8 BETWEEN $3 AND $4 UNION ALL SELECT x/8,y/8,player_id,name FROM origins_secondary_cities WHERE x/8 BETWEEN $1 AND $2 AND y/8 BETWEEN $3 AND $4`,[Math.floor(x0/8),Math.floor((x0+31)/8),Math.floor(y0/8),Math.floor((y0+31)/8)])).rows;
   const seenSectors=new Set(discovered.map(p=>Math.floor(p.x/8)+','+Math.floor(p.y/8)));
   const territoryMap=new Map();for(const t of sectorRows)if(seenSectors.has(t.sx+','+t.sy))territoryMap.set(t.sx+','+t.sy,t);
   const deposits=[];for(const k of seenSectors){const [sx,sy]=k.split(',').map(Number),d=rareDeposit(sx,sy,biome);if(d&&visible.has(d.x+','+d.y))deposits.push(d);}
-  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied,factions,army,territories:[...territoryMap.values()],deposits});
+  res.json({cx:x0/CHUNK,cy:y0/CHUNK,types,heights,settlements,buildings,constructionSites,discovered,natural,studied,factions,creatures,army,territories:[...territoryMap.values()],deposits});
 });
 // V58.23 : une recherche active par tribu ; prérequis, temps et coûts protégés par transaction.
 app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),async(req,res)=>{
@@ -4295,23 +4658,12 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     if(swimmer&&!source)throw Object.assign(Error('Les Sirènes explorent les parcelles aquatiques'),{status:403});
     const sea=Boolean(source&&(!source.shore||swimmer));
     const owner=(await client.query('SELECT navigation_researched,boats FROM origins_players WHERE id=$1',[p.id])).rows[0];
-    if(swimmer){
-      if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination aquatique trop éloignée'),{status:403});
-      const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>terrain(q.x,q.y)==='water'&&Math.hypot(q.x-x,q.y-y)<=8);
-      if(!reachable)throw Object.assign(Error('Explore progressivement les eaux proches'),{status:403});
-    }else if(sea){
+    // Long-distance expeditions may target any valid undiscovered tile.
+    if(!swimmer&&sea){
       if(!owner.navigation_researched||owner.boats<1)throw Object.assign(Error('Pour explorer la mer, recherche la navigation et construis un bateau au port'),{status:403});
       const seaTrips=active.filter(e=>waterSourceInfo(Number(e.x),Number(e.y))?.shore===false).length;
-      if(seaTrips>=Number(owner.boats))
-        throw Object.assign(Error('Tous les bateaux sont déjà en exploration maritime'),{status:409});
+      if(seaTrips>=Number(owner.boats))throw Object.assign(Error('Tous les bateaux sont déjà en exploration maritime'),{status:409});
       if(!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[p.id])).rowCount)throw Object.assign(Error('Un port est nécessaire aux expéditions maritimes'),{status:403});
-      // Un trajet en mer peut partir d'une côte découverte ou d'une autre case maritime découverte.
-      const reachable=(await client.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 AND ABS(x-$2)<=8 AND ABS(y-$3)<=8',[p.id,x,y])).rows.some(q=>Math.hypot(q.x-x,q.y-y)<=8 && (terrain(q.x,q.y)==='water'||Math.abs(q.x-x)+Math.abs(q.y-y)<=3));
-      if(!reachable)throw Object.assign(Error('La destination maritime doit être proche d’une côte ou mer déjà explorée (8 cases)'),{status:403});
-    }else{
-      // Reconnaissance à distance : une destination terrestre peut être isolée du territoire connu.
-      // Le trajet reste calculé depuis le village et dévoile progressivement les parcelles.
-      if(Math.hypot(x-p.x,y-p.y)>128)throw Object.assign(Error('Destination terrestre trop éloignée : portée de 128 parcelles depuis le village'),{status:403});
     }
     const already=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[p.id,x,y]);
     if(already.rowCount)throw Object.assign(Error('Cette parcelle est déjà connue'),{status:409});
@@ -4435,7 +4787,8 @@ app.post('/api/trap/collect',auth,throttle('trap-collect',25,60*1000),async(req,
   await client.query(`UPDATE origins_rabbit_trap_states
     SET rabbit_ready=FALSE,rabbit_sex=NULL,caught_day=NULL,checked_day=$2
     WHERE building_id=$1 AND player_id=$3`,[id,worldDay(),req.player.id]);
-  await client.query('COMMIT');
+  await rewardBreeder(client,req.player.id,25);
+   await client.query('COMMIT');
   res.json({ok:true,decision,food:decision==='nourriture'?MEAT.lapin:0});
  }catch(e){
   await client.query('ROLLBACK');
@@ -4653,7 +5006,7 @@ app.post('/api/buildings/upgrade',auth,throttle('building-upgrade',30,60*1000),a
     [req.player.id,localCity?.id||null])).rows[0];
   if(!worker)throw Object.assign(Error('Aucun citoyen adulte disponible pour améliorer ce bâtiment'),{status:409});
   const cost=buildingUpgradeCost(building.kind,level);
-  if(building.kind==='chief'){for(const [material,amount] of Object.entries(CHIEF_TRADE_COSTS[player.race][level])){const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,material,amount]);if(!spent.rowCount)throw Object.assign(Error('Ressource commerciale insuffisante : '+material+' (besoin de '+amount+')'),{status:409});cost[material]=amount;}}
+  if(building.kind==='chief'){for(const [material,amount] of Object.entries(CHIEF_TRADE_COSTS[player.race][level])){const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,material,amount]);if(!spent.rowCount)throw Object.assign(Error('Ressource rare insuffisante : '+material+' (besoin de '+amount+')'),{status:409});cost[material]=amount;}}
   for(const key of ['wood','stone','food','knowledge'])if(Number(payer[key]||0)<cost[key])
    throw Object.assign(Error('Ressources insuffisantes : '+cost.wood+' bois, '+cost.stone+
      ' pierre, '+cost.food+' nourriture, '+cost.knowledge+' savoir'),{status:409});
@@ -4682,6 +5035,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   if(!validBuildingRotation(rotation))return res.status(400).json({error:'Orientation invalide'});
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});
   if(!raceTerrainAllowed(req.player.race,x,y))return res.status(400).json({error:aquaticRace(req.player.race)?'Les Sirènes construisent uniquement dans l’eau':'Construction impossible sur eau : place le port sur la côte'});
+  if(kind==='rain_collector'&&aquaticRace(req.player.race))return res.status(400).json({error:'Les Sirènes récoltent du corail, pas de l’eau de pluie.'});
   if(!aquaticRace(req.player.race)&&kind==='rabbit_trap' && !['forest','grass'].includes(terrain(x,y)))return res.status(400).json({error:'Le piège à lapin doit être posé dans une forêt ou une plaine'});
   if(!aquaticRace(req.player.race)&&kind==='port' && ![[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>validateCoord(x+dx,y+dy)&&terrain(x+dx,y+dy)==='water'))return res.status(400).json({error:'Le port doit être placé sur une terre adjacente à la mer'});
   await syncVillage(req.player.id);
@@ -4692,13 +5046,13 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     await client.query('SELECT pg_advisory_xact_lock(511303)');
     const player=(await client.query('SELECT wood,stone,food,race,free_construction FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id])).rows[0];
     if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
-    if(!player.free_construction)await requireDiscoveredTech(client,req.player.id,kind,BUILDING_RESEARCH);
+    if(!player.free_construction)await requireDiscoveredTech(client,req.player.id,kind,kind==='rain_collector'?{rain_collector:'pottery'}:BUILDING_RESEARCH);
     const explored=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[req.player.id,x,y]);
     if(!explored.rowCount)throw Object.assign(new Error('Terrain non découvert'),{status:403});
-    if(kind==='rabbit_trap'||kind==='pen'){
+    if(kind==='rabbit_trap'||kind==='pen'||kind==='rain_collector'){
       const countBuildings=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2',[req.player.id,kind])).rows[0].n);
       const countSites=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_construction_sites WHERE player_id=$1 AND kind=$2 AND completed_at IS NULL',[req.player.id,kind])).rows[0].n);
-      if(countBuildings+countSites>=10)throw Object.assign(Error('Maximum dix constructions de ce type par tribu'),{status:409});
+      if(countBuildings+countSites>=(kind==='rain_collector'?3:10))throw Object.assign(Error(kind==='rain_collector'?'Maximum trois récupérateurs de pluie par tribu':'Maximum dix constructions de ce type par tribu'),{status:409});
     }
     if((await client.query(`SELECT 1 FROM origins_players WHERE id<>$1 AND (x-$2)*(x-$2)+(y-$3)*(y-$3)<=16 LIMIT 1`,[req.player.id,x,y])).rowCount)throw Object.assign(Error('Territoire protégé d’une autre civilisation'),{status:409});
     const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2
@@ -4764,10 +5118,8 @@ app.use((err,req,res,next)=>{
 // par METROPOLIS_RESET_ONCE sur Render. Le journal reste après TRUNCATE,
 // empêchant tout effacement lors des futurs redémarrages.
 async function applyOneTimeWorldReset(){
-  let resetId='full-accounts-reset-20261205-v108-biomes'; // Legacy one-time reset; journal prevents repeats.
-  let preserveAdmins=false;
-  if(!resetId)return;
-  if(!/^[A-Za-z0-9._-]{8,100}$/.test(resetId))throw new Error('METROPOLIS_RESET_ONCE invalide');
+  const resetId='lab-tutorial-map-run-3-20261208';
+  const preserveAdmins=true;
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -4778,19 +5130,13 @@ async function applyOneTimeWorldReset(){
       id INTEGER PRIMARY KEY CHECK(id=1), started_at TIMESTAMPTZ NOT NULL
     )`);
     await client.query('SELECT pg_advisory_xact_lock(51003151)');
-    await client.query(`CREATE TABLE IF NOT EXISTS metropolis_pending_reset(id INTEGER PRIMARY KEY CHECK(id=1),reset_id TEXT NOT NULL,preserve_admins BOOLEAN NOT NULL,requested_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
-    const pending=(await client.query('SELECT * FROM metropolis_pending_reset WHERE id=1 FOR UPDATE')).rows[0];
-    if(pending){resetId=pending.reset_id;preserveAdmins=pending.preserve_admins;}
-    // Approved lab run #2: act only on the exact completed baseline, never on a later or active run.
-    if(!pending){
-      const {rows:[baseline]}=await client.query('SELECT started_at,clock_timestamp() AS db_now FROM metropolis_world_meta WHERE id=1');
-      const started=Date.parse(baseline?.started_at);
-      const due=started===Date.parse('2026-12-06T05:39:54.000Z')&&Date.now()-started>=86400000;
-      console.log('Lab run #2 handoff:', {baseline:baseline?.started_at, dbNow:baseline?.db_now, due});
-      if(due){
-        resetId='lab-survival-run-2-20261207';
-        preserveAdmins=true;
-      }
+    // This deployment can start exactly one new lab run from the archived, finished second run.
+    const {rows:[baseline]}=await client.query(
+      `SELECT started_at,started_at <= now() - interval '24 hours' AS expired FROM metropolis_world_meta WHERE id=1`
+    );
+    if(!baseline?.expired||Math.floor(Date.parse(baseline.started_at)/1000)!==Date.parse('2026-12-07T12:35:45Z')/1000){
+      await client.query('COMMIT');
+      return;
     }
     const prior=await client.query('SELECT 1 FROM metropolis_reset_journal WHERE reset_id=$1',[resetId]);
     if(!prior.rowCount){
@@ -4811,7 +5157,6 @@ async function applyOneTimeWorldReset(){
         ON CONFLICT(id) DO UPDATE SET started_at=excluded.started_at`);
       console.log('METROPOLIS: remise a zero du monde terminee (une seule fois).');
     }else console.log('METROPOLIS: remise a zero deja appliquee, progression conservee.');
-    if(pending)await client.query('DELETE FROM metropolis_pending_reset WHERE id=1');
     await client.query('COMMIT');
   }catch(e){await client.query('ROLLBACK');throw e}
   finally{client.release()}
@@ -4853,7 +5198,7 @@ async function migrateExistingBuildingClearances(){
    SELECT p.id,p.x+dx,p.y+dy FROM origins_players p
    CROSS JOIN generate_series(-5,5) AS dx
    CROSS JOIN generate_series(-5,5) AS dy
-   WHERE dx*dx+dy*dy<=25 AND p.x+dx BETWEEN 0 AND 2047 AND p.y+dy BETWEEN 0 AND 2047
+   WHERE dx*dx+dy*dy<=25 AND p.x+dx BETWEEN 0 AND ${WORLD-1} AND p.y+dy BETWEEN 0 AND ${WORLD-1}
    ON CONFLICT DO NOTHING`);
   const result=await client.query(`SELECT b.id,b.player_id,b.kind,b.x,b.y,p.race
     FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
@@ -4885,20 +5230,19 @@ async function migrateExistingBuildingClearances(){
 
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
-app.post('/api/admin/world/reset',adminAuth,throttle('world-reset',3,60000),async(req,res)=>{
- if(req.body?.confirmation!=='REINITIALISER LE MONDE'||typeof req.body?.preserveAdmins!=='boolean'||req.body?.acknowledged!==true)return res.status(400).json({error:'Confirmation complète obligatoire.'});
- if(!req.body.preserveAdmins&&!(ADMIN_EMAIL&&emailOk(ADMIN_EMAIL)&&passwordOk(ADMIN_PASSWORD)))return res.status(409).json({error:'Conserve les administrateurs : aucun compte administrateur de secours configuré.'});
- const resetId='admin-reset-'+crypto.randomUUID();
- const result=await pool.query('INSERT INTO metropolis_pending_reset(id,reset_id,preserve_admins) VALUES(1,$1,$2) ON CONFLICT(id) DO NOTHING RETURNING reset_id',[resetId,req.body.preserveAdmins]);
- if(!result.rowCount)return res.status(409).json({error:'Une remise à zéro est déjà programmée.'});
- res.status(202).json({ok:true,message:'Remise à zéro enregistrée. Elle sera appliquée au prochain démarrage du serveur.',resetId});
- res.once('finish',()=>setTimeout(()=>process.exit(0),1000));
-});
+await pool.query('ALTER TABLE metropolis_world_meta ADD COLUMN IF NOT EXISTS world_size INTEGER NOT NULL DEFAULT 2048');
+if((await pool.query("SELECT to_regclass('public.origins_players') IS NOT NULL AS installed")).rows[0].installed){
+ await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1 AND NOT EXISTS(SELECT 1 FROM origins_players)',[NEW_WORLD]);
+}else{
+ await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1',[NEW_WORLD]);
+}
+WORLD=Number((await pool.query('SELECT world_size FROM metropolis_world_meta WHERE id=1')).rows[0].world_size);
 
 
 // Tutoriel : progression persistante et récompenses calculées exclusivement au serveur.
 const tutorialSteps=[
  {id:'welcome',reward:{food:10}},
+ {id:'water_recruit',citizen:'water',reward:{water:25,food:10}},
  {id:'people',reward:{knowledge:12,stone:4}},
  {id:'water',reward:{water:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND completed_at IS NOT NULL AND gained>0"},
  {id:'explore',citizen:true,sql:"SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NOT NULL"},
@@ -4908,8 +5252,8 @@ const tutorialSteps=[
  {id:'housing',reward:{food:20},sql:"SELECT 1 FROM origins_people WHERE player_id=$1 AND health>0 AND home_building_id IS NOT NULL"},
  {id:'food',reward:{food:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='food' AND completed_at IS NOT NULL AND gained>0"},
  {id:'pottery',reward:{knowledge:20},sql:"SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='pottery' AND completed_at IS NOT NULL"},
- {id:'training',reward:{food:15},sql:"SELECT 1 FROM origins_people WHERE player_id=$1 AND health>0 AND job='porteur d’eau' AND training_until_day IS NULL"},
- {id:'specialwater',reward:{wood:25,stone:25,knowledge:15},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND job='porteur d’eau' AND completed_at IS NOT NULL AND gained>0"}
+ {id:'training',reward:{food:15},waterWorker:true},
+ {id:'specialwater',reward:{wood:25,stone:25,knowledge:15},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND completed_at IS NOT NULL AND gained>0",waterMission:true}
 ];
 async function tutorialState(client,id){
  const claims=(await client.query('SELECT step_id, citizen_id FROM origins_tutorial_claims WHERE player_id=$1',[id])).rows;
@@ -4917,6 +5261,7 @@ async function tutorialState(client,id){
  const step=tutorialSteps.find(x=>!claimed.has(x.id));
  let ready=Boolean(step);
  if(step?.sql)ready=(await client.query(step.sql+' LIMIT 1',[id])).rowCount>0;
+ if(step?.waterWorker||step?.waterMission){const race=(await client.query('SELECT race FROM origins_players WHERE id=$1',[id])).rows[0].race;const job=racialJob(race,'porteur d’eau');ready=(await client.query(step.waterWorker?"SELECT 1 FROM origins_people WHERE player_id=$1 AND health>0 AND job=$2 AND training_until_day IS NULL LIMIT 1":"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND job=$2 AND completed_at IS NOT NULL AND gained>0 LIMIT 1",[id,job])).rowCount>0;}
  if(step?.id==='housing'){
   const recruit=claims.find(x=>x.step_id==='explore')?.citizen_id;
   if(recruit){
@@ -4950,13 +5295,14 @@ app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(re
    granted[key]=actual;
   }
   if(step.citizen){
-   const sex=crypto.randomInt(2)?'M':'F';
+   const sex=step.citizen==='water'?'F':'M';
    const names=citizenNames(owner.race,sex,ARRIVAL_NAMES);
    const used=new Set((await client.query('SELECT name FROM origins_people WHERE player_id=$1',[id])).rows.map(x=>x.name));
    const unused=names.filter(n=>!used.has(n)),choices=unused.length?unused:names;
    const name=choices[crypto.randomInt(choices.length)];
-   citizen=(await client.query("INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex,health,hunger,thirst,energy) VALUES($1,$2,24,$3,$4,$4,$5,100,100,100,100) RETURNING id,name,job",[id,name,racialJob(owner.race,'bûcheron'),worldDay(),sex])).rows[0];
-   await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'tutorial',$2,$3)",[id,'🪓 '+name+' rejoint ta tribu après ta première expédition !',worldDay()]);
+   citizen=(await client.query("INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex,health,hunger,thirst,energy) VALUES($1,$2,24,$3,$4,$4,$5,100,100,100,100) RETURNING id,name,job",[id,name,racialJob(owner.race,step.citizen==='water'?'porteur d’eau':'bûcheron'),worldDay(),sex])).rows[0];
+   await autoHouseCitizens(client,id);
+   await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'tutorial',$2,$3)",[id,(step.citizen==='water'?'💧 '+name+' rejoint ta tribu comme '+citizen.job+' !':'🪓 '+name+' rejoint ta tribu après ta première expédition !'),worldDay()]);
   }
   await client.query('INSERT INTO origins_tutorial_claims(player_id,step_id,citizen_id) VALUES($1,$2,$3)',[id,step.id,citizen?.id||null]);
   const next=await tutorialState(client,id);
@@ -4966,12 +5312,13 @@ app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(re
 });
 
 await init();
+await preserveExistingShorelines();
 await pool.query(`CREATE TABLE IF NOT EXISTS origins_tutorial_claims(player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,step_id TEXT NOT NULL,citizen_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(player_id,step_id))`);
 await installEquipment({app,pool,auth,throttle,worldDay});
 await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});
-const botEngine=await installBotEngine({app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,myconidCrops:MYCONID_CROPS,season,port:PORT,secret:internalBotSecret});
+const botEngine=await installBotEngine({worldSize:WORLD,app,pool,adminAuth,worldDay,syncVillage,createStartingTribe,races:RACES,names:RACIAL_NAMES,arrivalNames:ARRIVAL_NAMES,terrain, raceTerrainAllowed,waterSourceInfo,costs:COSTS,crops:BASIC_CROPS,myconidCrops:MYCONID_CROPS,season,port:PORT,secret:internalBotSecret});
 await installMarket({app,pool,auth,throttle,playerStorageCaps,syncVillage});
 app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=>{
  const category=String(req.query.category||'global');
@@ -4984,7 +5331,7 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
  combat AS (SELECT winner_id,count(*)::int AS n,count(*) FILTER(WHERE opponent_kind='player')::int AS pvp,count(*) FILTER(WHERE opponent_kind='barbarian')::int AS barbarian,count(*) FILTER(WHERE opponent_kind='npc')::int AS npc FROM origins_combat_victories GROUP BY winner_id),
  scores AS (SELECT p.id,p.name,p.race,EXISTS(SELECT 1 FROM origins_bots b WHERE b.player_id=p.id) AS bot,
  COALESCE(pop.n,0) AS population,COALESCE(t.n,0) AS technology,COALESCE(e.n,0) AS exploration,COALESCE(c.n,0) AS victories,COALESCE(c.pvp,0) AS pvp,COALESCE(c.barbarian,0) AS barbarian,COALESCE(c.npc,0) AS npc
- FROM origins_players p LEFT JOIN population pop ON pop.player_id=p.id LEFT JOIN technology t ON t.player_id=p.id LEFT JOIN exploration e ON e.player_id=p.id LEFT JOIN combat c ON c.winner_id=p.id),
+ FROM origins_players p LEFT JOIN population pop ON pop.player_id=p.id LEFT JOIN technology t ON t.player_id=p.id LEFT JOIN exploration e ON e.player_id=p.id LEFT JOIN combat c ON c.winner_id=p.id WHERE NOT p.admin_test),
  normalized AS (SELECT *,COALESCE(250.0*population/NULLIF(MAX(population) OVER(),0),0) AS population_points,COALESCE(250.0*technology/NULLIF(MAX(technology) OVER(),0),0) AS technology_points,COALESCE(250.0*exploration/NULLIF(MAX(exploration) OVER(),0),0) AS exploration_points,COALESCE(250.0*victories/NULLIF(MAX(victories) OVER(),0),0) AS military_points FROM scores),
  combined AS (SELECT *,ROUND(population_points+technology_points+exploration_points+military_points,2) AS global_score FROM normalized),
  ranked AS (SELECT *,RANK() OVER(ORDER BY ${metric} DESC)::int AS rank FROM combined)
@@ -4993,9 +5340,13 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
  res.json({category,metric,total:rows.length,mine,rows:rows.slice(0,100)});
 });
 
-const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord});
-const territories=await installTerritories({app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
+const military=await installMilitary({app,pool,auth,throttle,worldDay,terrain:biome,validateCoord,playerStorageCaps});
+const territories=await installTerritories({worldSize:WORLD,app,pool,auth,throttle,worldDay,worldClock,biome,raceTerrainAllowed,playerStorageCaps});
 const analytics=await installAnalytics({app,pool,adminAuth,worldDay});
+await installPlayerProfiles({app,pool,auth,throttle,worldDay});
+await installDailyQuests({app,pool,auth,throttle,syncVillage,playerStorageCaps});
+let worldAtlasSvg=null;
+app.get('/api/world-atlas.svg',(req,res)=>{if(!worldAtlasSvg){const colors={water:'#294b67',grass:'#78965a',drygrass:'#a5a064',forest:'#426940',pine:'#43605a',rainforest:'#365a3e',scrub:'#71845b',enchanted:'#78648b',rock:'#89847b',highland:'#777d79',snowrock:'#c4ced0',tundra:'#aebfba',desert:'#c3a36a',marsh:'#637d63'};const step=WORLD/256;let svg='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" shape-rendering="crispEdges">';for(let y=0;y<256;y++){let start=0,last=biome(0,y*step);for(let x=1;x<=256;x++){const next=x===256?null:biome(x*step,y*step);if(next!==last){svg+='<rect x="'+start+'" y="'+y+'" width="'+(x-start)+'" height="1" fill="'+(colors[last]||colors.grass)+'"/>';start=x;last=next}}}worldAtlasSvg=svg+'</svg>'}res.type('image/svg+xml').set('Cache-Control','no-store').send(worldAtlasSvg)});
 const labSurvival=await installLabSurvival({app,pool,throttle});
 // Laboratory-only resource telemetry; no host identifiers or secrets.
 const labReadNumber=(name)=>{try{const v=readFileSync(name,'utf8').trim();return v==='max'?null:Number(v)}catch{return null}};
@@ -5027,15 +5378,16 @@ app.get('/simulation',gameHeaders,(req,res)=>res.sendFile(fileURLToPath(new URL(
 app.get('/api/simulation/dashboard',throttle('simulation-dashboard',12,60000),async(req,res)=>{
  const rows=(await pool.query(`SELECT b.player_id,b.race,b.last_tick,b.last_action,b.last_error,p.name,p.wood,p.stone,p.food,p.water,p.knowledge,
  (SELECT count(*)::int FROM origins_people q WHERE q.player_id=p.id AND q.health>0) population,
+ (SELECT count(*)::int FROM origins_tutorial_claims q WHERE q.player_id=p.id) tutorial_steps,
  (SELECT count(*)::int FROM origins_buildings q WHERE q.player_id=p.id) buildings,
  (SELECT count(*)::int FROM origins_workshop_research q WHERE q.player_id=p.id AND q.completed_at IS NOT NULL) technologies
  FROM origins_bots b JOIN origins_players p ON p.id=b.player_id ORDER BY b.race,b.slot`)).rows;
  const history=(await pool.query(`SELECT bucket,race,sum(population)::int population,count(*) FILTER(WHERE population>0)::int alive,round(avg(global_score),1) score FROM metropolis_bot_samples WHERE world_started_at=$1 GROUP BY bucket,race ORDER BY bucket,race`,[new Date(EPOCH)])).rows;
  res.set('Cache-Control','no-store');
- res.json({speed:SIMULATION_SPEED,targetBots:160,day:worldDay(),startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000,bots:rows.map(b=>({...b,last_error:undefined,state:Number(b.population)===0?'dead':Date.now()>=EPOCH+86400000?'finished':!botPlaySchedule(b.player_id).active?'rest':b.last_error?'blocked':!b.last_tick||Date.now()-Date.parse(b.last_tick)>300000?'idle':'online'})),history});
+ res.json({speed:SIMULATION_SPEED,targetBots:160,tutorialTotal:tutorialSteps.length,day:worldDay(),worldSize:WORLD,startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000,bots:rows.map(b=>({...b,last_error:undefined,state:Number(b.population)===0?'dead':Date.now()>=EPOCH+86400000?'finished':!botPlaySchedule(b.player_id).active?'rest':b.last_error?'blocked':!b.last_tick||Date.now()-Date.parse(b.last_tick)>300000?'idle':'online'})),history});
 });
 app.get('/api/simulation/status',async(req,res)=>{
  const n=await pool.query('SELECT count(*)::int AS bots FROM origins_bots');
- res.json({speed:SIMULATION_SPEED,targetBots:160,bots:n.rows[0].bots,startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000});
+ res.json({speed:SIMULATION_SPEED,targetBots:160,bots:n.rows[0].bots,worldSize:WORLD,startedAt:new Date(EPOCH),endsAt:new Date(EPOCH+86400000),expired:Date.now()>=EPOCH+86400000});
 });
 app.listen(PORT,'0.0.0.0',()=>{console.log('Origins MMO alpha listening on '+PORT);botEngine.start();military.start();analytics.start();labSurvival.start();territories.start();});

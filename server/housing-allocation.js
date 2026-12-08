@@ -1,6 +1,7 @@
 // Attribution de logements — calcul pur, sans modification des sauvegardes.
 // Les occupants déjà logés restent dans leurs huttes. Une exclusion manuelle est respectée.
 export function planHousingAssignments({people=[],huts=[],couples=[]}={}){
+ const weight=p=>Number(p.age)<8?.5:1;
  const byId=new Map(people.map(person=>[String(person.id),person]));
  const household=new Map();
  for(const couple of couples){
@@ -28,7 +29,7 @@ export function planHousingAssignments({people=[],huts=[],couples=[]}={}){
  const candidates=people.filter(p=>p.home_building_id==null&&!p.housing_auto_opt_out);
  const remaining=new Set(candidates.map(p=>String(p.id)));
  const assignments=[];
- const chooseHome=(person,groupSize=1)=>{
+ const chooseHome=(person,groupSize=weight(person))=>{
   const choices=available.filter(h=>h.free>=groupSize);
   if(!choices.length)return null;
   const related=household.get(String(person.id))||new Set();
@@ -45,8 +46,8 @@ export function planHousingAssignments({people=[],huts=[],couples=[]}={}){
  };
  const place=(person,hut)=>{
   const id=String(person.id);
-  if(!remaining.has(id)||!hut||hut.free<1)return;
-  remaining.delete(id);hut.free--;hut.occupied++;
+  if(!remaining.has(id)||!hut||hut.free<weight(person))return;
+  remaining.delete(id);hut.free-=weight(person);hut.occupied+=weight(person);
   homes.set(id,hut.id);
   assignments.push({personId:person.id,homeId:hut.id});
  };
@@ -64,7 +65,7 @@ export function planHousingAssignments({people=[],huts=[],couples=[]}={}){
   const parent=[child.mother_id,child.father_id].filter(Boolean)
    .map(id=>byId.get(String(id))).find(p=>p&&remaining.has(String(p.id)));
   if(!parent)continue;
-  const hut=chooseHome(child,2);
+  const hut=chooseHome(child,weight(child)+weight(parent));
   if(hut){place(parent,hut);place(child,hut)}
  }
  // Les mineurs rejoignent de préférence un parent déjà installé.

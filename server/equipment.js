@@ -28,7 +28,7 @@ export async function finishEquipment(c,id){
  for(const row of rows){if(row.smith_id)await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,'forgeron',35 FROM origins_people WHERE id=$1 AND player_id=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+35",[row.smith_id,id]);await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'equipment',$2,COALESCE((SELECT max(created_day) FROM origins_village_events WHERE player_id=$1),0))",[id,'⚒️ Travail de forge terminé : '+EQUIPMENT[row.kind].name]);}
 }
 export async function equipmentState(c,id){
- return {catalog:EQUIPMENT,qualityCatalog:QUALITY,smelting:SMELTING,materials:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1',[id])).rows,smeltingJobs:(await c.query('SELECT * FROM origins_smelting WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,items:(await c.query('SELECT id,kind,durability,person_id,garrison,ready_at,price,smith_id,repairing,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 ORDER BY id',[id])).rows};
+ return {catalog:EQUIPMENT,qualityCatalog:QUALITY,smelting:SMELTING,materials:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1',[id])).rows,smeltingJobs:(await c.query('SELECT * FROM origins_smelting WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,items:(await c.query('SELECT id,kind,durability,person_id,garrison,army_group_id,ready_at,price,smith_id,repairing,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 ORDER BY id',[id])).rows};
 }
 async function wear(c,rows){if(rows.length)await c.query('UPDATE origins_equipment SET durability=GREATEST(0,durability-1) WHERE id=ANY($1::bigint[])',[rows.map(r=>r.id)]);}
 export async function harvestEquipment(c,id,person,kind,hunting){
@@ -41,15 +41,15 @@ export async function harvestEquipment(c,id,person,kind,hunting){
  await wear(c,[...used,...(bow&&ammo?[ammo]:[])]);
  return Math.max(...used.map(r=>effectiveBonus(r,key)));
 }
-export async function garrisonEquipment(c,id,soldiers,key){
+export async function garrisonEquipment(c,id,soldiers,key,groupId=null,consume=true){
  if(!soldiers)return 0;
- const rows=(await c.query('SELECT id,kind,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND garrison AND durability>0 AND ready_at IS NULL ORDER BY id',[id])).rows;
+ const rows=(await c.query('SELECT id,kind,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND (($2::bigint IS NULL AND garrison AND army_group_id IS NULL) OR army_group_id=$2) AND durability>0 AND ready_at IS NULL ORDER BY id',[id,groupId])).rows;
  const used=[];let total=0;
  for(const slot of ['weapon','shield','armor']){
- const candidates=rows.filter(r=>EQUIPMENT[r.kind]?.slot===slot&&EQUIPMENT[r.kind]?.bonus[key]&&r.kind!=='bow').sort((a,b)=>effectiveBonus(b,key)-effectiveBonus(a,key)).slice(0,soldiers);
+ const candidates=rows.filter(r=>EQUIPMENT[r.kind]?.slot===slot&&EQUIPMENT[r.kind]?.bonus[key]&&(groupId!==null||r.kind!=='bow')).sort((a,b)=>effectiveBonus(b,key)-effectiveBonus(a,key)).slice(0,soldiers);
  used.push(...candidates);total+=candidates.reduce((n,r)=>n+effectiveBonus(r,key),0);
  }
- await wear(c,used);return total/soldiers;
+ if(consume)await wear(c,used);return total/soldiers;
 }
 export async function installEquipment({app,pool,auth,throttle,worldDay}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_equipment(
@@ -58,6 +58,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,garrison BOOLEAN NOT NULL DEFAULT FALSE,
  ready_at TIMESTAMPTZ,price INTEGER CHECK(price>0));
  ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS smith_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL;
+ ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS army_group_id BIGINT;
  ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS repairing BOOLEAN NOT NULL DEFAULT FALSE;
  ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS quality text NOT NULL DEFAULT 'ordinary';
  ALTER TABLE origins_equipment ADD COLUMN IF NOT EXISTS enchantment_level integer NOT NULL DEFAULT 0 CHECK(enchantment_level BETWEEN 0 AND 5);
@@ -81,7 +82,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  const seller=(await c.query('SELECT player_id FROM origins_equipment WHERE id=$1',[itemId])).rows[0];
  if(!seller||Number(seller.player_id)===id)throw fail('Offre indisponible');
  const sid=Number(seller.player_id);for(const n of [id,sid].sort((a,b)=>a-b))await lock(c,n);
- const row=await owned(c,sid,itemId);if(!row?.price||row.person_id||row.garrison||row.ready_at||row.durability<=0)throw fail('Offre indisponible');
+ const row=await owned(c,sid,itemId);if(!row?.price||row.person_id||row.garrison||row.army_group_id||row.ready_at||row.durability<=0)throw fail('Offre indisponible');
  if(Number(price)!==row.price)throw fail('Le prix a changé');
  const buyer=await lock(c,id);if(Number(buyer.wood)<row.price)throw fail('Bois insuffisant');
  await c.query('UPDATE origins_players SET wood=wood-$2 WHERE id=$1',[id,row.price]);
@@ -106,6 +107,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay}){
  await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id,quality) VALUES($1,$2,now()+$3*interval '1 minute',$4,$5)",[id,kind,def.minutes*racialFactor(p.race,'forge')*((await c.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='rare_dwarf_rune' AND completed_at IS NOT NULL",[id])).rowCount?.9:1)/speed(worker.xp),worker.id,rollQuality(worker.xp)]);return {ok:true};
  }
  const row=await owned(c,id,itemId);if(!row||row.ready_at)throw fail('Objet indisponible');
+ if(row.army_group_id)throw fail('Retire cet objet depuis la fiche de son armée au village');
  if(action==='enchant'){
  if(row.person_id||row.garrison||row.price||row.durability<=0||!Object.keys(EQUIPMENT[row.kind]?.bonus||{}).length)throw fail('Range un équipement compatible en bon état avant enchantement');
  if(workshopLevel<1)throw fail('Atelier requis');

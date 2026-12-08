@@ -296,6 +296,19 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    if(!b.store&&Number(r.wood)>35&&await build('store'))return;
    const safe=Number(r.food)>p.length*4&&Number(r.water)>p.length*4;
    if(safe&&p.length>=4){
+    // Recruit only from economic surplus, respecting the same catalog as players.
+    if(p.length>=6&&Number(r.food)>p.length*6+18&&Number(r.wood)>35&&Number(r.stone)>30){
+     if(!b.barracks){if(await build('barracks'))return;}
+     else try{
+      const response=await fetch('http://127.0.0.1:'+port+'/api/military',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
+      if(response.ok){const {army}=await response.json();if(army&&!army.training_until&&army.soldiers<army.capacity){
+       const choices=(army.catalog||[]).filter(u=>!u.locked&&Object.entries(u.cost).every(([k,n])=>Number(r[k]||0)>=n+(k==='food'?p.length*5:12)));
+       const score=u=>(bot.profile==='survivaliste'?u.defense*1.5+u.attack:u.attack*1.5+u.defense)+(u.race?2:0)-(u.count||0)*3-u.minutes*.12;
+       choices.sort((a,b)=>score(b)-score(a));if(choices.length&&await attempt('formation militaire '+choices[0].id,'/api/military/train',{unitId:choices[0].id}))return;
+      }}
+     }catch(e){error=e.message;}
+    }
+
     if(p.length>=6&&b.work){const trained=new Set(p.flatMap(q=>[q.job,q.training_job]).filter(Boolean)),spare=free.find(q=>q.job==='sans métier')||free.find(q=>['bûcheron','cueilleur','tailleur de pierre'].includes(q.job)&&p.filter(a=>a.job===q.job).length>1);const techs=new Set(v.workshop?.researched||[]),metal=techs.has('equipment_bronze_work')||techs.has('equipment_iron_work');const stock=Object.fromEntries((v.equipment?.materials||[]).map(i=>[i.kind,Number(i.quantity)]));if(spare&&!trained.has('mineur')&&!trained.has('mineur des profondeurs')&&await attempt('formation mineur','/api/job',{id:Number(spare.id),job:'mineur'}))return;if(metal&&!b.smelter&&Number(r.wood)>60&&Number(r.stone)>65&&await build('smelter'))return;if(b.smelter&&spare&&!trained.has('fondeur')&&await attempt('formation fondeur','/api/job',{id:Number(spare.id),job:'fondeur'}))return;if(metal&&spare&&!trained.has('forgeron')&&await attempt('formation forgeron','/api/job',{id:Number(spare.id),job:'forgeron'}))return;const founder=free.find(q=>q.job==='fondeur'),smith=free.find(q=>q.job==='forgeron');if(founder&&b.smelter){const recipes=Object.entries(v.equipment?.smelting||{}).filter(([k,d])=>techs.has(d.tech)&&Number(stock[k]||0)<(k==='coin'?20:4)&&Number(r.wood)>=d.wood+24&&Object.entries(d.input).every(([m,n])=>Number(stock[m]||0)>=n));for(const [kind] of recipes)if(await attempt('fonte '+kind,'/api/equipment/action',{action:'smelt',kind,personId:Number(founder.id)}))return;}if(smith){const catalog=v.equipment?.catalog||{},items=v.equipment?.items||[];for(const [kind,d] of Object.entries(catalog).filter(([k,d])=>techs.has('equipment_'+k)&&items.filter(i=>i.kind===k).length<1&&Number(r.wood)>=d.wood+24&&Number(r.stone)>=d.stone+20&&Object.entries(d.materials||{}).every(([m,n])=>Number(stock[m]||0)>=n)))if(await attempt('fabrication '+kind,'/api/equipment/action',{action:'craft',kind,personId:Number(smith.id)}))return;}}
 
     const trained=new Set(p.flatMap(q=>[q.job,q.training_job]).filter(Boolean));

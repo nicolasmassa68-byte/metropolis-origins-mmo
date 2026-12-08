@@ -2431,7 +2431,7 @@ let expeditionEndsAt=0;
 let pendingBuild=null,ghostBuild=null,ghostOutline=null,buildBusy=false,selectedPenId=null,selectedFarmId=null,selectedFarmSlot=1,farmBusy=false;
 let scoutTargets=[],scoutDirectoryLoaded=false,scoutDirectoryOwner=null,scoutBusy=false,scoutRefreshBusy=false;
 let codexSelect=null;
-const buildNames={rain_collector:'Récupérateur de pluie',smelter:'Fonderie',barracks:'Caserne',hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',reservoir:'Réservoir d’eau',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
+const buildNames={chief:'Maison du chef',rain_collector:'Récupérateur de pluie',smelter:'Fonderie',barracks:'Caserne',hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',reservoir:'Réservoir d’eau',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
 const codexJobs={
  'mineur':['Mineur','Extrait les ressources rares en cinq minutes environ, 35 XP par mission terminée.'],
  'fondeur':['Fondeur','Transforme les minerais en lingots dans l’atelier. Formation de base de 3 jours, 35 XP par transformation terminée.'],
@@ -9761,7 +9761,7 @@ function adminCitizenDetail(){
 }
 let adminBuildingBusy=false,adminFreeConstructionBusy=false,adminTribeRequest=0;
 function adminBuildingName(building){
- return building.kind==='chief'?'Bâtiment principal':buildNames[building.kind]||building.kind;
+ return buildNames[building.kind]||building.kind;
 }
 function adminFreeConstructionControl(){
  const checkbox=$('adminFreeConstruction');
@@ -10394,7 +10394,7 @@ function updateConstructionOverview(){
 const racialMaterialByRace={fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'};
 const upgradeKinds=new Set(['chief','hut','sawmill','gather','quarry','work','store','reservoir','rain_collector','fire','guard','palisade']);
 let activeUpgradeBuildingId=null;
-const upgradeDescriptions={rain_collector:'🌧️ +12 eau par jour pluvieux et par niveau',chief:'Débloque les recherches du niveau correspondant ; niveau 3 requis pour former un colonisateur.',barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 soldats selon le niveau.',
+const upgradeDescriptions={rain_collector:'🌧️ +12 eau par jour pluvieux et par niveau',chief:'Débloque les recherches du niveau correspondant. Première amélioration : ressource rare de ton peuple ; dès le niveau 3 : ressources étrangères. Niveau 3 requis pour former un colonisateur.',barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 soldats selon le niveau.',
  palisade:'🌿 Palissade renforcée à chaque niveau',
  farm:'🌱 +1 emplacement indépendant à planter et récolter par niveau',
  port:'🌿 Ponton et barques des fées évoluent à chaque niveau',

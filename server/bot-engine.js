@@ -56,7 +56,20 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
     const response=await fetch('http://127.0.0.1:'+port+'/api/tutorial',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
     if(response.ok)tutorial=await response.json();
    }catch(e){error=e.message;}
-   if(tutorial?.current&&tutorial.ready&&await attempt('tutoriel : récompense '+tutorial.current,'/api/tutorial/claim',{step:tutorial.current}))return;
+   if(tutorial?.current&&tutorial.ready){
+     let claimed=0;
+     for(let i=0;i<3&&tutorial?.current&&tutorial.ready;i++){
+      if(!await attempt('tutoriel : récompense '+tutorial.current,'/api/tutorial/claim',{step:tutorial.current}))break;
+      claimed++;
+      if(i===2)break;
+      try{
+       const response=await fetch('http://127.0.0.1:'+port+'/api/tutorial',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
+       if(!response.ok)break;
+       tutorial=await response.json();
+      }catch(e){error=e.message;break;}
+     }
+     if(claimed)return;
+    }
    if(tutorial?.current&&!tutorial.ready&&free.length){
     const step=tutorial.current;
     const vital=Math.max(12,p.length*3);
@@ -251,7 +264,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const cfg=await settings();if(!cfg.enabled)return;
    await seed(cfg);
    const bots=(await pool.query('SELECT b.*,p.x,p.y FROM origins_bots b JOIN origins_players p ON p.id=b.player_id WHERE b.slot<=$1 ORDER BY b.player_id',[cfg.per_race])).rows;
-   for(let i=0;i<Math.min(5,bots.length);i++){const bot=bots[cursor++%bots.length];await play(bot);}
+   for(let i=0;i<Math.min(10,bots.length);i++){const bot=bots[cursor++%bots.length];await play(bot);}
   }catch(e){console.error('Bot tick:',e.message);}finally{await lock.query('SELECT pg_advisory_unlock(511109)').catch(()=>{});lock.release();running=false;}
  }
  app.get('/api/admin/bots',adminAuth,async(req,res)=>{
@@ -265,5 +278,5 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    return {...b,playtime,state:state==='blocked'&&grace&&!b.last_error?'online':state};}),day:worldDay(),activity:(await pool.query("SELECT action,count(*)::int AS count FROM origins_bot_actions WHERE day >= $1 GROUP BY action ORDER BY count DESC LIMIT 20",[worldDay()-7])).rows,history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
  });
  app.post('/api/admin/bots/settings',adminAuth,async(req,res)=>{const n=req.body?.perRace,enabled=req.body?.enabled;if(!Number.isInteger(n)||n<0||n>10||typeof enabled!=='boolean')return res.status(400).json({error:'Réglages invalides'});await pool.query('UPDATE origins_bot_settings SET per_race=$1,enabled=$2 WHERE id=1',[n,enabled]);res.json({ok:true});});
- return {start(){const timer=setInterval(()=>void tick(),12000);timer.unref();void tick();}};
+ return {start(){const timer=setInterval(()=>void tick(),6000);timer.unref();void tick();}};
 }

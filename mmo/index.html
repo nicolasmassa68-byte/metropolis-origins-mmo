@@ -1973,6 +1973,18 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #game:not([hidden]) #villagers #people .person .citizen-card-summary:not(:has(.faction-avatar)) .citizen-full-job{display:none!important}
 #game:not([hidden]) #villagers #people .person:has(>.citizen-card-details[open]) .citizen-card-summary:has(.faction-avatar){aspect-ratio:auto!important;min-height:clamp(300px,70vw,460px)!important}
 #game:not([hidden]) #villagers #people .person .citizen-card-summary:has(.faction-avatar) .citizen-tile-stage>.citizen-portrait>img{object-fit:cover!important;object-position:center var(--faction-portrait-focus,38%)!important}
+</style><style>
+@media(max-width:850px){
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded){width:min(270px,calc(100vw - 106px))!important;padding:6px!important;max-width:270px!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #resourceHud.resource-hud{gap:3px!important;margin:3px 0 0!important;padding:0!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #resourceHud.resource-hud>button{min-height:34px!important;padding:2px!important;gap:0!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #resourceHud.resource-hud>button strong{font-size:10px!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #resourceHud.resource-hud>button small{font-size:8px!important;line-height:1!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #identity{font-size:12px!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #climate,#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #clockTime{font-size:9px!important;margin:2px 3px!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #hudCompactActions{min-height:20px!important;padding:2px 4px!important;font-size:9px!important}
+#game.hd2d-active:not([hidden]) #villageCard:not(.expanded) #resourceHud .population-tile{min-height:34px!important}
+}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="realm-seal" aria-hidden="true">♜</div><div class="micro">Metropolis Origins · MMO fantasy</div><h2>Un monde · Seize peuples · Ton histoire</h2><p>Deux habitants, un premier feu et une civilisation à inventer. Explore un monde persistant, fais prospérer ton village et forge des alliances avec les autres peuples.</p><div class="realm-features"><div><b>01</b> Choisis ton peuple et ses talents uniques</div><div><b>02</b> Construis, explore et développe tes technologies</div><div><b>03</b> Commerce et évolue au fil des générations</div></div></div>
@@ -3588,7 +3600,7 @@ function isoArt(race,kind){
 const isoTerrainCache={key:null,canvas:null};
 const isoTerrainImages=new Map();let isoTerrainRevision=0;
 function isoTerrainImage(name){if(!isoTerrainImages.has(name)){const im=new Image();im.onload=()=>{isoTerrainRevision++;};im.onerror=()=>{};isoTerrainImages.set(name,im);im.src='./art/terrain/'+name+'.webp?v=1';}const im=isoTerrainImages.get(name);return im.complete&&im.naturalWidth?im:null;}
-const isoGroundChoices={grass:['grass-01','grass-02','grass-flowers'],drygrass:['drygrass'],forest:['grass-02','grass-rock'],pine:['grass-rock','grass-02'],rainforest:['grass-02'],scrub:['drygrass','grass-rock'],enchanted:['enchanted'],rock:['rock','grass-rock'],highland:['rock','grass-rock'],snowrock:['snowrock'],tundra:['snow','snowrock'],snow:['snow'],marsh:['marsh','mud'],desert:['desert'],sand:['desert'],water:['water-01','water-02']};
+const isoGroundChoices={grass:['grass-01','grass-02','grass-flowers'],drygrass:['drygrass'],forest:['grass-02','grass-rock'],pine:['grass-rock','grass-02'],rainforest:['grass-02'],scrub:['drygrass','grass-rock'],enchanted:['enchanted'],rock:['grass-02','grass-rock','grass-01','rock'],highland:['grass-01','grass-02','grass-02','grass-rock'],snowrock:['snowrock'],tundra:['snow','snowrock'],snow:['snow'],marsh:['marsh','mud'],desert:['desert'],sand:['desert'],water:['water-01']};
 function isoGroundTexture(g,q,u,name,flip){const im=isoTerrainImage('terrain-'+name);if(!im)return false;g.save();g.transform(u/512,u/1024,-u/512,u/1024,q.x,q.y-u/2);if(flip){g.translate(512,0);g.scale(-1,1);}g.drawImage(im,0,0,512,512);g.restore();return true;}
 function isoDecorDraw(g,q,u,name,width,dx=0){const im=isoTerrainImage('decor-'+name);if(!im)return false;const w=u*width,h=w*im.naturalHeight/im.naturalWidth;g.drawImage(im,q.x+dx-w/2,q.y+u*.20-h,w,h);return true;}
 
@@ -3610,22 +3622,22 @@ function isoTerrainLayer(data,seen){
  for(const b of structures){const home=centers.filter(a=>String(a.player_id)===String(b.player_id)).sort((a,z)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)-Math.abs(z.x-b.x)-Math.abs(z.y-b.y))[0];if(!home)continue;let x=Number(b.x)-bx,y=Number(b.y)-by,tx=Number(home.x)-bx,ty=Number(home.y)-by;if(Math.abs(x-tx)+Math.abs(y-ty)>18)continue;for(let i=0;i<32&&(x!==tx||y!==ty);i++){if(land(x,y))roads.add(x+','+y);if(x!==tx)x+=Math.sign(tx-x);else y+=Math.sign(ty-y);}}
  for(let sum=0;sum<63;sum++)for(let x=Math.max(0,sum-31);x<=Math.min(31,sum);x++){
  const y=sum-x,q=p(x,y),k=type(x,y),seenTile=known(x,y),seed=n=>isoHash(bx+x,by+y,n);
- if(!seenTile){path(q);g.fillStyle=rgb([28,43,47],seed(1)*5);g.fill();continue;}
+ if(!seenTile){path(q);g.fillStyle='#1c2b2f';g.fill();continue;}
  const water=k==='water',base=palettes[k]||palettes.grass,shade=(seed(0)-.5)*16+((Number(data.heights?.[y]?.[x])||1)-1)*5;
  g.save();path(q);g.clip();const grad=g.createLinearGradient(q.x-u,q.y-u/2,q.x+u,q.y+u/2);grad.addColorStop(0,rgb(base,shade+9));grad.addColorStop(1,rgb(base,shade-10));g.fillStyle=grad;g.fillRect(q.x-u,q.y-u/2,2*u,u);
- const choices=isoGroundChoices[k]||isoGroundChoices.grass;const groundName=choices[Math.floor(seed(3)*choices.length)];const painted=isoGroundTexture(g,q,u,groundName,seed(4)>.5);
+ const choices=isoGroundChoices[k]||isoGroundChoices.grass;const groundName=choices[Math.floor(seed(3)*choices.length)];g.globalAlpha=water?1:.86;const painted=isoGroundTexture(g,q,u,groundName,seed(4)>.5);g.globalAlpha=1;
  if(!painted)for(let i=0;i<(water?12:65);i++){const xx=q.x+(seed(i*4+10)-.5)*2*u,yy=q.y+(seed(i*4+11)-.5)*u,len=1+seed(i*4+12)*(water?15:4);g.strokeStyle=water?'rgba(152,218,226,.13)':rgb(base,shade+(seed(i*4+13)-.5)*48);g.globalAlpha=water?1:.6;g.lineWidth=water?.65:1.2;g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+len,yy+(water?-.6:-len*.35));g.stroke();}
  g.globalAlpha=1;
- if(water){const edges=[[0,-1,-u,-u/2,0,-u/2],[1,0,0,-u/2,u,0],[0,1,u,0,0,u/2],[-1,0,0,u/2,-u,0]];for(const [dx,dy] of edges){if(!land(x+dx,y+dy))continue;const corners=dx===1?[[0,-u/2],[u,0]]:dy===1?[[u,0],[0,u/2]]:dx===-1?[[0,u/2],[-u,0]]:[[-u,0],[0,-u/2]];g.lineCap='round';for(const [width,color] of [[10,'#b3a17c'],[5,'#77b3b3'],[1.4,'#c7e4dc']]){g.lineWidth=width;g.strokeStyle=color;g.beginPath();g.moveTo(q.x+corners[0][0],q.y+corners[0][1]);g.lineTo(q.x+corners[1][0],q.y+corners[1][1]);g.stroke();}}}
+ if(water){const edges=[[0,-1,-u,-u/2,0,-u/2],[1,0,0,-u/2,u,0],[0,1,u,0,0,u/2],[-1,0,0,u/2,-u,0]];for(const [dx,dy] of edges){if(!land(x+dx,y+dy))continue;const corners=dx===1?[[0,-u/2],[u,0]]:dy===1?[[u,0],[0,u/2]]:dx===-1?[[0,u/2],[-u,0]]:[[-u,0],[0,-u/2]];g.lineCap='round';for(const [width,color] of [[3,'#588c88'],[.7,'#a6c8c0']]){g.lineWidth=width;g.strokeStyle=color;g.beginPath();g.moveTo(q.x+corners[0][0],q.y+corners[0][1]);g.lineTo(q.x+corners[1][0],q.y+corners[1][1]);g.stroke();}}}
  if(roads.has(x+','+y)&&!water&&!isoGroundTexture(g,q,u,player?.race==='dwarf'?'paving-01':'dirt',seed(5)>.5)){g.fillStyle='#b9a17c';g.beginPath();g.ellipse(q.x,q.y,u*.66,u*.25,0,0,Math.PI*2);g.fill();for(let i=0;i<22;i++){g.fillStyle=rgb([158,143,118],(seed(500+i)-.5)*30);g.fillRect(q.x+(seed(600+i)-.5)*u,q.y+(seed(700+i)-.5)*u*.28,4,2);}}
  g.restore();
  if(!water&&!occupied.has(x+','+y)&&!roads.has(x+','+y)){
  let name=null,width=1;const n=seed(900),snow=['snow','snowrock','tundra'].includes(k);
- if(forest.has(k)&&n>.24){name=seed(901)>.5?'pine-01':'pine-02';if(k==='enchanted')name=seed(901)>.5?'tree-autumn':'bush-flowers';width=1.15;}
- else if(rock.has(k)&&n>.34){name=snow?'mountain':n>.86?'mountain':n>.63?'rock-large':'rock-moss';width=name==='mountain'?2.2:1.35;}
- else if(snow&&n>.66){name='pine-snow';width=1.15;}
- else if(k==='marsh'&&n>.45){name=seed(902)>.5?'reeds':'tree-dead';width=.85;}
- else if(n>.80){name=['rock-small','bush-flowers','bush-berries','mushrooms','stump'][Math.floor(seed(902)*5)];width=.65;}
+ if(forest.has(k)&&n>.68){name=seed(901)>.5?'pine-01':'pine-02';if(k==='enchanted')name=seed(901)>.5?'tree-autumn':'bush-flowers';width=1.15;}
+ else if(rock.has(k)&&n>.78){const far=structures.every(b=>Math.hypot(Number(b.x)-bx-x,Number(b.y)-by-y)>5);const cluster=isoHash(Math.floor((bx+x)/4),Math.floor((by+y)/4),77)>.55;name=far&&cluster&&n>.965?'mountain':n>.91?'rock-large':'rock-moss';width=name==='mountain'?1.65:.85;}
+ else if(snow&&n>.84){name='pine-snow';width=1.15;}
+ else if(k==='marsh'&&n>.77){name=seed(902)>.5?'reeds':'tree-dead';width=.85;}
+ else if(n>.94){name=['rock-small','bush-flowers','bush-berries','mushrooms','stump'][Math.floor(seed(902)*5)];width=.65;}
  if(name)decorations.push({q,name,width,dx:(seed(903)-.5)*u*.42});
  }
  }
@@ -3658,6 +3670,7 @@ function isoPaint(now){
 }
 function isoSetup(){
  if(!isoEnabled||isoCanvas)return;
+ $('game').classList.add('hd2d-active');
  const old=$('canvas');isoCanvas=document.createElement('canvas');isoCanvas.id='hd2dCanvas';isoCanvas.setAttribute('aria-label','Carte isométrique HD-2D');isoCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:1';old.insertAdjacentElement('afterend',isoCanvas);old.style.visibility='hidden';isoCtx=isoCanvas.getContext('2d');let start=null;
  isoCanvas.addEventListener('pointerdown',e=>{if(start)return;start={id:e.pointerId,x:e.clientX,y:e.clientY,ax:anchor.x,az:anchor.z};isoCanvas.setPointerCapture(e.pointerId)});
  isoCanvas.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const t=isoScale(isoCanvas.clientWidth,isoCanvas.clientHeight),dx=(e.clientX-start.x)/t,dy=(e.clientY-start.y)/t;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<8)return;anchor.x=clamp(start.ax-dy-dx/2,-17.5,17.5);anchor.z=clamp(start.az-dy+dx/2,-17.5,17.5);updateCam();});

@@ -3600,7 +3600,7 @@ function isoArt(race,kind){
 const isoTerrainCache={key:null,canvas:null};
 const isoTerrainImages=new Map();let isoTerrainRevision=0;
 function isoTerrainImage(name){if(!isoTerrainImages.has(name)){const im=new Image();im.onload=()=>{isoTerrainRevision++;};im.onerror=()=>{};isoTerrainImages.set(name,im);im.src='./art/terrain/'+name+'.webp?v=1';}const im=isoTerrainImages.get(name);return im.complete&&im.naturalWidth?im:null;}
-const isoGroundChoices={grass:['grass-01','grass-02','grass-flowers'],drygrass:['drygrass'],forest:['grass-02','grass-rock'],pine:['grass-rock','grass-02'],rainforest:['grass-02'],scrub:['drygrass','grass-rock'],enchanted:['enchanted'],rock:['grass-02','grass-rock','grass-01','rock'],highland:['grass-01','grass-02','grass-02','grass-rock'],snowrock:['snowrock'],tundra:['snow','snowrock'],snow:['snow'],marsh:['marsh','mud'],desert:['desert'],sand:['desert'],water:['water-01']};
+const isoGroundChoices={grass:['grass-01','grass-02','grass-flowers'],drygrass:['drygrass'],forest:['grass-02','grass-rock'],pine:['grass-rock','grass-02'],rainforest:['grass-02'],scrub:['drygrass','grass-rock'],enchanted:['enchanted'],rock:['grass-01','grass-02','grass-01','grass-rock'],highland:['grass-01','grass-02','grass-02','grass-flowers'],snowrock:['snowrock'],tundra:['snow','snowrock'],snow:['snow'],marsh:['marsh','mud'],desert:['desert'],sand:['desert'],water:['water-01']};
 function isoGroundTexture(g,q,u,name,flip){const im=isoTerrainImage('terrain-'+name);if(!im)return false;g.save();g.transform(u/512,u/1024,-u/512,u/1024,q.x,q.y-u/2);if(flip){g.translate(512,0);g.scale(-1,1);}g.drawImage(im,0,0,512,512);g.restore();return true;}
 function isoDecorDraw(g,q,u,name,width,dx=0){const im=isoTerrainImage('decor-'+name);if(!im)return false;const w=u*width,h=w*im.naturalHeight/im.naturalWidth;g.drawImage(im,q.x+dx-w/2,q.y+u*.20-h,w,h);return true;}
 
@@ -3612,7 +3612,7 @@ function isoTerrainLayer(data,seen){
  const decorations=[];const u=48,cv=document.createElement('canvas');cv.width=64*u;cv.height=32*u;const g=cv.getContext('2d');
  const p=(x,y)=>({x:32*u+(x-y)*u,y:u*.5+(x+y)*u*.5});
  const known=(x,y)=>seen.has((bx+x)+','+(by+y)),type=(x,y)=>data.types?.[y]?.[x],land=(x,y)=>known(x,y)&&type(x,y)!=='water';
- const palettes={grass:[105,130,67],drygrass:[149,131,75],forest:[68,94,49],pine:[64,85,58],rainforest:[53,104,57],scrub:[117,128,69],enchanted:[89,108,90],rock:[119,116,111],highland:[121,119,107],snowrock:[166,177,177],tundra:[174,182,169],snow:[188,199,196],marsh:[86,105,66],desert:[186,155,100],sand:[186,155,100],water:[37,100,125]};
+ const palettes={grass:[105,130,67],drygrass:[149,131,75],forest:[68,94,49],pine:[64,85,58],rainforest:[53,104,57],scrub:[117,128,69],enchanted:[89,108,90],rock:[119,116,111],highland:[121,119,107],snowrock:[166,177,177],tundra:[174,182,169],snow:[188,199,196],marsh:[86,105,66],desert:[186,155,100],sand:[186,155,100],water:[39,104,111]};
  const forest=new Set(['forest','pine','rainforest','scrub','enchanted']),rock=new Set(['rock','highland','snowrock']);
  const rgb=(a,d=0)=>'rgb('+a.map(v=>Math.max(0,Math.min(255,Math.round(v+d)))).join(',')+')';
  function path(q){g.beginPath();g.moveTo(q.x,q.y-u/2);g.lineTo(q.x+u,q.y);g.lineTo(q.x,q.y+u/2);g.lineTo(q.x-u,q.y);g.closePath();}
@@ -3622,22 +3622,40 @@ function isoTerrainLayer(data,seen){
  for(const b of structures){const home=centers.filter(a=>String(a.player_id)===String(b.player_id)).sort((a,z)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)-Math.abs(z.x-b.x)-Math.abs(z.y-b.y))[0];if(!home)continue;let x=Number(b.x)-bx,y=Number(b.y)-by,tx=Number(home.x)-bx,ty=Number(home.y)-by;if(Math.abs(x-tx)+Math.abs(y-ty)>18)continue;for(let i=0;i<32&&(x!==tx||y!==ty);i++){if(land(x,y))roads.add(x+','+y);if(x!==tx)x+=Math.sign(tx-x);else y+=Math.sign(ty-y);}}
  for(let sum=0;sum<63;sum++)for(let x=Math.max(0,sum-31);x<=Math.min(31,sum);x++){
  const y=sum-x,q=p(x,y),k=type(x,y),seenTile=known(x,y),seed=n=>isoHash(bx+x,by+y,n);
- if(!seenTile){path(q);g.fillStyle='#1c2b2f';g.fill();continue;}
- const water=k==='water',base=palettes[k]||palettes.grass,shade=(seed(0)-.5)*16+((Number(data.heights?.[y]?.[x])||1)-1)*5;
+ if(!seenTile)continue;
+ const water=k==='water',base=palettes[k]||palettes.grass,shade=(seed(0)-.5)*5+Math.sin((bx+x)*.35+(by+y)*.21)*8+((Number(data.heights?.[y]?.[x])||1)-1)*3;
  g.save();path(q);g.clip();const grad=g.createLinearGradient(q.x-u,q.y-u/2,q.x+u,q.y+u/2);grad.addColorStop(0,rgb(base,shade+9));grad.addColorStop(1,rgb(base,shade-10));g.fillStyle=grad;g.fillRect(q.x-u,q.y-u/2,2*u,u);
- const choices=isoGroundChoices[k]||isoGroundChoices.grass;const groundName=choices[Math.floor(seed(3)*choices.length)];g.globalAlpha=water?1:.86;const painted=isoGroundTexture(g,q,u,groundName,seed(4)>.5);g.globalAlpha=1;
+ const choices=isoGroundChoices[k]||isoGroundChoices.grass;const groundName=choices[Math.floor(seed(3)*choices.length)];g.globalAlpha=water?.43:.54;const painted=isoGroundTexture(g,q,u,groundName,seed(4)>.5);g.globalAlpha=1;
  if(!painted)for(let i=0;i<(water?12:65);i++){const xx=q.x+(seed(i*4+10)-.5)*2*u,yy=q.y+(seed(i*4+11)-.5)*u,len=1+seed(i*4+12)*(water?15:4);g.strokeStyle=water?'rgba(152,218,226,.13)':rgb(base,shade+(seed(i*4+13)-.5)*48);g.globalAlpha=water?1:.6;g.lineWidth=water?.65:1.2;g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+len,yy+(water?-.6:-len*.35));g.stroke();}
  g.globalAlpha=1;
  if(water){const edges=[[0,-1,-u,-u/2,0,-u/2],[1,0,0,-u/2,u,0],[0,1,u,0,0,u/2],[-1,0,0,u/2,-u,0]];for(const [dx,dy] of edges){if(!land(x+dx,y+dy))continue;const corners=dx===1?[[0,-u/2],[u,0]]:dy===1?[[u,0],[0,u/2]]:dx===-1?[[0,u/2],[-u,0]]:[[-u,0],[0,-u/2]];g.lineCap='round';for(const [width,color] of [[3,'#588c88'],[.7,'#a6c8c0']]){g.lineWidth=width;g.strokeStyle=color;g.beginPath();g.moveTo(q.x+corners[0][0],q.y+corners[0][1]);g.lineTo(q.x+corners[1][0],q.y+corners[1][1]);g.stroke();}}}
- if(roads.has(x+','+y)&&!water&&!isoGroundTexture(g,q,u,player?.race==='dwarf'?'paving-01':'dirt',seed(5)>.5)){g.fillStyle='#b9a17c';g.beginPath();g.ellipse(q.x,q.y,u*.66,u*.25,0,0,Math.PI*2);g.fill();for(let i=0;i<22;i++){g.fillStyle=rgb([158,143,118],(seed(500+i)-.5)*30);g.fillRect(q.x+(seed(600+i)-.5)*u,q.y+(seed(700+i)-.5)*u*.28,4,2);}}
+
+ if(roads.has(x+','+y)&&!water){
+  const roadEdges=[[1,0,u*.5,u*.25],[-1,0,-u*.5,-u*.25],[0,1,-u*.5,u*.25],[0,-1,u*.5,-u*.25]];
+  g.lineCap='round';g.lineJoin='round';
+  for(const [dx,dy,px,py] of roadEdges){
+   if(!roads.has((x+dx)+','+(y+dy))&&!occupied.has((x+dx)+','+(y+dy)))continue;
+   for(const [width,color] of [[u*.31,'rgba(75,63,43,.35)'],[u*.22,'#ac9672'],[u*.12,'#bba787']]){
+    g.beginPath();g.moveTo(q.x,q.y);g.lineTo(q.x+px,q.y+py);g.lineWidth=width;g.strokeStyle=color;g.stroke();
+   }
+  }
+ }
+ // Soft fog-of-war transitions along the actual discovered boundary.
+ for(const [dx,dy,ex,ey] of [[1,0,u*.5,-u*.25],[-1,0,-u*.5,u*.25],[0,1,u*.5,u*.25],[0,-1,-u*.5,-u*.25]]){
+  if(known(x+dx,y+dy))continue;
+  const ex2=(dx-dy)*u*.5,ey2=(dx+dy)*u*.25;
+  const fog=g.createLinearGradient(q.x+ex2,q.y+ey2,q.x,q.y);
+  fog.addColorStop(0,'rgba(28,43,47,.88)');fog.addColorStop(.55,'rgba(28,43,47,.23)');fog.addColorStop(1,'rgba(28,43,47,0)');
+  g.fillStyle=fog;g.fillRect(q.x-u,q.y-u/2,u*2,u);
+ }
  g.restore();
  if(!water&&!occupied.has(x+','+y)&&!roads.has(x+','+y)){
  let name=null,width=1;const n=seed(900),snow=['snow','snowrock','tundra'].includes(k);
  if(forest.has(k)&&n>.68){name=seed(901)>.5?'pine-01':'pine-02';if(k==='enchanted')name=seed(901)>.5?'tree-autumn':'bush-flowers';width=1.15;}
- else if(rock.has(k)&&n>.78){const far=structures.every(b=>Math.hypot(Number(b.x)-bx-x,Number(b.y)-by-y)>5);const cluster=isoHash(Math.floor((bx+x)/4),Math.floor((by+y)/4),77)>.55;name=far&&cluster&&n>.965?'mountain':n>.91?'rock-large':'rock-moss';width=name==='mountain'?1.65:.85;}
+ else if(rock.has(k)&&n>.89){const far=structures.every(b=>Math.hypot(Number(b.x)-bx-x,Number(b.y)-by-y)>5);const cluster=isoHash(Math.floor((bx+x)/4),Math.floor((by+y)/4),77)>.55;name=far&&cluster&&n>.965?'mountain':n>.91?'rock-large':'rock-moss';width=name==='mountain'?1.65:.85;}
  else if(snow&&n>.84){name='pine-snow';width=1.15;}
  else if(k==='marsh'&&n>.77){name=seed(902)>.5?'reeds':'tree-dead';width=.85;}
- else if(n>.94){name=['rock-small','bush-flowers','bush-berries','mushrooms','stump'][Math.floor(seed(902)*5)];width=.65;}
+ else if(n>.965){name=['rock-small','bush-flowers','bush-berries','mushrooms','stump'][Math.floor(seed(902)*5)];width=.65;}
  if(name)decorations.push({q,name,width,dx:(seed(903)-.5)*u*.42});
  }
  }
@@ -3651,14 +3669,14 @@ function isoPaint(now){
  const rect=isoCanvas.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),w=rect.width,h=rect.height;
  if(w<1||h<1)return;
  if(isoCanvas.width!==Math.round(w*dpr)||isoCanvas.height!==Math.round(h*dpr)){isoCanvas.width=Math.round(w*dpr);isoCanvas.height=Math.round(h*dpr);}
- const c=isoCtx;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#1c2b2f';c.fillRect(0,0,w,h);
+ const c=isoCtx;c.setTransform(dpr,0,0,dpr,0,0);const sky=c.createRadialGradient(w*.5,h*.48,0,w*.5,h*.48,Math.max(w,h)*.8);sky.addColorStop(0,'#263b3d');sky.addColorStop(1,'#142327');c.fillStyle=sky;c.fillRect(0,0,w,h);
  const t=isoScale(w,h),baseX=chunk.cx*32,baseY=chunk.cy*32;
  const seen=new Set((chunk.discovered||[]).map(p=>p.x+','+p.y));
 
  const point=(x,y)=>isoProject(x-15.5,y-15.5,w,h,t);
  function diamond(x,y,color,stroke){c.beginPath();c.moveTo(x,y-t*.5);c.lineTo(x+t,y);c.lineTo(x,y+t*.5);c.lineTo(x-t,y);c.closePath();c.fillStyle=color;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=.65;c.stroke();}}
  const ground=isoTerrainLayer(chunk,seen);
- c.imageSmoothingEnabled=true;
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
  const origin=point(0,0),unit=48;
  c.drawImage(ground,origin.x-32*t,origin.y-t*.5,ground.width*t/unit,ground.height*t/unit);
  const items=[...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.model?.visible).map(n=>({category:'person',x:baseX+n.model.position.x+15.5,y:baseY+n.model.position.z+15.5}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];

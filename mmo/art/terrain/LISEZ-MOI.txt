@@ -1,0 +1,1 @@
+Textures de sol carrées raccordables par miroir (512 px), à projeter en losange par le moteur. Décors WebP avec alpha, dimensions natives extraites des planches HD ; certains contours nécessitent une retouche. Les textures ne sont pas des cartes fixes. Importer les fichiers dans mmo/art/terrain/ ; intégration du moteur à effectuer après import.

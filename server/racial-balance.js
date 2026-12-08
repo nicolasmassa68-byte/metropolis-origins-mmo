@@ -29,7 +29,7 @@ export const RACIAL_BALANCE=Object.freeze({
       70
     ],
     {
-      "stone": 1.05,
+      "stone": 1.2,
       "wood": 0.9,
       "forge": 0.8,
       "smelt": 0.85
@@ -42,7 +42,7 @@ export const RACIAL_BALANCE=Object.freeze({
       70
     ],
     {
-      "wood": 1.3,
+      "wood": 1.25,
       "stone": 0.85
     }
   ],
@@ -88,7 +88,8 @@ export const RACIAL_BALANCE=Object.freeze({
     ],
     {
       "health": 1.3,
-      "foodNeed": 1.15
+      "foodNeed": 1.15,
+      "wood": 1.1
     }
   ],
   "tree": [
@@ -122,7 +123,7 @@ export const RACIAL_BALANCE=Object.freeze({
     ],
     {
       "fish": 1.3,
-      "travel": 1.15
+      "travel": 1.1
     }
   ],
   "centaur": [

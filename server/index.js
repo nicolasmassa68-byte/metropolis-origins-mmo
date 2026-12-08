@@ -2555,13 +2555,22 @@ function randomHarvestYield(level,basic=false){
  const factor=1+Math.max(0,Math.min(24,Number(level)-1))*.02;
  return Math.round(crypto.randomInt(10,16)*factor);
 }
-function workDuration(kind,level,distance){
+function workDuration(kind,level,distance,race){
  const factor=0.25;
- const eachLeg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
+ const leg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
+ // V70 : vitesse de déplacement du peuple (bornée à ±15 %).
+ const eachLeg=race?Math.round(leg/Math.max(.85,Math.min(1.15,racialFactor(race,'travel')))):leg;
  const workMs=Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor);
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
 }
+// V70 : bonus de peuple appliqués aux missions de récolte et d'étude, plafonnés pour rester équilibrés.
+function missionRaceFactor(race,kind,job){
+ const resource=kind==='study'?'knowledge':kind;
+ const f=productionFactor(race,resource,baseRacialJob(race,job));
+ return Math.max(.8,Math.min(1.35,Number.isFinite(f)?f:1));
+}
 async function completeWorkOrders(client,playerId,caps){
+ const missionRace=(await client.query('SELECT race FROM origins_players WHERE id=$1',[playerId])).rows[0]?.race||'human';
  const orders=(await client.query(`SELECT w.*,p.name
  FROM origins_work_orders w JOIN origins_people p ON p.id=w.person_id
  WHERE w.player_id=$1 AND w.completed_at IS NULL ORDER BY w.id FOR UPDATE OF w`,[playerId])).rows;
@@ -2580,7 +2589,7 @@ async function completeWorkOrders(client,playerId,caps){
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,[work.person_id,playerId,work.job||'savant'])).rows[0]?.xp||0;
    const studyTechs=await activeWorkshopTechs(client,playerId);
-   const potential=Math.round((base+(studyTechs.has('field_methods')?1:0)+(studyTechs.has('survey_methods')?2:0))*(1+professionLevel(xp)*.02));
+   const potential=Math.round((base+(studyTechs.has('field_methods')?1:0)+(studyTechs.has('survey_methods')?2:0))*(1+professionLevel(xp)*.02)*missionRaceFactor(missionRace,'study',work.job||'savant'));
    const gained=Math.min(potential,Math.max(0,capacity-Number(owner.knowledge||0)));
    if(gained>0)await client.query('UPDATE origins_players SET knowledge=knowledge+$2 WHERE id=$1',[playerId,gained]);
    const gainedXp=35+gained*5;
@@ -2603,7 +2612,7 @@ async function completeWorkOrders(client,playerId,caps){
    const xp=(await client.query(`SELECT xp FROM origins_profession_xp
      WHERE person_id=$1 AND player_id=$2 AND job='porteur d’eau'`,[work.person_id,playerId])).rows[0]?.xp||0;
    const waterBasic=work.job==='sans métier';
-   const potential=source?randomHarvestYield(professionLevel(xp),waterBasic):0;
+   const potential=source?Math.round(randomHarvestYield(professionLevel(xp),waterBasic)*missionRaceFactor(missionRace,'water',work.job||'porteur d’eau')):0;
    const gained=Math.min(potential,Math.max(0,capacity-Number(waterStock.water||0)));
    if(gained>0){
     await client.query('UPDATE origins_players SET water=water+$2 WHERE id=$1',[playerId,gained]);
@@ -2634,7 +2643,7 @@ async function completeWorkOrders(client,playerId,caps){
   const hunting=kind==='food'&&['chasseur','traqueur de guerre','chasseur des plaines'].includes(work.job);
   const baseYield=randomHarvestYield(harvestLevel,beginner);
   const equipmentBonus=!beginner&&free>0&&current.remaining>0?await harvestEquipment(client,playerId,work.person_id,kind,hunting):0;
-  const gained=Math.min(current.remaining,Math.round(baseYield*(1+equipmentBonus)),free);
+  const gained=Math.min(current.remaining,Math.round(baseYield*(1+equipmentBonus)*missionRaceFactor(missionRace,kind,work.job||WORK_REQUIRED_JOB[kind])),free);
   if(gained>0){
    await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
      VALUES($1,$2,$3,$4,$5,$6)
@@ -2907,7 +2916,7 @@ async function startCitizenInitiative(client,playerId,player,bonuses,netPerHour=
    WHERE player_id=$1 AND person_id=$2 AND job=$3`,
    [playerId,person.id,person.job])).rows[0]?.xp||0;
  const distance=Math.max(1,Math.ceil(Math.hypot(plan.x-px,plan.y-py)));
- const duration=workDuration(plan.kind,professionLevel(currentXp),distance);
+ const duration=workDuration(plan.kind,professionLevel(currentXp),distance,player.race);
  const site=(await client.query(`INSERT INTO origins_work_orders
    (player_id,person_id,x,y,kind,outward_ms,work_ms,return_ms,job,initiative_auto)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE) RETURNING id`,
@@ -4900,7 +4909,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     WHERE person_id=$1 AND player_id=$2 AND job=$3`,[personId,req.player.id,worker.job])).rows[0]?.xp||0;
   const level=professionLevel(xp);
   const distance=Math.max(1,Math.ceil(Math.hypot(x-Number(player.x),y-Number(player.y))));
-  const duration=workDuration(kind,level,distance);
+  const duration=workDuration(kind,level,distance,player.race);
   // Même durée de travail pour la chasse et les récoltes.
   // La spécialisation change le rendement, pas le temps de travail.
   const work=(await client.query(`INSERT INTO origins_work_orders

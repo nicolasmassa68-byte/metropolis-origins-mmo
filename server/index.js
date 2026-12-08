@@ -820,6 +820,7 @@ async function init(){
   await pool.query('UPDATE origins_people SET city_joined_day=COALESCE(NULLIF(born_day,0),$1) WHERE city_joined_day IS NULL',[worldDay()]);
   await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS mentor_id BIGINT");
   await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS apprentice_job VARCHAR(32)");
+  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS child_activity VARCHAR(20) NOT NULL DEFAULT 'auto'");
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS aged_at_day INTEGER`);
   await pool.query('UPDATE origins_people SET aged_at_day=$1 WHERE aged_at_day IS NULL',[worldDay()]);
   // V28 : migrations additives, sauvegardes V27 préservées.
@@ -1818,6 +1819,25 @@ const HOURLY_FOOD=Object.freeze({citizen:1,lapin:.25,cochon:.5,vache:1,taureau:1
 const HOURLY_WATER=Object.freeze({citizen:.7,lapin:.25,cochon:.7,vache:1.1,taureau:1.3,cheval:1.6});
 const childRation=p=>Number(p.age)<4?.35:Number(p.age)<8?.5:Number(p.age)<12?.65:Number(p.age)<16?.8:1;
 const childHelp=p=>Number(p.age)>=4&&Number(p.age)<16&&Number(p.health)>40&&Number(p.energy)>35&&Number(p.hunger)>35&&Number(p.thirst)>35&&!p.secondary_city_id;
+const CHILD_ACTIVITIES={berries:4,twigs:4,garden:8,animals:8,study:12,home:8,rest:4,auto:4};
+function childActivity(p,buildings={},animals=0){
+ if(!childHelp(p))return 'rest';
+ const age=Number(p.age),choice=p.child_activity||'auto';
+ const available=a=>Object.hasOwn(CHILD_ACTIVITIES,a)&&age>=CHILD_ACTIVITIES[a]&&(a!=='garden'||buildings.farm>0)&&(a!=='animals'||(buildings.pen>0&&animals>0))&&(a!=='home'||p.home_building_id)&&(a!=='study'||buildings.chief>0);
+ if(choice!=='auto')return available(choice)?choice:'rest';
+ if(age>=12&&p.apprentice_job==='savant'&&available('study'))return 'study';
+ if(age>=8&&p.apprentice_job==='éleveur'&&available('animals'))return 'animals';
+ if(age>=8&&available('garden'))return 'garden';
+ return age<8?'mixed':'berries';
+}
+function childOutput(activity,age){
+ if(activity==='mixed')return [['wood',.5],['food',.5]];
+ if(activity==='berries')return [['food',1]];
+ if(activity==='twigs')return [['wood',1]];
+ if(activity==='garden')return [['food',2]];
+ if(activity==='study')return [['knowledge',1]];
+ return [];
+}
 const apprenticeJobs=race=>allowedJobs(race).filter(j=>!['sans métier','colonisateur'].includes(j));
 function waterRate(peopleCount,animals,race){
  const citizens=(Array.isArray(peopleCount)?peopleCount.reduce((n,p)=>n+childRation(p),0):Math.max(0,Number(peopleCount)||0))*HOURLY_WATER.citizen*racialFactor(race,'waterNeed');
@@ -1852,9 +1872,9 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const jobCounts={};
  for(const p of people){
   if(childHelp(p)){
-   for(const [resource,amount] of (Number(p.age)<8?[['wood',.5],['food',.5]]:[['food',1]])){
+   for(const [resource,amount] of childOutput(childActivity(p,buildingCounts,animals.length),Number(p.age))){
     daily[resource]+=amount;
-    workers.push({id:p.id,name:p.name,job:'Aide du village',resource,perDay:amount,perHour:amount*2});
+    workers.push({id:p.id,name:p.name,job:'Aide du village · '+childActivity(p,buildingCounts,animals.length),resource,perDay:amount,perHour:amount*2});
    }
   }
   const job=p.job,baseJob=baseRacialJob(player.race,job);
@@ -2991,6 +3011,8 @@ async function syncVillage(id){
         AND cv.courier_id=p.id AND cv.status<>'completed')`,[id])).rows;
     const activeBreeder=breeders.length>0;
     const breederLevel=breeders.reduce((max,b)=>Math.max(max,professionLevel(b.experience)),1);
+    const helpers=(await client.query("SELECT age,health,energy,hunger,thirst,child_activity,apprentice_job,secondary_city_id,home_building_id FROM origins_people WHERE player_id=$1 AND age BETWEEN 8 AND 15",[id])).rows;
+    const animalHelpers=Math.min(2,helpers.filter(p=>childActivity(p,{pen:pens},animalCount)==='animals').length);
     const breederCareBonus=Math.min(5,Math.floor((breederLevel-1)/2));
     // Les animaux se nourrissent via la consommation horaire commune.
     // L'éleveur complète les soins et l'eau ; il ne prélève plus une deuxième ration.
@@ -3000,8 +3022,8 @@ async function syncVillage(id){
       if(!days)continue;
       const hydrationDays=Math.min(days,Math.max(0,worldDay()-Number(player.water_started_day)));
       const fed=Number(player.food)>0,hydrated=Number(player.water)>0,care=activeBreeder&&fed&&hydrated;
-      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus:2):-9)*days));
-      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus:3):-12)*hydrationDays));
+      const hunger=Math.max(0,Math.min(100,Number(a.hunger)+(fed?(care?5+breederCareBonus+animalHelpers:2):-9)*days));
+      const thirst=Math.max(0,Math.min(100,Number(a.thirst)+(hydrated?(care?6+breederCareBonus+animalHelpers:3):-12)*hydrationDays));
       const health=Math.max(0,Math.min(100,Number(a.health)+((hunger<25||thirst<25)?-6:care?2+Math.floor(breederCareBonus/2):0)*days));
       await client.query('UPDATE origins_animals SET hunger=$1,thirst=$2,health=$3,cared_day=$4 WHERE id=$5 AND player_id=$6',[hunger,thirst,health,worldDay(),a.id,id]);
     }
@@ -3127,7 +3149,7 @@ async function syncVillage(id){
     }
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
     // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
-    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,child_activity,apprentice_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const elapsed=Math.min(14,Math.max(0,syncDay-player.last_day));
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n, SUM(GREATEST(0,level-1))::int AS upgrades FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
@@ -3164,8 +3186,7 @@ async function syncVillage(id){
         const working=workingPeople.has(String(person.id));
         const active=citizenFitForWork(person)&&!working;
         if(childHelp(person)&&elapsed>0){
-         if(Number(person.age)<8)gain.wood+=Math.floor(syncDay/2)-Math.floor((syncDay-elapsed)/2);
-         gain.food+=Number(person.age)<8?Math.floor(syncDay/2)-Math.floor((syncDay-elapsed)/2):elapsed;
+         for(const [resource,amount] of childOutput(childActivity(person,buildingCounts,animalCount),Number(person.age)))gain[resource]+=Math.floor(syncDay*amount)-Math.floor((syncDay-elapsed)*amount);
         }
         const culture=CULTURES[player.race]||CULTURES.human;
         const baseJob=baseRacialJob(player.race,effectiveJob);
@@ -3282,7 +3303,7 @@ async function syncVillage(id){
       for(const person of people){
         const care=advanceCitizenNeeds({
           person,elapsed,hydrationElapsed,foodCoverage,waterCoverage,
-          dailyEnergy:bonuses.dailyEnergy,dailyHealth:bonuses.dailyHealth*racialFactor(player.race,'health'),
+          dailyEnergy:bonuses.dailyEnergy+Math.min(2,people.filter(p=>person.home_building_id&&String(p.home_building_id)===String(person.home_building_id)&&childActivity(p,buildingCounts,animalCount)==='home').length),dailyHealth:bonuses.dailyHealth*racialFactor(player.race,'health'),
           familyAtHome:Boolean(person.home_building_id&&[...(relatives.get(String(person.id))||[])].some(
             relative=>living.get(relative)===String(person.home_building_id))),
           adverseWeather,day:syncDay
@@ -3309,7 +3330,7 @@ async function syncVillage(id){
     const forecastResources=(await client.query(
       'SELECT wood,stone,food,water,knowledge,heritage_researched FROM origins_players WHERE id=$1',[id])).rows[0];
     const forecastPeople=(await client.query(`SELECT id,age,job,health,energy,hunger,thirst,
-      training_until_day,home_building_id FROM origins_people WHERE player_id=$1 ORDER BY id`,[id])).rows;
+      training_until_day,home_building_id,child_activity,apprentice_job,secondary_city_id FROM origins_people WHERE player_id=$1 ORDER BY id`,[id])).rows;
     for(const resident of forecastPeople){
       resident.skill=professionSkill(experience.get(String(resident.id)+'|'+resident.job)||0);
     }
@@ -3336,7 +3357,7 @@ async function syncVillage(id){
       EXISTS(SELECT 1 FROM origins_caravans c WHERE c.cart_id=t.id AND c.status<>'completed') AS occupied
       FROM origins_carts t WHERE t.player_id=$1 ORDER BY t.id`,[id])).rows;
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
-    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,mentor_id,apprentice_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
+    const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,mentor_id,apprentice_job,child_activity,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
     // V114: retire les anciennes missions ciblées, sans supprimer les contacts acquis.
     await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL',[id]);
@@ -3501,6 +3522,7 @@ async function syncVillage(id){
     const skillMap=new Map(allSkills.map(q=>[String(q.person_id)+'|'+q.job,professionSkill(q.xp)]));
     const professionSkills=allSkills.map(q=>({person_id:q.person_id,job:q.job,...professionSkill(q.xp)}));
     for(const person of currentPeople){
+      person.childActivity=childActivity(person,buildingCounts,animalCount);
       person.profession=person.training_job||person.apprentice_job||person.job;
       person.skill=skillMap.get(String(person.id)+'|'+person.profession)||professionSkill(0);
     }
@@ -3720,6 +3742,23 @@ app.post('/api/initiatives/settings',auth,throttle('initiatives-settings',20,60*
  }catch(e){console.error('Paramétrage des initiatives',e);
   return res.status(500).json({error:'Impossible d’enregistrer ce réglage'});
  }
+});
+app.post('/api/child/activity',auth,throttle('child-activity',30,60000),async(req,res)=>{
+ const id=Number(req.body?.id),activity=req.body?.activity;
+ if(!Number.isSafeInteger(id)||id<1||!Object.hasOwn(CHILD_ACTIVITIES,activity))return res.status(400).json({error:'Activité invalide'});
+ await syncVillage(req.player.id);
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+ await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);
+ const child=(await client.query('SELECT id,age,home_building_id FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[id,req.player.id])).rows[0];
+ if(!child||Number(child.age)>=16||Number(child.age)<CHILD_ACTIVITIES[activity])throw Object.assign(Error('Activité indisponible à cet âge'),{status:409});
+ const required={garden:'farm',animals:'pen',study:'chief'}[activity];
+ if(required&&!(await client.query('SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind=$2 LIMIT 1',[req.player.id,required])).rowCount)throw Object.assign(Error('Bâtiment nécessaire absent'),{status:409});
+ if(activity==='animals'&&!(await client.query('SELECT 1 FROM origins_animals WHERE player_id=$1 LIMIT 1',[req.player.id])).rowCount)throw Object.assign(Error('Aucun animal à soigner'),{status:409});
+ if(activity==='home'&&!child.home_building_id)throw Object.assign(Error('Logement nécessaire'),{status:409});
+ await client.query('UPDATE origins_people SET child_activity=$2 WHERE id=$1',[id,activity]);
+ await client.query('COMMIT');res.json({ok:true,activity});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Activité impossible'})}finally{client.release()}
 });
 app.post('/api/apprentice',auth,throttle('apprentice',30,60000),async(req,res)=>{
  const id=Number(req.body?.id),mentorId=Number(req.body?.mentorId);

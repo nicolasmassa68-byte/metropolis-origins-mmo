@@ -188,6 +188,45 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    }
    // Diplomatie après les besoins vitaux, seulement avec les contacts connus.
    const diplomaticContacts=v.knownTribes||[];
+   // Social alliances: one successful decision per six game days, only after survival.
+   // Use the same authenticated routes and membership limits as human players.
+   try{
+    const healthy=Number(r.food)>=p.length*4&&Number(r.water)>=p.length*4&&p.length>=2;
+    const recent=(await pool.query("SELECT 1 FROM origins_bot_actions WHERE player_id=$1 AND action LIKE 'alliance sociale %' AND day>$2 LIMIT 1",[bot.player_id,worldDay()-6])).rowCount;
+    if(healthy&&!recent&&diplomaticContacts.length){
+     const response=await fetch('http://127.0.0.1:'+port+'/api/social/guilds',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
+     if(response.ok){
+      const social=await response.json(),mine=social.mine;
+      const contacts=new Map(diplomaticContacts.map(t=>[String(t.id),t]));
+      const score=t=>Number(t?.reputation||0)+(t?.treaty==='alliance'?25:0);
+      if(mine){
+       const peers=(social.members||[]).filter(m=>String(m.id)!==String(bot.player_id));
+       const knownPeers=peers.map(m=>contacts.get(String(m.id))).filter(Boolean);
+       if(knownPeers.length>=1&&knownPeers.every(t=>Number(t.reputation)<=-40)&&await attempt('alliance sociale départ','/api/social/guilds/action',{action:'leave'}))return;
+       if(mine.role==='leader'&&peers.length<49){
+        const eligible=(await pool.query(`SELECT p.id FROM origins_players p LEFT JOIN origins_guild_members m ON m.player_id=p.id LEFT JOIN origins_guild_invites i ON i.player_id=p.id AND i.guild_id=$1 WHERE m.player_id IS NULL AND i.player_id IS NULL AND p.id=ANY($2::bigint[])`,[mine.guild_id,diplomaticContacts.filter(t=>score(t)>=40).map(t=>t.id)])).rows;
+        const candidate=eligible.map(x=>contacts.get(String(x.id))).filter(Boolean).sort((a,b)=>score(b)-score(a))[0];
+        if(candidate&&await attempt('alliance sociale invitation','/api/social/guilds/action',{action:'invite',targetId:Number(candidate.id)}))return;
+       }
+      }else{
+       const ids=(social.guilds||[]).map(g=>g.id);
+       const leaders=ids.length?(await pool.query("SELECT guild_id,player_id FROM origins_guild_members WHERE guild_id=ANY($1::bigint[]) AND role='leader'",[ids])).rows:[];
+       const byGuild=new Map(leaders.map(l=>[String(l.guild_id),contacts.get(String(l.player_id))]));
+       const invited=new Set((social.invites||[]).map(g=>String(g.id)));
+       const options=(social.guilds||[]).filter(g=>Number(g.members)<50&&(g.open_join||invited.has(String(g.id)))&&byGuild.has(String(g.id))&&score(byGuild.get(String(g.id)))>= (invited.has(String(g.id))?20:35)).sort((a,b)=>score(byGuild.get(String(b.id)))-score(byGuild.get(String(a.id)))||Number(a.members)-Number(b.members));
+       if(options.length&&await attempt('alliance sociale adhésion','/api/social/guilds/action',{action:'join',guildId:options[0].id}))return;
+       const trusted=diplomaticContacts.filter(t=>score(t)>=40);
+       const founder=Number(bot.player_id)%4===0||bot.profile==='explorateur';
+       if(founder&&trusted.length>=2&&worldDay()-Number(bot.created_day)>=6){
+        const tag='B'+Number(bot.player_id).toString(36).toUpperCase().slice(-5);
+        const names=['Pacte de l’Aube','Gardiens des Origines','Cercle des Horizons','Union des Peuples'];
+        if(await attempt('alliance sociale fondation','/api/social/guilds/action',{action:'create',name:names[Number(bot.player_id)%names.length]+' '+tag,tag,description:'Alliance de coopération entre peuples et partenaires de confiance.',openJoin:false}))return;
+       }
+      }
+     }
+    }
+   }catch(e){error=e.message;}
+
    const invitation=diplomaticContacts.find(t=>t.mutual&&String(t.proposed_by)===String(t.id)&&t.treaty!=='alliance');
    if(invitation&&await attempt('diplomatie réponse alliance','/api/diplomacy/action',{targetId:Number(invitation.id),action:Number(invitation.reputation)>=40?'accept':'decline'}))return;
    const ally=diplomaticContacts.find(t=>t.mutual&&Number(t.reputation)>=40&&t.treaty!=='alliance'&&!t.proposed_by);

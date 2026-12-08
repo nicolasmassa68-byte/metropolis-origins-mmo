@@ -3648,9 +3648,10 @@ const factionBuildingArtFolders={
  centaur:{card:'centaur-cards/centaur',sprite:'centaur-buildings'},
  tree:{card:'tree-cards',sprite:'tree-buildings'},
  fairy:{card:'fairy-cards',sprite:'fairy-buildings'},
- naga:{card:'naga-cards',sprite:'naga-buildings'}
+ naga:{card:'naga-cards',sprite:'naga-buildings'},
+ troll:{card:'troll-cards',sprite:'troll-buildings'}
 };
-const themedCitizenFolders={golem:'golem-citizens',toad:'toad-citizens',penguin:'pingouins-citizen',centaur:'centaur-citizens',tree:'peuple-arbre-citizens',fairy:'fairy-citizens',naga:'naga-citizens'};
+const themedCitizenFolders={golem:'golem-citizens',toad:'toad-citizens',penguin:'pingouins-citizen',centaur:'centaur-citizens',tree:'peuple-arbre-citizens',fairy:'fairy-citizens',naga:'naga-citizens',troll:'troll-citizens'};
 function isoArt(race,kind){
  if(kind==='rain_collector'){const path='./art/rain-collector.svg';if(!isoImages.has(path)){const im=new Image();im.src=path;isoImages.set(path,im);}const im=isoImages.get(path);return im.complete&&im.naturalWidth?im:null;}
  const kinds=['chief','farm','fire','gather','guard','hut','palisade','pen','port','quarry','rabbit_trap','reservoir','sawmill','store','work','barracks'];

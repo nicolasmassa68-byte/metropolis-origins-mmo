@@ -341,8 +341,11 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const got=(await lock.query('SELECT pg_try_advisory_lock(511109) AS ok')).rows[0].ok;if(!got)return;
    const cfg=await settings();if(!cfg.enabled)return;
    await seed(cfg);
+   // Grant the dedicated citizen independently of the play rotation or rest schedule.
+   const missing=(await pool.query('SELECT player_id,race FROM origins_bots WHERE NOT diplomatic_explorer_granted ORDER BY player_id')).rows;
+   for(const bot of missing){try{await grantDiplomaticExplorer(bot);}catch(e){console.warn('Bot diplomatic explorer grant',bot.player_id,e.message);}}
    const bots=(await pool.query('SELECT b.*,p.x,p.y FROM origins_bots b JOIN origins_players p ON p.id=b.player_id WHERE b.slot<=$1 ORDER BY b.player_id',[cfg.per_race])).rows;
-   for(let i=0;i<Math.min(10,bots.length);i++){const bot=bots[cursor++%bots.length];await grantDiplomaticExplorer(bot);await play(bot);}
+   for(let i=0;i<Math.min(10,bots.length);i++){const bot=bots[cursor++%bots.length];await play(bot);}
   }catch(e){console.error('Bot tick:',e.message);}finally{await lock.query('SELECT pg_advisory_unlock(511109)').catch(()=>{});lock.release();running=false;}
  }
  app.get('/api/admin/bots',adminAuth,async(req,res)=>{

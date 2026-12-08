@@ -3149,7 +3149,7 @@ function renderTradeRoutes(){
  fill('routeTarget',known,'Choisir une tribu',t=>'🏘️ '+t.name);
  fill('routeCourier',(village.people||[]).filter(p=>Number(p.age)>=16),'Choisir un habitant',p=>'🚶 '+p.name);
  fill('routeCart',village.carts||[],'Sans chariot (max. 50)',t=>'🛞 Chariot #'+t.id);
- fill('routeHorse',(village.animals||[]).filter(a=>a.species==='cheval'),'Sans monture',a=>mountIcon()+' '+mountName()+' #'+a.id);
+ fill('routeHorse',availableHorses(),'Sans monture',a=>mountIcon()+' '+mountName()+' #'+a.id);
  $('tradeRoutesCount').textContent=routes.length+'/8';
  const max=$('routeCart').value?150:50;
  $('routeAmount').max=String(max);
@@ -3407,7 +3407,7 @@ function busyHorseIds(){
 function availableHorses(){
  const busy=busyHorseIds(),day=Number(village?.world?.day)||1;
  return (village?.animals||[]).filter(a=>
-  a.species==='cheval'&&day-Number(a.created_day)>=15&&
+  a.species==='cheval'&&Number(a.training_progress)>=100&&day-Number(a.created_day)>=15&&
   Number(a.health)>=60&&Number(a.hunger)>=50&&Number(a.thirst)>=50&&!busy.has(String(a.id))
  );
 }
@@ -9376,7 +9376,20 @@ async function loadVillage(){
     if(chunk)await chunkAt(focus.cx,focus.cy);
    }catch(e){status('⚠️ '+e.message);await loadVillage()}
   };
-  actions.append(care,slaughter);row.append(actions);
+  actions.append(care);
+  if(species==='cheval'){
+   const progress=Math.max(0,Math.min(100,Number(a.training_progress)||0));
+   const train=document.createElement('button');train.type='button';train.className='animal-care';
+   const title=document.createElement('strong');title.textContent=progress>=100?'🐎 Dressé · monture disponible':'🐎 Entraîner · '+progress+' %';
+   const detail=document.createElement('small');detail.textContent=progress>=100?'Dressage terminé':'+20 % · +20 XP éleveur · 3 🍎 + 2 💧';
+   train.append(title,detail);
+   const day=Number(village.world?.day)||1;
+   train.disabled=progress>=100||!village.activeBreeder||day-Number(a.created_day)<15||(a.last_training_day!=null&&Number(a.last_training_day)>=day)||Number(r.food)<3||Number(r.water)<2||!a.pen_building_id||Number(a.health)<60||Number(a.hunger)<50||Number(a.thirst)<50;
+   if(train.disabled&&progress<100)train.title='Cheval adulte en bonne santé, éleveur disponible, ressources suffisantes et une séance par jour.';
+   train.onclick=async()=>{train.disabled=true;try{const result=await call('/api/animals/train-horse','POST',{id:Number(a.id)});status('🐎 Dressage : '+result.progress+' % · +'+result.xp+' XP éleveur');await loadVillage()}catch(e){status('⚠️ '+e.message);await loadVillage()}};
+   actions.append(train);
+  }
+  actions.append(slaughter);row.append(actions);
   if(gain<fullYield){
    const note=document.createElement('p');note.className='animal-storage-note';
    note.textContent=gain<=0?'⚠️ Nourriture au maximum : abattage bloqué.':'⚠️ Place en réserve : '+roomForFood+' 🍎. Rendement total de cet animal : '+fullYield+' 🍎.';

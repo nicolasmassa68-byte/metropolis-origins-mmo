@@ -10,6 +10,14 @@ export const isVillageMail = event => Object.hasOwn(categories,event.kind);
 const subject = event => event.details?.title ||
   (event.kind==='military' && /raid|attaqu/i.test(event.message) ? 'Alerte d’attaque' : categories[event.kind][1]);
 
+export function realEventTime(event){
+ const raw=event?.created_at;
+ if(!raw)return 'Jour '+(event?.created_day??'—');
+ const date=new Date(raw);
+ if(!Number.isFinite(date.getTime()))return 'Jour '+(event?.created_day??'—');
+ return new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(date);
+}
+
 function element(tag,text,className){
   const node=document.createElement(tag);
   if(text)node.textContent=text;
@@ -78,10 +86,10 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
       }));
       toolbar.append(deleteButton(current));
       root.append(toolbar);
-      if(current.kind==='expedition'&&current.details)root.append(renderExpeditionReport(current));
+      if(current.kind==='expedition'&&current.details)root.append(element('p',realEventTime(current),'micro'),renderExpeditionReport(current));
       else{
         const message=element('article',null,'mail-letter');
-        message.append(element('p','Jour '+current.created_day,'micro'),element('h3',subject(current)),element('p',current.message));
+        message.append(element('p',realEventTime(current),'micro'),element('h3',subject(current)),element('p',current.message));
         if(current.kind==='diplomacy'||current.kind==='scout')message.append(button('Ouvrir la diplomatie',onDiplomacy));
         if(current.kind==='military')message.append(button('Voir la défense',onMilitary));
         root.append(message);
@@ -109,7 +117,7 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
       const text=element('span',null,'mail-row-text');
       text.append(element('strong',subject(event)),element('small',category+
         (event.details?.guide?' · '+event.details.guide:'')+(unread?' · Non lu':'')));
-      row.append(text,element('small','Jour '+event.created_day));
+      row.append(text,element('small',realEventTime(event)));
       const li=element('li');
       li.className='mail-deletable';
       li.append(row,deleteButton(event));

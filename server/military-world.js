@@ -100,7 +100,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const id=req.player.id,target=Number(req.body?.targetId);if(!Number.isSafeInteger(target)||target<1)throw fail('Créature invalide',400);
  const p=(await c.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0],a=await army(c,id);
  const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0 FOR UPDATE OF m',[id,target])).rows[0];
- if(!m||Math.hypot(m.x-p.x,m.y-p.y)>12)throw fail('Créature découverte à moins de 12 cases nécessaire');
+ if(!m)throw fail('Cette créature doit être découverte et encore en vie');
  const def=CREATURES[m.kind];if(!def)throw fail('Créature inconnue');
  if((m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une garnison adaptée au milieu aquatique ou terrestre');
  const chosen=req.body?.units??a.composition;if(!chosen||typeof chosen!=='object'||Array.isArray(chosen))throw fail('Composition invalide',400);

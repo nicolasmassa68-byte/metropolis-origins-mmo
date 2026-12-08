@@ -2091,7 +2091,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <label>Sexe<select id="adminNewSex"><option value="F">Femme</option><option value="M">Homme</option></select></label>
     <label>Métier<select id="adminNewJob"></select><small class="admin-water-job-note">💧 Chercheur d’eau : collecte de l’eau dans la nature et remplit les réservoirs.</small></label>
    </div>
-   <p class="micro">Le citoyen arrive sans lien de parenté connu. Il est logé automatiquement si une hutte possède une place libre. Maximum 30 habitants par tribu.</p>
+   <p class="micro">Le citoyen arrive sans lien de parenté connu. Il est logé automatiquement si une hutte possède une place libre. La capacité maximale dépend du niveau du centre de civilisation.</p>
    <button id="adminAddCitizen" type="button" class="primary">➕ Créer le citoyen</button>
   </details>
   <div class="admin-form-grid">
@@ -10714,7 +10714,7 @@ function updateConstructionOverview(){
 const racialMaterialByRace={fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'};
 const upgradeKinds=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','store','reservoir','rain_collector','fire','guard','palisade']);
 let activeUpgradeBuildingId=null;
-const upgradeDescriptions={rain_collector:'🌧️ +12 eau par jour pluvieux et par niveau',chief:'Débloque les recherches du niveau correspondant. Première amélioration : ressource rare de ton peuple ; dès le niveau 3 : ressources étrangères. Niveau 3 requis pour former un colonisateur.',barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 soldats selon le niveau.',
+const upgradeDescriptions={rain_collector:'🌧️ +12 eau par jour pluvieux et par niveau',chief:'Débloque les recherches du niveau correspondant. Première amélioration : ressource rare de ton peuple ; dès le niveau 3 : ressources étrangères. Niveau 3 requis pour former un colonisateur. Population maximale : 30 / 60 / 120 / 250 / 500 selon le niveau.',barracks:'Capacité de garnison : 3, 6, 10, 15 ou 25 soldats selon le niveau.',
  palisade:'🌿 Palissade renforcée à chaque niveau',
  farm:'🌱 +1 emplacement indépendant à planter et récolter par niveau',
  port:'🌿 Ponton et barques des fées évoluent à chaque niveau',

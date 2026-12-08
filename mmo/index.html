@@ -2420,7 +2420,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
-import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=112';
+import { createWorldTerrain,makeWorldGround,makeWorldMist,worldPlantMeshes,makeWorldPaths } from './world-landscape.js?v=113';
 import { createVillageMail,createNotificationChime,isVillageMail } from './village-mail.js?v=174';
 import { reservoirStockFraction,setReservoirFill } from './reservoir-water.js?v=1';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -9639,37 +9639,68 @@ $('spCanvas').onclick=e=>{if(!spectator.world)return;const r=e.currentTarget.get
 setInterval(()=>{if(spectator.open&&!document.hidden)spDraw();},1000);
 
 function wmPaint(){
- const cv=$('worldMapCanvas'),ctx=cv.getContext('2d'),n=cv.width,s=n*worldMapView.zoom/mapSize(),left=worldMapView.x-(mapSize()/2)/worldMapView.zoom,top=worldMapView.y-(mapSize()/2)/worldMapView.zoom;
- const X=x=>(x-left)*s,Y=y=>(y-top)*s;
- ctx.fillStyle='#18252d';ctx.fillRect(0,0,n,n);
- if(wmAtlas.naturalWidth){
-  ctx.globalAlpha=.38;
-  ctx.drawImage(wmAtlas,X(0),Y(0),mapSize()*s,mapSize()*s);
-  ctx.globalAlpha=1;
- }
- const step=worldMapView.zoom>=32?16:worldMapView.zoom>=16?32:worldMapView.zoom>=8?64:worldMapView.zoom>=4?128:256;
- ctx.strokeStyle='#526c7655';ctx.lineWidth=1;ctx.font='20px system-ui';ctx.fillStyle='#a9c5cd';
- for(let x=Math.ceil(left/step)*step;x<=Math.min(mapSize(),left+n/s);x+=step){const q=X(x);ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillText(String(x),Math.min(n-48,q+5),24);}
- for(let y=Math.ceil(top/step)*step;y<=Math.min(mapSize(),top+n/s);y+=step){const q=Y(y);ctx.beginPath();ctx.moveTo(0,q);ctx.lineTo(n,q);ctx.stroke();ctx.fillText(String(y),7,Math.min(n-5,q+24));}
- const minBX=Math.max(0,Math.floor((left-1)/32)),maxBX=Math.min(mapSize()/32-1,Math.floor((left+n/s)/32));
- const minBY=Math.max(0,Math.floor((top-1)/32)),maxBY=Math.min(mapSize()/32-1,Math.floor((top+n/s)/32));
+ const cv=$('worldMapCanvas'),ctx=cv.getContext('2d'),n=cv.width,M=mapSize(),s=n*worldMapView.zoom/M,left=worldMapView.x-(M/2)/worldMapView.zoom,top=worldMapView.y-(M/2)/worldMapView.zoom;
+ const X=x=>(x-left)*s,Y=y=>(y-top)*s,view=n/s;
+ // Fond océan en dégradé
+ const bg=ctx.createRadialGradient(n/2,n/2,n*.1,n/2,n/2,n*.75);bg.addColorStop(0,'#1d3440');bg.addColorStop(1,'#0c161c');
+ ctx.fillStyle=bg;ctx.fillRect(0,0,n,n);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ // Terres inconnues : atlas très estompé et désaturé (on devine le relief sans tout révéler)
+ if(wmAtlas.naturalWidth){ctx.save();ctx.globalAlpha=.3;try{ctx.filter='grayscale(.75) brightness(.7) blur(1px)';}catch(e){}ctx.drawImage(wmAtlas,X(0),Y(0),M*s,M*s);ctx.restore();}
+ // Couche explorée (pleine couleur, bords adoucis par une ombre portée)
+ const minBX=Math.max(0,Math.floor((left-1)/32)),maxBX=Math.min(M/32-1,Math.floor((left+view)/32));
+ const minBY=Math.max(0,Math.floor((top-1)/32)),maxBY=Math.min(M/32-1,Math.floor((top+view)/32));
  wmTerrainLayer??=document.createElement('canvas');
  if(wmTerrainLayer.width!==n||wmTerrainLayer.height!==n){wmTerrainLayer.width=n;wmTerrainLayer.height=n;}
  const layer=wmTerrainLayer.getContext('2d');
- layer.clearRect(0,0,n,n);layer.fillStyle='#82ad70';
- layer.beginPath();for(let by=minBY;by<=maxBY;by++)for(let bx=minBX;bx<=maxBX;bx++){
- const bucket=wmBuckets.get(by*64+bx);if(!bucket)continue;
- for(const p of bucket){const x=X(p.x),y=Y(p.y);if(x>=-s&&y>=-s&&x<n&&y<n)layer.rect(Math.floor(x),Math.floor(y),Math.max(1,Math.ceil(s)),Math.max(1,Math.ceil(s)));}}
- layer.fill();
- if(wmAtlas.naturalWidth){
-  layer.globalCompositeOperation='source-in';layer.imageSmoothingEnabled=false;
-  layer.drawImage(wmAtlas,X(0),Y(0),mapSize()*s,mapSize()*s);
-  layer.globalCompositeOperation='source-over';
+ layer.setTransform(1,0,0,1,0,0);layer.clearRect(0,0,n,n);layer.fillStyle='#82ad70';
+ layer.beginPath();
+ for(let by=minBY;by<=maxBY;by++)for(let bx=minBX;bx<=maxBX;bx++){
+  const bucket=wmBuckets.get(by*64+bx);if(!bucket)continue;
+  for(const p of bucket){const x=X(p.x),y=Y(p.y);if(x>=-s&&y>=-s&&x<n&&y<n)layer.rect(Math.floor(x)-.5,Math.floor(y)-.5,Math.ceil(s)+1,Math.ceil(s)+1);}
  }
+ layer.fill();
+ if(wmAtlas.naturalWidth){layer.imageSmoothingEnabled=true;layer.imageSmoothingQuality='high';layer.globalCompositeOperation='source-in';layer.drawImage(wmAtlas,X(0),Y(0),M*s,M*s);layer.globalCompositeOperation='source-over';}
+ ctx.save();ctx.shadowColor='#000b';ctx.shadowBlur=Math.max(6,Math.min(18,s*1.2));ctx.drawImage(wmTerrainLayer,0,0);ctx.restore();
  ctx.drawImage(wmTerrainLayer,0,0);
- ctx.strokeStyle='#9bd6ef';ctx.lineWidth=2;ctx.strokeRect(X(focus.cx*32),Y(focus.cy*32),32*s,32*s);
- const seen=new Set();for(const p of [player,...(citiesCache||[])]){if(!p||seen.has(String(p.id))||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))continue;seen.add(String(p.id));const x=X(Number(p.x)+.5),y=Y(Number(p.y)+.5);if(x<0||y<0||x>n||y>n)continue;ctx.fillStyle='#f8c46d';ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.font='bold 21px system-ui';ctx.fillText(String(p.name||'Village'),x+11,y-10);}
- const p=worldMapView.selected;if(p){ctx.strokeStyle='#fff0b0';ctx.lineWidth=3;ctx.strokeRect(X(p.x)-4,Y(p.y)-4,Math.max(s,8)+8,Math.max(s,8)+8);}
+ // Relief léger : lumière douce en haut à gauche
+ const light=ctx.createLinearGradient(0,0,n,n);light.addColorStop(0,'#ffffff14');light.addColorStop(.5,'#0000');light.addColorStop(1,'#00000030');
+ ctx.fillStyle=light;ctx.fillRect(0,0,n,n);
+ // Grille discrète + repères
+ const step=worldMapView.zoom>=32?16:worldMapView.zoom>=16?32:worldMapView.zoom>=8?64:worldMapView.zoom>=4?128:256;
+ ctx.lineWidth=1;ctx.strokeStyle='#e8f3ff1c';ctx.font='600 18px system-ui';ctx.textBaseline='alphabetic';
+ for(let x=Math.ceil(left/step)*step;x<=Math.min(M,left+view);x+=step){const q=Math.round(X(x))+.5;ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,n);ctx.stroke();ctx.fillStyle='#0a1418a0';ctx.fillRect(q+2,6,ctx.measureText(String(x)).width+10,24);ctx.fillStyle='#cfe3d8';ctx.fillText(String(x),q+7,24);}
+ for(let y=Math.ceil(top/step)*step;y<=Math.min(M,top+view);y+=step){const q=Math.round(Y(y))+.5;ctx.beginPath();ctx.moveTo(0,q);ctx.lineTo(n,q);ctx.stroke();ctx.fillStyle='#0a1418a0';ctx.fillRect(4,q+2,ctx.measureText(String(y)).width+10,24);ctx.fillStyle='#cfe3d8';ctx.fillText(String(y),9,q+20);}
+ // Cadre de la zone 3D actuellement affichée
+ ctx.save();ctx.setLineDash([10,6]);ctx.strokeStyle='#9bd6ef';ctx.lineWidth=2;ctx.strokeRect(X(focus.cx*32),Y(focus.cy*32),32*s,32*s);ctx.restore();
+ // Villages : anneau + point, capitale/joueur en doré, étiquette sur pastille sombre
+ const seen=new Set();
+ for(const p of [player,...(citiesCache||[])]){
+  if(!p||seen.has(String(p.id))||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))continue;seen.add(String(p.id));
+  const x=X(Number(p.x)+.5),y=Y(Number(p.y)+.5);if(x<-40||y<-40||x>n+40||y>n+40)continue;
+  const mine=p===player||String(p.id)===String(player?.id),r=mine?9:7;
+  ctx.fillStyle='#0008';ctx.beginPath();ctx.arc(x,y+2,r+4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=mine?'#ffd77e':'#f0b35a';ctx.strokeStyle='#2a1c08';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();ctx.fill();
+  ctx.fillStyle='#2a1c08';ctx.beginPath();ctx.arc(x,y,r*.38,0,Math.PI*2);ctx.fill();
+  const label=String(p.name||'Village');ctx.font='700 19px system-ui';const w=ctx.measureText(label).width;
+  const lx=Math.min(n-w-14,Math.max(4,x+r+6)),ly=Math.max(26,Math.min(n-8,y-r-2));
+  ctx.fillStyle='#0a1418cc';ctx.beginPath();ctx.roundRect?ctx.roundRect(lx-5,ly-18,w+12,26,8):ctx.rect(lx-5,ly-18,w+12,26);ctx.fill();
+  ctx.fillStyle=mine?'#ffe6a8':'#f4e3bf';ctx.fillText(label,lx+1,ly);
+ }
+ // Destination sélectionnée : réticule
+ const p=worldMapView.selected;
+ if(p){const cx=X(p.x+.5),cy=Y(p.y+.5),h=Math.max(s,10)/2+6;ctx.strokeStyle='#fff0b0';ctx.lineWidth=3;ctx.strokeRect(cx-h,cy-h,h*2,h*2);ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx-h-12,cy);ctx.lineTo(cx-h,cy);ctx.moveTo(cx+h,cy);ctx.lineTo(cx+h+12,cy);ctx.moveTo(cx,cy-h-12);ctx.lineTo(cx,cy-h);ctx.moveTo(cx,cy+h);ctx.lineTo(cx,cy+h+12);ctx.stroke();}
+ // Rose des vents
+ ctx.save();ctx.translate(n-42,48);ctx.fillStyle='#0a1418b0';ctx.beginPath();ctx.arc(0,0,28,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#d5bd85';ctx.lineWidth=2;ctx.stroke();
+ ctx.fillStyle='#e8c68b';ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(7,2);ctx.lineTo(0,-3);ctx.lineTo(-7,2);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#cfe3d8';ctx.font='700 14px system-ui';ctx.textAlign='center';ctx.fillText('N',0,20);ctx.restore();
+ // Échelle
+ const nice=[1,2,5,10,20,50,100,200,500,1000].find(v=>v*s>=n*.12)||1000,sw=nice*s;
+ ctx.fillStyle='#0a1418b0';ctx.fillRect(10,n-38,sw+20+ctx.measureText(nice+' cases').width,28);
+ ctx.strokeStyle='#e8f3ff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(20,n-18);ctx.lineTo(20+sw,n-18);ctx.moveTo(20,n-24);ctx.lineTo(20,n-14);ctx.moveTo(20+sw,n-24);ctx.lineTo(20+sw,n-14);ctx.stroke();
+ ctx.fillStyle='#e8f3ff';ctx.font='600 15px system-ui';ctx.textAlign='left';ctx.fillText(nice+' cases',28+sw,n-15);
+ // Vignettage
+ const vg=ctx.createRadialGradient(n/2,n/2,n*.55,n/2,n/2,n*.78);vg.addColorStop(0,'#0000');vg.addColorStop(1,'#0006');ctx.fillStyle=vg;ctx.fillRect(0,0,n,n);
  $('wmZoomLevel').textContent='×'+Number(worldMapView.zoom.toFixed(1));$('wmCenter').textContent='Centre : X '+Math.round(worldMapView.x)+' · Y '+Math.round(worldMapView.y);
  $('wmGo').disabled=!p;$('wmSelected').textContent=p?'Destination : X '+p.x+' · Y '+p.y:'Sélectionne une parcelle';
 }
@@ -11188,39 +11219,6 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden])[data-realm-theme] .hud #villageCard #resourceHud.resource-hud>#populationTile{height:30px!important}
 #game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]{gap:3px!important;max-height:calc(100dvh - 155px)!important}
 #game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]>button{min-height:35px!important}
-}
-</style><style id="hd2d-landscape-fit-v3">
-@media (orientation:landscape) and (min-width:650px){
-#game:not([hidden])[data-realm-theme]{--hd-bar:clamp(42px,8.5dvh,60px);--hd-side:clamp(51px,6.2vw,88px);--hd-village:clamp(150px,22vw,310px);--hd-brand:clamp(120px,20vw,290px);--hd-tools:clamp(76px,10vw,135px)}
-#game:not([hidden])[data-realm-theme] .viewport .hud #hdBrand{width:var(--hd-brand);font-size:clamp(12px,1.8vw,25px)}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill:not(.expanded) #resourceHud.resource-hud,#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill.expanded #resourceHud.resource-hud{grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr)!important;grid-auto-flow:column!important;left:calc(var(--hd-pad) + var(--hd-brand) + 6px)!important;right:calc(var(--hd-right) + var(--hd-tools) + 6px)!important;width:auto!important;max-width:none!important;margin:0!important;padding:2px!important;gap:0!important;align-items:stretch!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button[data-resource]{grid-column:auto!important;grid-row:1!important;grid-template-columns:clamp(13px,1.8vw,25px) minmax(0,1fr)!important;grid-template-rows:repeat(3,minmax(0,1fr))!important;min-height:0!important;max-height:100%!important;padding:1px 2px!important;gap:0 2px!important;overflow:hidden!important;line-height:1!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button[data-resource]::before{font-size:clamp(8px,.95vw,13px)!important;line-height:1!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button[data-resource] strong{font-size:clamp(9px,1.05vw,15px)!important;line-height:1!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button[data-resource] small{font-size:clamp(7px,.8vw,11px)!important;line-height:1!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>button[data-resource] :is(.realm-glyph,#vitalResourceIcon){width:100%!important;height:auto!important;aspect-ratio:1}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill{padding:5px 7px 30px!important;width:var(--hd-village)!important;max-width:var(--hd-village)!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill .village-card-head{padding-bottom:2px!important;margin-bottom:2px!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #identity{font-size:clamp(12px,1.4vw,20px)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #hudExpand{width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;padding:0!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #hudCompactActions{min-height:22px!important;height:auto!important;padding:3px 6px!important;margin:2px 0!important;line-height:1.15!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud #villageCard.pill #resourceHud.resource-hud>#populationTile{height:25px!important;min-height:0!important;bottom:calc(var(--hd-bottom) + 4px)!important;left:calc(var(--hd-pad) + 5px)!important;width:calc(var(--hd-village) - 10px)!important;padding:2px!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud .actions{width:var(--hd-tools)!important;gap:3px!important}
-#game:not([hidden])[data-realm-theme] .viewport .hud .actions>button{height:clamp(27px,7dvh,43px)!important;min-height:0!important}
-#game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]{top:calc(var(--hd-top) + var(--hd-bar) + 6px)!important;bottom:calc(var(--hd-bottom) + 112px)!important;height:auto!important;max-height:none!important;min-height:0!important;overflow-y:auto!important;gap:3px!important;justify-content:flex-start!important;align-items:stretch!important}
-#game:not([hidden])[data-realm-theme] nav.dock[aria-label="Navigation du village"]>button{flex:1 1 0!important;min-height:28px!important;max-height:70px!important;gap:0!important;padding:2px!important}
-#game:not([hidden])[data-realm-theme] nav.dock .dock-symbol{width:clamp(14px,4dvh,28px)!important;height:clamp(14px,4dvh,28px)!important}
-#game:not([hidden])[data-realm-theme] nav.dock .dock-label{font-size:clamp(8px,1vw,13px)!important;line-height:1!important}
-#game:not([hidden])[data-realm-theme].construction-open>.bottom:has(>#construction.active),#game:not([hidden])[data-realm-theme].sheet-open>.bottom:has(>.panel.active){position:fixed!important;left:calc(var(--hd-pad) + var(--hd-side) + 7px)!important;right:var(--hd-right)!important;top:calc(var(--hd-top) + var(--hd-bar) + 7px)!important;bottom:var(--hd-bottom)!important;width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;min-height:0!important;transform:none!important;overflow:hidden!important;pointer-events:auto!important;z-index:75!important}
-#game:not([hidden])[data-realm-theme].sheet-open>.bottom>.panel.active,#game:not([hidden])[data-realm-theme].construction-open>.bottom>#construction.active{position:relative!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-height:0!important;max-height:100%!important;overflow-y:auto!important;overflow-x:hidden!important;padding:8px!important;touch-action:pan-y!important;-webkit-overflow-scrolling:touch!important}
-#game:not([hidden])[data-realm-theme].sheet-open>.bottom>.panel.active>.window-resource-strip{display:none!important}
-#game:not([hidden])[data-realm-theme].construction-open #construction #modeTools{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))!important;gap:7px!important}
-#game:not([hidden])[data-realm-theme].construction-open #construction #modeTools .build-tile{min-width:0!important;max-width:100%!important}
-#game:not([hidden])[data-realm-theme].construction-open #construction #modeTools .build-visual{height:clamp(90px,25dvh,165px)!important;min-height:0!important;aspect-ratio:auto!important}
-#game:not([hidden])[data-realm-theme].sheet-open>.bottom:has(>#buildingDetailsPanel.active){left:auto!important;width:min(490px,58vw)!important;top:auto!important;max-height:calc(100dvh - var(--hd-bar) - 20px)!important;height:clamp(145px,55dvh,340px)!important}
-#game:not([hidden])[data-realm-theme].sheet-open>.bottom:has(>#morePanel.active){left:auto!important;width:min(420px,55vw)!important}
-#game:not([hidden])[data-realm-theme] .mo-tutorial-launch{right:var(--hd-right)!important;bottom:var(--hd-bottom)!important;font-size:11px!important;min-height:30px!important;padding:5px 8px!important}
-#game:not([hidden])[data-realm-theme].sheet-open .mo-tutorial-launch{display:none!important}
 }
 </style></body></html>
 

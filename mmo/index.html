@@ -2770,6 +2770,35 @@ function scoutAvailableCitizens(){
 let diplomacyBusy=false;
 let militaryData=null,militaryLoading=false,barracksTrainingBusy=false;
 async function loadMilitary(){if(militaryLoading)return;militaryLoading=true;try{militaryData=await call('/api/military');renderMilitary();}catch(e){const root=$('militaryWorld');if(root)root.textContent=e.message;if(!$('barracksTraining').hidden)$('barracksTrainingContent').textContent='⚠️ '+e.message;}finally{militaryLoading=false;}}
+function renderArmyGroups(root,a){
+ const section=document.createElement('section');section.className='social-card';root.append(section);
+ const make=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e};
+ const button=(label,fn,parent=section)=>{const b=make('button',label);b.type='button';b.onclick=fn;parent.append(b);return b};
+ const act=async body=>{try{const r=await call('/api/military/groups','POST',body);status(r.message);await loadMilitary()}catch(e){status('⚠️ '+e.message)}};
+ section.append(make('h3','⚔️ Armées indépendantes'),make('p',(a.unassignedSoldiers??a.soldiers)+' unités libres · '+(a.groups||[]).length+'/12 armées'));
+ const edit=g=>{
+  form.replaceChildren();const name=document.createElement('input');name.placeholder='Nom de l’armée';name.maxLength=40;name.value=g?.name||'';
+  const commander=document.createElement('select');commander.append(new Option('Sans commandant',''));
+  for(const p of (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20&&!p.secondary_city_id))commander.append(new Option(p.name,String(p.id)));
+  commander.value=String(g?.commander_id||'');form.append(name,commander);
+  const fields={};for(const u of a.catalog||[]){const max=Number(a.unassigned?.[u.id]||0)+Number(g?.composition?.[u.id]||0);if(!max)continue;const label=make('label',u.icon+' '+u.name+' · max '+max);const input=document.createElement('input');input.type='number';input.min=0;input.max=max;input.step=1;input.value=g?.composition?.[u.id]||0;input.style.width='65px';label.append(input);form.append(label);fields[u.id]=input;}
+  button(g?'Enregistrer':'Créer l’armée',()=>act({action:g?'edit':'create',groupId:g?.id,name:name.value,commanderId:commander.value||null,composition:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v.value)||0]))}),form);
+ };
+ const form=make('div','');form.className='social-card';button('＋ Créer une armée',()=>edit(null));section.append(form);
+ for(const g of a.groups||[]){
+  const card=make('div','');card.className='social-card';section.append(card);
+  card.append(make('strong',g.name+' · '+g.soldiers+' soldats'),make('small','Commandant : '+(g.commander_name||'Aucun')),make('p',Object.entries(g.composition||{}).map(([k,n])=>(a.catalog||[]).find(u=>u.id===k)?.name+' × '+n).join(' · ')));
+  const location=make('p','');const update=()=>{const f=g.arrival_at?Math.max(0,Math.min(1,(Date.now()-Date.parse(g.depart_at))/Math.max(1,Date.parse(g.arrival_at)-Date.parse(g.depart_at)))):0;location.textContent='📍 '+Math.round(g.x+((g.target_x??g.x)-g.x)*f)+', '+Math.round(g.y+((g.target_y??g.y)-g.y)*f)+(g.arrival_at?' → '+g.target_x+', '+g.target_y+' · '+Math.max(0,Math.ceil((Date.parse(g.arrival_at)-Date.now())/1000))+' s':' · À l’arrêt')};update();card.append(location);
+  const timer=setInterval(()=>{if(!card.isConnected){clearInterval(timer);return;}update();if(g.arrival_at&&Date.parse(g.arrival_at)<=Date.now()){clearInterval(timer);loadMilitary()}},1000);
+  if(g.arrival_at)continue;
+  const x=document.createElement('input'),y=document.createElement('input');for(const [input,value] of [[x,g.x],[y,g.y]]){input.type='number';input.value=value;input.style.width='80px';}card.append(make('small','Destination découverte X / Y'),x,y);
+  button('Déplacer',()=>act({action:'move',groupId:g.id,x:Number(x.value),y:Number(y.value)}),card);
+  button('Retour au village',()=>act({action:'move',groupId:g.id,x:Number(player.x),y:Number(player.y)}),card);
+  if(Number(g.x)===Number(player.x)&&Number(g.y)===Number(player.y)){button('Modifier',()=>edit(g),card);button('Dissoudre',()=>{if(confirm('Rendre les soldats à la garnison ?'))act({action:'delete',groupId:g.id})},card);}
+  for(const f of (militaryData?.factions||[]).filter(f=>f.kind==='barbarian'&&Math.hypot(f.x-g.x,f.y-g.y)<=1.5))button('⚔️ '+f.name,async()=>{try{const r=await call('/api/military/attack','POST',{groupId:g.id,targetId:Number(f.id)});status('Combat : '+r.damage+' dégâts · '+r.loss+' pertes');await loadMilitary()}catch(e){status('⚠️ '+e.message)}},card);
+  for(const m of (militaryData?.creatures||[]).filter(m=>Math.hypot(m.x-g.x,m.y-g.y)<=1.5))button('⚔️ '+m.name,async()=>{try{const r=await call('/api/military/hunt','POST',{groupId:g.id,targetId:Number(m.id)});status(r.message);await loadMilitary()}catch(e){status('⚠️ '+e.message)}},card);
+ }
+}
 function renderMilitary(){const root=$('militaryWorld');if(!root||!militaryData)return;root.replaceChildren();
 const a=militaryData.army||{},factions=militaryData.factions||[];
 function line(t){const p=document.createElement('p');p.textContent=t;root.append(p);}
@@ -2778,6 +2807,7 @@ async function act(path,body){try{const v=await call('/api/military/'+path,'POST
 line('🛡️ Garnison : '+a.soldiers+' / '+a.capacity);
 line(a.capacity?'La formation des soldats se fait dans la caserne.':'Construis une caserne pour former des soldats.');
 renderBarracksTraining();
+renderArmyGroups(root,a);
 button('Actualiser',loadMilitary);
 for(const f of factions){line((f.kind==='city'?'🏛️ ':'⚔️ ')+f.name+' · '+(f.specialty||'Force '+f.strength)+' · '+f.x+', '+f.y+(f.kind==='city'?' · Influence '+f.influence+'/100':''));button(f.kind==='city'?'Offrir 10 nourriture':'Repousser la bande',()=>act(f.kind==='city'?'influence':'attack',{targetId:Number(f.id)}));}
 if(!factions.length)line('Explore la carte pour découvrir les factions indépendantes.');
@@ -2793,6 +2823,7 @@ function renderCreature(m,a){
  const hero=make('div',m.icon);hero.style.cssText='font-size:76px;text-align:center;padding:18px;background:radial-gradient(ellipse,#61462b,#201a12);border-radius:12px';root.append(hero,make('h2',m.name),make('p','Danger '+ '★'.repeat(m.level)+'☆'.repeat(5-m.level)+' · Vie '+m.hp+'/'+m.maxHp+' · Attaque '+m.attack+' · '+m.x+', '+m.y,'guide'));
  const hp=document.createElement('progress');hp.max=m.maxHp;hp.value=m.hp;hp.style.cssText='width:100%;height:18px;accent-color:#c44545';root.append(hp);
  root.append(make('p','Butin potentiel : '+Object.entries(m.loot||{}).map(([k,n])=>marketLabel(k,n)).join(' · '),'guide'),make('h3','Sélectionner les unités'));
+ a={...a,catalog:(a.catalog||[]).map(u=>({...u,count:a.unassigned?Number(a.unassigned[u.id]||0):u.count}))};
  const selected={},inputs=[];const preview=make('p','','guide'),result=make('p','','note'),button=make('button','⚔️ Attaquer','primary');button.type='button';
  const update=()=>{let atk=0,def=0,total=0;for(const [u,i] of inputs){const n=Math.max(0,Math.min(Number(u.count),Math.floor(Number(i.value)||0)));selected[u.id]=n;total+=n;atk+=n*u.attack;def+=n*u.defense;}
  const dist=Math.hypot(Number(m.x)-Number(player?.x),Number(m.y)-Number(player?.y));const incompatible=(m.kind==='serpent')!==(player?.race==='mermaid');preview.textContent=total+' unité(s) · Attaque '+atk+' · Défense '+def+' · '+Math.ceil(dist)+' cases'+(total?' · '+(atk>=m.hp?'Victoire prévue':'Combat partiel prévu')+' · Pertes estimées : '+Math.min(total,Math.floor(m.attack/(Math.max(1,def/total)+1))):' · Sélectionne une unité')+(incompatible?' · Milieu incompatible':'');button.disabled=creatureBusy||!total||incompatible;};
@@ -2818,6 +2849,7 @@ function renderBarracksTraining(){
  b.onclick=async()=>{if(barracksTrainingBusy)return;barracksTrainingBusy=true;renderBarracksTraining();try{const result=await call('/api/military/train','POST',{unitId:u.id});status(result.message);await refresh(false,true);await loadMilitary();}catch(e){status('⚠️ '+e.message);}finally{barracksTrainingBusy=false;renderBarracksTraining();}};card.append(b);root.append(card);
  }
  const info=document.createElement('small');info.textContent='La capacité est commune à la tribu et limitée par les adultes et le niveau des casernes.';root.append(info);
+ renderArmyGroups(root,a);
  const refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.textContent='↻ Actualiser';refreshButton.onclick=loadMilitary;root.append(refreshButton);updateBarracksTimer();
 }
 function updateBarracksTimer(){const n=$('barracksTrainingTimer');if($('barracksTraining').hidden||!n||!militaryData?.army?.training_until)return;const remaining=Date.parse(militaryData.army.training_until)-Date.now();n.textContent=remaining>0?'⏳ Formation : '+Math.floor(Math.ceil(remaining/1000)/60)+' min '+String(Math.ceil(remaining/1000)%60).padStart(2,'0')+' s':'Formation terminée · actualisation…';if(remaining<=0&&!militaryLoading)loadMilitary();}

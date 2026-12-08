@@ -44,6 +44,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  UPDATE origins_factions SET x=home_x,y=home_y WHERE kind='barbarian' AND (x<>home_x OR y<>home_y);`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_creatures(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,hp INTEGER NOT NULL,spawn_cycle INTEGER NOT NULL DEFAULT 1,respawn_at TIMESTAMPTZ,last_move_tick INTEGER NOT NULL DEFAULT 0,UNIQUE(x,y));`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_army_groups(id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,name VARCHAR(40) NOT NULL,commander_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,composition JSONB NOT NULL DEFAULT '{}'::jsonb,x INTEGER NOT NULL,y INTEGER NOT NULL,target_x INTEGER,target_y INTEGER,depart_at TIMESTAMPTZ,arrival_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now());CREATE INDEX IF NOT EXISTS origins_army_groups_owner ON origins_army_groups(player_id,id);CREATE UNIQUE INDEX IF NOT EXISTS origins_army_groups_commander ON origins_army_groups(commander_id) WHERE commander_id IS NOT NULL;`);
+ await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0");
  const visibleCreatures=async(c,id)=>(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.hp>0 ORDER BY m.id',[id])).rows.map(m=>({...m,...CREATURES[m.kind],hp:Number(m.hp),maxHp:CREATURES[m.kind].hp,kind:m.kind}));
  const campCapacity=[0,5,8,12,18,25];
  const recordBarbarianVictory=(c,id,factionId)=>c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'barbarian',$2,$3) ON CONFLICT(battle_key) DO NOTHING",[id,factionId,'barbarian:'+factionId]);
@@ -59,7 +60,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
    const valid={};
    for(const u of MILITARY_UNITS){const n=Math.min(Math.max(0,Number(free[u.id]||0)),Math.max(0,Math.floor(Number(g.composition?.[u.id])||0)));if(n){valid[u.id]=n;free[u.id]-=n;}}
    if(JSON.stringify(valid)!==JSON.stringify(g.composition))await c.query('UPDATE origins_army_groups SET composition=$2::jsonb WHERE id=$1',[g.id,JSON.stringify(valid)]);
-   g.composition=valid;g.soldiers=totalUnits(valid);g.attack=power(valid,'attack');g.defense=power(valid,'defense');
+   g.composition=valid;g.soldiers=totalUnits(valid);g.level=Math.min(25,1+Math.floor(Math.sqrt(Math.max(0,Number(g.xp))/50)));g.attack=Math.round(power(valid,'attack')*(1+(g.level-1)*.02));g.defense=Math.round(power(valid,'defense')*(1+(g.level-1)*.02));
    const fraction=g.arrival_at?Math.max(0,Math.min(1,(Date.now()-Date.parse(g.depart_at))/Math.max(1,Date.parse(g.arrival_at)-Date.parse(g.depart_at)))):0;
    g.current_x=g.arrival_at?g.x+(g.target_x-g.x)*fraction:g.x;g.current_y=g.arrival_at?g.y+(g.target_y-g.y)*fraction:g.y;
   }
@@ -70,6 +71,9 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   const g=a.groups.find(q=>String(q.id)===String(groupId));
   if(!g||g.arrival_at||Math.hypot(g.x-x,g.y-y)>1.5)throw fail('Cette armée doit être arrivée à proximité de la cible');
   return {...g,group:g};
+ }
+ async function rewardGroup(c,force,damage,victory){
+  if(force.group)await c.query('UPDATE origins_army_groups SET xp=xp+$2,battles=battles+1,victories=victories+$3 WHERE id=$1',[force.group.id,Math.max(1,damage*5)+(victory?25:0),victory?1:0]);
  }
  async function applyLoss(c,id,a,force,remaining){
   const roster={...a.composition};
@@ -97,6 +101,12 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   return {...row,soldiers,composition:roster,training_until:training,training_kind:kind,capacity,population,level,catalog,attack:power(roster,'attack'),defense:power(roster,'defense'),...groups};
  }
  const visible=async(c,id)=> (await c.query(`SELECT f.*,COALESCE(i.influence,0) AS influence FROM origins_factions f JOIN origins_discoveries d ON d.player_id=$1 AND d.x=f.x AND d.y=f.y LEFT JOIN origins_city_influence i ON i.player_id=$1 AND i.faction_id=f.id WHERE f.strength>0 ORDER BY f.id`,[id])).rows;
+ app.get('/api/military/groups/map',auth,throttle('army-map',30,60000),async(req,res)=>transaction(res,async c=>{
+ const id=req.player.id;
+ await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);
+ const a=await army(c,id);
+ return {groups:a.groups};
+ }));
  app.get('/api/military',auth,async(req,res)=>transaction(res,async c=>{const id=req.player.id;await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);return {army:await army(c,id),factions:await visible(c,id),creatures:await visibleCreatures(c,id),pacts:(await c.query('SELECT * FROM origins_diplomatic_pacts WHERE a=$1 OR b=$1',[id])).rows};}));
  app.post('/api/military/groups',auth,throttle('army-groups',30,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id,body=req.body||{},action=body.action;
@@ -152,6 +162,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const defenseBonus=await garrisonEquipment(c,id,force.soldiers,'defense');
  const damage=Math.min(f.strength,Math.round(force.attack*(1+attackBonus))),loss=Math.min(force.soldiers,Math.floor(f.strength/3/(1+defenseBonus)/Math.max(1,force.defense/Math.max(1,force.soldiers*2))));
  await c.query('UPDATE origins_factions SET strength=strength-$2 WHERE id=$1',[target,damage]);await applyLoss(c,id,a,force,rosterAtTotal(force.composition,force.soldiers-loss));
+ await rewardGroup(c,force,damage,damage>=Number(f.strength));
  let loot=null;
  if(damage>=Number(f.strength)){
   await recordBarbarianVictory(c,id,f.id);
@@ -174,11 +185,13 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const chosen=req.body?.units??force.composition;if(!chosen||typeof chosen!=='object'||Array.isArray(chosen))throw fail('Composition invalide',400);
  const selected={};for(const [k,n] of Object.entries(chosen)){if(!unitById[k]||!Number.isInteger(n)||n<0||n>Number(force.composition[k]||0))throw fail('Unités indisponibles');if(n)selected[k]=n;}
  const total=Object.values(selected).reduce((x,y)=>x+y,0);if(!total)throw fail('Sélectionne au moins une unité');
- const attack=power(selected,'attack'),defense=power(selected,'defense');
+ const multiplier=1+Math.max(0,Number(force.group?.level||1)-1)*.02;
+ const attack=Math.round(power(selected,'attack')*multiplier),defense=Math.round(power(selected,'defense')*multiplier);
  const damage=Math.min(Number(m.hp),attack),victory=damage>=Number(m.hp);
  const loss=Math.min(total,Math.max(0,Math.floor(def.attack/(Math.max(1,defense/total)+1))));
  const survivors=rosterAtTotal(selected,total-loss),roster={...force.composition};for(const [k,n] of Object.entries(selected))roster[k]=Number(roster[k]||0)-n+Number(survivors[k]||0);
  await applyLoss(c,id,a,force,roster);
+ await rewardGroup(c,force,damage,victory);
  let loot={};if(victory){
   const caps=playerStorageCaps?await playerStorageCaps(c,id):{};for(const [k,n] of Object.entries(def.loot))loot[k]=Math.max(0,Math.min(n,Math.floor(Number(caps[k]??1000)-Number(p[k]||0))));
   await c.query('UPDATE origins_players SET food=food+$2,stone=stone+$3,knowledge=knowledge+$4 WHERE id=$1',[id,loot.food||0,loot.stone||0,loot.knowledge||0]);

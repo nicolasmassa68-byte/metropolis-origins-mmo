@@ -3907,7 +3907,7 @@ app.post('/api/animals/train-horse',auth,throttle('horse-training',25,60*1000),a
   if(Number(owner.food)<3||Number(owner.water)<2)fail('Il faut 3 nourritures et 2 eaux');
   if((await client.query("SELECT 1 FROM origins_expeditions WHERE horse_id=$1 AND completed_at IS NULL UNION ALL SELECT 1 FROM origins_caravans WHERE horse_id=$1 AND status<>'completed'",[id])).rowCount)fail('Ce cheval est en mission');
   if(!await rewardBreeder(client,req.player.id,20))fail('Un éleveur disponible est nécessaire');
-  const progress=Math.min(100,Number(horse.training_progress)+20);
+  const progress=Math.min(100,Number(horse.training_progress)+10);
   await client.query('UPDATE origins_players SET food=food-3,water=water-2 WHERE id=$1',[req.player.id]);
   await client.query('UPDATE origins_animals SET training_progress=$1,last_training_day=$2 WHERE id=$3',[progress,worldDay(),id]);
   if(progress===100)await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'animal_training',$2,$3)",[req.player.id,'🐎 Un cheval a terminé son dressage et peut servir de monture !',worldDay()]);

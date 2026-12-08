@@ -3936,6 +3936,25 @@ function isoTerrainLayer(data,seen){
  isoTerrainCache.key=key;isoTerrainCache.canvas=cv;return cv;
 }
 
+const myconidSpriteCache=new Map();
+function myconidMapSprite(person){
+ if(!person||village?.race!=='myconid'||Number(person.age)<16)return null;
+ const job=String(person.job||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ let index=13;
+ if(/bucheron|woodcut/.test(job))index=1;
+ else if(/mineur|miner|carrier/.test(job))index=3;
+ else if(/savant|chercheur|scientist|scholar/.test(job))index=5;
+ else if(/chasseur|trappeur|traqueur|hunter/.test(job))index=7;
+ else if(/agricult|fermier|cueilleur|eleveur|farmer/.test(job))index=9;
+ else if(/porteur.*eau|water/.test(job))index=11;
+ else if(/explorat|colon|scout/.test(job))index=13;
+ else if(/pecheur|fisher/.test(job))index=15;
+ else if(/soldat|guerrier|garde|archer|militaire|warrior/.test(job))index=17;
+ else if(/artisan|forgeron|fondeur|tailleur|batisseur|constructeur|craft/.test(job))index=19;
+ if(person.sex==='F')index++;
+ if(!myconidSpriteCache.has(index)){const im=new Image();im.src='./assets/sprites/myconid/myconide-'+String(index).padStart(3,'0')+'.webp';myconidSpriteCache.set(index,im);}
+ const im=myconidSpriteCache.get(index);return im.complete&&im.naturalWidth?im:null;
+}
 const dwarfSpriteCache=new Map();
 function dwarfMapSprite(person){
  if(!person||village?.race!=='dwarf'||Number(person.age)<16)return null;
@@ -3975,7 +3994,7 @@ function isoPaint(now){
  const items=[...(chunk.creatures||[]).map(m=>({...m,category:'creature'})),...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.model?.visible).map(n=>({category:'person',x:baseX+n.model.position.x+15.5,y:baseY+n.model.position.z+15.5,person:n.person,heading:n.model.rotation.y}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];
  for(const b of items){const p=point(Number(b.x)-baseX,Number(b.y)-baseY),size=t*2.7;if(p.x< -size||p.x>w+size||p.y< -size||p.y>h+size)continue;
  if(b.category==='creature'){const radius=Math.max(12,t*.65);c.beginPath();c.arc(p.x,p.y-radius*.55,radius,0,Math.PI*2);c.fillStyle='#21191beb';c.fill();c.strokeStyle='#e3a06b';c.lineWidth=1.5;c.stroke();c.font=Math.max(16,Math.round(radius*1.35))+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(b.icon||'👹',p.x,p.y-radius*.55);c.textBaseline='alphabetic';c.fillStyle='#ffcb9c';c.font='bold 11px system-ui';c.fillText('Niv. '+b.level,p.x,p.y+radius*.8);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-radius,right:p.x+radius,top:p.y-radius*1.65,bottom:p.y+radius});continue;}
- if(b.category==='person'){const sprite=dwarfMapSprite(b.person);if(sprite){const h=Math.max(15,t*.92),w=h*sprite.naturalWidth/sprite.naturalHeight;c.fillStyle='rgba(20,25,22,.32)';c.beginPath();c.ellipse(p.x,p.y,h*.24,h*.09,0,0,Math.PI*2);c.fill();c.save();c.translate(p.x,p.y);if(Math.sin(Number(b.heading)||0)<-.15)c.scale(-1,1);c.drawImage(sprite,-w/2,-h,w,h);c.restore();continue;}c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}
+ if(b.category==='person'){const sprite=myconidMapSprite(b.person)||dwarfMapSprite(b.person);if(sprite){const h=Math.max(15,t*.92),w=h*sprite.naturalWidth/sprite.naturalHeight;c.fillStyle='rgba(20,25,22,.32)';c.beginPath();c.ellipse(p.x,p.y,h*.24,h*.09,0,0,Math.PI*2);c.fill();c.save();c.translate(p.x,p.y);if(Math.sin(Number(b.heading)||0)<-.15)c.scale(-1,1);c.drawImage(sprite,-w/2,-h,w,h);c.restore();continue;}c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}
  const art=isoArt(b.race||player?.race,b.kind);c.fillStyle='#101b1a77';c.beginPath();c.ellipse(p.x,p.y,size*.48,size*.17,0,0,Math.PI*2);c.fill();if(art){const ratio=art.naturalHeight/art.naturalWidth;c.globalAlpha=b.category==='site'?.55:1;c.drawImage(art,p.x-size/2,p.y-size*ratio+size*.12,size,size*ratio);c.globalAlpha=1;}else{c.fillStyle='#8c7c64';c.fillRect(p.x-t*.65,p.y-t*.8,t*1.3,t*.8);c.fillStyle='#403a35';c.beginPath();c.moveTo(p.x-t*.85,p.y-t*.8);c.lineTo(p.x,p.y-t*1.5);c.lineTo(p.x+t*.85,p.y-t*.8);c.fill();c.fillStyle='#ffc56a';c.fillRect(p.x-t*.15,p.y-t*.45,t*.3,t*.27);}c.fillStyle='#e8cc8b';c.font='bold 11px system-ui';c.textAlign='center';c.fillText(b.category==='site'?'🏗':String(b.level||1),p.x,p.y+9);isoHits.push({x:Number(b.x),y:Number(b.y),left:p.x-size/2,right:p.x+size/2,top:p.y-size*.75,bottom:p.y+size*.12});}
  const groups=String(player?.id)===armyMapOwner?armyMapGroups:[];
  for(const g of groups){if(!g.soldiers)continue;const f=g.arrival_at?Math.max(0,Math.min(1,(Date.now()-Date.parse(g.depart_at))/Math.max(1,Date.parse(g.arrival_at)-Date.parse(g.depart_at)))):0;const gx=Number(g.x)+(Number(g.target_x??g.x)-Number(g.x))*f,gy=Number(g.y)+(Number(g.target_y??g.y)-Number(g.y))*f;if(gx<baseX||gy<baseY||gx>=baseX+32||gy>=baseY+32)continue;const q=point(gx-baseX,gy-baseY),radius=Math.max(14,Math.min(30,t*.7));if(q.x<0||q.y<0||q.x>w||q.y>h)continue;c.save();if(g.arrival_at&&f<1){const dest=point(Number(g.target_x)-baseX,Number(g.target_y)-baseY);c.strokeStyle='#e6bf6599';c.setLineDash([5,6]);c.beginPath();c.moveTo(q.x,q.y);c.lineTo(dest.x,dest.y);c.stroke();c.setLineDash([]);}c.fillStyle='#192433ee';c.strokeStyle='#e7c77d';c.lineWidth=2;c.beginPath();c.arc(q.x,q.y-radius,radius,0,Math.PI*2);c.fill();c.stroke();c.font=Math.round(radius*1.25)+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText('⚔️',q.x,q.y-radius);c.font='bold 11px system-ui';c.textBaseline='alphabetic';c.lineWidth=4;c.strokeStyle='#14202b';c.strokeText(g.name+' · '+g.soldiers,q.x,q.y+10);c.fillStyle='#ffe3a2';c.fillText(g.name+' · '+g.soldiers,q.x,q.y+10);c.restore();}

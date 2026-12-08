@@ -8059,6 +8059,7 @@ function renderEquipment(){
 }
 
 const expandedResearchCards=new Set();
+let showLockedResearch=false;
 function renderWorkshopPanel(){
  const panel=$('workshopPanel');
  if(!panel||!village)return;
@@ -8152,9 +8153,16 @@ function renderWorkshopPanel(){
  const techState=t=>completed.has(t.id)?'Maîtrisées':active?.tech_id===t.id?'En cours':
   hasBuilding&&facilityLevel>=Number(t.requiredBuildingLevel||t.tier||1)&&!active&&free.length>0&&(t.requires||[]).every(id=>completed.has(id))&&
   Object.entries(t.cost||{}).every(([key,n])=>Number(village.resources?.[key]??village.equipment?.materials?.find(m=>m.kind===key)?.quantity??0)>=Number(n||0))?'Disponibles':'Verrouillées';
- for(const [label,icon] of [['Toutes','🌳'],['Disponibles','✨'],['En cours','⏳'],['Maîtrisées','✅'],['Verrouillées','🔒']]){
+ const lockedLabel=document.createElement('label');lockedLabel.className='research-locked-toggle';
+ const lockedCheck=document.createElement('input');lockedCheck.type='checkbox';lockedCheck.checked=showLockedResearch;
+ lockedCheck.onchange=()=>{showLockedResearch=lockedCheck.checked;if(!showLockedResearch&&workshopStatus==='Verrouillées')workshopStatus='Toutes';renderWorkshopPanel();};
+ lockedLabel.append(lockedCheck,document.createTextNode('Afficher les recherches verrouillées'));
+ tabs.append(lockedLabel);
+ if(!showLockedResearch&&workshopStatus==='Verrouillées')workshopStatus='Toutes';
+ const displayList=list.filter(t=>showLockedResearch||techState(t)!=='Verrouillées');
+ for(const [label,icon] of [['Toutes','🌳'],['Disponibles','✨'],['En cours','⏳'],['Maîtrisées','✅'],...(showLockedResearch?[['Verrouillées','🔒']]:[])]){
   const button=document.createElement('button');button.type='button';
-  button.textContent=icon+' '+label+' ('+(label==='Toutes'?list.length:list.filter(t=>techState(t)===label).length)+')';
+  button.textContent=icon+' '+label+' ('+(label==='Toutes'?displayList.length:displayList.filter(t=>techState(t)===label).length)+')';
   button.className='workshop-state'+(workshopStatus===label?' selected':'');
   button.setAttribute('aria-pressed',String(workshopStatus===label));
   button.onclick=()=>{workshopStatus=label;renderWorkshopPanel()};
@@ -8173,7 +8181,7 @@ function renderWorkshopPanel(){
   const fill=document.createElement('i');fill.style.width=(100*count/total)+'%';bar.append(fill);
   pill.append(label,desc,bar);roadmap.append(pill);
  }
- const visible=list.filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||(workshopCategory==='Traditions du peuple'?Boolean(t.race):t.category===workshopCategory))&&
+ const visible=displayList.filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||(workshopCategory==='Traditions du peuple'?Boolean(t.race):t.category===workshopCategory))&&
   (workshopStatus==='Toutes'||techState(t)===workshopStatus));
  visible.sort((a,b)=>a.tier-b.tier||Number(Boolean(b.race))-Number(Boolean(a.race))||(a.branch||'').localeCompare(b.branch||'','fr')||a.name.localeCompare(b.name,'fr'));
  const tierGroups=new Map();
@@ -8186,7 +8194,7 @@ function renderWorkshopPanel(){
   const grid=document.createElement('div');grid.className='workshop-tier-grid';
   section.append(heading,grid);tree.append(section);tierGroups.set(tier,grid);
  }
- if(!visible.length){const empty=document.createElement('p');empty.className='workshop-empty';empty.textContent='Aucune recherche dans cette sélection. Change de branche ou de filtre.';tree.append(empty)}
+ if(!visible.length){const empty=document.createElement('p');empty.className='workshop-empty';empty.textContent=showLockedResearch?'Aucune recherche dans cette sélection. Change de branche ou de filtre.':'Aucune recherche visible ici. Coche « Afficher les recherches verrouillées » pour les consulter.';tree.append(empty)}
  for(const tech of visible){
   const learned=completed.has(tech.id),isActive=active?.tech_id===tech.id;
   const requirements=(tech.requires||[]).filter(id=>!completed.has(id));
@@ -8253,7 +8261,7 @@ function renderWorkshopPanel(){
     link.className='workshop-parent'+(completed.has(id)?' complete':'');
     link.textContent=(completed.has(id)?'✓ ':'↳ ')+(related?.name||id);
     link.title='Afficher la recherche préalable';
-    link.onclick=()=>{workshopTier=null;researchFacility=related?.facility==='work'?'work':'chief';workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
+    link.onclick=()=>{showLockedResearch=true;workshopTier=null;researchFacility=related?.facility==='work'?'work':'chief';workshopCategory='Toutes';workshopStatus='Toutes';workshopSearch='';renderWorkshopPanel();
       const target=$('tech-'+id);target?.scrollIntoView({behavior:'smooth',block:'center'});
       target?.classList.add('workshop-focused');setTimeout(()=>target?.classList.remove('workshop-focused'),2500);
     };
@@ -11021,6 +11029,6 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game #workshopPanel .research-card-details .workshop-start{width:100%;margin-top:8px!important}
 #game #workshopPanel .workshop-tech:has(.research-card-details[open]) .research-art-tile{aspect-ratio:16/9!important}
 @media(min-width:650px){#game:not([hidden]) #workshopPanel .workshop-tier-grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))!important}}
-</style></body></html>
+</style><style id="research-locked-filter">#game #workshopPanel #workshopTabs .research-locked-toggle{display:flex!important;align-items:center;gap:8px;padding:8px 4px;cursor:pointer;font-size:12px;color:var(--fx-text,#f0e2c7);min-height:36px}#game #workshopPanel #workshopTabs .research-locked-toggle input{width:20px!important;height:20px!important;min-height:0!important;margin:0!important;accent-color:var(--fx-accent,#d6b170);flex:none}</style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

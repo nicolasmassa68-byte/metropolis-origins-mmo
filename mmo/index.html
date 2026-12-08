@@ -7673,7 +7673,7 @@ function wmLoadAtlas(){if(wmAtlas.dataset.loading||wmAtlas.naturalWidth)return;w
 let wmTerrainLayer=null;
 // V68 : atlas recoloré (palette peinte), grain et relief simulé, agrandi en douceur ; calculé une fois.
 let wmPaintedCache=null;
-const wmPalette={'#294b67':[34,86,118],'#78965a':[128,163,90],'#a5a064':[184,170,101],'#426940':[62,110,60],'#43605a':[58,95,80],'#365a3e':[46,104,60],'#71845b':[124,143,85],'#78648b':[124,98,162],'#89847b':[142,132,118],'#777d79':[124,128,118],'#c4ced0':[226,232,236],'#aebfba':[198,210,202],'#c3a36a':[214,182,115],'#637d63':[94,126,94]};
+const wmPalette={'#294b67':[34,86,118],'#78965a':[128,163,90],'#a5a064':[184,170,101],'#426940':[62,110,60],'#43605a':[58,95,80],'#365a3e':[46,104,60],'#71845b':[124,143,85],'#78648b':[124,98,162],'#89847b':[122,138,96],'#777d79':[112,128,98],'#c4ced0':[226,232,236],'#aebfba':[198,210,202],'#c3a36a':[214,182,115],'#637d63':[94,126,94]};
 function wmPaintedAtlas(){
  if(wmPaintedCache)return wmPaintedCache;if(!wmAtlas.naturalWidth)return null;
  const N=256,src=document.createElement('canvas');src.width=src.height=N;const sg=src.getContext('2d');sg.imageSmoothingEnabled=false;sg.drawImage(wmAtlas,0,0,N,N);

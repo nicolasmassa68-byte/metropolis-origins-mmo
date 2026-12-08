@@ -2771,15 +2771,20 @@ function renderBarracksTraining(){
  root.replaceChildren();
  const summary=document.createElement('p');summary.textContent='🛡️ Garnison de la tribu : '+(Number(a.soldiers)||0)+' / '+(Number(a.capacity)||0);root.append(summary);
  const progress=document.createElement('progress');progress.max=Math.max(1,Number(a.capacity)||0);progress.value=Number(a.soldiers)||0;progress.style.width='100%';root.append(progress);
- const card=document.createElement('div');card.className='social-card';const title=document.createElement('strong');title.textContent='⚔️ Soldat';card.append(title);
- const cost=document.createElement('p');cost.textContent='🪵 5 bois · 🍎 8 nourriture · 🪨 3 pierre · ⏱️ 5 min';card.append(cost);
- const timer=document.createElement('p');timer.id='barracksTrainingTimer';timer.textContent=a.training_until?'Formation en cours…':'Aucune formation en cours';card.append(timer);
- const b=document.createElement('button');b.type='button';b.textContent=a.training_until?'Formation en cours':'Former un soldat';b.disabled=barracksTrainingBusy||!!a.training_until||Number(a.soldiers)>=Number(a.capacity)||Number(r.wood)<5||Number(r.food)<8||Number(r.stone)<3;
- b.onclick=async()=>{if(barracksTrainingBusy)return;barracksTrainingBusy=true;b.disabled=true;try{const result=await call('/api/military/train','POST',{});status(result.message);await refresh(false,true);await loadMilitary();}catch(e){status('⚠️ '+e.message);}finally{barracksTrainingBusy=false;renderBarracksTraining();}};card.append(b);root.append(card);
+ const power=document.createElement('p');power.textContent='⚔️ Attaque : '+(a.attack??Number(a.soldiers)*2)+' · 🛡️ Défense : '+(a.defense??Number(a.soldiers)*2);root.append(power);
+ const timer=document.createElement('p');timer.id='barracksTrainingTimer';timer.textContent=a.training_until?'Formation en cours…':'Aucune formation en cours';root.append(timer);
+ const catalog=a.catalog||[{id:'warrior',name:'Guerrier',icon:'⚔️',level:1,count:a.soldiers,cost:{wood:5,stone:3,food:8},minutes:5,attack:2,defense:2}];
+ for(const u of catalog){
+ const card=document.createElement('div');card.className='social-card';const title=document.createElement('strong');title.textContent=u.icon+' '+u.name+' · '+u.count+' formé(s)'+(u.race?' · Unité raciale':'');card.append(title);
+ const stats=document.createElement('small');stats.textContent='Niveau '+u.level+' · ⚔️ '+u.attack+' · 🛡️ '+u.defense+' · ❤️ '+(u.life||100)+' · Vitesse '+(u.speed||2)+' · Portée '+(u.range||1);card.append(stats);
+ const cost=document.createElement('p');cost.textContent='🪵 '+u.cost.wood+' bois · 🍎 '+u.cost.food+' nourriture · 🪨 '+u.cost.stone+' pierre · ⏱️ '+u.minutes+' min';card.append(cost);
+ const b=document.createElement('button');b.type='button';b.textContent=u.locked?'🔒 '+u.locked:a.training_until?'Formation en cours':'Former '+u.name;b.disabled=barracksTrainingBusy||!!u.locked||!!a.training_until||Number(a.soldiers)>=Number(a.capacity)||Object.entries(u.cost).some(([k,n])=>Number(r[k]||0)<n);
+ b.onclick=async()=>{if(barracksTrainingBusy)return;barracksTrainingBusy=true;renderBarracksTraining();try{const result=await call('/api/military/train','POST',{unitId:u.id});status(result.message);await refresh(false,true);await loadMilitary();}catch(e){status('⚠️ '+e.message);}finally{barracksTrainingBusy=false;renderBarracksTraining();}};card.append(b);root.append(card);
+ }
  const info=document.createElement('small');info.textContent='La capacité est commune à la tribu et limitée par les adultes et le niveau des casernes.';root.append(info);
  const refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.textContent='↻ Actualiser';refreshButton.onclick=loadMilitary;root.append(refreshButton);updateBarracksTimer();
 }
-function updateBarracksTimer(){const n=$('barracksTrainingTimer');if($('barracksTraining').hidden||!n||!militaryData?.army?.training_until)return;const remaining=Date.parse(militaryData.army.training_until)-Date.now();n.textContent=remaining>0?'⏳ Formation : '+Math.ceil(remaining/60000)+' min '+String(Math.ceil(remaining/1000)%60).padStart(2,'0')+' s':'Formation terminée · actualisation…';if(remaining<=0&&!militaryLoading)loadMilitary();}
+function updateBarracksTimer(){const n=$('barracksTrainingTimer');if($('barracksTraining').hidden||!n||!militaryData?.army?.training_until)return;const remaining=Date.parse(militaryData.army.training_until)-Date.now();n.textContent=remaining>0?'⏳ Formation : '+Math.floor(Math.ceil(remaining/1000)/60)+' min '+String(Math.ceil(remaining/1000)%60).padStart(2,'0')+' s':'Formation terminée · actualisation…';if(remaining<=0&&!militaryLoading)loadMilitary();}
 setInterval(updateBarracksTimer,1000);
 let territoryData=null,territorySelected=null,territoryBusy=false,territoryClockOffset=0,territoryLoading=false;
 async function loadTerritories(){if(territoryLoading)return;territoryLoading=true;try{territoryData=await call('/api/territories');territoryClockOffset=Number(territoryData.serverTimeMs||Date.now())-Date.now();renderTerritories();}catch(e){$('territoryStatus').textContent='⚠️ '+e.message;}finally{territoryLoading=false;}}

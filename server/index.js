@@ -984,6 +984,14 @@ async function init(){
     PRIMARY KEY(player_id,target_player_id),
     CHECK(player_id<>target_player_id)
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS origins_location_shares (
+    owner_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    viewer_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL,
+    PRIMARY KEY(owner_id,viewer_id),CHECK(owner_id<>viewer_id)
+  )`);
+  await pool.query(`INSERT INTO origins_known_tribes(player_id,target_player_id)
+    SELECT target_player_id,player_id FROM origins_known_tribes ON CONFLICT DO NOTHING`);
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_diplomacy (
     a BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     b BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -3384,16 +3392,22 @@ async function syncVillage(id){
       INSERT INTO origins_known_tribes(player_id,target_player_id)
       SELECT $1,p.id FROM origins_players p JOIN origins_discoveries d
         ON d.player_id=$1 AND d.x=p.x AND d.y=p.y WHERE p.id<>$1
-      ON CONFLICT(player_id,target_player_id) DO NOTHING RETURNING target_player_id
+      ON CONFLICT DO NOTHING RETURNING target_player_id
     ) SELECT p.id,p.name,p.race FROM added JOIN origins_players p ON p.id=added.target_player_id`,[id])).rows;
-    for(const contact of newContacts)await client.query(
-      'INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',
-      [id,'scout','🤝 Premier contact : '+contact.name+' a été découvert sur le territoire exploré. Les échanges sont désormais possibles.',worldDay()]);
-    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,p.x,p.y,k.discovered_at,
+    for(const contact of newContacts){
+      const reciprocal=await client.query('INSERT INTO origins_known_tribes(player_id,target_player_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING player_id',[contact.id,id]);
+      await diplomaticLetter(client,id,'Premier contact',contact.name+' a été découvert. Les échanges diplomatiques sont possibles.',contact.name);
+      if(reciprocal.rowCount)await diplomaticLetter(client,contact.id,'Premier contact',player.name+' a découvert ta tribu. Vous pouvez désormais communiquer sans révéler son emplacement.',player.name);
+    }
+    const knownTribes=(await client.query(`SELECT p.id,p.name,p.race,
+      CASE WHEN loc.visible THEN p.x ELSE NULL END AS x,
+      CASE WHEN loc.visible THEN p.y ELSE NULL END AS y,
+      loc.visible AS location_known,k.discovered_at,
       COALESCE(d.reputation,0) AS reputation,COALESCE(d.treaty,'none') AS treaty,d.proposed_by,
       CASE WHEN $1=d.a THEN d.last_greeting_a ELSE d.last_greeting_b END AS last_greeting_day,
       EXISTS(SELECT 1 FROM origins_known_tribes other WHERE other.player_id=p.id AND other.target_player_id=$1) AS mutual
       FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id
+      CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y) OR EXISTS(SELECT 1 FROM origins_location_shares sh WHERE sh.owner_id=p.id AND sh.viewer_id=$1 AND sh.x=p.x AND sh.y=p.y) AS visible) loc
       LEFT JOIN origins_diplomacy d ON d.a=LEAST($1::bigint,p.id) AND d.b=GREATEST($1::bigint,p.id)
       WHERE k.player_id=$1 ORDER BY k.discovered_at DESC LIMIT 100`,[id])).rows;
     const diplomacyClue=Boolean((await client.query(`SELECT 1 FROM origins_players p WHERE p.id<>$1
@@ -3523,6 +3537,21 @@ async function diplomaticLetter(client,recipient,title,message,guide){
  await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day,details) VALUES($1,$2,$3,$4,$5::jsonb)',[recipient,'diplomacy',message,worldDay(),JSON.stringify({title,guide})]);
 }
 function diplomaticCargo(kind,amount){return amount+' '+({wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir'}[kind]||kind);}
+app.post('/api/diplomacy/share-location',auth,throttle('share-location',10,60000),async(req,res)=>{
+ const me=Number(req.player.id),target=Number(req.body?.targetId);
+ if(!Number.isSafeInteger(target)||target<1||target===me)return res.status(400).json({error:'Destinataire invalide'});
+ const client=await pool.connect();
+ try{await client.query('BEGIN');
+ const own=(await client.query('SELECT name,x,y FROM origins_players WHERE id=$1',[me])).rows[0];
+ const known=(await client.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',[me,target])).rowCount;
+ if(!known||!own)throw Object.assign(Error('Tribu inconnue'),{status:404});
+ const shared=await client.query(`INSERT INTO origins_location_shares(owner_id,viewer_id,x,y) VALUES($1,$2,$3,$4)
+ ON CONFLICT(owner_id,viewer_id) DO UPDATE SET x=EXCLUDED.x,y=EXCLUDED.y WHERE (origins_location_shares.x,origins_location_shares.y) IS DISTINCT FROM (EXCLUDED.x,EXCLUDED.y) RETURNING owner_id`,[me,target,own.x,own.y]);
+ await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[target,own.x,own.y]);
+ if(shared.rowCount)await diplomaticLetter(client,target,'Position partagée',own.name+' partage sa position : X '+own.x+' · Y '+own.y+'.',own.name);
+ await client.query('COMMIT');res.json({ok:true,message:'Position partagée.'});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Partage impossible'});}finally{client.release();}
+});
 app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),async(req,res)=>{
  const me=Number(req.player.id),target=Number(req.body?.targetId),action=req.body?.action;
  if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});

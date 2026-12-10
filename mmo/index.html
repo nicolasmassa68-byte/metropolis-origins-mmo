@@ -7473,6 +7473,9 @@ async function loadVillage(){
    };
    if(basic)basicGrid.append(mission);else row.append(mission);
   }
+  if(p.job==='colonisateur'){
+   const colonyAction=document.createElement('button');colonyAction.type='button';colonyAction.className='primary';colonyAction.textContent='🏘️ Fonder une colonie';colonyAction.onclick=()=>openColonyWizard(p.id);row.append(colonyAction);
+  }
   const basicHeading=document.createElement('small');basicHeading.textContent='Récoltes basiques';row.append(basicHeading,basicGrid);
 
   if(currentSite){
@@ -7766,6 +7769,39 @@ async function loadVillage(){
   }catch(e){status('⚠️ Impossible de charger les villes : '+e.message)}
  }
  $('adminCreateTest').onclick=async()=>{const btn=$('adminCreateTest'),race=$('adminTestRace').value;if(btn.disabled||!race||refreshing)return;btn.disabled=true;try{const result=await call('/api/admin/test-peoples','POST',{race});await switchVillage(result.city.id);await chunkAt(Math.floor(Number(result.city.x)/32),Math.floor(Number(result.city.y)/32),{recenter:true});anchor.set(Number(result.city.x)-focus.cx*32-15.5,.85,Number(result.city.y)-focus.cy*32-15.5);await loadCities();status('✅ Peuple de test créé');}catch(e){status('⚠️ '+e.message)}finally{await loadCities();}};
+ function openColonyWizard(founderId){
+  closeCitizenWindow();
+  document.getElementById('colonyWizard')?.remove();
+  const d=document.createElement('dialog');d.id='colonyWizard';d.style.cssText='width:min(92vw,480px);max-height:85dvh;overflow:auto;padding:16px;border-radius:16px;background:#20372e;color:#fff;border:1px solid #809b80';
+  const add=(tag,label)=>{const e=document.createElement(tag);if(label)e.textContent=label;d.append(e);return e;};
+  add('h3','🏘️ Fonder une colonie');
+  const p=(village?.people||[]).find(q=>String(q.id)===String(founderId));if(!p)return;
+  add('p','Colonisateur : '+p.name);
+  const people=village.people||[],couple=(village.couples||[]).find(q=>[q.mother_id,q.father_id].map(String).includes(String(p.id)));
+  const adults=new Set([String(p.id),...(couple?[String(couple.mother_id),String(couple.father_id)]:[])]);
+  const family=people.filter(q=>adults.has(String(q.id))||(Number(q.age)<16&&(adults.has(String(q.mother_id))||adults.has(String(q.father_id)))));
+  add('p','Famille transférée : '+family.map(q=>q.name).join(', '));
+  const busy=busyCitizenIds(),residency=Number(village.world.day)-Number(p.city_joined_day??p.born_day);
+  const checks=[[Number(p.age)>=16,'Colonisateur adulte'],[!p.training_until_day,'Formation terminée'],[residency>=30,'Résidence de 30 jours'],[family.length<people.length,'Au moins un habitant reste au village'],[family.every(q=>!q.training_until_day&&!q.secondary_city_id&&!busy.has(String(q.id))),'Famille disponible'],[!citiesCache.some(q=>q.admin_test&&String(q.id)===String(player.id)),'Profil autorisé']];
+  for(const [ok,label] of checks)add('div',(ok?'✅ ':'❌ ')+label);
+  const name=add('input');name.placeholder='Nom de la colonie';name.maxLength=25;name.setAttribute('aria-label','Nom de la colonie');
+  add('p','Parcelles découvertes potentiellement éligibles dans le secteur affiché (validation finale par le serveur).');
+  const candidates=add('select');candidates.setAttribute('aria-label','Parcelles candidates');candidates.append(new Option('Choisir une parcelle ou saisir les coordonnées',''));
+  const occupied=new Set([...(chunk?.buildings||[]),...(chunk?.constructionSites||[])].map(q=>Number(q.x)+','+Number(q.y)));
+  const towns=[...citiesCache,...(chunk?.settlements||[])];
+  const tiles=(chunk?.discovered||[]).filter(q=>{const x=Number(q.x),y=Number(q.y),t=chunk.types?.[y-chunk.cy*32]?.[x-chunk.cx*32];return t&&t!=='unknown'&&(['water','sea','river'].includes(t)===(player.race==='mermaid'))&&!occupied.has(x+','+y)&&towns.every(v=>Math.hypot(x-Number(v.x),y-Number(v.y))>=16);});
+  for(const q of tiles)candidates.append(new Option('X '+q.x+' · Y '+q.y,q.x+','+q.y));
+  const x=add('input'),y=add('input');for(const [e,label] of [[x,'X'],[y,'Y']]){e.type='number';e.min=0;e.max=mapSize()-1;e.step=1;e.placeholder='Coordonnée '+label;e.setAttribute('aria-label','Coordonnée '+label);}
+  if(selectedTile?.known&&!selectedTile.occupied){x.value=selectedTile.x;y.value=selectedTile.y;}
+  candidates.onchange=()=>{if(candidates.value)[x.value,y.value]=candidates.value.split(',');};
+  const msg=add('p');msg.setAttribute('role','status');
+  const go=add('button','Confirmer la fondation');go.type='button';go.className='primary';go.disabled=checks.some(q=>!q[0]);
+  const close=add('button','Fermer');close.type='button';close.onclick=()=>d.close();
+  d.addEventListener('close',()=>d.remove(),{once:true});
+  for(const e of [name,candidates,x,y,go,close])e.style.cssText='display:block;width:100%;margin:8px 0;min-height:44px';
+  go.onclick=async()=>{if(cityFoundBusy)return;const n=name.value.trim(),tx=Number(x.value),ty=Number(y.value);if(n.length<2||!x.value.trim()||!y.value.trim()||!Number.isInteger(tx)||!Number.isInteger(ty)||tx<0||ty<0||tx>=mapSize()||ty>=mapSize()){msg.textContent='Indique un nom et des coordonnées valides.';return;}if(!confirm('Fonder « '+n+' » avec '+family.map(q=>q.name).join(', ')+' ?'))return;cityFoundBusy=true;go.disabled=true;close.disabled=true;try{const result=await call('/api/cities','POST',{name:n,x:tx,y:ty,founderId:Number(p.id)});d.close();await switchVillage(result.city.id);await chunkAt(Math.floor(tx/32),Math.floor(ty/32),{recenter:true});anchor.set(tx-focus.cx*32-15.5,.85,ty-focus.cy*32-15.5);status('🏘️ '+n+' a été fondée !');}catch(e){if(d.open)msg.textContent='⚠️ '+e.message;else status('⚠️ '+e.message);}finally{cityFoundBusy=false;go.disabled=false;close.disabled=false;}};
+  document.body.append(d);d.showModal();
+ }
  $('foundCity').onclick=async()=>{
   if(cityFoundBusy)return;
   const tile=selectedTile,name=$('newCityName').value.trim();

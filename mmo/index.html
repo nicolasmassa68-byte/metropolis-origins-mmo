@@ -7516,6 +7516,9 @@ async function loadVillage(){
   if(p.job==='colonisateur'){
    const colonyAction=document.createElement('button');colonyAction.type='button';colonyAction.className='primary';colonyAction.textContent='🏘️ Fonder une colonie';colonyAction.onclick=()=>openColonyWizard(p.id);row.append(colonyAction);
   }
+  if(Number(p.age)>=16&&citiesCache.some(city=>!city.admin_test&&String(city.id)!==String(player.id)&&city.race===player.race)){
+   const move=document.createElement('button');move.type='button';move.textContent='🏘️ Déménager vers une autre ville';move.onclick=()=>openCitizenMove(p);row.append(move);
+  }
   const basicHeading=document.createElement('small');basicHeading.textContent='Récoltes basiques';row.append(basicHeading,basicGrid);
 
   if(currentSite){
@@ -7809,6 +7812,21 @@ async function loadVillage(){
   }catch(e){status('⚠️ Impossible de charger les villes : '+e.message)}
  }
  $('adminCreateTest').onclick=async()=>{const btn=$('adminCreateTest'),race=$('adminTestRace').value;if(btn.disabled||!race||refreshing)return;btn.disabled=true;try{const result=await call('/api/admin/test-peoples','POST',{race});await switchVillage(result.city.id);await chunkAt(Math.floor(Number(result.city.x)/32),Math.floor(Number(result.city.y)/32),{recenter:true});anchor.set(Number(result.city.x)-focus.cx*32-15.5,.85,Number(result.city.y)-focus.cy*32-15.5);await loadCities();status('✅ Peuple de test créé');}catch(e){status('⚠️ '+e.message)}finally{await loadCities();}};
+ function openCitizenMove(p){
+  closeCitizenWindow();
+  const d=document.createElement('dialog');d.style.cssText='width:min(90vw,440px);padding:16px;border-radius:16px;background:#20372e;color:white;border:1px solid #809b80';
+  territoryNode(d,'h3','','🏘️ Déménager '+p.name);
+  const couple=(village.couples||[]).find(q=>[q.mother_id,q.father_id].map(String).includes(String(p.id)));
+  const adults=new Set([String(p.id),...(couple?[String(couple.mother_id),String(couple.father_id)]:[])]);
+  const family=village.people.filter(q=>adults.has(String(q.id))||(Number(q.age)<16&&(adults.has(String(q.mother_id))||adults.has(String(q.father_id)))));
+  territoryNode(d,'p','','Habitants transférés : '+family.map(q=>q.name).join(', ')+'. Métier, expérience et équipements conservés. Un logement devra être attribué dans la nouvelle ville.');
+  const select=territoryNode(d,'select','');select.setAttribute('aria-label','Ville de destination');for(const city of citiesCache.filter(city=>!city.admin_test&&String(city.id)!==String(player.id)&&city.race===player.race))select.add(new Option(city.name+' · '+city.x+', '+city.y,city.id));
+  const msg=territoryNode(d,'p','');msg.setAttribute('role','status');
+  const go=territoryNode(d,'button','primary','Confirmer le déménagement');go.type='button';go.disabled=!select.value;
+  const close=territoryNode(d,'button','','Annuler');close.type='button';close.onclick=()=>d.close();
+  let busy=false;go.onclick=async()=>{if(busy||!select.value)return;busy=true;go.disabled=true;close.disabled=true;try{const result=await call('/api/cities/move-citizen','POST',{personId:Number(p.id),destinationId:Number(select.value)});d.close();status('🏘️ Déménagement : '+result.moved.join(', '));await loadVillage();await loadCities();}catch(e){if(d.open)msg.textContent='⚠️ '+e.message;else status('⚠️ '+e.message);}finally{busy=false;go.disabled=false;close.disabled=false;}};
+  d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+ }
  function openColonyWizard(founderId){
   closeCitizenWindow();
   document.getElementById('colonyWizard')?.remove();

@@ -6,7 +6,7 @@ import express from 'express';
 import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
-import {installMilitary,CREATURES} from './military-world.js';
+import {installMilitary,CREATURES,MILITARY_UNITS} from './military-world.js';
 import {rareDeposit,installTerritories,finishMining} from './territories.js';
 import {installMarket} from './global-market.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
@@ -1420,6 +1420,31 @@ app.get('/api/admin/world/military',adminAuth,async(req,res)=>{
  res.json({armies:armies.rows,creatures:creatures.rows});
  }catch(e){console.error('admin military map',e);res.status(500).json({error:'Données militaires indisponibles'});}
 });
+// Explicit, audited admin commands. No arbitrary SQL or player impersonation.
+app.post('/api/admin/command',adminAuth,throttle('admin-command',30,60000),async(req,res)=>{
+ const b=req.body||{},action=b.action,id=Number(b.tribeId),x=Number(b.x),y=Number(b.y),kind=String(b.kind||''),amount=Number(b.amount),c=await pool.connect();
+ const fail=m=>{throw Object.assign(Error(m),{status:400})};
+ const coords=()=>{if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=WORLD||y>=WORLD)fail('Coordonnées invalides');};
+ try{await c.query('BEGIN');let result={};
+ const needsTribe=['research_all','research_one','grant_units','rename_tribe','discover_area','heal_all','finish_research','army_return'].includes(action);
+ if(needsTribe&&(!Number.isSafeInteger(id)||!(await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rowCount))fail('Tribu introuvable');
+ if(action==='research_all'||action==='research_one'){
+ const techs=action==='research_all'?WORKSHOP_TECHS:WORKSHOP_TECHS.filter(t=>t.id===kind);if(!techs.length)fail('Recherche inconnue');
+ for(const t of techs)await c.query("INSERT INTO origins_workshop_research(player_id,tech_id,duration_ms,completed_at) VALUES($1,$2,1,now()) ON CONFLICT(player_id,tech_id) DO UPDATE SET completed_at=COALESCE(origins_workshop_research.completed_at,now())",[id,t.id]);result.count=techs.length;
+ }else if(action==='finish_research'){result.count=(await c.query('UPDATE origins_workshop_research SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL',[id])).rowCount;
+ }else if(action==='heal_all'){result.count=(await c.query('UPDATE origins_people SET health=100,hunger=100,energy=100,combat_hp=100 WHERE player_id=$1 AND health>0',[id])).rowCount;
+ }else if(action==='rename_tribe'){const name=String(b.name||'').trim();if(name.length<2||name.length>25)fail('Nom de 2 à 25 caractères');await c.query('UPDATE origins_players SET name=$2 WHERE id=$1',[id,name]);
+ }else if(action==='discover_area'){coords();if(!Number.isInteger(amount)||amount<1||amount>64)fail('Rayon de 1 à 64');result.count=(await c.query('INSERT INTO origins_discoveries(player_id,x,y) SELECT $1,a,b FROM generate_series($2::int,$3::int) a CROSS JOIN generate_series($4::int,$5::int) b ON CONFLICT DO NOTHING',[id,Math.max(0,x-amount),Math.min(WORLD-1,x+amount),Math.max(0,y-amount),Math.min(WORLD-1,y+amount)])).rowCount;
+ }else if(action==='grant_units'){const u=MILITARY_UNITS.find(t=>t.id===kind);if(!u||!Number.isInteger(amount)||amount<1||amount>100)fail('Unité ou quantité invalide');const p=(await c.query('SELECT race FROM origins_players WHERE id=$1',[id])).rows[0];if(u.race&&u.race!==p.race)fail('Unité raciale incompatible');await c.query('INSERT INTO origins_troops(player_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);const t=(await c.query('SELECT * FROM origins_troops WHERE player_id=$1 FOR UPDATE',[id])).rows[0];const levels=(await c.query("SELECT level FROM origins_buildings WHERE player_id=$1 AND kind='barracks'",[id])).rows;const pop=Number((await c.query('SELECT count(*)::int AS n FROM origins_people WHERE player_id=$1 AND age>=16 AND health>20',[id])).rows[0].n);const cap=Math.min(Math.floor(pop/2),levels.reduce((n,l)=>n+([0,3,6,10,15,25][Number(l.level)]||0),0));if(Number(t.soldiers)+amount>cap)fail('Capacité de garnison insuffisante : '+cap);const composition=t.composition||{};composition[kind]=Number(composition[kind]||0)+amount;await c.query('UPDATE origins_troops SET soldiers=soldiers+$2,composition=$3::jsonb WHERE player_id=$1',[id,amount,JSON.stringify(composition)]);result.count=amount;
+ }else if(action==='army_return'){const armyId=Number(b.armyId);if(!Number.isSafeInteger(armyId))fail('Armée invalide');result.count=(await c.query('UPDATE origins_army_groups g SET x=p.x,y=p.y,target_x=NULL,target_y=NULL,depart_at=NULL,arrival_at=NULL,hunt_target=NULL,unit_heal_at=now() FROM origins_players p WHERE g.player_id=p.id AND p.id=$1 AND g.id=$2',[id,armyId])).rowCount;if(!result.count)fail('Armée introuvable');
+ }else if(action==='spawn_creature'){coords();const def=CREATURES[kind];if(!def||!Object.hasOwn(CREATURES,kind))fail('Créature inconnue');if(!def.biomes.includes(biome(x,y)))fail('Biome incompatible');const row=(await c.query('INSERT INTO origins_creatures(kind,x,y,home_x,home_y,hp) VALUES($1,$2,$3,$2,$3,$4) ON CONFLICT(x,y) DO NOTHING RETURNING id',[kind,x,y,def.hp])).rows[0];if(!row)fail('Parcelle déjà occupée par une créature');result.id=row.id;
+ }else if(action==='remove_creature'){const cid=Number(b.creatureId);if(!Number.isSafeInteger(cid)||cid<1)fail('Créature invalide');result.count=(await c.query('DELETE FROM origins_creatures WHERE id=$1',[cid])).rowCount;
+ }else fail('Commande inconnue');
+ if(needsTribe)await appendAdminAudit(c,req.account.id,id,action,{kind,amount,x,y,result});else await c.query('INSERT INTO origins_admin_audit(admin_account_id,action,details) VALUES($1,$2,$3::jsonb)',[req.account.id,action,JSON.stringify({kind,x,y,result})]);
+ await c.query('COMMIT');res.json({ok:true,...result});
+ }catch(e){await c.query('ROLLBACK');if(!e.status)console.error('admin command',e);res.status(e.status||500).json({error:e.status?e.message:'Commande administrative impossible'});}finally{c.release();}
+});
+app.get('/api/admin/command/catalog',adminAuth,(req,res)=>res.json({units:MILITARY_UNITS.map(({id,name,race})=>({id,name,race})),creatures:Object.entries(CREATURES).map(([id,v])=>({id,name:v.name})),research:WORKSHOP_TECHS.map(t=>({id:t.id,name:t.name||t.id}))}));
 app.get('/api/admin/players',adminAuth,async(req,res)=>{
  const rows=await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.created_at,a.email AS account_email
  FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id ORDER BY p.id DESC LIMIT 100`);

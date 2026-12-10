@@ -3511,11 +3511,13 @@ function activeExpeditions(){return village?.expeditions||[]}
 function caravanActiveCouriers(){
  return (village?.caravansOutgoing||[]).filter(c=>c.status!=='completed'&&c.courier_id).map(c=>String(c.courier_id));
 }
+function activeResearches(){return village?.workshop?.activeResearches??(village?.workshop?.active?[village.workshop.active]:[]);}
+function researchForFacility(){return activeResearches().find(r=>(r.facility??(village?.workshop?.catalog||[]).find(t=>t.id===r.tech_id)?.facility??'chief')===(researchFacility==='work'?'work':'chief'))||null;}
 function busyCitizenIds(){
  return new Set([
  ...(village?.miningJobs||[]).map(j=>String(j.worker_id)),
  ...(village?.equipment?.smeltingJobs||[]).map(i=>String(i.worker_id)),
- ...(village?.workshop?.active?.scholar_id?[String(village.workshop.active.scholar_id)]:[]),
+ ...activeResearches().map(r=>String(r.scholar_id)),
  ...(village?.equipment?.items||[]).filter(i=>i.ready_at&&i.smith_id).map(i=>String(i.smith_id)),
   ...(village?.workOrders||[]).map(w=>String(w.person_id)),
   ...(village?.constructionSites||[]).filter(c=>c.worker_id).map(c=>String(c.worker_id)),
@@ -4271,7 +4273,7 @@ function citizenActionCountdown(p){
  const scout=village.scouting,caravan=(village.caravansOutgoing||[]).find(c=>String(c.courier_id)===id&&c.status!=='completed');
  let remaining=null;
  const forge=(village.equipment?.items||[]).find(i=>i.ready_at&&String(i.smith_id)===id);
- const research=village.workshop?.active;
+ const research=activeResearches().find(r=>String(r.scholar_id)===id);
  const smelt=(village.equipment?.smeltingJobs||[]).find(i=>String(i.worker_id)===id);
  const mining=(village.miningJobs||[]).find(j=>String(j.worker_id)===id);
  if(mining)remaining=Date.parse(mining.ready_at)-Date.now();
@@ -4381,7 +4383,7 @@ function citizenDayFraction(){
 function citizenBusyActivity(person){
  if((village?.miningJobs||[]).some(j=>String(j.worker_id)===String(person.id)))return {type:'away',label:'⛏️ Extraction minière'};
  if((village?.equipment?.smeltingJobs||[]).some(i=>String(i.worker_id)===String(person.id)))return {type:'task',label:'🔥 Fonte en cours'};
- if(village?.workshop?.active?.scholar_id!=null&&String(village.workshop.active.scholar_id)===String(person.id))return {type:'task',label:'🔬 Recherche en cours'};
+ if(activeResearches().some(r=>String(r.scholar_id)===String(person.id)))return {type:'task',label:'🔬 Recherche en cours'};
  if((village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(person.id)))return {type:'task',label:'⚒️ Travaille à la forge'};
  const id=String(person.id);
  if((village?.constructionSites||[]).some(a=>String(a.worker_id)===id))return {type:'construction',label:'🏗️ Sur un chantier'};
@@ -5273,8 +5275,7 @@ function renderHudActivities(){
    (site.worker_name?'👷 '+site.worker_name+' · ':'')+'Parcelle '+site.x+', '+site.y+' · niveau/bonus après les travaux',
    'construction','construction',site.id);
  }
- const research=village.workshop?.active;
- if(research){const tech=village.workshop.catalog?.find(t=>t.id===research.tech_id);const scholar=(village.people||[]).find(p=>String(p.id)===String(research.scholar_id));addActivity('🔬 '+(tech?.name||'Recherche technologique'),scholar?.name||'Atelier','workshopPanel','research',research.tech_id);}
+ for(const research of activeResearches()){const tech=village.workshop.catalog?.find(t=>t.id===research.tech_id);const scholar=(village.people||[]).find(p=>String(p.id)===String(research.scholar_id));addActivity('🔬 '+(tech?.name||'Recherche technologique'),scholar?.name||'Atelier','workshopPanel','research',research.tech_id);}
  const day=Number(village.world?.day)||1;
  for(const person of village.people||[]){
   if(person.training_until_day===null||person.training_until_day===undefined||Number(person.training_until_day)<=day)continue;
@@ -5354,7 +5355,7 @@ function updateHudActivityTimers(){
    remaining=all-(Date.now()-started);
    stage=remaining>0?'🏗️ Construction':'✅ Travaux achevés';
   }else if(card.dataset.hudTimerType==='research'){
-   const research=village.workshop?.active;if(!research||String(research.tech_id)!==card.dataset.hudTimerId)continue;
+   const research=activeResearches().find(r=>String(r.tech_id)===card.dataset.hudTimerId);if(!research)continue;
    started=new Date(research.started_at).getTime();all=Number(research.duration_ms)||1;remaining=all-(Date.now()-started);stage='📚 Recherche';
   }else if(card.dataset.hudTimerType==='work'){
    const work=jobs.find(w=>String(w.id)===card.dataset.hudTimerId);
@@ -6024,7 +6025,7 @@ function citizenMatchesFilter(p,filter){
  const people=village?.people||[];
  const day=Number(village?.world?.day)||0;
  const training=Boolean(p.training_until_day&&Number(p.training_until_day)>day);
- const busy=training||(village?.miningJobs||[]).some(j=>String(j.worker_id)===String(p.id))||(village?.equipment?.smeltingJobs||[]).some(i=>String(i.worker_id)===String(p.id))||String(village?.workshop?.active?.scholar_id??'')===String(p.id)||(village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||
+ const busy=training||(village?.miningJobs||[]).some(j=>String(j.worker_id)===String(p.id))||(village?.equipment?.smeltingJobs||[]).some(i=>String(i.worker_id)===String(p.id))||activeResearches().some(r=>String(r.scholar_id)===String(p.id))||(village?.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||
   (village?.constructionSites||[]).some(s=>String(s.worker_id)===String(p.id))||
   (village?.workOrders||[]).some(s=>String(s.person_id)===String(p.id))||
   activeExpeditions().some(e=>String(e.person_id)===String(p.id))||
@@ -6161,7 +6162,8 @@ function workshopPrice(tech){
   .map(([k,n])=>labels[k]+' '+n).join(' · ');
 }
 function updateWorkshopTimer(){
- const active=village?.workshop?.active;
+ const active=researchForFacility();
+ const finished=activeResearches().find(r=>workshopRemaining(r)===0);if(finished&&workshopRefreshFor!==finished.tech_id&&!refreshing&&!workshopBusy){workshopRefreshFor=finished.tech_id;loadVillage().catch(e=>status('⚠️ Recherche : '+e.message));}
  if(!active)return;
  const left=workshopRemaining(active),duration=Math.max(1,Number(active.duration_ms)||1);
  const countdown=$('workshopCountdown'),progress=$('workshopProgress');
@@ -6308,7 +6310,7 @@ function renderWorkshopPanel(){
  activeBlock.hidden=true;
  renderEquipment();
  if(!showPlans)return;
- const active=workshop.active,hasBuilding=equipment?Boolean(workshop.hasAtelier):Boolean(workshop.hasChief??village.buildings?.chief);
+ const active=researchForFacility(),hasBuilding=equipment?Boolean(workshop.hasAtelier):Boolean(workshop.hasChief??village.buildings?.chief);
  const currentKnowledge=Number(village.resources?.knowledge||0);
  const total=list.length;
  const facilityLevel=Number(equipment?workshop.atelierLevel:workshop.chiefLevel)||Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind===(equipment?'work':'chief')).map(b=>Number(b.level)||1));
@@ -6321,7 +6323,7 @@ function renderWorkshopPanel(){
   ...(village.scouting?.person_id?[String(village.scouting.person_id)]:[]),
   ...caravanActiveCouriers()
  ]);
- const free=workers.filter(p=>!busyIds.has(String(p.id)));
+ const free=workers.filter(p=>!busyIds.has(String(p.id))&&!busyCitizenIds().has(String(p.id))&&!p.secondary_city_id);
  const summaryTitle=document.createElement('strong');
  summaryTitle.textContent=(hasBuilding?(equipment?'⚒️ Atelier opérationnel':'🏛️ Centre opérationnel'):(equipment?'🔒 Atelier non construit':'🔒 Centre non construit'))+
   ' · '+list.filter(t=>completed.has(t.id)).length+'/'+total+' découvertes';
@@ -7401,7 +7403,7 @@ async function loadVillage(){
   const onExploration=activeExpeditions().some(e=>String(e.person_id)===String(p.id));
   const onCaravan=caravanActiveCouriers().includes(String(p.id));
   const job=document.createElement('select');
-  job.disabled=(village.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||p.age<16||inTraining||Boolean(currentSite)||onScout||onExploration||onCaravan||(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id))||String(village.workshop?.active?.scholar_id??'')===String(p.id);
+  job.disabled=(village.equipment?.items||[]).some(i=>i.ready_at&&String(i.smith_id)===String(p.id))||p.age<16||inTraining||Boolean(currentSite)||onScout||onExploration||onCaravan||(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id))||activeResearches().some(r=>String(r.scholar_id)===String(p.id));
   if(currentSite)job.title='En chantier : changement de métier disponible après les travaux';
   else if(onScout)job.title='En repérage : changement de métier disponible au retour';
   else if(onExploration)job.title='En expédition : changement de métier disponible au retour';
@@ -7660,7 +7662,7 @@ async function loadVillage(){
   const countdown=document.createElement('small');countdown.dataset.citizenCountdown=String(p.id);countdown.textContent=citizenActionCountdown(p);countdown.hidden=!countdown.textContent;compact.append(title,subtitle,countdown);
   const state=document.createElement('span');state.className='citizen-card-state';
   const activeOrder=(village.workOrders||[]).some(w=>String(w.person_id)===String(p.id));
-  state.textContent=String(village.workshop?.active?.scholar_id??'')===String(p.id)?'🔬 Recherche':currentSite?'🏗️ Chantier':onExploration?'🧭 Exploration':
+  state.textContent=activeResearches().some(r=>String(r.scholar_id)===String(p.id))?'🔬 Recherche':currentSite?'🏗️ Chantier':onExploration?'🧭 Exploration':
     onScout?'🔭 Repérage':onCaravan?'📦 Transport':activeOrder?'🧺 Mission':
     inTraining?'📚 Formation':!p.home_building_id?'⛺ Sans logement':'✓ Au village';
   const jobSymbol=document.createElement('span');jobSymbol.className='citizen-job-symbol';jobSymbol.setAttribute('aria-label',vitalJob(p.job||'sans métier'));jobSymbol.title=vitalJob(p.job||'sans métier');

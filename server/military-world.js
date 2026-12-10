@@ -26,7 +26,7 @@ export const CREATURES=Object.freeze({
  serpent:{name:'Serpent marin',icon:'🐍',level:4,hp:20,attack:10,loot:{food:32,knowledge:12},biomes:['water']},
  dragon:{name:'Dragon ancestral',icon:'🐉',level:5,hp:35,attack:16,loot:{food:40,stone:40,knowledge:30},biomes:['rock','highland','snowrock']}
 });
-export const troopCapacity=levels=>levels.reduce((n,l)=>n+([0,3,6,10,15,25][Math.max(1,Math.min(5,Number(l)))]||0),0);
+export const troopCapacity=levels=>levels.reduce((n,l)=>n+([0,10,20,35,60,100][Math.max(1,Math.min(5,Number(l)))]||0),0);
 // Keep the migration idempotent and avoid repeating DDL on normal startup.
 async function migrateArmyEquipment(pool){
  const shape=`SELECT
@@ -152,9 +152,9 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   await c.query('INSERT INTO origins_troops(player_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
   const levels=(await c.query("SELECT level FROM origins_buildings WHERE player_id=$1 AND kind='barracks'",[id])).rows.map(q=>q.level);
   const population=Number((await c.query('SELECT count(*)::int AS n FROM origins_people WHERE player_id=$1 AND age>=16 AND health>20',[id])).rows[0].n);
-  const capacity=Math.min(troopCapacity(levels),Math.floor(population/2));
+  const capacity=troopCapacity(levels);
   const row=(await c.query('SELECT *,training_until<=now() AS ready FROM origins_troops WHERE player_id=$1 FOR UPDATE',[id])).rows[0];
-  const roster=rosterAtTotal(row.composition,Math.min(capacity,Number(row.soldiers)));
+  const roster=rosterAtTotal(row.composition,Number(row.soldiers));
   let soldiers=Object.values(roster).reduce((a,b)=>a+b,0);
   let training=row.training_until,kind=row.training_kind||'warrior';
   if(row.ready||soldiers>=capacity){if(row.ready&&soldiers<capacity){const k=unitById[kind]?kind:'warrior';roster[k]=(roster[k]||0)+1;soldiers++;}training=null;kind=null;}
@@ -247,7 +247,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  }));
  app.post('/api/military/train',auth,throttle('military-train',20,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id,p=(await c.query('SELECT wood,food,stone FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0],a=await army(c,id);
- if(a.training_until||a.soldiers>=a.capacity)throw fail('Caserne ou adultes disponibles insuffisants, ou formation en cours');
+ if(a.training_until||a.soldiers>=a.capacity)throw fail('Capacité des casernes atteinte ou formation en cours');
  const u=a.catalog.find(x=>x.id===(req.body?.unitId||'warrior'));if(!u)throw fail('Unité inconnue',400);if(u.locked)throw fail(u.locked);
  if(p.wood<u.cost.wood||p.food<u.cost.food||p.stone<u.cost.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,food=food-$3,stone=stone-$4 WHERE id=$1',[id,u.cost.wood,u.cost.food,u.cost.stone]);

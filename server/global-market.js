@@ -2,7 +2,7 @@
 const BASIC=['wood','stone','food','water','knowledge'];
 const RARE=['iron','gold','crystal','amber','salt','pearl','obsidian','copper','tin','bronze_ingot','iron_ingot','gold_ingot','coin','fairy_essence','dragon_fire','mermaid_scale','naga_venom',"human_parchment","dwarf_rune","elf_heartwood","orc_fang","troll_resin","tree_sap","toad_mucus","centaur_hair","penguin_ice","golem_core","ant_chitin","myconid_spore"];
 export const MARKET_KEYS=[...BASIC,...RARE];
-export async function installMarket({app,pool,auth,throttle,playerStorageCaps,syncVillage}){
+export async function installMarket({app,pool,auth,throttle,playerStorageCaps,syncVillage,worldDay}){
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_market_offers(
  id BIGSERIAL PRIMARY KEY,seller_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
  buyer_id BIGINT REFERENCES origins_players(id) ON DELETE SET NULL,
@@ -54,7 +54,12 @@ export async function installMarket({app,pool,auth,throttle,playerStorageCaps,sy
  if(await balance(c,buyer,pay)<price)throw fail('Ressources insuffisantes');
  if(await balance(c,buyer,get)+n>space(get,bc)||await balance(c,seller,pay)+price>space(pay,sc))throw fail('Stockage insuffisant chez un des participants');
  await change(c,id,pay,-price);await change(c,id,get,n);await change(c,o.seller_id,pay,price);
- await c.query("UPDATE origins_market_offers SET status='sold',buyer_id=$2,closed_at=now() WHERE id=$1",[offerId,id]);return {ok:true,message:'Échange effectué'};});
+ await c.query("UPDATE origins_market_offers SET status='sold',buyer_id=$2,closed_at=now() WHERE id=$1",[offerId,id]);
+ const labels={wood:'bois',stone:'pierre',food:'nourriture',water:'eau',knowledge:'savoir',iron:'fer',gold:'or',crystal:'cristal',amber:'ambre',salt:'sel',pearl:'perle',obsidian:'obsidienne',copper:'cuivre',tin:'étain',bronze_ingot:'lingot de bronze',iron_ingot:'lingot de fer',gold_ingot:'lingot d’or',coin:'pièces',fairy_essence:'essence féerique',dragon_fire:'feu de dragon',mermaid_scale:'écaille de sirène',naga_venom:'venin naga',human_parchment:'parchemin humain',dwarf_rune:'rune naine',elf_heartwood:'bois elfique',orc_fang:'croc orc',troll_resin:'résine troll',tree_sap:'sève',toad_mucus:'mucus',centaur_hair:'crin',penguin_ice:'glace',golem_core:'cœur de golem',ant_chitin:'chitine',myconid_spore:'spores'};
+ const title=o.is_order?'Commande livrée':'Vente effectuée';
+ const message=o.is_order?buyer.name+' a livré ta commande : '+price+' '+(labels[pay]||pay)+'. Récompense versée : '+n+' '+(labels[get]||get)+'.':buyer.name+' a acheté ton annonce : '+n+' '+(labels[get]||get)+'. Tu as reçu '+price+' '+(labels[pay]||pay)+'.';
+ await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day,details) VALUES($1,'market',$2,$3,$4::jsonb)",[o.seller_id,message,worldDay(),JSON.stringify({title,buyerName:buyer.name,offerId})]);
+ return {ok:true,message:'Échange effectué'};});
  });
  app.post('/api/market/cancel',auth,throttle('market-cancel',30,60000),async(req,res)=>{
  const id=req.player.id,offerId=Number(req.body?.id);if(!Number.isSafeInteger(offerId)||offerId<1)return res.status(400).json({error:'Annonce invalide'});

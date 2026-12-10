@@ -2461,7 +2461,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script src="construction-art.js?v=2"></script>
 <script type="module">
 
-import { createVillageMail,createNotificationChime,isVillageMail,realEventTime } from './village-mail.js?v=175';
+import { createVillageMail,createNotificationChime,isVillageMail,realEventTime } from './village-mail.js?v=176';
 
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',focus={cx:32,cy:32};
@@ -3233,7 +3233,7 @@ function marketLabel(k,n){return n+' '+(marketNames[k]||k);}
 function setMarketTab(tab){marketTab=tab;for(const [key,id] of [['browse','marketBrowse'],['post','marketPost'],['orders','marketOrders'],['mine','marketMine']])$(id).hidden=key!==tab;document.querySelectorAll('[data-market-tab]').forEach(b=>{const active=b.dataset.marketTab===tab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});renderMarket();}
 async function loadMarket(){if(!player||marketLoading)return;const owner=String(player.id);if(marketOwner!==owner){marketData={offers:[],mine:[]};marketOwner=owner;renderMarket();}marketLoading=true;try{const data=await call('/api/market');if(String(player?.id)!==owner)return;marketData=data;renderMarket();}catch(e){if(String(player?.id)===owner)$('marketOffers').textContent='Marché indisponible : '+e.message;}finally{marketLoading=false;}}
 async function marketAction(action,body){if(marketBusy)return;marketBusy=true;renderMarket();try{const result=await call('/api/market/'+action,'POST',body);status(result.message);await refresh(false,true);await loadMarket();}catch(e){status('⚠️ '+e.message);await loadMarket();}finally{marketBusy=false;renderMarket();}}
-let marketHistoryFilter='all';
+let marketHistoryFilter='all', marketActiveCollapsed=false;
 function renderMarket(){if(!$('marketOffers'))return;
  const root=$('marketOffers'),history=$('marketHistory'),stock={...(village?.resources||{}),...Object.fromEntries((marketData.rare||[]).map(r=>[r.kind,Number(r.quantity)]))};root.replaceChildren();history.replaceChildren();const orders=$('marketOrderList');orders.replaceChildren();
  const filter=$('marketFilter').value,pay=$('marketPayFilter').value,sort=$('marketSort').value;
@@ -3260,7 +3260,7 @@ function renderMarket(){if(!$('marketOffers'))return;
  const mine=marketData.mine||[],isPosted=o=>String(o.seller_id)===String(player?.id);
  const byRecent=(a,b)=>Number(b.id)-Number(a.id);
  const groups=[['posted','📢 Mes publications actives',mine.filter(o=>isPosted(o)&&o.status==='open')],['posted','📦 Mes publications terminées',mine.filter(o=>isPosted(o)&&o.status!=='open')],['received','🛒 Mes achats',mine.filter(o=>!isPosted(o)&&!o.is_order)],['received','🤝 Mes livraisons',mine.filter(o=>!isPosted(o)&&o.is_order)]];
- for(const [type,label,rows] of groups){if(marketHistoryFilter!=='all'&&marketHistoryFilter!==type||!rows.length)continue;const section=document.createElement('section');section.className='market-history-group';const heading=document.createElement('h3');heading.className='market-history-heading';heading.textContent=label+' ('+rows.length+')';section.append(heading);for(const o of rows.sort(byRecent))card(o,section,true);history.append(section);}
+ for(const [type,label,rows] of groups){if(marketHistoryFilter!=='all'&&marketHistoryFilter!==type||!rows.length)continue;const section=document.createElement('section');section.className='market-history-group';const heading=document.createElement('h3');heading.className='market-history-heading';heading.textContent=label+' ('+rows.length+')';section.append(heading);const active=label==='📢 Mes publications actives';if(active){const toggle=node('button','',marketActiveCollapsed?'▸':'▾');toggle.type='button';toggle.style.cssText='float:right;min-width:44px;min-height:44px;margin-top:-8px';toggle.setAttribute('aria-label',marketActiveCollapsed?'Développer les publications actives':'Réduire les publications actives');toggle.setAttribute('aria-expanded',String(!marketActiveCollapsed));toggle.onclick=()=>{marketActiveCollapsed=!marketActiveCollapsed;renderMarket();};heading.append(toggle);}if(!active||!marketActiveCollapsed)for(const o of rows.sort(byRecent))card(o,section,true);history.append(section);}
  if(!history.children.length)history.textContent='Aucune transaction dans cette catégorie.';
  const order=$('marketPostType').value==='order';$('marketGiveLabel').textContent=order?'Récompense offerte':'Je vends';$('marketWantLabel').textContent=order?'Ressource recherchée':'Je demande';$('marketPublish').textContent=order?'Publier la commande':'Publier l’annonce';
  const k=$('marketGive').value;$('marketStock').textContent='Stock disponible : '+marketLabel(k,Math.floor(Number(stock[k]||0)));

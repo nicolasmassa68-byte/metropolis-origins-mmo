@@ -4,7 +4,8 @@ const categories = {
   expedition:['🧭','Expédition'],
   diplomacy:['🤝','Diplomatie'],
   scout:['📜','Premier contact'],
-  military:['🛡️','Rapport militaire']
+  military:['🛡️','Rapport militaire'],
+  market:['⚖️','Hôtel des ventes']
 };
 export const isVillageMail = event => Object.hasOwn(categories,event.kind);
 const subject = event => event.details?.title ||

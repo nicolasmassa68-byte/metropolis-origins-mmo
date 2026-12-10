@@ -7958,14 +7958,16 @@ async function enterAccount(result){accountInfo=result.account;rememberSession(r
 }
 let adminSelectedTribeId=null,adminTribeData=null;
 const adminResourceNames={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',all:'Toutes les ressources'};
-const adminJobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau'];
+const adminJobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur','forgeron','fondeur','mineur','combattant'];
 const adminJobLabel=job=>job==='porteur d’eau'?'💧 Chercheur d’eau (Porteur d’eau)':job;
-for(const id of ['adminNewJob','adminEditJob']){
- const select=$(id);
- for(const job of adminJobs){
-  const option=document.createElement('option');option.value=job;option.textContent=adminJobLabel(job);select.append(option);
+function populateAdminJobs(jobs=adminJobs){
+ for(const id of ['adminNewJob','adminEditJob']){
+  const select=$(id),previous=select.value;
+  select.replaceChildren(...jobs.map(job=>new Option(adminJobLabel(job),job)));
+  if(jobs.includes(previous))select.value=previous;
  }
 }
+populateAdminJobs();
 function adminIntInput(id,min,max){
  const raw=$(id).value.trim();
  if(!raw)throw Error('Complète le champ '+id+'.');
@@ -8074,6 +8076,7 @@ async function loadAdminTribe(){
  const data=await call('/api/admin/tribes/'+id);
  if(request!==adminTribeRequest||id!==adminSelectedId())return;
  adminTribeData=data;
+ populateAdminJobs(data.availableJobs||adminJobs);
  adminFreeConstructionControl();
  const buildings=$('adminBuildingSelect');
  for(const b of data.buildings||[]){

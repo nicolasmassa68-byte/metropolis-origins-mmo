@@ -145,7 +145,10 @@ function throttle(label,max,windowMs){return (req,res,next)=>{
  next();
 }}
 
-let EPOCH=Date.UTC(2026,10,18); const DAY_MS=30*60*1000;
+let EPOCH=Date.UTC(2026,10,18); let DAY_MS=30*60*1000;
+const defaultTiming=Object.freeze({dayMinutes:30,expeditionTravel:1,expeditionStay:1,harvestTravel:1,harvestWork:1,studyWork:1,construction:1,research:1});
+let timing={...defaultTiming};
+const daysPerHour=()=>3600000/DAY_MS;
 const worldDay=()=>Math.max(1,Math.floor((Date.now()-EPOCH)/DAY_MS)+1);
 const seasons=['Printemps','Été','Automne','Hiver'];
 const season=()=>seasons[Math.floor((worldDay()-1)/30)%4];
@@ -1925,7 +1928,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(childHelp(p)){
    for(const [resource,amount] of childOutput(childActivity(p,buildingCounts,animals.length),Number(p.age))){
     daily[resource]+=amount;
-    workers.push({id:p.id,name:p.name,job:'Aide du village · '+childActivity(p,buildingCounts,animals.length),resource,perDay:amount,perHour:amount*2});
+    workers.push({id:p.id,name:p.name,job:'Aide du village · '+childActivity(p,buildingCounts,animals.length),resource,perDay:amount,perHour:amount*daysPerHour()});
    }
   }
   const job=p.job,baseJob=baseRacialJob(player.race,job);
@@ -1951,21 +1954,21 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   byJob[job]??={job,resource:key,workers:0,perDay:0,perHour:0};
   byJob[job].workers++;
   byJob[job].perDay+=amount;
-  workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
+  workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*daysPerHour()});
  }
- for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
+ for(const entry of Object.values(byJob))entry.perHour=entry.perDay*daysPerHour();
  const residents=people.filter(p=>!p.secondary_city_id);
  const consumption=foodRate(residents,animals,player.race),waterConsumption=waterRate(residents,animals,player.race);
  const row=keys.map(key=>{
-  const productionHour=daily[key]*2;
+  const productionHour=daily[key]*daysPerHour();
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
   const netHour=productionHour-consumptionHour;
   const stock=Number(resources[key]||0),cap=Number(bonuses.storageCaps[key]||0);
   // Décomposition chiffrée avec les mêmes calculs que les totaux affichés.
   // Les travailleurs en mission, construction ou formation sont déjà exclus de "workers".
   const productionSources=[];
-  if(key==='water'&&rainDaily>0)productionSources.push({label:'Récupérateurs de pluie',amountHour:rainDaily*2});
-  const passive=Number(bonuses.passive?.[key]||0)*2;
+  if(key==='water'&&rainDaily>0)productionSources.push({label:'Récupérateurs de pluie',amountHour:rainDaily*daysPerHour()});
+  const passive=Number(bonuses.passive?.[key]||0)*daysPerHour();
   if(passive>0)productionSources.push({
    type:'building',
    label:key==='wood'?'Scieries ('+Number(buildingCounts.sawmill||0)+')':
@@ -2604,8 +2607,8 @@ function workDuration(kind,level,distance,race){
  const factor=0.25;
  const leg=Math.round(Math.max(45*1000,Math.min(8*60*1000,distance*EXPEDITION_MS_PER_TILE))*factor);
  // V70 : vitesse de déplacement du peuple (bornée à ±15 %).
- const eachLeg=race?Math.round(leg/Math.max(.85,Math.min(1.15,racialFactor(race,'travel')))):leg;
- const workMs=Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor);
+ const eachLeg=Math.max(1000,Math.round((race?leg/Math.max(.85,Math.min(1.15,racialFactor(race,'travel'))):leg)*timing.harvestTravel));
+ const workMs=Math.max(1000,Math.round(({wood:600,stone:600,food:600,water:600,study:1200}[kind]||600)*1000*factor*(kind==='study'?timing.studyWork:timing.harvestWork)));
  return {outward_ms:eachLeg,work_ms:workMs,return_ms:eachLeg};
 }
 // V70 : bonus de peuple appliqués aux missions de récolte et d'étude, plafonnés pour rester équilibrés.
@@ -2711,7 +2714,7 @@ const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
  hut:6,store:6,reservoir:5,rain_collector:4,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
 });
-const constructionDurationMs=kind=>(BUILD_TIME_MINUTES[kind]||6)*15*1000;
+const constructionDurationMs=kind=>Math.max(1000,Math.round((BUILD_TIME_MINUTES[kind]||6)*15*1000*timing.construction));
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
 // Un chantier d'amélioration utilise les mêmes verrous et le même chronomètre
 // que les constructions neuves ; aucun niveau ni bonus avant sa finalisation.
@@ -4649,7 +4652,7 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
    const spent=await client.query('UPDATE origins_rare_inventory SET quantity=quantity-$3 WHERE player_id=$1 AND kind=$2 AND quantity >= $3',[req.player.id,key,amount]);
    if(!spent.rowCount)throw Object.assign(Error('Ressource rare insuffisante : '+key),{status:409});
   }
-  const durationMs=Math.max(15*1000,Math.round(tech.minutes*15*1000*(1-Math.min(.3,scientists.length*.1))));
+  const durationMs=Math.max(15*1000,Math.round(tech.minutes*15*1000*(1-Math.min(.3,scientists.length*.1))*timing.research));
   await client.query(`UPDATE origins_players SET knowledge=knowledge-$2,wood=wood-$3,stone=stone-$4,food=food-$5
     WHERE id=$1`,[req.player.id,costs.knowledge||0,costs.wood||0,costs.stone||0,costs.food||0]);
   const started=(await client.query(`INSERT INTO origins_workshop_research(player_id,tech_id,duration_ms,scholar_id)
@@ -4755,8 +4758,8 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const baseLeg=Math.max(60*1000,Math.min(120*60*1000,distance*EXPEDITION_MS_PER_TILE*(sea?0.65:1)));
     if(horse&&terrain(x,y)==='water')throw Object.assign(Error('🐎 Les chevaux ne peuvent pas explorer une parcelle aquatique, même près d’une rive'),{status:409});
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
-    const eachLeg=Math.max(1,Math.round(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus))/6));
-    const stay=200*1000;
+    const eachLeg=Math.max(1,Math.round(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus))/6*timing.expeditionTravel));
+    const stay=Math.max(1000,Math.round(200*1000*timing.expeditionStay));
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
     await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
@@ -5288,6 +5291,14 @@ async function migrateExistingBuildingClearances(){
 
 await applyOneTimeWorldReset();
 await loadWorldEpoch();
+await pool.query("ALTER TABLE metropolis_world_meta ADD COLUMN IF NOT EXISTS timing jsonb NOT NULL DEFAULT '{}'::jsonb");
+const persistedTiming=(await pool.query('SELECT timing FROM metropolis_world_meta WHERE id=1')).rows[0].timing;
+timing={...defaultTiming,...persistedTiming};DAY_MS=timing.dayMinutes*60000;
+app.get('/api/admin/timing',adminAuth,(req,res)=>res.json({timing,defaults:defaultTiming}));
+app.post('/api/admin/timing',adminAuth,throttle('admin-timing',10,60000),async(req,res)=>{
+ const next={};for(const key of Object.keys(defaultTiming)){const n=req.body?.[key];const min=key==='dayMinutes'?1:.1,max=key==='dayMinutes'?1440:10;if(typeof n!=='number'||!Number.isFinite(n)||n<min||n>max)return res.status(400).json({error:'Valeur invalide : '+key});next[key]=n;}
+ const c=await pool.connect();try{await c.query('BEGIN');await c.query('SELECT id FROM metropolis_world_meta WHERE id=1 FOR UPDATE');const now=Date.now(),nextMs=next.dayMinutes*60000,newEpoch=Math.round(now-(now-EPOCH)/DAY_MS*nextMs);await c.query('UPDATE metropolis_world_meta SET timing=$1::jsonb,started_at=to_timestamp($2::double precision/1000) WHERE id=1',[JSON.stringify(next),newEpoch]);await c.query('INSERT INTO origins_admin_audit(admin_account_id,action,details) VALUES($1,$2,$3::jsonb)',[req.account.id,'world_timing',JSON.stringify({before:timing,after:next})]);await c.query('COMMIT');EPOCH=newEpoch;DAY_MS=nextMs;timing=next;res.json({timing,defaults:defaultTiming});}catch(e){await c.query('ROLLBACK');console.error('admin timing',e);res.status(500).json({error:'Modification impossible'});}finally{c.release();}
+});
 await pool.query('ALTER TABLE metropolis_world_meta ADD COLUMN IF NOT EXISTS world_size INTEGER NOT NULL DEFAULT 2048');
 // Base neuve : la table des tribus n'existe pas encore à ce stade du démarrage.
 if(!(await pool.query("SELECT to_regclass('origins_players') AS t")).rows[0].t)await pool.query('UPDATE metropolis_world_meta SET world_size=$1 WHERE id=1',[NEW_WORLD]);

@@ -200,3 +200,15 @@ body:has(#game.sheet-open) #moTutorialLaunch,body:has(#game .bottom>.panel.activ
 #game#game#game#game .village-unread-badge:is([hidden],:empty){display:none!important}
 #moTutorialLaunch#moTutorialLaunch[hidden]{display:none!important}
 #moTutorialLaunch#moTutorialLaunch.is-daily{color:var(--m-accent)!important}
+
+/* Keep the real panel close control reachable while either sheet scrolls. */
+#game#game#game#game .bottom > .panel.active > .panel-head {
+ position:sticky!important;
+ top:0!important;
+ z-index:90!important;
+ background:var(--m-bg, #15171b)!important;
+}
+#game#game#game#game .bottom > .panel.active > .panel-head > .close-panel {
+ flex:0 0 auto!important;
+ pointer-events:auto!important;
+}

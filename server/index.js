@@ -166,7 +166,7 @@ function worldClock(){
   minuteOfDay:Math.min(1439,Math.floor(((elapsed%DAY_MS)/DAY_MS)*1440)),
   dayLengthMs:DAY_MS,serverTimeMs:now};
 }
-const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur','forgeron','fondeur','mineur'];
+const professions=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur','forgeron','fondeur','mineur','combattant'];
 const CULTURES=Object.freeze({
  myconid:{label:'Myconides',specialty:'cultivateur de spores',resource:'food',specialtyOutput:3,passiveJob:'cueilleur',passiveResource:'food'},
 naga:{"label":"Nagas","specialty":"chercheur de gemmes","resource":"stone","specialtyOutput":3,"passiveJob":"tailleur de pierre","passiveResource":"stone"},penguin:{"label":"Hommes-pingouins","specialty":"pêcheur polaire","resource":"food","specialtyOutput":3,"passiveJob":"pêcheur","passiveResource":"food"},golem:{"label":"Golems","specialty":"sculpteur runique","resource":"knowledge","specialtyOutput":3,"passiveJob":"savant","passiveResource":"knowledge"},ant:{"label":"Hommes-fourmis","specialty":"ouvrière nourricière","resource":"food","specialtyOutput":3,"passiveJob":"cueilleur","passiveResource":"food"},
@@ -3698,6 +3698,7 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     if(['forgeron','fondeur'].includes(job)&&!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work'",[req.player.id])).rowCount)throw Object.assign(Error('Construis un atelier avant de former un artisan'),{status:409});
     if((await client.query('SELECT 1 FROM origins_smelting WHERE player_id=$1 AND worker_id=$2 AND completed_at IS NULL',[req.player.id,id])).rowCount)throw Object.assign(Error('Ce fondeur travaille à l’atelier'),{status:409});
     if((await client.query('SELECT 1 FROM origins_mining WHERE worker_id=$1 AND completed_at IS NULL',[id])).rowCount)throw Object.assign(Error('Mineur en mission'),{status:409});
+    if((await client.query('SELECT 1 FROM origins_army_groups WHERE player_id=$1 AND commander_id=$2',[req.player.id,id])).rowCount)throw Object.assign(Error('Retire cet habitant de son commandement avant de changer son métier'),{status:409});
     if(person.job===job)throw Object.assign(Error('Cet habitant exerce déjà ce métier'),{status:409});
     if((await client.query('SELECT 1 FROM origins_work_orders WHERE person_id=$1 AND player_id=$2 AND completed_at IS NULL',[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant est en mission de travail : attends son retour avant de changer de métier'),{status:409});

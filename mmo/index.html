@@ -2473,6 +2473,7 @@ let scoutTargets=[],scoutDirectoryLoaded=false,scoutDirectoryOwner=null,scoutBus
 let codexSelect=null;
 const buildNames={chief:'Maison du chef',rain_collector:'Récupérateur de pluie',smelter:'Fonderie',barracks:'Caserne',hut:'Hutte',fire:'Foyer',farm:'Champ',store:'Réserve',reservoir:'Réservoir d’eau',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',palisade:'Palissade',guard:'Garde',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};
 const codexJobs={
+ combattant:['Combattant','Habitant formé au commandement militaire. Peut diriger une armée constituée.'],
  'mineur':['Mineur','Extrait les ressources rares en cinq minutes environ, 35 XP par mission terminée.'],
  'fondeur':['Fondeur','Transforme les minerais en lingots dans l’atelier. Formation de base de 3 jours, 35 XP par transformation terminée.'],
  'forgeron':['Forgeron','Formation de 3 jours avec un atelier. Fabrique et répare les équipements ; gagne 35 XP par travail terminé. Vitesse jusqu’à +40 %.'],
@@ -2718,7 +2719,7 @@ function renderArmyGroups(root,a){
  const edit=g=>{
   form.replaceChildren();const name=document.createElement('input');name.placeholder='Nom de l’armée';name.maxLength=40;name.value=g?.name||'';
   const commander=document.createElement('select');commander.append(new Option('Sans commandant',''));
-  for(const p of (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20&&!p.secondary_city_id))commander.append(new Option(p.name,String(p.id)));
+  for(const p of (village?.people||[]).filter(p=>Number(p.age)>=16&&Number(p.health)>20&&!p.secondary_city_id&&!p.training_until_day&&(p.job==='combattant'||String(p.id)===String(g?.commander_id))))commander.append(new Option(p.name+' · '+(p.job==='combattant'?'Combattant':'Commandant actuel'),String(p.id)));
   commander.value=String(g?.commander_id||'');form.append(name,commander);
   const fields={};for(const u of a.catalog||[]){const max=Number(a.unassigned?.[u.id]||0)+Number(g?.composition?.[u.id]||0);if(!max)continue;const label=make('label',u.icon+' '+u.name+' · max '+max);const input=document.createElement('input');input.type='number';input.min=0;input.max=max;input.step=1;input.value=g?.composition?.[u.id]||0;input.style.width='65px';{const img=unitSpriteNode(u.id,u.name);if(img)label.prepend(img);}label.append(input);form.append(label);fields[u.id]=input;}
   button(g?'Enregistrer':'Créer l’armée',()=>act({action:g?'edit':'create',groupId:g?.id,name:name.value,commanderId:commander.value||null,composition:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,Number(v.value)||0]))}),form);

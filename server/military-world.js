@@ -200,7 +200,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const name=String(body.name||'').trim();if(name.length<2||name.length>40)throw fail('Nom de 2 à 40 caractères requis',400);
  const commander=body.commanderId?Number(body.commanderId):null;
  if(commander!==null){
-  if(!Number.isSafeInteger(commander)||!(await c.query('SELECT 1 FROM origins_people WHERE id=$1 AND player_id=$2 AND age>=16 AND health>20 AND secondary_city_id IS NULL',[commander,id])).rowCount)throw fail('Commandant indisponible');
+  if(!Number.isSafeInteger(commander)||!(await c.query('SELECT 1 FROM origins_people WHERE id=$1 AND player_id=$2 AND age>=16 AND health>20 AND secondary_city_id IS NULL AND training_until_day IS NULL AND (job=$3 OR id=$4)',[commander,id,'combattant',g?.commander_id||null])).rowCount)throw fail('Commandant indisponible : un combattant formé est requis');
   if(a.groups.some(q=>String(q.id)!==String(g?.id)&&String(q.commander_id)===String(commander)))throw fail('Commandant déjà affecté');
  }
  const composition={},raw=body.composition;

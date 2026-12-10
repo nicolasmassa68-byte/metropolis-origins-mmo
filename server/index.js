@@ -1489,7 +1489,7 @@ app.get('/api/admin/tribes/:id',adminAuth,async(req,res)=>{
    ) AS has_active_site FROM origins_buildings b WHERE b.player_id=$1 ORDER BY b.kind,b.id`,[id])
  ]);
  const tribe=p.rows[0];
- res.json({tribe,caps:await playerStorageCaps(pool,id),stores:stores.rows[0].n,
+ res.json({tribe,availableJobs:allowedJobs(tribe.race),caps:await playerStorageCaps(pool,id),stores:stores.rows[0].n,
   people:people.rows.map(person=>({...person,level:professionLevel(person.xp)})),
   buildings:buildings.rows,sites:sites.rows,workOrders:works.rows,expedition:exp.rows[0]||null,animalCount:animals.rows[0].n,
   world:worldClock()});
@@ -1600,15 +1600,16 @@ app.post('/api/admin/tribes/:id/people',adminAuth,throttle('admin-add-person',12
  const age=req.body?.age,sex=req.body?.sex,job=req.body?.job||'sans métier';
  if(name.length<2||name.length>24||![...name].every(ch=>ch.charCodeAt(0)>=32))
   return res.status(400).json({error:'Prénom requis (2 à 24 caractères)'});
- if(!Number.isSafeInteger(age)||age<0||age>99||!['M','F'].includes(sex)||!professions.includes(job))
+ if(!Number.isSafeInteger(age)||age<0||age>99||!['M','F'].includes(sex)||typeof job!=='string')
   return res.status(400).json({error:'Âge (0 à 99), sexe ou métier invalide'});
  if(age<16&&job!=='sans métier')return res.status(400).json({error:'Un enfant de moins de 16 ans ne peut pas avoir de métier'});
  await syncVillage(id);
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  const player=(await client.query('SELECT id,race FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  if(!allowedJobs(player.race).includes(job))throw Object.assign(Error('Métier non disponible pour ce peuple'),{status:400});
   const count=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1',[id])).rows[0].n);
   const maxPopulation=await villagePopulationCap(client,id);
   if(count>=maxPopulation)throw Object.assign(Error('Maximum de '+maxPopulation+' habitants : améliore le centre de civilisation'),{status:409});
@@ -1642,7 +1643,7 @@ app.post('/api/admin/tribes/:id/people/:personId/edit',adminAuth,throttle('admin
  const {age,sex,job,health,hunger,energy}=req.body||{};
  if(name.length<2||name.length>24||![...name].every(ch=>ch.charCodeAt(0)>=32))
   return res.status(400).json({error:'Prénom requis (2 à 24 caractères)'});
- if(!Number.isSafeInteger(age)||age<0||age>99||!['M','F'].includes(sex)||!professions.includes(job))
+ if(!Number.isSafeInteger(age)||age<0||age>99||!['M','F'].includes(sex)||typeof job!=='string')
   return res.status(400).json({error:'Âge (0 à 99), sexe ou métier invalide'});
  if(age<16&&job!=='sans métier')
   return res.status(400).json({error:'Un enfant de moins de 16 ans ne peut pas avoir de métier'});
@@ -1652,8 +1653,9 @@ app.post('/api/admin/tribes/:id/people/:personId/edit',adminAuth,throttle('admin
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const player=(await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  const player=(await client.query('SELECT id,race FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
+  if(!allowedJobs(player.race).includes(job))throw Object.assign(Error('Métier non disponible pour ce peuple'),{status:400});
   const old=(await client.query(`SELECT id,name,age,sex,job,health,hunger,energy
     FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE`,[personId,id])).rows[0];
   if(!old)throw Object.assign(Error('Habitant introuvable'),{status:404});

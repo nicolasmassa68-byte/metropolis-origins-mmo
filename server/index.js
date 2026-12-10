@@ -832,7 +832,7 @@ async function init(){
    scholar_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,
    PRIMARY KEY(player_id,tech_id)
   )`);
-  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_workshop_research ON origins_workshop_research(player_id) WHERE completed_at IS NULL');
+  await pool.query('DROP INDEX IF EXISTS origins_one_active_workshop_research');
 
   // Migration V27 non destructive : âge actualisé au serveur, sans vieillir rétroactivement les tribus V26.
   await pool.query(`ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS city_joined_day INTEGER`);
@@ -3679,6 +3679,7 @@ async function syncVillage(id){
        unlocks:{buildings:BUILDING_RESEARCH,jobs:JOB_RESEARCH},
       researched:researchRows.filter(r=>r.completed_at).map(r=>r.tech_id),
       active:researchRows.find(r=>!r.completed_at)||null,
+      activeResearches:researchRows.filter(r=>!r.completed_at).map(r=>({...r,facility:WORKSHOP_BY_ID.get(r.tech_id)?.facility==='work'?'work':'chief'})),
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
     },chiefTradeCosts:CHIEF_TRADE_COSTS[player.race],statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,mailLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals,player.race),waterUpkeep:waterRate(currentPeople.length,animals,player.race),slaughterYields:MEAT,scouting,knownTribes,diplomacyClue,
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
@@ -4676,9 +4677,9 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
   if(Number(workshop.n)<1)throw Object.assign(Error(tech.facility==='work'?'Construis d’abord un Atelier terminé':'Centre de civilisation requis'),{status:409});
   const requiredLevel=Math.max(1,Math.min(5,Number(tech.tier)||1));if(Number(workshop.level)<requiredLevel)throw Object.assign(Error('Bâtiment de recherche niveau '+requiredLevel+' requis'),{status:409});
   const civIds=await civilizationIds(client,req.player.id);await client.query('SELECT pg_advisory_xact_lock(861220,hashtext($1))',[String(civIds[0]||req.player.id)]);await shareCivilizationResearch(client,req.player.id);
-  const records=(await client.query('SELECT tech_id,completed_at FROM origins_workshop_research WHERE player_id=ANY($1::bigint[])',[civIds])).rows;
+  const records=(await client.query('SELECT player_id,tech_id,completed_at FROM origins_workshop_research WHERE player_id=ANY($1::bigint[])',[civIds])).rows;
   if(records.some(r=>r.tech_id===techId))throw Object.assign(Error('Cette recherche est déjà découverte ou en cours'),{status:409});
-  if(records.some(r=>!r.completed_at))throw Object.assign(Error('Une autre recherche est déjà en cours dans ta tribu'),{status:409});
+  if(records.some(r=>!r.completed_at&&String(r.player_id)===String(req.player.id)&&(WORKSHOP_BY_ID.get(r.tech_id)?.facility==='work')===(tech.facility==='work')))throw Object.assign(Error('Une recherche est déjà en cours dans ce bâtiment'),{status:409});
   const completed=new Set(records.filter(r=>r.completed_at).map(r=>r.tech_id));
   const missing=tech.requires.filter(id=>!completed.has(id));
   if(missing.length)throw Object.assign(Error('Recherches préalables manquantes : '+missing.map(id=>WORKSHOP_BY_ID.get(id)?.name||id).join(', ')),{status:409});
@@ -4692,6 +4693,8 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
     AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_scout_missions sc WHERE sc.person_id=p.id AND sc.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_caravans cv WHERE cv.courier_id=p.id AND cv.status<>'completed')
+    AND p.secondary_city_id IS NULL AND NOT EXISTS(SELECT 1 FROM origins_workshop_research wr WHERE wr.scholar_id=p.id AND wr.completed_at IS NULL)
+    AND NOT EXISTS(SELECT 1 FROM origins_city_transfers ct WHERE ct.courier_id=p.id AND ct.completed_at IS NULL)
    ORDER BY p.id LIMIT 4 FOR UPDATE OF p`,[req.player.id])).rows;
   if(!scientists.length)throw Object.assign(Error('Il faut au moins un savant adulte, formé et libre pour lancer une recherche'),{status:409});
   const costs=tech.cost;

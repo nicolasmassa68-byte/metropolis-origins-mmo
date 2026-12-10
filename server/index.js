@@ -1410,6 +1410,16 @@ app.get('/api/admin/spectator',adminAuth,async(req,res)=>{
  const terrainRows=Array.from({length:32},(_,dy)=>Array.from({length:32},(_,dx)=>biome(x0+dx,y0+dy)));
  res.json({x0,y0,terrain:terrainRows,villages:villages.rows,buildings:buildings.rows,sites:sites.rows,works:works.rows,trips:trips.rows,factions:factions.rows,now:Date.now()});
 });
+// Administrator-only world military intelligence; no discovery or player impersonation.
+app.get('/api/admin/world/military',adminAuth,async(req,res)=>{
+ try{
+ const [armies,creatures]=await Promise.all([
+ pool.query('SELECT g.id,g.player_id,p.name AS village,g.name,g.x,g.y,g.target_x,g.target_y,g.depart_at,g.arrival_at,g.composition,g.unit_hp,g.unit_xp,g.commander_id,g.victories FROM origins_army_groups g JOIN origins_players p ON p.id=g.player_id ORDER BY g.id'),
+ pool.query('SELECT id,kind,x,y,hp FROM origins_creatures WHERE hp>0 ORDER BY id')
+ ]);
+ res.json({armies:armies.rows,creatures:creatures.rows});
+ }catch(e){console.error('admin military map',e);res.status(500).json({error:'Données militaires indisponibles'});}
+});
 app.get('/api/admin/players',adminAuth,async(req,res)=>{
  const rows=await pool.query(`SELECT p.id,p.name,p.x,p.y,p.race,p.created_at,a.email AS account_email
  FROM origins_players p LEFT JOIN origins_accounts a ON a.player_id=p.id ORDER BY p.id DESC LIMIT 100`);

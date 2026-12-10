@@ -1916,6 +1916,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  const workers=[];
  const jobCounts={};
  for(const p of people){
+  if(p.secondary_city_id)continue;
   if(childHelp(p)){
    for(const [resource,amount] of childOutput(childActivity(p,buildingCounts,animals.length),Number(p.age))){
     daily[resource]+=amount;
@@ -1938,7 +1939,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(baseJob==='savant')amount+=bonuses.workerBonus.scholar;
   if(job==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
   if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
-  amount+=Number(p.skill?.bonus||0);
+  amount*=1+Number(p.skill?.bonus||0)/100;
   amount=citizenDailyOutput(amount,p)*productionFactor(player.race,key,baseJob);
   daily[key]+=amount;
   byJob[job]??={job,resource:key,workers:0,perDay:0,perHour:0};
@@ -1947,7 +1948,8 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*2});
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*2;
- const consumption=foodRate(people,animals,player.race),waterConsumption=waterRate(people,animals,player.race);
+ const residents=people.filter(p=>!p.secondary_city_id);
+ const consumption=foodRate(residents,animals,player.race),waterConsumption=waterRate(residents,animals,player.race);
  const row=keys.map(key=>{
   const productionHour=daily[key]*2;
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
@@ -1969,7 +1971,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   const consumptionSources=[];
   if(key==='food'||key==='water'){
    const rules=key==='food'?HOURLY_FOOD:HOURLY_WATER;
-   for(const p of people){
+   for(const p of residents){
     consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)*childRation(p)*racialFactor(player.race,key==='food'?'foodNeed':'waterNeed')});
    }
    for(const a of animals){
@@ -3208,9 +3210,9 @@ async function syncVillage(id){
      if(mentor)await client.query('UPDATE origins_people SET mentor_id=$2,apprentice_job=$3 WHERE id=$1',[child.id,mentor.id,mentor.job]);
     }
     // Terminer les formations une fois arrivées à échéance ; conserver leur date pour le calcul des récoltes.
-    // Besoins : une mise à jour maximum par jour de jeu, plafonnée à 14 jours hors ligne.
+    // Production : rattrapage intégral des jours écoulés ; les besoins gardent leurs propres limites.
     const people=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,last_meal_day,last_drink_day,last_rest_day,rename_allowed,training_until_day,training_job,child_activity,apprentice_job,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
-    const elapsed=Math.min(14,Math.max(0,syncDay-player.last_day));
+    const elapsed=Math.max(0,syncDay-player.last_day);
     const buildingRows=(await client.query('SELECT kind,COUNT(*)::int AS n, SUM(GREATEST(0,level-1))::int AS upgrades FROM origins_buildings WHERE player_id=$1 GROUP BY kind',[id])).rows;
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));

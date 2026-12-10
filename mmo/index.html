@@ -2861,13 +2861,29 @@ async function territoryAction(action,body={}){if(territoryBusy)return;territory
 function territoryButton(root,label,action,body,disabled=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.onclick=()=>territoryAction(action,body);root.append(b);return b;}
 function territoryNode(parent,tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;parent.append(n);return n;}
 function territorySelect(t){territorySelected={sx:t.sx,sy:t.sy};document.querySelectorAll('#territoryMap button').forEach(b=>b.classList.toggle('is-selected',b.dataset.sector===t.sx+','+t.sy));renderTerritoryDetails();}
+function openBulkExchange(kind,rule,n,label){
+ if(territoryBusy)return;
+ const d=document.createElement('dialog');d.style.cssText='width:min(90vw,400px);padding:18px;border-radius:16px;background:#20372e;color:white;border:1px solid #809b80';
+ territoryNode(d,'h3','',rule.icon+' '+rule.name);
+ territoryNode(d,'p','','Stock disponible : '+n);
+ const cap=village?.buildingBonuses?.storageCaps?.[rule.reward],current=Number(village?.resources?.[rule.reward]||0);
+ const max=cap==null?n:Math.min(n,Math.max(0,Math.floor((Number(cap)-current)/rule.rate)));
+ territoryNode(d,'p','','Maximum convertible selon la place disponible : '+max);
+ const input=territoryNode(d,'input','');input.type='number';input.min=1;input.max=max;input.step=1;input.value=max?1:0;input.setAttribute('aria-label','Quantité à convertir');input.style.width='100%';
+ const shortcuts=territoryNode(d,'div','bar');for(const [title,value] of [['1',1],['10',10],['50',50],['Max',max]]){const b=territoryNode(shortcuts,'button','',title);b.type='button';b.disabled=value<1||value>max;b.onclick=()=>{input.value=value;update();};}
+ const gain=territoryNode(d,'p','','');const go=territoryNode(d,'button','primary','Confirmer la conversion');go.type='button';const close=territoryNode(d,'button','','Annuler');close.type='button';close.onclick=()=>d.close();
+ function update(){const q=Number(input.value);const valid=Number.isSafeInteger(q)&&q>=1&&q<=max;gain.textContent=valid?'Tu recevras '+q*rule.rate+' '+label:'Quantité indisponible ou stockage insuffisant';go.disabled=!valid;}
+ input.oninput=update;update();
+ go.onclick=async()=>{if(territoryBusy||go.disabled)return;const quantity=Number(input.value);territoryBusy=true;go.disabled=true;close.disabled=true;try{const result=await call('/api/territories/action','POST',{action:'exchange',kind,quantity});d.close();status(result.message);await loadVillage();await loadTerritories();}catch(e){if(d.open)gain.textContent='⚠️ '+e.message;else status('⚠️ '+e.message);go.disabled=false;}finally{territoryBusy=false;close.disabled=false;}};
+ d.addEventListener('cancel',e=>{if(territoryBusy)e.preventDefault();});d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
 function renderTerritories(){
  const d=territoryData;if(!d)return;
  const summary=$('territorySummary');summary.replaceChildren();
  for(const [label,value] of [['Territoires',d.owned+' / '+d.limit],['Secteurs explorés',d.sectors.length],['Gisements connus',d.sectors.filter(t=>t.deposit).length]]){const box=territoryNode(summary,'div','territory-metric');territoryNode(box,'small','',label);territoryNode(box,'strong','',String(value));}
  const capacity=$('territoryCapacityDetails');capacity.replaceChildren();if(d.capacityBreakdown){const b=d.capacityBreakdown;territoryNode(capacity,'p','','Capacité : base '+b.base+' + villes '+b.settlements+' + population '+b.population+' + bâtiment principal '+b.chief+' + technologies '+b.technology+' (maximum 40).');territoryNode(capacity,'p','','Expansion naturelle : au plus un secteur ordinaire tous les 5 jours de jeu, dès 5 habitants et bâtiment principal niveau 2 ou 4 technologies, avec réserves suffisantes.');}
  const stock=$('territoryStock');stock.replaceChildren();
- for(const [kind,rule] of Object.entries(d.catalog)){const n=Number(d.inventory.find(i=>i.kind===kind)?.quantity||0);if($('resourcesHideEmpty').checked&&!n)continue;const line=territoryNode(stock,'article','territory-resource'+(n?'':' empty'));territoryNode(line,'span','territory-resource-icon',rule.icon);territoryNode(line,'strong','',String(n));territoryNode(line,'small','',rule.name);territoryButton(line,'+'+rule.rate+' '+({wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir'}[rule.reward]),'exchange',{kind},!n).title='Convertir 1 '+rule.name;}
+ for(const [kind,rule] of Object.entries(d.catalog)){const n=Number(d.inventory.find(i=>i.kind===kind)?.quantity||0);if($('resourcesHideEmpty').checked&&!n)continue;const line=territoryNode(stock,'article','territory-resource'+(n?'':' empty'));territoryNode(line,'span','territory-resource-icon',rule.icon);territoryNode(line,'strong','',String(n));territoryNode(line,'small','',rule.name);const label=({wood:'bois',stone:'pierre',food:'nourriture',knowledge:'savoir',water:vitalName().toLowerCase()})[rule.reward]||rule.reward;const b=territoryNode(line,'button','','Convertir · +'+rule.rate+' '+label+'/u');b.type='button';b.disabled=!n;b.onclick=()=>openBulkExchange(kind,rule,n,label);}
  $('resourceStrategicStatus').textContent='Conversion des réserves en ressources de base.';
  const map=$('territoryMap');map.replaceChildren();
  const deposits=$('territoryDeposits');deposits.replaceChildren();

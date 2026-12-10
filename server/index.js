@@ -303,6 +303,16 @@ async function requireDiscoveredTech(client,playerId,kind,mapping){
 const activeWorkshopTechs=async(client,playerId)=>new Set(
  (await client.query('SELECT tech_id FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL',[playerId]))
   .rows.map(r=>r.tech_id));
+async function civilizationIds(client,id){
+ const rows=(await client.query(`SELECT p.id FROM origins_players p WHERE p.id=$1 OR (NOT p.admin_test AND p.id IN (SELECT v.village_id FROM origins_account_villages v JOIN origins_account_villages own ON own.account_id=v.account_id JOIN origins_players src ON src.id=own.village_id WHERE own.village_id=$1 AND NOT src.admin_test)) ORDER BY p.id`,[id])).rows;
+ return rows.map(p=>p.id);
+}
+async function shareCivilizationResearch(client,id){
+ const ids=await civilizationIds(client,id);if(ids.length<2)return;
+ await client.query(`INSERT INTO origins_workshop_research(player_id,tech_id,started_at,duration_ms,completed_at)
+ SELECT dest.id,src.tech_id,MIN(src.started_at),1,MIN(src.completed_at) FROM unnest(ARRAY[$2::bigint]) dest(id) CROSS JOIN origins_workshop_research src WHERE src.player_id=ANY($1::bigint[]) AND src.completed_at IS NOT NULL GROUP BY dest.id,src.tech_id ON CONFLICT(player_id,tech_id) DO NOTHING`,[ids,id]);
+ await client.query(`UPDATE origins_players SET heritage_researched=heritage_researched OR flags.h, navigation_researched=navigation_researched OR flags.n FROM (SELECT bool_or(heritage_researched) h,bool_or(navigation_researched) n FROM origins_players WHERE id=ANY($1::bigint[])) flags WHERE id=$2`,[ids,id]);
+}
 async function finishWorkshopResearch(client,playerId){
  const finished=(await client.query(`UPDATE origins_workshop_research
   SET completed_at=started_at+(duration_ms*interval '1 millisecond')
@@ -3035,6 +3045,7 @@ async function syncVillage(id){
     }
     await finishConstructions(client,id);
     await finishWorkshopResearch(client,id);
+    await shareCivilizationResearch(client,id);
     await finishEquipment(client,id);await finishMining(client,id);
     const researchRows=(await client.query(
       'SELECT tech_id,started_at,duration_ms,completed_at,scholar_id FROM origins_workshop_research WHERE player_id=$1 ORDER BY started_at',
@@ -4541,6 +4552,8 @@ app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>
    await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[city.id,x+dx,y+dy]);
   await client.query('UPDATE origins_people SET player_id=$2,secondary_city_id=NULL,home_building_id=NULL,housing_auto_opt_out=FALSE,city_joined_day=$3 WHERE id=ANY($1::bigint[])',[ids,city.id,day]);
   await client.query('UPDATE origins_people SET home_building_id=$2 WHERE id=ANY($1::bigint[])',[ids.slice(0,3),home]);
+  await client.query('UPDATE origins_people SET job=$2,training_until_day=NULL WHERE id=$1',[founder.id,CULTURES[p.race].specialty]);
+  await shareCivilizationResearch(client,city.id);
   await client.query('UPDATE origins_profession_xp SET player_id=$2 WHERE person_id=ANY($1::bigint[])',[ids,city.id]);
   if(couple)await client.query('UPDATE origins_couples SET player_id=$2 WHERE id=$1',[couple.id,city.id]);
   await client.query('COMMIT');res.status(201).json({city,migrated:family.map(q=>({id:q.id,name:q.name})),sharedResources:false});
@@ -4624,7 +4637,8 @@ app.post('/api/workshop/research',auth,throttle('workshop-research',20,60*1000),
    [req.player.id,tech.facility==='work'?'work':'chief'])).rows[0];
   if(Number(workshop.n)<1)throw Object.assign(Error(tech.facility==='work'?'Construis d’abord un Atelier terminé':'Centre de civilisation requis'),{status:409});
   const requiredLevel=Math.max(1,Math.min(5,Number(tech.tier)||1));if(Number(workshop.level)<requiredLevel)throw Object.assign(Error('Bâtiment de recherche niveau '+requiredLevel+' requis'),{status:409});
-  const records=(await client.query('SELECT tech_id,completed_at FROM origins_workshop_research WHERE player_id=$1 FOR UPDATE',[req.player.id])).rows;
+  const civIds=await civilizationIds(client,req.player.id);await client.query('SELECT pg_advisory_xact_lock(861220,hashtext($1))',[String(civIds[0]||req.player.id)]);await shareCivilizationResearch(client,req.player.id);
+  const records=(await client.query('SELECT tech_id,completed_at FROM origins_workshop_research WHERE player_id=ANY($1::bigint[])',[civIds])).rows;
   if(records.some(r=>r.tech_id===techId))throw Object.assign(Error('Cette recherche est déjà découverte ou en cours'),{status:409});
   if(records.some(r=>!r.completed_at))throw Object.assign(Error('Une autre recherche est déjà en cours dans ta tribu'),{status:409});
   const completed=new Set(records.filter(r=>r.completed_at).map(r=>r.tech_id));
@@ -5401,18 +5415,19 @@ app.get('/api/leaderboard',auth,throttle('leaderboard',30,60000),async(req,res)=
  const sorts={global:'global_score',population:'population',technology:'technology',exploration:'exploration',military:'victories',pvp:'pvp',barbarian:'barbarian',npc:'npc'};
  if(!Object.hasOwn(sorts,category))return res.status(400).json({error:'Classement inconnu'});
  const metric=sorts[category];
- const rows=(await pool.query(`WITH population AS (SELECT player_id,count(*)::int AS n FROM origins_people WHERE health>0 GROUP BY player_id),
- technology AS (SELECT player_id,count(DISTINCT tech_id)::int AS n FROM origins_workshop_research WHERE completed_at IS NOT NULL GROUP BY player_id),
- exploration AS (SELECT player_id,count(*)::int AS n FROM origins_discoveries GROUP BY player_id),
- combat AS (SELECT winner_id,count(*)::int AS n,count(*) FILTER(WHERE opponent_kind='player')::int AS pvp,count(*) FILTER(WHERE opponent_kind='barbarian')::int AS barbarian,count(*) FILTER(WHERE opponent_kind='npc')::int AS npc FROM origins_combat_victories GROUP BY winner_id),
+ const rows=(await pool.query(`WITH membership AS (SELECT p.id,COALESCE(a.player_id,p.id) AS civilization FROM origins_players p LEFT JOIN origins_account_villages v ON v.village_id=p.id LEFT JOIN origins_accounts a ON a.id=v.account_id WHERE NOT p.admin_test),
+ population AS (SELECT m.civilization AS player_id,count(*)::int AS n FROM origins_people p JOIN membership m ON m.id=p.player_id WHERE health>0 GROUP BY m.civilization),
+ technology AS (SELECT m.civilization AS player_id,count(DISTINCT tech_id)::int AS n FROM origins_workshop_research t JOIN membership m ON m.id=t.player_id WHERE completed_at IS NOT NULL GROUP BY m.civilization),
+ exploration AS (SELECT m.civilization AS player_id,count(DISTINCT (d.x,d.y))::int AS n FROM origins_discoveries d JOIN membership m ON m.id=d.player_id GROUP BY m.civilization),
+ combat AS (SELECT m.civilization AS winner_id,count(*)::int AS n,count(*) FILTER(WHERE opponent_kind='player')::int AS pvp,count(*) FILTER(WHERE opponent_kind='barbarian')::int AS barbarian,count(*) FILTER(WHERE opponent_kind='npc')::int AS npc FROM origins_combat_victories c JOIN membership m ON m.id=c.winner_id GROUP BY m.civilization),
  scores AS (SELECT p.id,p.name,p.race,EXISTS(SELECT 1 FROM origins_bots b WHERE b.player_id=p.id) AS bot,
  COALESCE(pop.n,0) AS population,COALESCE(t.n,0) AS technology,COALESCE(e.n,0) AS exploration,COALESCE(c.n,0) AS victories,COALESCE(c.pvp,0) AS pvp,COALESCE(c.barbarian,0) AS barbarian,COALESCE(c.npc,0) AS npc
- FROM origins_players p LEFT JOIN population pop ON pop.player_id=p.id LEFT JOIN technology t ON t.player_id=p.id LEFT JOIN exploration e ON e.player_id=p.id LEFT JOIN combat c ON c.winner_id=p.id WHERE NOT p.admin_test),
+ FROM origins_players p LEFT JOIN population pop ON pop.player_id=p.id LEFT JOIN technology t ON t.player_id=p.id LEFT JOIN exploration e ON e.player_id=p.id LEFT JOIN combat c ON c.winner_id=p.id WHERE NOT p.admin_test AND p.id IN (SELECT civilization FROM membership)),
  normalized AS (SELECT *,COALESCE(250.0*population/NULLIF(MAX(population) OVER(),0),0) AS population_points,COALESCE(250.0*technology/NULLIF(MAX(technology) OVER(),0),0) AS technology_points,COALESCE(250.0*exploration/NULLIF(MAX(exploration) OVER(),0),0) AS exploration_points,COALESCE(250.0*victories/NULLIF(MAX(victories) OVER(),0),0) AS military_points FROM scores),
  combined AS (SELECT *,ROUND(population_points+technology_points+exploration_points+military_points,2) AS global_score FROM normalized),
  ranked AS (SELECT *,RANK() OVER(ORDER BY ${metric} DESC)::int AS rank FROM combined)
  SELECT * FROM ranked ORDER BY rank,id`)).rows;
- const mine=rows.find(p=>String(p.id)===String(req.player.id))||null;
+ const mine=rows.find(p=>String(p.id)===String(req.player.admin_test?req.player.id:(req.account?.player_id||req.player.id)))||null;
  res.json({category,metric,total:rows.length,mine,rows:rows.slice(0,100)});
 });
 

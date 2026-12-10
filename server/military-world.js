@@ -77,6 +77,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_army_groups(id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,name VARCHAR(40) NOT NULL,commander_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,composition JSONB NOT NULL DEFAULT '{}'::jsonb,x INTEGER NOT NULL,y INTEGER NOT NULL,target_x INTEGER,target_y INTEGER,depart_at TIMESTAMPTZ,arrival_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now());CREATE INDEX IF NOT EXISTS origins_army_groups_owner ON origins_army_groups(player_id,id);CREATE UNIQUE INDEX IF NOT EXISTS origins_army_groups_commander ON origins_army_groups(commander_id) WHERE commander_id IS NOT NULL;`);
  await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS hunt_target BIGINT");
  await migrateArmyEquipment(pool);
+ await pool.query("CREATE TABLE IF NOT EXISTS origins_building_raids(attacker_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE, defender_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE, last_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(attacker_id,defender_id))");
  const visibleCreatures=async(c,id)=>(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.hp>0 ORDER BY m.id',[id])).rows.map(m=>({...m,...CREATURES[m.kind],hp:Number(m.hp),maxHp:CREATURES[m.kind].hp,kind:m.kind}));
  const campCapacity=[0,5,8,12,18,25];
  const recordBarbarianVictory=(c,id,factionId)=>c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'barbarian',$2,$3) ON CONFLICT(battle_key) DO NOTHING",[id,factionId,'barbarian:'+factionId]);
@@ -217,6 +218,43 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  if(p.wood<u.cost.wood||p.food<u.cost.food||p.stone<u.cost.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,food=food-$3,stone=stone-$4 WHERE id=$1',[id,u.cost.wood,u.cost.food,u.cost.stone]);
  await c.query("UPDATE origins_troops SET training_until=now()+$2*interval '1 minute',training_kind=$3 WHERE player_id=$1",[id,u.minutes,u.id]);return {ok:true,message:'Formation : '+u.name+' ('+u.minutes+' min)'};
+ }));
+ app.post('/api/military/raid',auth,throttle('military-raid',10,60000),async(req,res)=>transaction(res,async c=>{
+ const id=req.player.id,target=Number(req.body?.targetId),groupId=req.body?.groupId;
+ if(!Number.isSafeInteger(target)||target<1||!groupId)throw fail('Bâtiment et armée requis',400);
+ const initial=(await c.query('SELECT player_id FROM origins_buildings WHERE id=$1',[target])).rows[0];
+ if(!initial||String(initial.player_id)===String(id))throw fail('Cible adverse requise');
+ const defender=initial.player_id;
+ const players=(await c.query('SELECT * FROM origins_players WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[[id,defender]])).rows;
+ const p=players.find(q=>String(q.id)===String(id)),enemy=players.find(q=>String(q.id)===String(defender));
+ if(!p||!enemy)throw fail('Joueur indisponible');
+ const b=(await c.query('SELECT b.* FROM origins_buildings b JOIN origins_discoveries d ON d.player_id=$1 AND d.x=b.x AND d.y=b.y WHERE b.id=$2 AND b.player_id=$3 FOR UPDATE OF b',[id,target,defender])).rows[0];
+ if(!b)throw fail('Bâtiment non découvert ou indisponible');
+ if(Date.now()-Date.parse(enemy.created_at)<86400000||Date.now()-Date.parse(p.created_at)<86400000)throw fail('Protection des nouveaux joueurs : 24 heures');
+ if((terrain(b.x,b.y)==='water')!==(p.race==='mermaid'))throw fail('Terrain incompatible');
+ const pair=[id,defender].sort((a,b)=>Number(a)-Number(b));
+ if((await c.query("SELECT 1 FROM origins_diplomacy WHERE a=$1 AND b=$2 AND treaty='alliance' UNION ALL SELECT 1 FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND active AND kind='pact'",pair)).rowCount)throw fail('Un accord de paix protège cette tribu');
+ if((await c.query("SELECT 1 FROM origins_building_raids WHERE attacker_id=$1 AND defender_id=$2 AND last_at>now()-interval '1 hour'",[id,defender])).rowCount)throw fail('Cette tribu a déjà été attaquée par toi dans la dernière heure');
+ await processArrivedHunts(c,id);await processArrivedHunts(c,defender);
+ const a=await army(c,id),d=await army(c,defender),force=combatRoster(a,groupId,b.x,b.y);
+ if(!force.group||!force.soldiers)throw fail('Armée disponible requise');
+ const guards=d.groups.filter(g=>!g.arrival_at&&Math.hypot(g.x-b.x,g.y-b.y)<=1.5).reduce((n,g)=>n+g.boostedDefense,0);
+ const defense=Number(b.level)*3+guards+(Math.hypot(enemy.x-b.x,enemy.y-b.y)<=12?power(d.unassigned,'defense',d.race):0);
+ const attack=force.boostedAttack, victory=attack>=defense;
+ const loss=Math.min(force.soldiers,Math.floor(defense/Math.max(3,force.boostedDefense/force.soldiers+2)));
+ await applyLoss(c,id,a,force,rosterAtTotal(force.composition,force.soldiers-loss));
+ await rewardGroup(c,force,Math.min(attack,defense),victory);
+ const loot={wood:0,stone:0,food:0};
+ if(victory&&force.soldiers>loss){
+ const caps=playerStorageCaps?await playerStorageCaps(c,id):{};
+ for(const k of Object.keys(loot))loot[k]=Math.max(0,Math.floor(Math.min(Number(enemy[k]||0)*.10,Number(b.level)*10,(force.soldiers-loss)*5,Number(caps[k]??1000)-Number(p[k]||0))));
+ await c.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[defender,loot.wood,loot.stone,loot.food]);
+ await c.query('UPDATE origins_players SET wood=wood+$2,stone=stone+$3,food=food+$4 WHERE id=$1',[id,loot.wood,loot.stone,loot.food]);
+ }
+ await c.query('INSERT INTO origins_building_raids(attacker_id,defender_id) VALUES($1,$2) ON CONFLICT(attacker_id,defender_id) DO UPDATE SET last_at=now()',[id,defender]);
+ const message=(victory?'Raid réussi':'Raid repoussé')+' · '+enemy.name+' · '+loss+' pertes · Butin : '+loot.wood+' bois, '+loot.stone+' pierre, '+loot.food+' nourriture';
+ await event(c,id,message);await event(c,defender,'Raid de '+p.name+' sur ton bâtiment '+b.kind+' ('+b.x+', '+b.y+') : '+(victory?'pillage':'repoussé')+' · '+loot.wood+' bois, '+loot.stone+' pierre, '+loot.food+' nourriture perdus.');
+ return {ok:true,victory,loss,loot,message};
  }));
  app.post('/api/military/attack',auth,throttle('military-attack',10,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id,target=Number(req.body?.targetId);await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);const a=await army(c,id);

@@ -2156,7 +2156,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  <div id="hudActivityList" class="hud-activities-list" aria-live="off"><p class="hud-activity-empty">Aucune action en cours.</p></div>
  <small class="hud-activities-hint">Touche une activité pour afficher les détails.</small><div class="tribe-alert-heading">⚠️ À surveiller</div><div id="tribeAlerts" aria-live="polite"></div><div class="tribe-shortcuts"><button type="button" id="tribeStats">📊 Statistiques détaillées</button><button type="button" id="tribeMarket">⚖️ Hôtel des ventes</button></div>
 </section>
-</div></div><div class="actions"><button id="secondaryMenuOpen" data-panel="morePanel" type="button" aria-label="Menu principal" title="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="strategy-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="secondaryMenuBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="eventsDock" data-panel="mailPanel" type="button" aria-label="Messagerie et notifications" title="Messagerie et notifications"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="realm-icons.svg?v=1#mail"/></svg><span id="eventsBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="home" title="Recentrer le village" aria-label="Recentrer le village"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#home"/></svg></button><button id="reload" title="Actualiser le monde" aria-label="Actualiser le monde"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#refresh"/></svg></button><button id="zoomIn" title="Zoom avant" aria-label="Zoom avant"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#plus"/></svg></button><button id="zoomOut" title="Zoom arrière" aria-label="Zoom arrière"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#minus"/></svg></button></div></div><div class="coord">Glisser pour déplacer · Pincer pour zoomer · Toucher pour consulter</div><div id="tileSelection" class="tile-selection" role="region" aria-label="Parcelle sélectionnée" hidden><div class="tile-selection-head"><strong id="tileSelectionTitle">Parcelle</strong><button id="closeTileSelection" type="button" aria-label="Fermer les informations de la parcelle">✕</button></div><button id="openTileActions" type="button" hidden>Actions ▾</button><p id="tileSelectionInfo">Sélectionne une parcelle.</p><button id="exploreSelected" type="button">🧭 Explorer cette parcelle</button>
+</div></div><div class="actions"><button id="secondaryMenuOpen" data-panel="morePanel" type="button" aria-label="Menu principal" title="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="strategy-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="secondaryMenuBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="eventsDock" data-panel="mailPanel" type="button" aria-label="Messagerie et notifications" title="Messagerie et notifications"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="realm-icons.svg?v=1#mail"/></svg><span id="eventsBadge" class="village-unread-badge" hidden aria-hidden="true"></span></button><button id="home" title="Recentrer le village" aria-label="Recentrer le village"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#home"/></svg></button><button id="reload" title="Actualiser le monde" aria-label="Actualiser le monde"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#refresh"/></svg></button><button id="zoomIn" title="Zoom avant" aria-label="Zoom avant"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#plus"/></svg></button><button id="zoomOut" title="Zoom arrière" aria-label="Zoom arrière"><svg class="strategy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="realm-icons.svg?v=1#minus"/></svg></button></div></div><div class="coord">Glisser pour déplacer · Pincer pour zoomer · Toucher pour consulter</div><div id="tileSelection" class="tile-selection" role="region" aria-label="Parcelle sélectionnée" hidden><div class="tile-selection-head"><strong id="tileSelectionTitle">Parcelle</strong><button id="closeTileSelection" type="button" aria-label="Fermer les informations de la parcelle">✕</button></div><button id="openTileActions" type="button" hidden>Actions ▾</button><p id="tileSelectionInfo">Sélectionne une parcelle.</p><button id="exploreSelected" type="button">🧭 Explorer cette parcelle</button><section id="tileArmyMove" class="guide" hidden><button id="tileArmyOpen" type="button" style="width:100%">⚔️ Déplacer ici</button><div id="tileArmyChoices" hidden><select id="tileArmySelect" aria-label="Armée à déplacer" style="width:100%;margin:8px 0"></select><button id="tileArmyConfirm" type="button" style="width:100%">Confirmer le déplacement</button><p id="tileArmyMessage" role="status"></p></div></section>
 <div id="trapActions" hidden aria-label="Actions du piège à lapins">
  <div class="trap-status" id="trapStatus" role="status">🐇 Vérification du piège…</div>
  <div class="trap-buttons">
@@ -4760,6 +4760,7 @@ function clearTileSelection(keepMoving=false){
  // Un événement de clic ne doit jamais être interprété comme keepMoving=true.
  const preserve=keepMoving===true && movingTrapId!==null;
  selectedTile=null;
+ $('tileArmyMove').hidden=true;$('tileArmyChoices').hidden=true;
  $('tileSelection').classList.remove('tile-compact');$('openTileActions').hidden=true;
  if(!preserve)movingTrapId=null;
  $('tileSelection').hidden=!preserve;
@@ -4775,6 +4776,26 @@ function clearTileSelection(keepMoving=false){
 }
 $('closeTileSelection').onclick=()=>{clearTileSelection();};
 $('openTileActions').onclick=()=>{if(!selectedTile)return;$('tileSelection').classList.remove('tile-compact');$('openTileActions').hidden=true;};
+let tileArmyBusy=false;
+$('tileArmyOpen').onclick=async()=>{
+ const tile=selectedTile;if(!tile?.known||tileArmyBusy)return;
+ const box=$('tileArmyChoices'),select=$('tileArmySelect'),msg=$('tileArmyMessage'),confirmButton=$('tileArmyConfirm');
+ box.hidden=false;select.replaceChildren();confirmButton.disabled=true;msg.textContent='Chargement des armées…';
+ try{
+ const data=await call('/api/military');if(selectedTile!==tile)return;
+ const groups=(data.army?.groups||[]).filter(g=>Number(g.soldiers)>0&&!g.arrival_at&&(Number(g.x)!==tile.x||Number(g.y)!==tile.y));
+ for(const g of groups)select.append(new Option(g.name+' · '+g.soldiers+' soldats',String(g.id)));
+ msg.textContent=groups.length?'Destination : '+tile.x+', '+tile.y:'Aucune armée disponible à déplacer.';
+ confirmButton.disabled=!groups.length;
+ }catch(e){if(selectedTile===tile)msg.textContent='⚠️ '+e.message;}
+};
+$('tileArmyConfirm').onclick=async()=>{
+ const tile=selectedTile,id=$('tileArmySelect').value;if(!tile?.known||!id||tileArmyBusy)return;
+ tileArmyBusy=true;$('tileArmyConfirm').disabled=true;
+ try{const r=await call('/api/military/groups','POST',{action:'move',groupId:id,x:tile.x,y:tile.y});status(r.message);if(selectedTile===tile){$('tileArmyMessage').textContent=r.message;$('tileArmySelect').replaceChildren();}void refreshArmyMap();}
+ catch(e){if(selectedTile===tile){$('tileArmyMessage').textContent='⚠️ '+e.message;$('tileArmyConfirm').disabled=false;}}
+ finally{tileArmyBusy=false;}
+};
 $('trapCancelMove').onclick=()=>{
  // Quitte complètement ce mode et referme l'encart.
  clearTileSelection();
@@ -5683,6 +5704,7 @@ function inspectTile(x,y,compact=false){
    :natural?(natural.kind==='water'?(coralPeople()?'🪸 Corail disponible : envoie un récolteur remplir tes réservoirs.':'💧 Eau disponible : sélectionne un porteur d’eau et envoie-le remplir tes réservoirs.'):'Terrain découvert · Tu peux récolter les ressources naturelles présentes ici.')
    :'Terrain découvert · Aucune ressource naturelle récoltable sur cette parcelle.')
   :'Terrain non exploré · Tu peux décider d’envoyer une expédition.';
+ $('tileArmyMove').hidden=!known;$('tileArmyChoices').hidden=true;$('tileArmyMessage').textContent='';
  $('exploreSelected').hidden=known;$('trapActions').hidden=!ownedTrap;
  $('trapCancelMove').hidden=true;$('trapMove').disabled=true;
  $('trapCollectLive').hidden=true;$('trapCollectFood').hidden=true;

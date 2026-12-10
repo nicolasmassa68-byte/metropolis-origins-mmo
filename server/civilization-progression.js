@@ -1,7 +1,7 @@
 // V62 — Progression historique additive. Les identifiants de recherches restent immuables.
 // Les bâtiments et métiers déjà possédés ne sont ni effacés ni rétroactivement supprimés.
 export const BUILDING_RESEARCH=Object.freeze({
- farm:'basketry',store:'pottery',reservoir:'pottery',sawmill:'carpentry',
+ library:'writing',farm:'basketry',store:'pottery',reservoir:'pottery',sawmill:'carpentry',
  quarry:'masonry',pen:'animal_care',palisade:'masonry',guard:'advanced_tools',
  port:'fishing_nets'
 });

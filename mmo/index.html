@@ -2779,7 +2779,8 @@ function renderCreature(m,a){
   for(const g of idle){
    const dist=Math.hypot(Number(m.x)-Number(g.x),Number(m.y)-Number(g.y)),speed=Math.min(...Object.entries(g.composition||{}).filter(([,n])=>n>0).map(([k])=>Number((a.catalog||[]).find(u=>u.id===k)?.speed)||2)),secs=dist<=1.5?0:Math.max(15,Math.ceil(dist*60/speed));
    const atk=Number(g.boostedAttack??g.attack)||0,win=atk>=Number(m.hp);
-   const b=make('button','','pve-army');b.append(make('strong','⚔️ '+g.name),make('small',g.soldiers+' soldats · Niv. '+(g.level||1)+' · Attaque '+atk),make('small',(win?'Victoire probable':'Combat difficile')+' · '+(secs?'Arrivée '+(secs<120?secs+' s':Math.ceil(secs/60)+' min'):'Sur place'),win?'pve-win':'pve-risk'),make('span','Envoyer ›','pve-send'));
+   const soldiers=Number(g.soldiers),def=Number(g.boostedDefense??g.defense)||0,loss=Math.min(soldiers,Math.max(0,Math.floor(Number(m.attack)/(Math.max(1,def/Math.max(1,soldiers))+1))));
+   const b=make('button','','pve-army');b.append(make('strong','⚔️ '+g.name),make('small',g.soldiers+' soldats · Niv. '+(g.level||1)+' · Attaque '+atk),make('small',(win?'Victoire probable':'Combat difficile')+' · '+(secs?'Arrivée '+(secs<120?secs+' s':Math.ceil(secs/60)+' min'):'Sur place'),win?'pve-win':'pve-risk'),make('small','Pertes probables : '+loss+' / '+soldiers+' soldat'+(soldiers>1?'s':'')+' ('+Math.round(100*loss/Math.max(1,soldiers))+' %)',loss?'pve-risk':'pve-win'),make('span','Envoyer ›','pve-send'));
    b.type='button';b.style.cssText='text-align:left;min-height:48px;white-space:normal';
    b.onclick=async()=>{if(creatureBusy||(m.kind==='serpent')!==(player?.race==='mermaid'))return;if(!confirm(secs?'Envoyer '+g.name+' attaquer '+m.name+' ? Le combat se lancera automatiquement à l’arrivée.':'Attaquer '+m.name+' avec '+g.name+' ?'))return;creatureBusy=true;b.disabled=true;try{const r=await call('/api/military/groups','POST',{action:'hunt',groupId:g.id,targetId:Number(m.id)});status(r.message);result.textContent=r.message;if(!r.marching){await refresh(false,true);await chunkAt(focus.cx,focus.cy,{keepWorld:true});}void refreshArmyMap();const data=await call('/api/military');const fresh=(data.creatures||[]).find(q=>String(q.id)===String(m.id));if(fresh)renderCreature(fresh,data.army);else root.textContent='🏆 '+r.message;}catch(e){result.textContent='⚠️ '+e.message;}finally{creatureBusy=false;b.disabled=false;}};
    groupBox.append(b);
@@ -9250,7 +9251,7 @@ new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(update);
 #creatureContent .pve-army small{font-size:12px;font-weight:400}
 #creatureContent .pve-win{color:#80d2a0}
 #creatureContent .pve-risk{color:#f2a28d}
-#creatureContent .pve-send{grid-column:2;grid-row:1/4;align-self:center;color:#efb54e;font-size:12px}
+#creatureContent .pve-send{grid-column:2;grid-row:1/5;align-self:center;color:#efb54e;font-size:12px}
 #creatureContent .pve-empty{font-size:12px;opacity:.7;margin:0}
 #creatureContent .pve-garrison{padding:10px;border:1px solid #ffffff20;border-radius:12px}
 #creatureContent .pve-garrison summary{cursor:pointer;font-weight:650}

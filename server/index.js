@@ -4560,6 +4560,42 @@ app.post('/api/cities',auth,throttle('found-city',5,60*60*1000),async(req,res)=>
  }catch(e){await client.query('ROLLBACK');console.error('Colonie:',e.message);res.status(e.status||500).json({error:e.status?e.message:'Fondation impossible'})}
  finally{client.release()}
 });
+app.post('/api/cities/move-citizen',auth,throttle('move-citizen',20,60000),async(req,res)=>{
+ const personId=Number(req.body?.personId),destinationId=Number(req.body?.destinationId),sourceId=req.player.id;
+ if(!req.account||!Number.isSafeInteger(personId)||!Number.isSafeInteger(destinationId)||String(destinationId)===String(sourceId))return res.status(400).json({error:'Habitant et destination valides requis'});
+ await syncVillage(sourceId);
+ const client=await pool.connect();try{
+ await client.query('BEGIN');
+ const fail=message=>{throw Object.assign(Error(message),{status:409})};
+ const ids=await civilizationIds(client,sourceId);if(!ids.some(id=>String(id)===String(destinationId)))fail('Destination hors de ta civilisation');
+ await client.query('SELECT id FROM origins_players WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[[sourceId,destinationId]]);
+ const people=(await client.query('SELECT * FROM origins_people WHERE player_id=$1 FOR UPDATE',[sourceId])).rows;
+ const p=people.find(q=>String(q.id)===String(personId));if(!p||p.health<=0||p.age<16)fail('Choisis un habitant adulte vivant');
+ const couple=(await client.query('SELECT * FROM origins_couples WHERE player_id=$1 AND (mother_id=$2 OR father_id=$2) FOR UPDATE',[sourceId,personId])).rows[0];
+ const adults=new Set([String(personId),...(couple?[String(couple.mother_id),String(couple.father_id)]:[])]);
+ const family=people.filter(q=>adults.has(String(q.id))||(q.age<16&&(adults.has(String(q.mother_id))||adults.has(String(q.father_id)))));
+ const moving=family.map(q=>q.id);
+ if(family.length>=people.length)fail('Laisse au moins un habitant dans la ville de départ');
+ if(family.some(q=>q.training_until_day||q.secondary_city_id||q.health<=0))fail('La famille doit être disponible');
+ const busy=(await client.query(`SELECT 1 FROM origins_work_orders WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_construction_sites WHERE worker_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_expeditions WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_scout_missions WHERE person_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_caravans WHERE courier_id=ANY($1::bigint[]) AND status<>'completed'
+ UNION ALL SELECT 1 FROM origins_workshop_research WHERE scholar_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_equipment WHERE smith_id=ANY($1::bigint[]) AND ready_at IS NOT NULL
+ UNION ALL SELECT 1 FROM origins_smelting WHERE worker_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_mining WHERE worker_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_city_transfers WHERE courier_id=ANY($1::bigint[]) AND completed_at IS NULL
+ UNION ALL SELECT 1 FROM origins_army_groups WHERE commander_id=ANY($1::bigint[])`,[moving])).rowCount;
+ if(busy)fail('Attends le retour de la famille et libère les commandants de leur armée');
+ await client.query('UPDATE origins_people SET player_id=$2,home_building_id=NULL,housing_auto_opt_out=FALSE,city_joined_day=$3,mentor_id=NULL,apprentice_job=NULL WHERE id=ANY($1::bigint[])',[moving,destinationId,worldDay()]);
+ await client.query('UPDATE origins_profession_xp SET player_id=$2 WHERE person_id=ANY($1::bigint[])',[moving,destinationId]);
+ await client.query('UPDATE origins_equipment SET player_id=$2 WHERE person_id=ANY($1::bigint[])',[moving,destinationId]);
+ if(couple)await client.query('UPDATE origins_couples SET player_id=$2 WHERE id=$1',[couple.id,destinationId]);
+ await client.query('COMMIT');res.json({ok:true,moved:family.map(q=>q.name)});
+ }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Déménagement impossible'});}finally{client.release();}
+});
 app.get('/api/me',auth,async(req,res)=>{const p=req.player;const explored=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY x,y LIMIT 30000',[p.id])).rows;const buildings=(await pool.query('SELECT id,x,y,kind,level FROM origins_buildings WHERE player_id=$1',[p.id])).rows;res.json({player:p,explored,buildings,worldSize:WORLD})});
 app.get('/api/chunk',auth,async(req,res)=>{
   const cx=Number(req.query.cx),cy=Number(req.query.cy);

@@ -25,7 +25,7 @@ import {initiativeShortages,findInitiative,effectiveStockTargets,normalizeStockT
 import {installAsyncRouteSafety} from './async-route.js';
 import {initializeCities,syncColony,installCityEconomyRoutes} from './city-economy.js';
 import {EXTENDED_TECHS} from './workshop-extended.js';
-import {installEquipment,finishEquipment,harvestEquipment,equipmentState} from './equipment.js';
+import {installEquipment,finishEquipment,harvestEquipment,equipmentState,EQUIPMENT,QUALITY} from './equipment.js';
 import {RACIAL_TECHS,racialCatalog,canResearchRacial,applyRacialBonuses} from './racial-techs.js';
 import {BUILDING_RESEARCH,JOB_RESEARCH,ERAS,civilizationProgress,describeUnlocks} from './civilization-progression.js';
 const POPULATION_CAPS=Object.freeze([30,30,60,120,250,500]);
@@ -1897,7 +1897,12 @@ function foodRate(peopleCount,animals,race){
 // V58.13 : bilan prévisionnel à partir des mêmes règles de production que syncVillage.
 // Deux jours de jeu par heure réelle. Les expéditions, récoltes manuelles et les
 // plafonds de stockage ne sont PAS comptés comme un revenu permanent.
-function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,
+function passiveTool(rows,personId,key,baseJob){
+ const bonusKey=baseJob==='pêcheur'&&key==='food'?'fish':key;
+ return rows.filter(r=>String(r.person_id)===String(personId)&&Number(r.durability)>0&&EQUIPMENT[r.kind]?.slot==='tool'&&EQUIPMENT[r.kind]?.bonus[bonusKey]).map(r=>({...r,bonus:EQUIPMENT[r.kind].bonus[bonusKey]*(QUALITY[r.quality]?.factor||1)+.05*Math.min(5,Math.max(0,Number(r.enchantment_level)||0))})).sort((a,b)=>b.bonus-a.bonus)[0];
+}
+const passiveTools=async(client,id)=>(await client.query('SELECT id,person_id,kind,durability,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND person_id IS NOT NULL AND durability>0 AND ready_at IS NULL',[id])).rows;
+function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
                           enclosures,couples,discoveryCount,buildingLevelExtras={}}){
  const keys=['wood','stone','food','water','knowledge'];
@@ -1941,6 +1946,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
   amount*=1+Number(p.skill?.bonus||0)/100;
   amount=citizenDailyOutput(amount,p)*productionFactor(player.race,key,baseJob);
+  amount*=1+(passiveTool(tools,p.id,key,baseJob)?.bonus||0);
   daily[key]+=amount;
   byJob[job]??={job,resource:key,workers:0,perDay:0,perHour:0};
   byJob[job].workers++;
@@ -3240,6 +3246,7 @@ async function syncVillage(id){
     const experience=new Map(xpBefore.map(p=>[String(p.person_id)+'|'+p.job,Number(p.xp)]));
     if(elapsed){
       const gain={wood:0,stone:0,food:0,water:0,knowledge:0};
+      const tools=await passiveTools(client,id);
       for(const person of people){
         if(person.secondary_city_id)continue;
         const effectiveJob=person.training_until_day && person.training_until_day<=worldDay()?person.training_job:person.job;
@@ -3268,8 +3275,10 @@ async function syncVillage(id){
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
           amount*=1+professionSkill(professionXp).bonus/100;
           amount=citizenDailyOutput(amount,person)*productionFactor(player.race,key,baseJob);
-          if(baseJob==='pêcheur'&&key==='food'){const nets=(await client.query("SELECT enchantment_level,quality FROM origins_equipment WHERE player_id=$1 AND person_id=$2 AND kind='mermaid_net' AND durability>0 AND ready_at IS NULL",[id,person.id])).rows;if(nets.length){amount*=1+.30*({ordinary:1,fine:1.10,superior:1.20,masterwork:1.35,legendary:1.50}[nets[0].quality]||1)+.05*Number(nets[0].enchantment_level||0);await client.query("UPDATE origins_equipment SET durability=GREATEST(0,durability-$3) WHERE player_id=$1 AND person_id=$2 AND kind='mermaid_net' AND ready_at IS NULL",[id,person.id,activeDays]);}}
-          gain[key]+=activeDays*amount;
+          const tool=passiveTool(tools,person.id,key,baseJob);
+          const boostedDays=tool?Math.min(activeDays,Number(tool.durability)):0;
+          gain[key]+=amount*(activeDays+boostedDays*(tool?.bonus||0));
+          if(boostedDays>0)await client.query('UPDATE origins_equipment SET durability=GREATEST(0,durability-$2) WHERE id=$1',[tool.id,boostedDays]);
           if(activeDays>0)await grantProfessionXp(client,id,person.id,effectiveJob,activeDays*12,person.name);
         }
         // L'éleveur progresse en prenant soin d'animaux, pas en restant inactif.
@@ -3397,7 +3406,7 @@ async function syncVillage(id){
       resident.skill=professionSkill(experience.get(String(resident.id)+'|'+resident.job)||0);
     }
     const forecastStats=villageStatistics({
-      player,resources:forecastResources,people:forecastPeople,animals:animalsForUpkeep,
+      player,resources:forecastResources,people:forecastPeople,animals:animalsForUpkeep,tools:await passiveTools(client,id),
       buildingCounts,bonuses,buildingLevelExtras,
       workOrders:[...workingPeople].map(person_id=>({person_id})),
       constructionSites:[],expeditions:[],scouting:null,caravans:[],
@@ -3595,7 +3604,7 @@ async function syncVillage(id){
       WHERE player_id=$1 AND kind IN ('expedition','diplomacy','scout','military','market') ORDER BY id DESC LIMIT 100`,[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
-    const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,
+    const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,tools:await passiveTools(client,id),
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
     const forecastSummary=initiativeShortages(updated,bonuses.storageCaps,{
       targets:updated.auto_stock_targets,

@@ -2461,7 +2461,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script src="construction-art.js?v=2"></script>
 <script type="module">
 
-import { createVillageMail,createNotificationChime,isVillageMail,realEventTime } from './village-mail.js?v=176';
+import { createVillageMail,createNotificationChime,isVillageMail,realEventTime } from './village-mail.js?v=177';
 
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let api=localStorage.getItem('mo_mmo_api')||'https://metropolis-origins-mmo.onrender.com',token=localStorage.getItem('mo_mmo_token')||'',player=null,chunk=null,village=null,config=null,mode='inspect',focus={cx:32,cy:32};
@@ -5843,6 +5843,8 @@ function showWorldEvents(){
  villageMail.sync(player?.id||'none',villageMailEvents());
  $('openExpeditionReport').hidden=!villageMailEvents().some(event=>event.kind==='expedition'&&event.details);
  const feed=$('eventLog'),content=document.createDocumentFragment();
+ const clearAll=document.createElement('button');clearAll.type='button';clearAll.className='notification-clear-all';clearAll.textContent='🗑 Effacer tout';clearAll.disabled=!log.length;
+ clearAll.onclick=()=>{if(!log.length||!confirm('Effacer toutes les notifications actuelles ? Les rencontres en attente et les courriers sont conservés.'))return;const ids=dismissedNotifications();for(const event of log)ids.add(String(event.id));try{localStorage.setItem('mo_dismissed_notifications_'+String(player?.id||'none'),JSON.stringify([...ids]));}catch{}showWorldEvents();};content.append(clearAll);
  for(const event of log){
   const row=document.createElement('div');
   row.className='event-item';
@@ -9296,6 +9298,6 @@ new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(update);
 #game#game#game#game #creatureContent .pve-army .pve-send{grid-column:1!important;grid-row:auto!important;display:block;text-align:center;padding:10px;background:var(--race-accent,#efb54e);color:#171717!important;border-radius:9px;font-weight:700;font-size:14px}
 #game #creatureContent .pve-army .pve-win{color:#80d2a0!important}
 #game #creatureContent .pve-army .pve-risk{color:#f2a28d!important}
-</style></body></html>
+</style><style>#game .mail-clear-all,#game .notification-clear-all{min-height:40px!important;padding:8px 12px!important;border:1px solid #e998884d!important;color:#f3b1a3!important;border-radius:10px!important;font-size:12px!important}#game .notification-clear-all{display:block;width:100%;margin:0 0 8px}#game .mail-clear-all:disabled,#game .notification-clear-all:disabled{opacity:.4!important}</style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

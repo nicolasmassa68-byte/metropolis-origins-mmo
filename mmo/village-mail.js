@@ -108,6 +108,12 @@ export function createVillageMail({root,badge,dock,onDiplomacy,onMilitary}){
     }
     const list=element('ul',null,'mail-list');
     const shown=items.filter(event=>!flag(event).deleted&&Boolean(flag(event).archived)===archived);
+    const clearAll=button('🗑 Effacer tout',()=>{
+      if(!shown.length||!confirm('Effacer tous les courriers de '+(archived?'tes archives':'ta réception')+' ?'))return;
+      for(const event of shown)flags[event.id]={...flag(event),deleted:true,read:true};
+      try{localStorage.setItem(key,JSON.stringify(flags));}catch{}
+      renderBadge();showList();
+    },'mail-clear-all');clearAll.disabled=!shown.length;toolbar.append(clearAll);
     for(const event of shown){
       const [icon,category]=categories[event.kind];
       const row=button(null,()=>open(event.id),'mail-row');

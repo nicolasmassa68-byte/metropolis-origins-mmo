@@ -7784,11 +7784,11 @@ async function loadVillage(){
   finally{cityFoundBusy=false;$('foundCity').disabled=false}
  };
 
- async function refresh(recenter=false,quiet=false){if(refreshing)return;refreshing=true;try{config=await call('/api/config');document.querySelector('#worldMapOverlay h2').textContent='Carte du monde · '+mapSize()+' × '+mapSize();for(const id of ['wmX','wmY','spX','spY'])$(id).max=String(mapSize()-1);updateBuildingCards();const me=await call('/api/me');player=me.player;document.getElementById('game').dataset.realmTheme=player?.race||'human';updateConstructionPreviewRace();
+ async function refresh(recenter=false,quiet=false){if(refreshing||!$('adminView').hidden)return;refreshing=true;try{config=await call('/api/config');document.querySelector('#worldMapOverlay h2').textContent='Carte du monde · '+mapSize()+' × '+mapSize();for(const id of ['wmX','wmY','spX','spY'])$(id).max=String(mapSize()-1);updateBuildingCards();const me=await call('/api/me');player=me.player;document.getElementById('game').dataset.realmTheme=player?.race||'human';updateConstructionPreviewRace();
  if(scoutDirectoryOwner&&scoutDirectoryOwner!==String(player.id)){
    scoutTargets=[];scoutDirectoryLoaded=false;scoutDirectoryOwner=null;
  }
- accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;$('game').hidden=false;setupMap();await loadVillage();await loadCities();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
+ accountLabels();$('identity').textContent=player.name;$('raceIdentity').textContent=raceLabels[player.race]||raceLabels.human;$('connection').textContent='● Monde connecté';$('connection').style.color='#a0dca1';$('login').hidden=true;if($('adminView').hidden)$('game').hidden=false;setupMap();await loadVillage();await loadCities();if(recenter||!chunk)await chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true});else await chunkAt(focus.cx,focus.cy);const names={hut:'Hutte',fire:'Foyer',store:'Réserve',work:'Atelier',sawmill:'Scierie',quarry:'Carrière de pierre',gather:'Collecte',farm:'Champ',guard:'Garde',palisade:'Palissade',port:'Port primitif',rabbit_trap:'Piège à lapins',pen:'Enclos'};window.dispatchEvent(new CustomEvent('mo:village-loaded',{detail:{playerId:player.id}}));$('costs').textContent=Object.entries(config.costs).map(([k,c])=>`${names[k]||k} : ${c.wood} bois / ${c.stone} pierre / ${c.food} nourriture`).join('  ·  ');$('loading').hidden=true;if(!quiet)status('Village chargé. Pour explorer, utilise le bouton dédié.')}catch(e){$('loading').hidden=true;status('⚠️ '+e.message);throw e}finally{refreshing=false}}
 function mapSize(){return Number(config?.worldSize)||2048;}
 const worldMapView={x:(mapSize()/2),y:(mapSize()/2),zoom:1,explored:[],selected:null,pointers:new Map(),dragged:false};
 const wmClamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -8591,7 +8591,7 @@ $('adminBackGame').onclick=async()=>{
 $('adminRefresh').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminOpen').onclick=()=>showAdmin().catch(e=>status('⚠️ '+e.message));
 $('adminQuickOpen').onclick=()=>showAdmin().catch(e=>adminFlash(e.message,true));
-$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy, troll, tree, toad, mermaid, centaur','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;await refresh(true);$('adminView').hidden=true}catch(e){status('⚠️ '+e.message)}};
+$('adminCreateTribe').onclick=async()=>{try{const name=prompt('Nom de ta tribu personnelle :','Tribu des Gardiens');if(!name)return;const r=prompt('Peuple : human, dwarf, elf, dragon, orc, fairy, troll, tree, toad, mermaid, centaur','human')||'human';const t=await call('/api/join','POST',{name,race:r});await call('/api/accounts/claim','POST',{tribeKey:t.token});accountInfo.player_id=t.player.id;$('adminView').hidden=true;try{await refresh(true)}catch(e){$('adminView').hidden=false;throw e}}catch(e){status('⚠️ '+e.message)}};
 $('restore').onclick=async()=>{try{api=endpoint();const key=$('restoreKey').value.trim().toLowerCase();if(!/^[a-f0-9]{64}$/.test(key))throw Error('Clé invalide (64 caractères)');token=key;await refresh(true);localStorage.setItem('mo_mmo_api',api);localStorage.setItem('mo_mmo_token',token);$('restoreKey').value=''}catch(e){token='';status('⚠️ '+e.message)}};
 $('reload').onclick=()=>refresh().catch(e=>status('⚠️ '+e.message));$('home').onclick=()=>chunkAt(Math.floor(player.x/32),Math.floor(player.y/32),{recenter:true}).catch(e=>status('⚠️ '+e.message));$('north').onclick=()=>chunkAt(focus.cx,focus.cy-1).catch(e=>status('⚠️ '+e.message));$('south').onclick=()=>chunkAt(focus.cx,focus.cy+1).catch(e=>status('⚠️ '+e.message));$('west').onclick=()=>chunkAt(focus.cx-1,focus.cy).catch(e=>status('⚠️ '+e.message));$('east').onclick=()=>chunkAt(focus.cx+1,focus.cy).catch(e=>status('⚠️ '+e.message));$('zoomIn').onclick=()=>{camDist=clamp(camDist- Math.max(1,camDist*.23),3,40);};$('zoomOut').onclick=()=>{camDist=clamp(camDist+3,9,40);};$('refreshPeople').onclick=()=>loadVillage().catch(e=>status('⚠️ '+e.message));
 $('researchNavigation').onclick=async()=>{try{await call('/api/research/navigation','POST',{});status('📜 Navigation primitive recherchée ! Construis une pirogue depuis le port.');await loadVillage()}catch(e){status('⚠️ '+e.message)}};
@@ -9001,7 +9001,7 @@ if(token&&api)(async()=>{
   }
   $('login').hidden=false;$('game').hidden=true;status('Connexion impossible : '+err.message);
  }
-})();setInterval(()=>{if(player&&!document.hidden){
+})();setInterval(()=>{if(player&&!document.hidden&&$('adminView').hidden){
  renderWorldClock();updateWorkTimers();updateConstructionTimers();updateHudActivityTimers();updateWorkshopTimer();updateCitizenActionCountdowns();updateCitizenPortraits();
  if(activeExpeditions().length)tripView(activeExpeditions());
  if(village?.scouting){
@@ -9020,7 +9020,7 @@ if(token&&api)(async()=>{
   }
  }
  if(expeditionEndsAt&&Date.now()>=expeditionEndsAt){expeditionEndsAt=0;refresh(false,true).catch(()=>{})}
-}},1000);setInterval(()=>{if(player&&!document.hidden)refresh(false,true).catch(()=>{})},30000);
+}},1000);setInterval(()=>{if(player&&!document.hidden&&$('adminView').hidden)refresh(false,true).catch(()=>{})},30000);
 </script><script src="start-tutorial.js?v=126" defer></script><script src="civilization-center.js?v=124" defer></script><script>
 (()=>{const el=id=>document.getElementById(id);
 function updateOverviewExtras(){

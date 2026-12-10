@@ -5629,6 +5629,25 @@ function openOwnedBuilding(building){
  if(kind==='barracks'){$('barracksTraining').hidden=false;$('barracksTrainingContent').textContent='Chargement de la garnison…';loadMilitary();}
  $('buildingDetailsPanel').scrollTop=0;
 }
+let foreignBuildingRequest=0;
+async function openForeignBuilding(b){
+ clearTileSelection();const seq=++foreignBuildingRequest;showPanel('creaturePanel',true);
+ const root=$('creatureContent'),make=(tag,txt)=>{const e=document.createElement(tag);e.textContent=txt;return e};
+ root.replaceChildren(make('h2','🏰 '+(buildNames[b.kind]||b.kind)+' · Niveau '+b.level),make('p','Bâtiment adverse · '+(b.owner_name||(chunk.settlements||[]).find(p=>String(p.id)===String(b.player_id))?.name||raceLabels[b.race]||'Autre tribu')+' · '+b.x+', '+b.y),make('p','Chargement des armées…'));
+ try{
+ const data=await call('/api/military');if(seq!==foreignBuildingRequest||!$('creaturePanel').classList.contains('active'))return;
+ root.lastElementChild.remove();const groups=(data.army?.groups||[]).filter(g=>g.soldiers);
+ root.append(make('p','Pour piller, une armée doit être à proximité. Les alliances et pactes protègent les bâtiments. Butin limité à 10 % des stocks par ressource.'));
+ if(!groups.length)root.append(make('p','Crée une armée dans l’onglet Armée.'));
+ for(const g of groups){
+ const nearby=Math.hypot(g.x-b.x,g.y-b.y)<=1.5;
+ const btn=make('button',g.name+' · '+g.soldiers+' soldats · '+(g.arrival_at?'En déplacement':nearby?'⚔️ Attaquer et piller':'➡️ Déplacer vers le bâtiment'));
+ btn.type='button';btn.style.cssText='display:block;width:100%;margin:8px 0;min-height:48px';btn.disabled=!!g.arrival_at;
+ btn.onclick=async()=>{if(btn.disabled||!confirm(nearby?'Attaquer ce bâtiment ? Des soldats peuvent être perdus.':'Déplacer '+g.name+' vers ce bâtiment ?'))return;btn.disabled=true;try{const result=nearby?await call('/api/military/raid','POST',{groupId:g.id,targetId:Number(b.id)}):await call('/api/military/groups','POST',{action:'move',groupId:g.id,x:Number(b.x),y:Number(b.y)});status(result.message);root.append(make('p',result.message));void refreshArmyMap();if(nearby)await refresh(false,true);}catch(e){root.append(make('p','⚠️ '+e.message));btn.disabled=false;}};
+ root.append(btn);
+ }
+ }catch(e){if(seq===foreignBuildingRequest)root.append(make('p','⚠️ '+e.message));}
+}
 function inspectTile(x,y,compact=false){
  if(!chunk)return;
  const lx=x-chunk.cx*32,ly=y-chunk.cy*32;
@@ -5638,6 +5657,7 @@ function inspectTile(x,y,compact=false){
  if(creature){openCreature(creature);return;}
  const b=known?(chunk.buildings||[]).find(q=>Number(q.x)===x&&Number(q.y)===y):null;
  const foreign=known?(chunk.settlements||[]).find(q=>Number(q.x)===x&&Number(q.y)===y&&String(q.id)!==String(player?.id)):null;
+ if(b&&String(b.player_id)!==String(player?.id)){openForeignBuilding(b);return;}
  if(b&&String(b.player_id)===String(player?.id)&&b.kind!=='rabbit_trap'){
   openOwnedBuilding(b);return;
  }

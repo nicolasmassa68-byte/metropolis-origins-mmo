@@ -85,6 +85,7 @@ const COSTS=Object.freeze({
   rabbit_trap:{wood:8,stone:2,food:0},pen:{wood:25,stone:8,food:0},
   reservoir:{wood:18,stone:10,food:0},
   rain_collector:{wood:15,stone:6,food:0},
+  library:{wood:35,stone:25,food:0},
   quarry:{wood:24,stone:12,food:0}
 });
 // Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
@@ -96,7 +97,7 @@ const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1
 const fairyPenFootprint=[6,4];
 const RACIAL_MATERIALS=Object.freeze({fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'});
 const CHIEF_TRADE_COSTS=Object.freeze({"fairy":{"1":{"fairy_essence":3},"2":{"naga_venom":6},"3":{"mermaid_scale":5,"human_parchment":4},"4":{"dwarf_rune":5,"elf_heartwood":4,"orc_fang":3}},"dragon":{"1":{"dragon_fire":3},"2":{"mermaid_scale":6},"3":{"human_parchment":5,"dwarf_rune":4},"4":{"elf_heartwood":5,"orc_fang":4,"troll_resin":3}},"naga":{"1":{"naga_venom":3},"2":{"human_parchment":6},"3":{"dwarf_rune":5,"elf_heartwood":4},"4":{"orc_fang":5,"troll_resin":4,"tree_sap":3}},"mermaid":{"1":{"mermaid_scale":3},"2":{"dwarf_rune":6},"3":{"elf_heartwood":5,"orc_fang":4},"4":{"troll_resin":5,"tree_sap":4,"toad_mucus":3}},"human":{"1":{"human_parchment":3},"2":{"elf_heartwood":6},"3":{"orc_fang":5,"troll_resin":4},"4":{"tree_sap":5,"toad_mucus":4,"centaur_hair":3}},"dwarf":{"1":{"dwarf_rune":3},"2":{"orc_fang":6},"3":{"troll_resin":5,"tree_sap":4},"4":{"toad_mucus":5,"centaur_hair":4,"penguin_ice":3}},"elf":{"1":{"elf_heartwood":3},"2":{"troll_resin":6},"3":{"tree_sap":5,"toad_mucus":4},"4":{"centaur_hair":5,"penguin_ice":4,"golem_core":3}},"orc":{"1":{"orc_fang":3},"2":{"tree_sap":6},"3":{"toad_mucus":5,"centaur_hair":4},"4":{"penguin_ice":5,"golem_core":4,"ant_chitin":3}},"troll":{"1":{"troll_resin":3},"2":{"toad_mucus":6},"3":{"centaur_hair":5,"penguin_ice":4},"4":{"golem_core":5,"ant_chitin":4,"myconid_spore":3}},"tree":{"1":{"tree_sap":3},"2":{"centaur_hair":6},"3":{"penguin_ice":5,"golem_core":4},"4":{"ant_chitin":5,"myconid_spore":4,"fairy_essence":3}},"toad":{"1":{"toad_mucus":3},"2":{"penguin_ice":6},"3":{"golem_core":5,"ant_chitin":4},"4":{"myconid_spore":5,"fairy_essence":4,"dragon_fire":3}},"centaur":{"1":{"centaur_hair":3},"2":{"golem_core":6},"3":{"ant_chitin":5,"myconid_spore":4},"4":{"fairy_essence":5,"dragon_fire":4,"naga_venom":3}},"penguin":{"1":{"penguin_ice":3},"2":{"ant_chitin":6},"3":{"myconid_spore":5,"fairy_essence":4},"4":{"dragon_fire":5,"naga_venom":4,"mermaid_scale":3}},"golem":{"1":{"golem_core":3},"2":{"myconid_spore":6},"3":{"fairy_essence":5,"dragon_fire":4},"4":{"naga_venom":5,"mermaid_scale":4,"human_parchment":3}},"ant":{"1":{"ant_chitin":3},"2":{"fairy_essence":6},"3":{"dragon_fire":5,"naga_venom":4},"4":{"mermaid_scale":5,"human_parchment":4,"dwarf_rune":3}},"myconid":{"1":{"myconid_spore":3},"2":{"dragon_fire":6},"3":{"naga_venom":5,"mermaid_scale":4},"4":{"human_parchment":5,"dwarf_rune":4,"elf_heartwood":3}}});
-const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','rain_collector','fire','guard','palisade']);
+const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','rain_collector','library','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level};const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 // V69 : bâtiments autorisés plus serrés (une case d'écart en moins pour la plupart).
 const BUILDING_GAP=-0.85;
@@ -217,6 +218,7 @@ const BUILDING_EFFECTS=Object.freeze({
  palisade:'+1 santé par habitant et par jour si au moins une palissade existe.',
  port:'Débloque pêcheurs et pirogues ; +1 nourriture par pêcheur actif et par jour.',
  pen:'8 places au niveau 1 ; +4 places par niveau pour les enclos des fées.',
+ library:'📚 Produit automatiquement 3 savoir par niveau et par jour de jeu, sans savant.',
  rain_collector:'🌧️ Récolte automatiquement 12 eau par niveau et jour de pluie ou d’orage, sans habitant. Ne produit rien par temps sec.',
  reservoir:'💧 +120 unités de stockage d’eau par réservoir (10 maximum). Un porteur d’eau actif remplit les réservoirs : 12 unités par jour de jeu avant bonus de compétence. L’eau est consommée par les habitants et les animaux.',
  rabbit_trap:'Capture de lapins au fil des jours. Un lapin reste dans le piège jusqu’à récupération ; piège déplaçable gratuitement quand il est vide.'
@@ -352,7 +354,7 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  return applyRacialBonuses({
   workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
-   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:0},
+   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:3*(n('library')+extra('library'))},
   storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('stone_yards')?25:0),food:(has('rare_penguin_ice')?60:0)+(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('smokehouses')?40:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)+(has('field_notebooks')?40:0)+(has('great_library')?100:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)+(has('water_jars')?40:0)+(has('deep_reserves')?100:0)},
   storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0), // compatibilité anciens clients
 
@@ -2722,7 +2724,7 @@ async function completeWorkOrders(client,playerId,caps){
 
 const BUILD_TIME_MINUTES=Object.freeze({
  rabbit_trap:2,fire:2,gather:3,palisade:3,farm:4,pen:5,
- hut:6,store:6,reservoir:5,rain_collector:4,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
+ hut:6,store:6,reservoir:5,rain_collector:4,library:8,guard:7,work:8,smelter:10,sawmill:8,quarry:8,port:10
 });
 const constructionDurationMs=kind=>Math.max(1000,Math.round((BUILD_TIME_MINUTES[kind]||6)*15*1000*timing.construction));
 // Appelé pendant syncVillage sous verrou transactionnel du joueur.
@@ -5162,10 +5164,10 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
     if(!player.free_construction)await requireDiscoveredTech(client,req.player.id,kind,kind==='rain_collector'?{rain_collector:'pottery'}:BUILDING_RESEARCH);
     const explored=await client.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[req.player.id,x,y]);
     if(!explored.rowCount)throw Object.assign(new Error('Terrain non découvert'),{status:403});
-    if(kind==='rabbit_trap'||kind==='pen'||kind==='rain_collector'){
+    if(kind==='rabbit_trap'||kind==='pen'||kind==='rain_collector'||kind==='library'){
       const countBuildings=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind=$2',[req.player.id,kind])).rows[0].n);
       const countSites=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_construction_sites WHERE player_id=$1 AND kind=$2 AND completed_at IS NULL',[req.player.id,kind])).rows[0].n);
-      if(countBuildings+countSites>=(kind==='rain_collector'?3:10))throw Object.assign(Error(kind==='rain_collector'?'Maximum trois récupérateurs de pluie par tribu':'Maximum dix constructions de ce type par tribu'),{status:409});
+      if(countBuildings+countSites>=(['rain_collector','library'].includes(kind)?3:10))throw Object.assign(Error(kind==='library'?'Maximum trois bibliothèques par ville':kind==='rain_collector'?'Maximum trois récupérateurs de pluie par tribu':'Maximum dix constructions de ce type par tribu'),{status:409});
     }
     if((await client.query(`SELECT 1 FROM origins_players WHERE id<>$1 AND (x-$2)*(x-$2)+(y-$3)*(y-$3)<=16 LIMIT 1`,[req.player.id,x,y])).rowCount)throw Object.assign(Error('Territoire protégé d’une autre civilisation'),{status:409});
     const occupied=await client.query(`SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2

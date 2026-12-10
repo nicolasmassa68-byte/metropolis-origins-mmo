@@ -2764,6 +2764,11 @@ async function openCreature(m){
 function renderCreature(m,a){
  const root=$('creatureContent');root.replaceChildren();const make=(tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e;};
  const hero=make('div','','pve-hero'),art=make('div',m.icon,'pve-art'),spriteUrl=creatureSpriteUrl(m.kind);
+ const bx=Number(m.x)-Number(chunk?.cx)*32,by=Number(m.y)-Number(chunk?.cy)*32;
+ const biome=m.biome||chunk?.types?.[by]?.[bx];
+ const backgrounds={grass:'plains',drygrass:'plains',scrub:'plains',desert:'plains',forest:'forest',pine:'forest',rainforest:'forest',rock:'mountain',highland:'mountain',snowrock:'polar',snow:'polar',tundra:'polar',marsh:'swamp',enchanted:'enchanted',water:'sea'};
+ const bg=backgrounds[biome]||({serpent:'sea',elemental:'mountain',dragon:'mountain',spider:'forest',bear:'forest',wolf:'plains',undead:'swamp'}[m.kind])||'plains';
+ hero.style.setProperty('--pve-biome','url("assets/creature-biomes/'+bg+'.webp")');
  if(spriteUrl){const im=document.createElement('img');im.src=spriteUrl;im.alt=m.name;im.onerror=()=>{art.textContent=m.icon;};art.replaceChildren(im);}
  const info=make('div','','pve-hero-info');info.append(make('small','DANGER '+m.level+'/5 · '+'★'.repeat(m.level)+'☆'.repeat(5-m.level),'pve-danger'),make('h2',m.name),make('small','📍 '+m.x+', '+m.y));
  const hp=document.createElement('progress');hp.max=m.maxHp;hp.value=m.hp;hp.setAttribute('aria-label','Points de vie');
@@ -9234,6 +9239,8 @@ new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(update);
 #game#game#game#game #creaturePanel>.window-resource-strip{display:none!important}
 #game#game#game#game #creatureContent{display:grid;gap:12px}
 #creatureContent .pve-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px;padding:12px;border:1px solid #ffffff20;border-radius:16px;background:radial-gradient(ellipse at 20% 45%,#73502d55,transparent 70%),#1a1c22;overflow:hidden}
+#game #creatureContent .pve-hero{background-image:linear-gradient(90deg,transparent 30%,rgba(12,15,20,.14) 100%),var(--pve-biome,none)!important;background-color:#1a1c22!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;}
+#creatureContent .pve-hero-info{text-shadow:0 1px 5px #000;}
 #creatureContent .pve-art{min-width:0;text-align:center;font-size:64px}
 #creatureContent .pve-art img{display:block;width:100%;height:clamp(120px,40vw,220px);object-fit:contain;filter:drop-shadow(0 8px 7px #0008)}
 #creatureContent .pve-hero-info{min-width:0;display:grid;gap:7px}

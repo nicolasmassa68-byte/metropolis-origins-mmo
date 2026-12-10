@@ -78,7 +78,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS hunt_target BIGINT");
  await migrateArmyEquipment(pool);
  await pool.query("CREATE TABLE IF NOT EXISTS origins_building_raids(attacker_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE, defender_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE, last_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(attacker_id,defender_id))");
- const visibleCreatures=async(c,id)=>(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.hp>0 ORDER BY m.id',[id])).rows.map(m=>({...m,...CREATURES[m.kind],hp:Number(m.hp),maxHp:CREATURES[m.kind].hp,kind:m.kind}));
+ const visibleCreatures=async(c,id)=>(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.hp>0 ORDER BY m.id',[id])).rows.map(m=>({...m,...CREATURES[m.kind],hp:Number(m.hp),maxHp:CREATURES[m.kind].hp,kind:m.kind,biome:terrain(Number(m.x),Number(m.y))}));
  const campCapacity=[0,5,8,12,18,25];
  const recordBarbarianVictory=(c,id,factionId)=>c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'barbarian',$2,$3) ON CONFLICT(battle_key) DO NOTHING",[id,factionId,'barbarian:'+factionId]);
  const fail=(message,status=409)=>Object.assign(Error(message),{status});

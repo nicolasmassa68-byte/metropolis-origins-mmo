@@ -2766,7 +2766,7 @@ function renderCreature(m,a){
  const hero=make('div','','pve-hero'),art=make('div',m.icon,'pve-art'),spriteUrl=creatureSpriteUrl(m.kind);
  const bx=Number(m.x)-Number(chunk?.cx)*32,by=Number(m.y)-Number(chunk?.cy)*32;
  const biome=m.biome||chunk?.types?.[by]?.[bx];
- const backgrounds={grass:'plains',drygrass:'plains',scrub:'plains',desert:'plains',forest:'forest',pine:'forest',rainforest:'forest',rock:'mountain',highland:'mountain',snowrock:'polar',snow:'polar',tundra:'polar',marsh:'swamp',enchanted:'enchanted',water:'sea'};
+ const backgrounds={grass:'plains',drygrass:'plains',scrub:'plains',desert:'desert',forest:'forest',pine:'forest',rainforest:'forest',rock:'mountain',highland:'mountain',snowrock:'polar',snow:'polar',tundra:'polar',marsh:'swamp',enchanted:'enchanted',water:'sea'};
  const bg=backgrounds[biome]||({serpent:'sea',elemental:'mountain',dragon:'mountain',spider:'forest',bear:'forest',wolf:'plains',undead:'swamp'}[m.kind])||'plains';
  hero.style.setProperty('--pve-biome','url("assets/creature-biomes/'+bg+'.webp")');
  if(spriteUrl){const im=document.createElement('img');im.src=spriteUrl;im.alt=m.name;im.onerror=()=>{art.textContent=m.icon;};art.replaceChildren(im);}

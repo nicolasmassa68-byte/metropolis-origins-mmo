@@ -211,7 +211,7 @@ const BUILDING_EFFECTS=Object.freeze({
  farm:'Champ interactif : choisis une culture, arrose si nécessaire, attends la saison favorable et récolte manuellement.',
  gather:'+1 nourriture par jour et par zone de collecte (jusqu’à 5 zones).',
  sawmill:'+2 bois par jour et par scierie (jusqu’à 5) ; +1 bois/jour par bûcheron actif si au moins une scierie.',
- quarry:'⛏️ +2 pierre par jour et par tailleur de pierre (ou mineur des profondeurs) actif, par carrière, jusqu’à trois carrières. Aucune production si aucun mineur ne travaille.',
+ quarry:'⛏️ +4 pierres par niveau et par jour de jeu, même sans travailleur ; bonus de rendement des tailleurs de pierre et mineurs conservé.',
  store:'+80 bois, +60 pierre, +50 nourriture et +40 savoir stockables par réserve (5 réserves prises en compte).',
  work:'+1 savoir par jour pour chaque savant actif ; recherches chronométrées débloquant bâtiments, métiers, époques et bonus permanents.',
  guard:'+1 santé par habitant et par jour par tour (2 tours prises en compte).',
@@ -354,7 +354,7 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  return applyRacialBonuses({
   workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
-   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:0,knowledge:3*(n('library')+extra('library'))},
+   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:4*(n('quarry')+extra('quarry')),knowledge:3*(n('library')+extra('library'))},
   storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('stone_yards')?25:0),food:(has('rare_penguin_ice')?60:0)+(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('smokehouses')?40:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)+(has('field_notebooks')?40:0)+(has('great_library')?100:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)+(has('water_jars')?40:0)+(has('deep_reserves')?100:0)},
   storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0), // compatibilité anciens clients
 
@@ -1984,7 +1984,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(passive>0)productionSources.push({
    type:'building',
    label:key==='wood'?'Scieries ('+Number(buildingCounts.sawmill||0)+')':
-    key==='food'?'Zones de collecte ('+Number(buildingCounts.gather||0)+')':'Bâtiments',
+    key==='stone'?'Carrières ('+Number(buildingCounts.quarry||0)+')':key==='food'?'Zones de collecte ('+Number(buildingCounts.gather||0)+')':'Bâtiments',
    amountHour:passive
   });
   for(const w of workers.filter(w=>w.resource===key))
@@ -3303,6 +3303,7 @@ async function syncVillage(id){
       }
       // Les bonus passifs ne se déclenchent qu'à la synchronisation du jour (transaction unique).
       gain.wood+=bonuses.passive.wood*elapsed;
+      gain.stone+=bonuses.passive.stone*elapsed;
       gain.food+=bonuses.passive.food*elapsed;
       gain.knowledge+=bonuses.passive.knowledge*elapsed;
       if(!aquaticRace(player.race)&&buildingCounts.rain_collector){

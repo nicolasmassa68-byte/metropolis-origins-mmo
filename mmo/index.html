@@ -2763,9 +2763,12 @@ async function openCreature(m){
 }
 function renderCreature(m,a){
  const root=$('creatureContent');root.replaceChildren();const make=(tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e;};
- const hero=make('div',m.icon);hero.style.cssText='font-size:76px;text-align:center;padding:18px;background:radial-gradient(ellipse,#61462b,#201a12);border-radius:12px';const spriteUrl=creatureSpriteUrl(m.kind);if(spriteUrl){const im=document.createElement('img');im.src=spriteUrl;im.alt=m.name;im.style.cssText='display:block;width:100%;height:180px;object-fit:contain;margin:auto';im.onerror=()=>{hero.textContent=m.icon;};hero.replaceChildren(im);}root.append(hero,make('h2',m.name),make('p','Danger '+ '★'.repeat(m.level)+'☆'.repeat(5-m.level)+' · Vie '+m.hp+'/'+m.maxHp+' · Attaque '+m.attack+' · '+m.x+', '+m.y,'guide'));
- const hp=document.createElement('progress');hp.max=m.maxHp;hp.value=m.hp;hp.style.cssText='width:100%;height:18px;accent-color:#c44545';root.append(hp);
- root.append(make('p','Butin potentiel : '+Object.entries(m.loot||{}).map(([k,n])=>marketLabel(k,n)).join(' · '),'guide'));
+ const hero=make('div','','pve-hero'),art=make('div',m.icon,'pve-art'),spriteUrl=creatureSpriteUrl(m.kind);
+ if(spriteUrl){const im=document.createElement('img');im.src=spriteUrl;im.alt=m.name;im.onerror=()=>{art.textContent=m.icon;};art.replaceChildren(im);}
+ const info=make('div','','pve-hero-info');info.append(make('small','DANGER '+m.level+'/5 · '+'★'.repeat(m.level)+'☆'.repeat(5-m.level),'pve-danger'),make('h2',m.name),make('small','📍 '+m.x+', '+m.y));
+ const hp=document.createElement('progress');hp.max=m.maxHp;hp.value=m.hp;hp.setAttribute('aria-label','Points de vie');
+ const stats=make('div','','pve-stats');stats.append(make('span','♥ '+m.hp+'/'+m.maxHp+' PV'),make('span','⚔ '+m.attack+' attaque'));info.append(stats,hp);hero.append(art,info);root.append(hero);
+ const loot=make('div','','pve-loot');loot.append(make('strong','Butin potentiel'),...Object.entries(m.loot||{}).map(([k,n])=>make('span',marketLabel(k,n))));root.append(loot);
  // V71 : envoyer directement une armée constituée ; elle marche jusqu'à la créature et attaque à l'arrivée.
  const idle=(a.groups||[]).filter(g=>!g.arrival_at&&Number(g.soldiers)>0);
  const marching=(a.groups||[]).filter(g=>g.arrival_at&&g.hunt_target!=null&&String(g.hunt_target)===String(m.id));
@@ -2776,21 +2779,25 @@ function renderCreature(m,a){
   for(const g of idle){
    const dist=Math.hypot(Number(m.x)-Number(g.x),Number(m.y)-Number(g.y)),speed=Math.min(...Object.entries(g.composition||{}).filter(([,n])=>n>0).map(([k])=>Number((a.catalog||[]).find(u=>u.id===k)?.speed)||2)),secs=dist<=1.5?0:Math.max(15,Math.ceil(dist*60/speed));
    const atk=Number(g.boostedAttack??g.attack)||0,win=atk>=Number(m.hp);
-   const b=make('button','⚔️ '+g.name+' · '+g.soldiers+' soldats · Niv. '+(g.level||1)+' · Attaque '+atk+(win?' · victoire probable':' · combat difficile')+' · '+(secs?'arrivée '+(secs<120?secs+' s':Math.ceil(secs/60)+' min'):'déjà sur place'));
+   const b=make('button','','pve-army');b.append(make('strong','⚔️ '+g.name),make('small',g.soldiers+' soldats · Niv. '+(g.level||1)+' · Attaque '+atk),make('small',(win?'Victoire probable':'Combat difficile')+' · '+(secs?'Arrivée '+(secs<120?secs+' s':Math.ceil(secs/60)+' min'):'Sur place'),win?'pve-win':'pve-risk'),make('span','Envoyer ›','pve-send'));
    b.type='button';b.style.cssText='text-align:left;min-height:48px;white-space:normal';
    b.onclick=async()=>{if(creatureBusy||(m.kind==='serpent')!==(player?.race==='mermaid'))return;if(!confirm(secs?'Envoyer '+g.name+' attaquer '+m.name+' ? Le combat se lancera automatiquement à l’arrivée.':'Attaquer '+m.name+' avec '+g.name+' ?'))return;creatureBusy=true;b.disabled=true;try{const r=await call('/api/military/groups','POST',{action:'hunt',groupId:g.id,targetId:Number(m.id)});status(r.message);result.textContent=r.message;if(!r.marching){await refresh(false,true);await chunkAt(focus.cx,focus.cy,{keepWorld:true});}void refreshArmyMap();const data=await call('/api/military');const fresh=(data.creatures||[]).find(q=>String(q.id)===String(m.id));if(fresh)renderCreature(fresh,data.army);else root.textContent='🏆 '+r.message;}catch(e){result.textContent='⚠️ '+e.message;}finally{creatureBusy=false;b.disabled=false;}};
    groupBox.append(b);
   }
   root.append(groupBox);
  }
- root.append(make('h3',idle.length?'Ou attaquer avec la garnison du village':'Sélectionner les unités'));
+
  a={...a,catalog:(a.catalog||[]).map(u=>({...u,count:a.unassigned?Number(a.unassigned[u.id]||0):u.count}))};
- const selected={},inputs=[];const preview=make('p','','guide'),result=make('p','','note'),button=make('button','⚔️ Attaquer','primary');button.type='button';
+ const free=(a.catalog||[]).some(u=>Number(u.count)>0);
+ const result=make('p','','note');root.append(result);
+ if(!free){root.append(make('p','Garnison : aucune unité libre.','pve-empty'));return;}
+ const garrison=document.createElement('details');garrison.className='pve-garrison';garrison.open=!idle.length;garrison.append(make('summary','Attaquer avec la garnison'));root.append(garrison);
+ const selected={},inputs=[];const preview=make('p','','guide'),button=make('button','⚔️ Attaquer','primary');button.type='button';
  const update=()=>{let atk=0,def=0,total=0;for(const [u,i] of inputs){const n=Math.max(0,Math.min(Number(u.count),Math.floor(Number(i.value)||0)));selected[u.id]=n;total+=n;atk+=n*u.attack;def+=n*u.defense;}
  const dist=Math.hypot(Number(m.x)-Number(player?.x),Number(m.y)-Number(player?.y));const incompatible=(m.kind==='serpent')!==(player?.race==='mermaid');preview.textContent=total+' unité(s) · Attaque '+atk+' · Défense '+def+' · '+Math.ceil(dist)+' cases'+(total?' · '+(atk>=m.hp?'Victoire prévue':'Combat partiel prévu')+' · Pertes estimées : '+Math.min(total,Math.floor(m.attack/(Math.max(1,def/total)+1))):' · Sélectionne une unité')+(incompatible?' · Milieu incompatible':'');button.disabled=creatureBusy||!total||incompatible;};
- for(const u of (a.catalog||[]).filter(u=>Number(u.count)>0)){const label=make('label',u.icon+' '+u.name+' ('+u.count+' disponibles)');const i=document.createElement('input');i.type='number';i.min=0;i.max=u.count;i.step=1;i.value=u.count;i.inputMode='numeric';i.addEventListener('input',update);const minus=make('button','−'),plus=make('button','+');minus.type=plus.type='button';minus.onclick=()=>{i.value=Math.max(0,Number(i.value)-1);update();};plus.onclick=()=>{i.value=Math.min(u.count,Number(i.value)+1);update();};label.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0';i.style.width='64px';label.append(minus,i,plus);root.append(label);inputs.push([u,i]);}
+ for(const u of (a.catalog||[]).filter(u=>Number(u.count)>0)){const label=make('label',u.icon+' '+u.name+' ('+u.count+' disponibles)');const i=document.createElement('input');i.type='number';i.min=0;i.max=u.count;i.step=1;i.value=u.count;i.inputMode='numeric';i.addEventListener('input',update);const minus=make('button','−'),plus=make('button','+');minus.type=plus.type='button';minus.onclick=()=>{i.value=Math.max(0,Number(i.value)-1);update();};plus.onclick=()=>{i.value=Math.min(u.count,Number(i.value)+1);update();};label.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0';i.style.width='64px';label.append(minus,i,plus);garrison.append(label);inputs.push([u,i]);}
  if(!inputs.length)root.append(make('p','Forme des unités dans ta caserne avant de combattre.'));
- button.style.cssText='display:block;width:100%;min-height:54px;margin:12px auto;font-size:1.15em';root.append(preview,button,result);update();
+ button.style.cssText='display:block;width:100%;min-height:54px;margin:12px auto;font-size:1.15em';garrison.append(preview,button);update();
  button.onclick=async()=>{if(creatureBusy||button.disabled||!confirm('Engager le combat ? Des unités peuvent être perdues.'))return;creatureBusy=true;update();try{const r=await call('/api/military/hunt','POST',{targetId:Number(m.id),units:selected});status(r.message);await refresh(false,true);await chunkAt(focus.cx,focus.cy,{keepWorld:true});if($('creaturePanel').classList.contains('active')){const data=await call('/api/military');const fresh=(data.creatures||[]).find(q=>String(q.id)===String(m.id));if(fresh)renderCreature(fresh,data.army);else root.textContent='🏆 '+r.message;}}catch(e){result.textContent='⚠️ '+e.message;}finally{creatureBusy=false;update();}};
 }
 function renderBarracksTraining(){
@@ -9221,6 +9228,33 @@ new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(update);
 #game#game#game#game #tradePanel #marketMetrics{margin:6px 0!important}
 #game#game#game#game #tradePanel[data-market-view="mine"] :is(#marketWallet,#marketMetrics){display:none!important}
 @media(max-width:899px){#game#game#game#game .bottom>#tradePanel.active{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}}
+</style><style id="pve-interface-refresh">
+#game#game#game#game .bottom>#creaturePanel.active>.panel-head{position:sticky!important;top:0!important;z-index:90!important;background:#15171b!important;margin:0 0 10px!important;padding:8px 2px!important}
+#game#game#game#game #creaturePanel>.window-resource-strip{display:none!important}
+#game#game#game#game #creatureContent{display:grid;gap:12px}
+#creatureContent .pve-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px;padding:12px;border:1px solid #ffffff20;border-radius:16px;background:radial-gradient(ellipse at 20% 45%,#73502d55,transparent 70%),#1a1c22;overflow:hidden}
+#creatureContent .pve-art{min-width:0;text-align:center;font-size:64px}
+#creatureContent .pve-art img{display:block;width:100%;height:clamp(120px,40vw,220px);object-fit:contain;filter:drop-shadow(0 8px 7px #0008)}
+#creatureContent .pve-hero-info{min-width:0;display:grid;gap:7px}
+#creatureContent .pve-hero-info h2{font-size:clamp(17px,5vw,25px)!important;margin:0!important;line-height:1.15}
+#creatureContent .pve-danger{color:#efb54e;font-size:11px;font-weight:700}
+#creatureContent .pve-stats{display:flex;flex-wrap:wrap;gap:5px;font-size:12px}
+#creatureContent .pve-stats span{padding:5px 7px;background:#ffffff0b;border-radius:7px}
+#creatureContent progress{width:100%;height:9px;accent-color:#e36a62}
+#creatureContent .pve-loot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:11px;border:1px solid #ffffff20;border-radius:12px}
+#creatureContent .pve-loot strong{font-size:12px;margin-right:auto}
+#creatureContent .pve-loot span{color:#efb54e;font-size:13px;font-weight:700}
+#game#game#game#game #creatureContent .pve-army{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:5px 8px!important;padding:12px!important;text-align:left!important}
+#creatureContent .pve-army strong,#creatureContent .pve-army small{grid-column:1;display:block;white-space:normal}
+#creatureContent .pve-army strong{font-size:16px}
+#creatureContent .pve-army small{font-size:12px;font-weight:400}
+#creatureContent .pve-win{color:#80d2a0}
+#creatureContent .pve-risk{color:#f2a28d}
+#creatureContent .pve-send{grid-column:2;grid-row:1/4;align-self:center;color:#efb54e;font-size:12px}
+#creatureContent .pve-empty{font-size:12px;opacity:.7;margin:0}
+#creatureContent .pve-garrison{padding:10px;border:1px solid #ffffff20;border-radius:12px}
+#creatureContent .pve-garrison summary{cursor:pointer;font-weight:650}
+@media(max-width:899px){#game#game#game#game .bottom>#creaturePanel.active{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}}
 </style></body></html>
 
 <!-- V36 terrain cosmetics and framing patch -->

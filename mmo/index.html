@@ -2721,6 +2721,10 @@ function renderArmyGroups(root,a){
  for(const g of a.groups||[]){
   const card=make('div','');card.className='social-card';card.id='army-group-'+g.id;section.append(card);
   card.append(make('strong',g.name+' · '+g.soldiers+' soldats'),make('small','Commandant : '+(g.commander_name||'Aucun')+' · Niveau '+(g.level||1)+'/25 · '+(g.xp||0)+' XP · '+(g.victories||0)+' victoires'),make('p',Object.entries(g.composition||{}).map(([k,n])=>(a.catalog||[]).find(u=>u.id===k)?.name+' × '+n).join(' · ')));
+  const levelBonus=Math.max(0,Math.min(24,(Number(g.level)||1)-1))*2;
+  const combatStats=make('div','');combatStats.className='guide';
+  combatStats.append(make('strong','⚔️ Attaque : '+(g.boostedAttack??g.attack)+' · 🛡️ Défense : '+(g.boostedDefense??g.defense)),make('p','Bonus du niveau : +'+levelBonus+' % attaque · +'+levelBonus+' % défense'),make('small','Équipement (bonus supplémentaire) : +'+Math.round((g.equipmentAttack||0)*100)+' % attaque · +'+Math.round((g.equipmentDefense||0)*100)+' % défense'),make('p',levelBonus<48?'Prochain niveau : +'+(levelBonus+2)+' % attaque et défense':'Niveau maximum : +48 % attaque et défense'));
+  card.append(combatStats);
   const location=make('p','');const update=()=>{const f=g.arrival_at?Math.max(0,Math.min(1,(Date.now()-Date.parse(g.depart_at))/Math.max(1,Date.parse(g.arrival_at)-Date.parse(g.depart_at)))):0;location.textContent='📍 '+Math.round(g.x+((g.target_x??g.x)-g.x)*f)+', '+Math.round(g.y+((g.target_y??g.y)-g.y)*f)+(g.arrival_at?' → '+g.target_x+', '+g.target_y+' · '+Math.max(0,Math.ceil((Date.parse(g.arrival_at)-Date.now())/1000))+' s':' · À l’arrêt')};update();card.append(location);
   const timer=setInterval(()=>{if(!card.isConnected){clearInterval(timer);return;}update();if(g.arrival_at&&Date.parse(g.arrival_at)<=Date.now()){clearInterval(timer);loadMilitary()}},1000);
   const gear=make('details','');gear.className='social-card';gear.append(make('summary','🛡️ Équipement · '+(g.equipment||[]).length+' objet(s)'));card.append(gear);

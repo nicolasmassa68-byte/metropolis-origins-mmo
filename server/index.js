@@ -90,7 +90,7 @@ const COSTS=Object.freeze({
 });
 // Emprise au sol X/Z mesurée dans les GLB V51 (unités du terrain = parcelles).
 // V58.11 : les bordures décoratives des modèles GLB peuvent se toucher.
-// On contrôle la collision des volumes utiles en retirant 0,32 parcelle
+// On contrôle la collision des volumes utiles en retirant 1,65 parcelle
 // aux boîtes englobantes artistiques ; les centres ne peuvent toujours pas
 // partager une même parcelle. La même tolérance est transmise au client.
 const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1,Number(level)||1))-1):0);
@@ -100,7 +100,7 @@ const CHIEF_TRADE_COSTS=Object.freeze({"fairy":{"1":{"fairy_essence":3},"2":{"na
 const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','rain_collector','library','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level};const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 // V69 : bâtiments autorisés plus serrés (une case d'écart en moins pour la plupart).
-const BUILDING_GAP=-0.85;
+const BUILDING_GAP=-1.65;
 const SAWMILL_FOOTPRINTS={human:[2.85,2.50],dwarf:[2.95,2.70],elf:[3.05,2.85],dragon:[3.00,2.80],orc:[2.95,2.70],fairy:[2.65,2.60],troll:[2.90,2.66],tree:[2.80,2.62],toad:[2.85,2.65],mermaid:[2.85,2.65],centaur:[3.05,2.8],naga:[2.85,2.65],penguin:[2.85,2.65],golem:[2.85,2.65],ant:[2.85,2.65],myconid:[2.85,2.65]};
 const FOOTPRINTS=Object.freeze({
  human:{chief:[2.80,2.85],hut:[2.41,2.58],store:[2.25,2.72],work:[2.46,3.55],guard:[2.24,2.26],pen:[1.91,1.90],fire:[1.49,1.38],port:[2.15,2.22],palisade:[2.36,.40],farm:[1.83,1.76],gather:[1.83,1.76]},
@@ -130,8 +130,9 @@ function buildingsOverlap(a,b){
   return Number(rotation)%180===90?[size[1],size[0]]:size;
  };
  const [aw,ad]=oriented(a),[bw,bd]=oriented(b);
- return Math.abs(a.x-b.x)<(aw+bw)/2+BUILDING_GAP &&
-        Math.abs(a.y-b.y)<(ad+bd)/2+BUILDING_GAP;
+ if(Number(a.x)===Number(b.x)&&Number(a.y)===Number(b.y))return true;
+ return Math.abs(a.x-b.x)<Math.max(.5,(aw+bw)/2+BUILDING_GAP) &&
+        Math.abs(a.y-b.y)<Math.max(.5,(ad+bd)/2+BUILDING_GAP);
 }
 
 const rateBuckets=new Map();

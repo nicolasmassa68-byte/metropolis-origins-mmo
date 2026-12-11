@@ -21,6 +21,8 @@ function armyTravelPosition(g,now=Date.now()){
  return {x:x+(Number(g.target_x??x)-x)*fraction,y:y+(Number(g.target_y??y)-y)*fraction};
 }
 const unitById=Object.fromEntries(MILITARY_UNITS.map(u=>[u.id,u]));
+const militaryResearchNames={equipment_stone_spear:'Lance de pierre',equipment_bow:'Arc',equipment_shield:'Bouclier',equipment_bronze_work:'Métallurgie du bronze',equipment_iron_work:'Métallurgie du fer'};
+const militaryBuildingNames={chief:'Maison du chef',hut:'Hutte',work:'Atelier',barracks:'Caserne',sawmill:'Scierie',quarry:'Carrière de pierre',store:'Réserve',reservoir:'Réservoir',farm:'Champ',port:'Port',fire:'Foyer',guard:'Tour de garde',palisade:'Palissade',gather:'Zone de collecte',pen:'Enclos',rabbit_trap:'Piège à lapins',library:'Bibliothèque',rain_collector:'Récupérateur de pluie',smelter:'Fonderie',hatchery:'Couvoir des marais',fishpond:'Bassin de pisciculture',toxin_lab:'Atelier des toxines'};
 function rosterAtTotal(raw,total){const r={};for(const u of MILITARY_UNITS){const n=Math.max(0,Math.floor(Number(raw?.[u.id])||0));if(n)r[u.id]=n;}let count=Object.values(r).reduce((a,b)=>a+b,0);if(count<total)r.warrior=(r.warrior||0)+total-count;for(const u of [...MILITARY_UNITS].reverse()){if(count<=total)break;const loss=Math.min(r[u.id]||0,count-total);if(loss){r[u.id]-=loss;count-=loss;}}return r;}
 function power(roster,key,race){const base=Object.entries(roster).reduce((n,[id,count])=>n+count*(unitById[id]?.[key]||2),0);return base*(race==='ant'?(key==='attack'?1.2:key==='defense'?1.15:1):1);}
 
@@ -171,7 +173,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   const research=new Set((await c.query('SELECT tech_id FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL',[id])).rows.map(q=>q.tech_id));
   const equipment=new Set((await c.query('SELECT kind FROM origins_equipment WHERE player_id=$1 AND garrison AND durability>0 AND ready_at IS NULL',[id])).rows.map(q=>q.kind));
   const level=Math.max(0,...levels.map(Number));
-  const catalog=MILITARY_UNITS.filter(u=>!u.race||u.race===race).map(u=>({...u,count:roster[u.id]||0,locked:level<u.level?'Caserne niveau '+u.level:u.tech&&!research.has(u.tech)?'Recherche '+u.tech:u.gear&&!equipment.has(u.gear)?'Équipement de garnison : '+u.gear:null}));
+  const catalog=MILITARY_UNITS.filter(u=>!u.race||u.race===race).map(u=>({...u,count:roster[u.id]||0,locked:level<u.level?'Caserne niveau '+u.level:u.tech&&!research.has(u.tech)?'Recherche : '+(militaryResearchNames[u.tech]||'Technologie requise'):u.gear&&!equipment.has(u.gear)?'Équipement de garnison : '+(EQUIPMENT[u.gear]?.name||'Équipement requis'):null}));
   const groups=await groupState(c,id,roster,race);
   const minutes=hpMinutes(row.unit_heal_at),unassignedHP=healHP(normalizeHP(row.unit_hp,groups.unassigned),minutes);await c.query("UPDATE origins_troops SET unit_hp=$2::jsonb,unit_heal_at=unit_heal_at+$3::int*interval '1 minute' WHERE player_id=$1",[id,JSON.stringify(unassignedHP),minutes]);
   const unassignedXP=normalizeXP(row.unit_xp,groups.unassigned);await c.query('UPDATE origins_troops SET unit_xp=$2::jsonb WHERE player_id=$1',[id,JSON.stringify(unassignedXP)]);
@@ -314,7 +316,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  }
  await c.query('INSERT INTO origins_building_raids(attacker_id,defender_id) VALUES($1,$2) ON CONFLICT(attacker_id,defender_id) DO UPDATE SET last_at=now()',[id,defender]);
  const message=(victory?'Raid réussi':'Raid repoussé')+' · '+enemy.name+' · '+loss+' pertes · Butin : '+loot.wood+' bois, '+loot.stone+' pierre, '+loot.food+' nourriture';
- await event(c,id,message);await event(c,defender,'Raid de '+p.name+' sur ton bâtiment '+b.kind+' ('+b.x+', '+b.y+') : '+(victory?'pillage':'repoussé')+' · '+loot.wood+' bois, '+loot.stone+' pierre, '+loot.food+' nourriture perdus.');
+ await event(c,id,message);await event(c,defender,'Raid de '+p.name+' sur ton bâtiment '+(militaryBuildingNames[b.kind]||'Bâtiment')+' ('+b.x+', '+b.y+') : '+(victory?'pillage':'repoussé')+' · '+loot.wood+' bois, '+loot.stone+' pierre, '+loot.food+' nourriture perdus.');
  return {ok:true,victory,loss,loot,message};
  }));
  app.post('/api/military/attack',auth,throttle('military-attack',10,60000),async(req,res)=>transaction(res,async c=>{

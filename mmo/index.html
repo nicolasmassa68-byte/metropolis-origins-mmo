@@ -510,13 +510,13 @@ body{background:#0b1c16}
 @media(max-width:680px){
  #adminView #adminStats{grid-template-columns:repeat(3,minmax(0,1fr))}
  #adminView .admin-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- #adminView .admin-form-grid label:first-child{grid-column:span 2}
+ #adminView .admin-form-grid > :is(label,.admin-name-field):first-child{grid-column:span 2}
  #adminView .admin-form-row button{flex:1 1 150px}
 }
 @media(max-width:390px){
  #adminView #adminStats{grid-template-columns:repeat(2,minmax(0,1fr))}
  #adminView .admin-form-grid{grid-template-columns:1fr}
- #adminView .admin-form-grid label:first-child{grid-column:auto}
+ #adminView .admin-form-grid > :is(label,.admin-name-field):first-child{grid-column:auto}
 }
 #adminView #adminNotice{border-color:#d6bb8073;color:#fce7bf}
 #adminView #adminNotice.error{border-color:#d9866c;background:#57362c;color:#ffe1d2}
@@ -571,6 +571,7 @@ body{background:#0b1c16}
 #adminView #adminCreatePersonDrawer[open]>summary,
 #adminView #adminEditCitizenDrawer[open]>summary{margin-bottom:13px}
 #adminView #adminAddCitizen,#adminView #adminSaveCitizen{width:100%;margin-top:8px}
+#adminView #adminRandomCitizenName{width:100%;margin-top:6px}
 
 /* V58.3 — heure du monde dans le cadre et fiche de chaque bâtiment. */
 #game #villageCard #clockTime{
@@ -2090,7 +2091,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   <details class="admin-drawer" id="adminCreatePersonDrawer">
    <summary>➕ Ajouter un citoyen à la tribu</summary>
    <div class="admin-form-grid">
-    <label>Prénom<input id="adminNewName" type="text" minlength="2" maxlength="24" placeholder="Prénom du citoyen" autocomplete="off"/></label>
+    <div class="admin-name-field">
+     <label>Prénom<input id="adminNewName" type="text" minlength="2" maxlength="24" placeholder="Prénom du citoyen" autocomplete="off"/></label>
+     <button id="adminRandomCitizenName" type="button">🎲 Prénom aléatoire</button>
+    </div>
     <label>Âge<input id="adminNewAge" type="number" min="0" max="99" step="1" value="20" inputmode="numeric"/></label>
     <label>Sexe<select id="adminNewSex"><option value="F">Femme</option><option value="M">Homme</option></select></label>
     <label>Métier<select id="adminNewJob"></select><small class="admin-water-job-note">💧 Chercheur d’eau : collecte de l’eau dans la nature et remplit les réservoirs.</small></label>
@@ -4249,6 +4253,15 @@ function citizenSex(person){
  return Number(person.id)%2===0?'F':'M';
 }
 const renameNamePools={myconid:{"M":["Mykor","Sporen","Fongar","Mucor","Hyphon","Bolet","Lichen","Tramor","Myrkel","Cordyl","Rhizon","Velor"],"F":["Mycélia","Spora","Luméa","Fongia","Mucéa","Hypha","Boleta","Lichéna","Traméa","Myrka","Rhiza","Vélia"]},naga:{"M":["Sethar","Nashir","Zahak","Rashan","Kheton","Ssarok","Azir","Nekhar"],"F":["Nashara","Sethira","Zahira","Ssyra","Khetra","Azara","Nefira","Rashia"]},penguin:{"M":["Nanu","Piko","Kimo","Taku","Noro","Siku","Ivalo","Pakku"],"F":["Nuna","Pika","Kima","Tala","Nora","Sika","Ivala","Pakka"]},golem:{"M":["Basalt","Granit","Rhun","Obsid","Karn","Dolmen","Orik","Quartz"],"F":["Mica","Opale","Jaspa","Runa","Agate","Onyxa","Silexa","Grena"]},ant:{"M":["Formik","Myrak","Kitar","Tarak","Zarik","Myrkon","Tikran","Chitin"],"F":["Formia","Myria","Kitara","Taria","Zaria","Myrka","Tikra","Chitia"]},"mermaid":{"M":["Nérian","Kaïros","Thalor","Océon","Maréos","Néris","Aqual","Coralin"],"F":["Néréa","Ondine","Maréa","Thalassa","Coralia","Naïa","Océane","Sélénia"]},"centaur":{"M":["Chiron","Nestor","Orion","Pholos","Theron","Kyran","Aster","Dorian"],"F":["Hippolyta","Callista","Thyra","Daphné","Astra","Lyra","Ione","Calantha"]},"human":{"M":["Arthur","Gabriel","Hugo","Louis","Émile","Victor","Jules","Oscar","Robin","Adrien","Martin","Lucien","Gaspard","Augustin","Félix","Raphaël","Simon","Abel","Théodore","Clément","Nolan","Élio","Ezio","Malo","Liam","Sohan","Noam","Téo","Yann","Maël","Ewen","Ilyan"],"F":["Alice","Adèle","Louise","Jeanne","Ambre","Margot","Lucie","Agathe","Camille","Céleste","Juliette","Anna","Clara","Éva","Diane","Héloïse","Émilie","Flore","Manon","Romane","Léna","Alma","Elya","Louna","Mila","Iris","Yuna","Élise","Nina","Rose","Ava","Inès"]},"dwarf":{"M":["Borin","Dagrim","Thorven","Keldor","Brokk","Durnak","Ogrim","Haldor","Grumir","Baldrik","Stenvar","Rurik","Dvalin","Branik","Kharim","Torbek","Ulgrim","Gromdal","Dorrin","Norvik"],"F":["Brynna","Hilda","Dagna","Frida","Sigrun","Helga","Thora","Borna","Kilda","Durnia","Ragna","Astrid","Solveig","Ylva","Gerta","Hildra","Brunna","Dovra","Katra","Orna"]},"elf":{"M":["Aelion","Thalion","Eryndor","Lethar","Sylvar","Caelion","Faelar","Nymor","Elvar","Aredhel","Vaelor","Elandor","Ilyr","Aerion","Lorien","Saelor","Theren","Neralion","Oryn","Caladren"],"F":["Aelira","Sylwen","Lethiel","Elaria","Naevia","Faelwen","Althéa","Yllara","Miriel","Aerith","Elenya","Lyriel","Selyra","Vaelina","Nyméria","Illyra","Caelwen","Thalira","Orelia","Luneth"]},"dragon":{"M":["Dravok","Vyrak","Ignar","Kaedros","Zharok","Rhazek","Tharvok","Azrath","Kryndor","Vaargor","Pyrax","Sarthok","Nharos","Varkesh","Drekan","Zorath","Kharax","Azhur","Rhaedor","Vorak"],"F":["Vyrasha","Ignara","Azrya","Zharina","Drakara","Rhazira","Kaedra","Pyralis","Sarthia","Varkyra","Nharaya","Tharissa","Kryssa","Zorya","Azhara","Rhaella","Vorasha","Kharina","Sylthra","Dreka"]},"orc":{"M":["Grakk","Urok","Thorg","Gromak","Durok","Bragor","Kurgash","Mogruk","Zogran","Urgath","Roktar","Gharok","Krug","Vargash","Drogun","Narkul","Grosh","Thrak","Borgul","Moktar"],"F":["Grasha","Urgala","Zorga","Mogra","Kargra","Thorga","Brakka","Durgra","Roksha","Gharna","Krusha","Varga","Narka","Grosha","Thrakha","Borgra","Moksha","Zagra","Usha","Drakka"]},"fairy":{"M":["Aélin","Florin","Sylphéon","Nyméo","Liorin","Pollen","Aster","Brindil","Roselin","Éolys","Lutin","Féanor","Saphiel","Luméo","Florial","Nacrel","Élaris","Mistral","Luciole","Aubélin"],"F":["Féline","Rosélia","Pétalia","Luminelle","Sylphina","Auralie","Nacréa","Floréa","Mélusine","Lilirose","Brumelle","Étoilia","Féerine","Avelune","Myrtille","Opaline","Églantine","Rosée","Nymphéa","Clochette"]}};
+function suggestCitizenName(race,sex,people,currentName){
+ const pool=(renameNamePools[race]||renameNamePools.human)[sex]||renameNamePools.human.M;
+ const used=new Set(people.map(person=>person.name.toLocaleLowerCase('fr')));
+ const current=currentName.trim().toLocaleLowerCase('fr');
+ const alternatives=pool.filter(name=>name.toLocaleLowerCase('fr')!==current);
+ const unused=alternatives.filter(name=>!used.has(name.toLocaleLowerCase('fr')));
+ const choices=unused.length?unused:alternatives;
+ return choices.length?choices[Math.floor(Math.random()*choices.length)]:currentName;
+}
 function openCitizenRename(person){
  const existing=document.getElementById('citizenRenameDialog');if(existing){existing.close();existing.remove()}
  const dialog=document.createElement('dialog');dialog.id='citizenRenameDialog';dialog.setAttribute('aria-labelledby','citizenRenameTitle');
@@ -4257,7 +4270,7 @@ function openCitizenRename(person){
  const label=document.createElement('label');label.htmlFor='citizenRenameInput';label.textContent='Prénom';
  const input=document.createElement('input');input.id='citizenRenameInput';input.type='text';input.minLength=2;input.maxLength=24;input.required=true;input.value=person.name;input.autocomplete='off';
  const random=document.createElement('button');random.type='button';random.textContent='🎲 Prénom aléatoire';
- random.onclick=()=>{const pool=(renameNamePools[village.race]||renameNamePools.human)[person.sex]||renameNamePools.human.M;const used=new Set((village.people||[]).filter(p=>String(p.id)!==String(person.id)).map(p=>p.name.toLocaleLowerCase('fr')));const current=input.value.trim().toLocaleLowerCase('fr');let choices=pool.filter(n=>!used.has(n.toLocaleLowerCase('fr'))&&n.toLocaleLowerCase('fr')!==current);if(!choices.length)choices=pool.filter(n=>n.toLocaleLowerCase('fr')!==current);if(choices.length)input.value=choices[Math.floor(Math.random()*choices.length)];};
+ random.onclick=()=>{input.value=suggestCitizenName(village.race,person.sex,(village.people||[]).filter(p=>String(p.id)!==String(person.id)),input.value);};
  const actions=document.createElement('div');actions.className='citizen-rename-actions';
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Annuler';cancel.onclick=()=>dialog.close();
  const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='Valider';
@@ -8624,6 +8637,15 @@ $('adminApplyResources').onclick=async()=>{
   adminFlash('Stocks de '+tribeName+' mis à jour. '+changes);
   await loadAdminTribe();await loadAdminAudit();
  }catch(e){adminFlash(e.message,true)}finally{btn.disabled=false}
+};
+$('adminRandomCitizenName').onclick=()=>{
+ const tribe=adminTribeData?.tribe;
+ if(!tribe||adminSelectedTribeId!==adminSelectedId()){
+  adminFlash('Sélectionne une tribu et attends que ses habitants soient chargés.',true);
+  return;
+ }
+ const input=$('adminNewName');
+ input.value=suggestCitizenName(tribe.race,$('adminNewSex').value,adminTribeData.people,input.value);
 };
 $('adminAddCitizen').onclick=async()=>{
  const id=adminSelectedId();

@@ -2297,7 +2297,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  
  <section id="buildingDetailUpgrade" class="building-detail-upgrade" aria-live="polite" hidden></section>
  <div class="bar" id="buildingDetailActions"><button id="buildingGoVillagers" type="button">👥 Habitants</button><button id="buildingGoAnimals" type="button">🐖 Animaux</button><button id="buildingGoWorkshop" type="button" hidden>🔬 Recherches</button><button id="buildingGoConstruct" type="button">🔨 Construire</button></div>
- <div id="buildingResearchInline" hidden></div><section id="barracksTraining" class="guide" hidden aria-label="Formation militaire"><h3>⚔️ Formation des unités</h3><div id="barracksTrainingContent" aria-live="polite"></div></section><div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div></div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
+ <div id="buildingResearchInline" hidden></div><section id="buildingToxinCraft" class="guide" hidden aria-label="Fabrication des toxines"></section><section id="barracksTraining" class="guide" hidden aria-label="Formation militaire"><h3>⚔️ Formation des unités</h3><div id="barracksTrainingContent" aria-live="polite"></div></section><div class="bar" id="buildingDemolishActions"><button id="buildingDemolish" type="button" style="background:#5b2525;color:#fff;border:1px solid #aa5858">🧱 Démolir ce bâtiment</button></div></div><div id="workshopPanel" class="card panel" aria-label="Atelier et arbre des recherches">
  <div class="panel-head"><h2 id="researchFacilityTitle">🏛️ Recherches de civilisation</h2><button class="close-panel" type="button" aria-label="Fermer l’atelier">✕</button></div>
  <section id="equipmentWorkshop" hidden></section><div id="workshopSummary" class="workshop-summary">Chargement des recherches…</div>
  <div id="workshopActive" class="workshop-active" hidden></div>
@@ -5707,6 +5707,7 @@ function inlineBuildingResearch(){
 }
 function openOwnedBuilding(building){
  $('barracksTraining').hidden=true;
+ $('buildingToxinCraft').hidden=true;
  restoreBuildingResearch();
  if(!building||String(building.player_id)!==String(player?.id))return;
  const kind=building.kind;
@@ -5804,6 +5805,7 @@ function openOwnedBuilding(building){
  $('buildingGoWorkshop').textContent=kind==='work'?'⚒️ Recherches d’équipement':'📚 Recherches de civilisation';
  showPanel('buildingDetailsPanel',true);
  if(kind==='chief')inlineBuildingResearch();
+ if(kind==='toxin_lab'){$('buildingToxinCraft').hidden=false;renderToxinCraft();}
  if(kind==='barracks'){$('barracksTraining').hidden=false;$('barracksTrainingContent').textContent='Chargement de la garnison…';loadMilitary();}
  $('buildingDetailsPanel').scrollTop=0;
 }
@@ -6233,7 +6235,7 @@ function updateWorkshopTimer(){
  }
 }
 let equipmentOffers=[],equipmentUiBusy=false;
-async function equipmentAction(body){if(equipmentUiBusy)return;equipmentUiBusy=true;try{await call('/api/equipment/action','POST',body);await loadVillage();status('✅ Équipement : action effectuée');}catch(e){status('⚠️ '+e.message)}finally{equipmentUiBusy=false;renderEquipment();}}
+async function equipmentAction(body){if(equipmentUiBusy)return;equipmentUiBusy=true;try{await call('/api/equipment/action','POST',body);await loadVillage();status('✅ Équipement : action effectuée');}catch(e){status('⚠️ '+e.message)}finally{equipmentUiBusy=false;renderEquipment();renderToxinCraft();}}
 async function loadEquipmentMarket(){try{equipmentOffers=(await call('/api/equipment/market')).offers||[];renderEquipment();}catch(e){status('⚠️ '+e.message)}}
 function citizenEquipmentSection(person){
  const section=document.createElement('details');section.className='citizen-equipment guide';
@@ -6280,6 +6282,31 @@ function atelierItemTitle(parent,kind,text){
  const name=document.createElement('strong');name.textContent=text;title.append(name);
  parent.append(title);
 }
+function renderToxinCraft(){
+ const root=$('buildingToxinCraft');if(!root||root.hidden||!village||!$('buildingDetailsPanel')?.classList.contains('active'))return;
+ root.replaceChildren();
+ const data=village.equipment||{},catalog=data.catalog||{};
+ const level=Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind==='toxin_lab').map(b=>Number(b.level)||1));
+ const add=(parent,tag,value)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
+ const jobs=(data.items||[]).filter(i=>i.ready_at&&catalog[i.kind]?.toxinLevel);
+ const workers=(village.people||[]).filter(p=>p.job==='alchimiste des marais'&&citizenMatchesFilter(p,'available'));
+ const stock=new Map((data.materials||[]).map(i=>[i.kind,Number(i.quantity)]));
+ add(root,'h3','🧪 Fabrication des toxines · Niv. '+level);
+ add(root,'p','Mucus disponible : '+(stock.get('toad_mucus')||0)+' · Postes occupés : '+jobs.length+'/'+level);
+ for(const j of jobs)add(root,'p','⏳ '+catalog[j.kind].name+' · Fin : '+new Date(j.ready_at).toLocaleTimeString('fr-FR'));
+ const select=document.createElement('select');select.setAttribute('aria-label','Alchimiste responsable');root.append(select);
+ for(const p of workers){const o=add(select,'option',p.name+' · niveau '+(p.skill?.level||1));o.value=p.id;}
+ select.hidden=!workers.length;if(!workers.length)add(root,'p','Un alchimiste des marais adulte et libre est requis.');
+ for(const [kind,d] of Object.entries(catalog).filter(([k,d])=>d.toxinLevel)){
+ const card=document.createElement('div');card.className='eq-card';card.style.cssText='padding:10px;margin:8px 0;border:1px solid currentColor;border-radius:8px';root.append(card);
+ add(card,'strong',d.icon+' '+d.name+' · Niv. '+d.toxinLevel);
+ add(card,'p',d.wood+' bois · '+d.stone+' pierre · '+d.materials.toad_mucus+' mucus · '+d.minutes+' min');
+ add(card,'small',Object.entries(d.bonus||{}).map(([k,v])=>({attack:'Attaque',defense:'Défense'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · '));
+ const b=add(card,'button',level<d.toxinLevel?'🔒 Niveau '+d.toxinLevel+' requis':'Fabriquer');b.type='button';b.style.display='block';
+ b.disabled=equipmentUiBusy||level<d.toxinLevel||!workers.length||jobs.length>=level||Number(village.resources?.wood||0)<d.wood||Number(village.resources?.stone||0)<d.stone||(stock.get('toad_mucus')||0)<d.materials.toad_mucus;
+ b.onclick=()=>equipmentAction({action:'craft',kind,personId:select.value});
+ }
+}
 function renderEquipment(){
  const root=$('equipmentWorkshop');if(!root)return;
  root.hidden=researchFacility!=='work';if(root.hidden)return;
@@ -6295,7 +6322,7 @@ function renderEquipment(){
  const b=add(nav,'button',label);b.type='button';b.classList.toggle('active',equipmentTab===key);b.setAttribute('aria-pressed',String(equipmentTab===key));b.onclick=()=>{equipmentTab=key;renderWorkshopPanel();if(key==='market')loadEquipmentMarket();};}
  root.append(body);
  const learned=new Set(village.workshop?.researched||[]),items=data.items||[],catalog=data.catalog||{};
- const activeJobs=items.filter(i=>i.ready_at),full=activeJobs.length>=Math.max(1,...(village.buildingLevels||[]).filter(b=>b.kind==='work').map(b=>Number(b.level)||1));
+ const activeJobs=items.filter(i=>i.ready_at&&!catalog[i.kind]?.toxinLevel),full=activeJobs.length>=Math.max(1,...(village.buildingLevels||[]).filter(b=>b.kind==='work').map(b=>Number(b.level)||1));
  const materialNames={human_parchment:"Parchemin des guildes",dwarf_rune:"Rune de forge",elf_heartwood:"Bois de cœur elfique",orc_fang:"Croc orc",troll_resin:"Résine régénérante",tree_sap:"Sève ancestrale",toad_mucus:"Gel filtrant amphibien",centaur_hair:"Crin des steppes",penguin_ice:"Cristal de givre",golem_core:"Fragment de cœur minéral",ant_chitin:"Chitine renforcée",myconid_spore:"Spore fertile",dragon_fire:'Cristal de feu',mermaid_scale:'Écaille de sirène',naga_venom:'Venin naga',fairy_essence:'Essence féerique',copper:'Cuivre',tin:'Étain',bronze_ingot:'Lingot de bronze',coin:'Pièces d’or',iron:'Minerai de fer',gold:'Minerai d’or',iron_ingot:'Lingot de fer',gold_ingot:'Lingot d’or'};
  const materialStock=new Map((data.materials||[]).map(i=>[i.kind,Number(i.quantity)]));
  const materialLabel=cost=>Object.entries(cost||{}).map(([k,n])=>n+' '+(materialNames[k]||k)).join(' · ');
@@ -6335,22 +6362,6 @@ function renderEquipment(){
  const p=block(forge);if(!learned.has('equipment_'+kind))p.classList.add('locked');atelierItemTitle(p,kind,d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);
  const bonus=Object.entries(d.bonus||{}).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense',fish:'pêche'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · ');if(bonus)add(p,'small',bonus).className='eq-bonus';
  btn(p,learned.has('equipment_'+kind)?'Fabriquer':'🔒 Plan à rechercher',()=>equipmentAction({action:'craft',kind,personId:smithSelect.value}),!learned.has('equipment_'+kind)||full||!smiths.length||!village.workshop?.hasAtelier||!enough({wood:d.wood,stone:d.stone,...d.materials}));
- }
- if(village.race==='toad'){
- const labLevel=Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind==='toxin_lab').map(b=>Number(b.level)||1));
- const alchemists=(village.people||[]).filter(p=>p.job==='alchimiste des marais'&&citizenMatchesFilter(p,'available'));
- const lab=block(forge);add(lab,'h3','🧪 Atelier des toxines · Niv. '+labLevel);
- if(!labLevel)add(lab,'p','Construis un atelier des toxines.');
- if(!alchemists.length)add(lab,'p','Forme un alchimiste des marais adulte et libre.');
- const alchemistSelect=document.createElement('select');lab.append(alchemistSelect);alchemistSelect.setAttribute('aria-label','Alchimiste responsable');
- for(const p of alchemists){const o=add(alchemistSelect,'option',p.name+' · niveau '+(p.skill?.level||1));o.value=p.id;}
- alchemistSelect.hidden=!alchemists.length;
- const pending=activeJobs.filter(i=>catalog[i.kind]?.toxinLevel).length;
- for(const [kind,d] of Object.entries(catalog).filter(([k,d])=>d.toxinLevel)){
- const p=block(lab);atelierItemTitle(p,kind,d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);
- add(p,'small','Niveau '+d.toxinLevel+' · '+Object.entries(d.bonus||{}).map(([k,v])=>({attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · '));
- btn(p,labLevel<d.toxinLevel?'🔒 Atelier des toxines niv. '+d.toxinLevel:'Fabriquer',()=>equipmentAction({action:'craft',kind,personId:alchemistSelect.value}),labLevel<d.toxinLevel||!alchemists.length||pending>=labLevel||!enough({wood:d.wood,stone:d.stone,...d.materials}));
- }
  }
  add(inventory,'h3','🎒 Inventaire et équipement');if(!items.some(i=>!i.ready_at))add(inventory,'p','Aucun équipement terminé.');
  for(const i of items.filter(i=>!i.ready_at)){
@@ -7031,7 +7042,7 @@ async function loadVillage(){
  
  renderCitizenInitiatives();renderCitizenStockGoals();
  worldClockSyncedAt=Date.now();renderWorldClock();
- renderWorkshopPanel();renderTrapRegistry();updateBuildingBonuses();updateBuildingCards();tripView(activeExpeditions());renderExpeditionGuide();
+ renderWorkshopPanel();renderToxinCraft();renderTrapRegistry();updateBuildingBonuses();updateBuildingCards();tripView(activeExpeditions());renderExpeditionGuide();
  if(activeUpgradeBuildingId&&$('buildingDetailsPanel')?.classList.contains('active')){
   const shown=(village.buildingLevels||[]).find(b=>String(b.id)===String(activeUpgradeBuildingId));
   if(shown)renderSelectedBuildingUpgrade(shown);

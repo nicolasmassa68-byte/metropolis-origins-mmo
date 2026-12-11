@@ -4329,6 +4329,35 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
 });
+// Public production estimator: shared building and racial rules, no saved game access.
+app.post('/api/wiki/production',(req,res)=>{
+ const race=Object.hasOwn(RACES,req.body?.race)?req.body.race:'human';
+ const counts={},extras={};
+ for(const [kind,levels] of Object.entries(req.body?.buildings||{})){
+  if(!Object.hasOwn(COSTS,kind)||!Array.isArray(levels)||(TOAD_BUILDINGS[kind]&&race!=='toad'))continue;
+  const valid=levels.slice(0,100).map(n=>Math.max(1,Math.min(5,Math.trunc(Number(n)||1))));
+  counts[kind]=valid.length;extras[kind]=valid.reduce((n,l)=>n+l-1,0);
+ }
+ const techs=new Set((Array.isArray(req.body?.techs)?req.body.techs:[]).filter(id=>WORKSHOP_BY_ID.has(id)&&canResearchRacial(WORKSHOP_BY_ID.get(id),race)));
+ const b=bonusForBuildings(counts,techs,extras),daily={...b.passive,water:0},culture=CULTURES[race];
+ for(const [job,raw] of Object.entries(req.body?.workers||{})){
+  if(!allowedJobs(race).includes(job))continue;
+  const n=Math.max(0,Math.min(500,Math.trunc(Number(raw)||0))),base=baseRacialJob(race,job);
+  let key=production[job],amount=job==='porteur d’eau'?12:job==='chasseur'?2:job==='pêcheur'?3:1;
+  if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
+  if(TOAD_JOBS[job]&&!counts[TOAD_JOBS[job]])continue;
+  const pond=marshFishpondLevels(race,base,counts,extras);
+  amount+=pond;
+  if(job==='alchimiste des marais')amount=2+(extras.toxin_lab||0);
+  if(!key||(base==='pêcheur'&&!counts.port&&!pond)||(job==='porteur d’eau'&&!counts.reservoir))continue;
+  if(base===culture.passiveJob&&key===culture.passiveResource)amount++;
+  if(job===culture.specialty)amount+=(req.body?.heritage===true?1:0)+Number(b.workerBonus.cultural||0);
+  const bonusKey={'chasseur':'hunter','cueilleur':'gatherer','bûcheron':'woodcutter','tailleur de pierre':'stonecutter','savant':'scholar','porteur d’eau':'watercarrier','pêcheur':'fisher'}[base];
+  amount+=Number(b.workerBonus[bonusKey]||0);
+  daily[key]=(daily[key]||0)+n*amount*productionFactor(race,key,base)*(race==='toad'&&req.body?.marsh===true?1.2:1);
+ }
+ res.json({daily,hourly:Object.fromEntries(Object.entries(daily).map(([k,v])=>[k,v*daysPerHour()])),dayMinutes:DAY_MS/60000});
+});
 // Public encyclopedia: only static game rules, never account or village data.
 app.get('/api/wiki',(req,res)=>{
  res.set('Cache-Control','public, max-age=60');

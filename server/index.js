@@ -212,7 +212,7 @@ const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
- hatchery:'Réduit l’incubation à 3 jours, ou 2 avec un gardien des œufs.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.',
+ hatchery:'Niv. 1–2 : incubation 3 jours ; niv. 3–4 : 2 jours ; niv. 5 : 1 jour. Un gardien des œufs réduit la durée d’un jour (minimum 1) et favorise les pontes de trois œufs. Chaque niveau augmente les chances de ponte.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.',
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
  chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
@@ -2485,7 +2485,7 @@ async function autoHouseCitizens(client,playerId){
 async function simulateFamilies(client,playerId,day,race){
  const usedNames=new Set();
  const rows=(await client.query(
-  'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id,job FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
+  'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id,job,training_until_day FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
  )).rows;
  const known=new Map(rows.map(p=>[String(p.id),p]));
  const couples=(await client.query('SELECT * FROM origins_couples WHERE player_id=$1 ORDER BY id FOR UPDATE',[playerId])).rows;
@@ -2524,9 +2524,12 @@ async function simulateFamilies(client,playerId,day,race){
  const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
- const hatchery=race==='toad'?(await client.query("SELECT COALESCE(SUM(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='hatchery'",[playerId])).rows[0].n:0;
- const eggKeeper=race==='toad'&&rows.some(p=>p.job==='gardien des œufs'&&Number(p.health)>20);
- const incubation=race==='toad'&&Number(hatchery)>0?(eggKeeper?2:3):4;
+ const hatchery=race==='toad'?(await client.query("SELECT COALESCE(MAX(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='hatchery'",[playerId])).rows[0].n:0;
+ const hatcheryLevel=Math.max(0,Math.min(5,Number(hatchery)||0));
+ const eggKeeper=race==='toad'&&hatcheryLevel>0&&rows.some(p=>p.job==='gardien des œufs'&&Number(p.age)>=16&&Number(p.health)>20&&!p.training_until_day);
+ const incubation=race==='toad'&&hatcheryLevel>0?Math.max(1,3-Math.floor((hatcheryLevel-1)/2)-(eggKeeper?1:0)):4;
+ const conceptionChance=38+(race==='toad'?4*hatcheryLevel:0);
+ const tripleChance=35+3*hatcheryLevel+(eggKeeper?10:0);
  const maxPopulation=await villagePopulationCap(client,playerId);
  if(!huts.length||rows.length>=maxPopulation)return couples;
  const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n*.5<=Number(h.capacity));
@@ -2574,8 +2577,8 @@ async function simulateFamilies(client,playerId,day,race){
   if(!homeWithSpace(race==='toad'?2:1)||Number(resources.food)<25){
    await client.query('UPDATE origins_couples SET next_attempt_day=$2 WHERE id=$1',[pair.id,day+2]);continue;
   }
-  const expecting=crypto.randomInt(100)<38;
-  const twins=expecting&&Boolean(homeWithSpace(race==='toad'?3:2))&&population<=maxPopulation-(race==='toad'?3:2)&&crypto.randomInt(100)<(race==='toad'?35:8);
+  const expecting=crypto.randomInt(100)<conceptionChance;
+  const twins=expecting&&Boolean(homeWithSpace(race==='toad'?3:2))&&population<=maxPopulation-(race==='toad'?3:2)&&crypto.randomInt(100)<(race==='toad'?tripleChance:8);
   await client.query('UPDATE origins_couples SET next_attempt_day=$2,due_day=$3,expecting_twins=$4 WHERE id=$1',
     [pair.id,day+3,expecting?day+incubation:null,Boolean(twins)]);
   if(expecting)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[

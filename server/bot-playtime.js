@@ -23,11 +23,12 @@ export function botPlaySchedule(id,now=Date.now()){
   });
   return windows;
  }
- const sessions=sessionsFor(day),daily=key+':'+day;
+ const alwaysActive=process.env.BOT_ALWAYS_ACTIVE_ID===key;
+ const sessions=alwaysActive?[{start:0,end:1440}]:sessionsFor(day),daily=key+':'+day;
  const current=sessions.find(s=>minute>=s.start&&minute<s.end);
  const next=sessions.find(s=>s.start>minute);
  const dayStart=day*DAY-offset*MINUTE;
- const nextConnection=next?dayStart+next.start*MINUTE:dayStart+DAY+sessionsFor(day+1)[0].start*MINUTE;
+ const nextConnection=next?dayStart+next.start*MINUTE:dayStart+DAY+(alwaysActive?0:sessionsFor(day+1)[0].start*MINUTE);
  const cooldown=random(daily+':cooldown',45,120)*1000;
- return {type,active:Boolean(current),cooldown,dailyLimit,activeMinutes:sessions.reduce((sum,s)=>sum+s.end-s.start,0),sessions,dayStart,localMinute:minute,nextConnection:new Date(nextConnection).toISOString(),sessionEnd:current?new Date(dayStart+current.end*MINUTE).toISOString():null,chronotype:phase===0?'matinal':phase===360?'journée':phase===720?'soirée':'nocturne'};
+ return {type,active:Boolean(current),cooldown,dailyLimit:alwaysActive?110:dailyLimit,activeMinutes:sessions.reduce((sum,s)=>sum+s.end-s.start,0),sessions,dayStart,localMinute:minute,nextConnection:new Date(nextConnection).toISOString(),sessionEnd:current?new Date(dayStart+current.end*MINUTE).toISOString():null,chronotype:phase===0?'matinal':phase===360?'journée':phase===720?'soirée':'nocturne'};
 }

@@ -17,7 +17,8 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
  const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr'],myconid:['Myco','Spora']};
  // A dedicated citizen is granted once per bot, including existing saves.
  // Expand legacy name storage before applying the existing rival rename.
- await pool.query("DO $ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='origins_players' AND column_name='name' AND character_maximum_length<40) THEN ALTER TABLE origins_players ALTER COLUMN name TYPE VARCHAR(40); END IF; END $");
+ const nameColumn=(await pool.query("SELECT character_maximum_length AS max_length FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='origins_players' AND column_name='name'")).rows[0];
+ if(nameColumn?.max_length!=null&&Number(nameColumn.max_length)<40)await pool.query('ALTER TABLE origins_players ALTER COLUMN name TYPE VARCHAR(40)');
  // Rename the existing rival only, preserving its ID, population, inventory and diplomacy.
  await pool.query("UPDATE origins_players p SET name=$1 FROM origins_bots b WHERE p.id=b.player_id AND p.id=42 AND p.race='toad' AND p.name='IA Rana Brume'",['Le Clan des Crocs Venimeux']);
  await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_id BIGINT');

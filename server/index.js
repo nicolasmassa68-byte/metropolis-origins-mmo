@@ -54,6 +54,7 @@ app.get('/',(req,res)=>res.redirect('/mmo/'));
 // Approved Metropolis game icons (versioned URLs avoid old home-screen caches).
 app.get(['/game-icon-192.png','/game-icon-512.png'],(req,res)=>res.sendFile(path.join(webRoot,req.path.slice(1))));
 app.use('/mmo',gameHeaders,express.static(path.join(webRoot,'mmo')));
+app.use('/wiki',gameHeaders,express.static(path.join(webRoot,'wiki')));
 app.use('/solo',gameHeaders,express.static(path.join(webRoot,'solo')));
 app.use(cors({origin:FRONTEND_ORIGIN.split(',').map(v=>v.trim())}));
 app.use(express.json({limit:'16kb'}));
@@ -4327,6 +4328,16 @@ app.post('/api/farms/clear',auth,throttle('farm-clear',18,60*1000),async(req,res
   await client.query('COMMIT');res.json({ok:true});
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de vider le champ'})}
  finally{client.release()}
+});
+// Public encyclopedia: only static game rules, never account or village data.
+app.get('/api/wiki',(req,res)=>{
+ res.set('Cache-Control','public, max-age=60');
+ res.json({races:RACES,cultures:CULTURES,racialBalance:RACIAL_BALANCE,racialMaterials:RACIAL_MATERIALS,
+  buildings:Object.fromEntries(Object.keys(BUILDING_EFFECTS).map(id=>[id,{description:BUILDING_EFFECTS[id],cost:COSTS[id]||null,requires:BUILDING_RESEARCH[id]||null,race:TOAD_BUILDINGS[id]?'toad':null,upgrades:[1,2,3,4].map(level=>({level:level+1,cost:buildingUpgradeCost(id,level)})).filter(u=>u.cost)}])),
+  chiefTradeCosts:CHIEF_TRADE_COSTS,technologies:WORKSHOP_CATALOG,jobs:Object.fromEntries(Object.keys(RACES).map(race=>[race,allowedJobs(race)])),jobResearch:JOB_RESEARCH,toadJobs:TOAD_JOBS,
+  equipment:EQUIPMENT,quality:QUALITY,units:MILITARY_UNITS,creatures:CREATURES,biomes:BIOME_RESOURCES,eras:ERAS,
+  crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,populationCaps:POPULATION_CAPS,trainingDays:TRAINING_DAYS,
+  colonizerTrainingDays:COLONIZER_TRAINING_DAYS,colonizerResidencyDays:COLONIZER_RESIDENCY_DAYS});
 });
 app.get('/api/config',(req,res)=>res.json({version:133,release:'133.0',crops:BASIC_CROPS,fairyCrops:FAIRY_CROPS,myconidCrops:MYCONID_CROPS,palisadeRotation:true,buildingRotation:true,fairyFarmLevels:5,fairyPortUpgrades:true,fairyPenCapacity:[1,2,3,4,5].map(level=>enclosureCapacity('fairy',level)),footprints:{...FOOTPRINTS,...Object.fromEntries(Object.entries(FOOTPRINTS).map(([race,kinds])=>[race,{...kinds,sawmill:SAWMILL_FOOTPRINTS[race],reservoir:[2.05,2.05],rain_collector:[1.6,1.6],quarry:[2.80,2.60],smelter:[2.2,2.2]}]))},buildingEffects:BUILDING_EFFECTS,buildingGap:BUILDING_GAP,cultures:CULTURES,racialBalance:RACIAL_BALANCE,chiefTradeCosts:CHIEF_TRADE_COSTS,biomeResources:BIOME_RESOURCES,heritageCost:CULTURE_RESEARCH_COST,races:RACES,worldSize:WORLD,chunkSize:CHUNK,costs:COSTS,storageBase:RESOURCE_CAP_BASE,storagePerReserve:RESOURCE_CAP_STORE,constructionMinutes:BUILD_TIME_MINUTES,navigationCost:25,boatCost:{wood:35,stone:8},features:['wild-horses','horse-taming','mounted-exploration','mounted-caravans','future-carriages','workshop-tech-tree','timed-workshop-research','research-production-bonuses','researcher-field-missions','statistics-resource-breakdowns','admin-water-worker','water-source-harvesting','freshwater-treatment','seawater-distillation','quarries','stonecutter-quarry-bonus','water-reservoirs','water-carriers','real-water-consumption','thirst-meter','economy','timed-roundtrip-expeditions','expedition-reports','village-mail','training','restricted-rename','exploration','jobs','births','seasons','terrain3d','biomes','aging','genealogy','villagers3d','needs','weather','housing','ui28','ui29','fishing','primitive-port','boat-research','sea-expeditions','animal-traps','movable-rabbit-traps','trap-rabbit-status','enclosures','breeding','expedition-wildlife-choices','breeder-profession','biome-wildlife','placement-preview-confirmation','animal-needs','animal-care','animated-herds','contextual-codex','playable-races','race-architecture','race-specialist-jobs','race-passive-bonuses','race-heritage-research','persistent-citizen-sex','separate-boy-girl-glb','explorer-profession','race-sawmills','building-production-bonuses','storage-bonuses','tile-gathering','natural-resource-depletion','natural-resource-regrowth','timed-work-orders','profession-skill-levels','profession-xp-bonuses','timed-construction-sites','construction-completion-gates','balanced-storage-caps','consistent-storage-limits','admin-tribe-management','admin-resource-grants','admin-citizen-tools','admin-construction-tools','admin-building-levels','admin-free-construction','admin-audit-log','citizen-construction-lock','admin-create-citizen','admin-edit-citizen','server-synchronized-world-clock','building-context-panels','named-enclosures','interactive-seasonal-farming','manual-irrigation','crop-harvest']}));
 

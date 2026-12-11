@@ -13,6 +13,13 @@ export const MILITARY_UNITS=[
  ['dwarf','Garde runique','🛡️',4,6,170,1,1],['elf','Archer sylvestre','🏹',6,2,85,3,5],['dragon','Cracheur de flammes','🔥',7,2,110,2,3],['orc','Berserker','🪓',7,2,115,3,1],['fairy','Mage féerique','✨',5,3,80,3,4],['mermaid','Guerrière des abysses','🔱',5,4,110,3,2],['naga','Lancier venimeux','🐍',6,3,100,3,2],['golem','Colosse de pierre','🗿',3,7,190,1,1],['ant','Fourmi légionnaire','🐜',6,6,140,3,1],['myconid','Semeur de spores','🍄',5,4,105,1,3],['centaur','Archer monté','🏹',5,2,100,5,4],['penguin','Garde glaciaire','❄️',4,5,140,2,1],['toad','Guerrier des marais','🐸',5,3,105,4,2],['human','Chevalier royal','👑',5,4,130,3,1],['troll','Briseur de murailles','🪨',7,2,140,1,1],['tree','Gardien ancestral','🌳',4,6,160,1,2]
  ].map(([race,name,icon,atk,def,hp,spd,range])=>unit('racial_'+race,name,icon,4,atk,def,hp,spd,range,20,20,20,12,'equipment_stone_spear',null,race))
 ];
+function armyTravelPosition(g,now=Date.now()){
+ if(!g.arrival_at)return {x:Number(g.x),y:Number(g.y)};
+ const start=Date.parse(g.depart_at),end=Date.parse(g.arrival_at);
+ const fraction=Math.max(0,Math.min(1,(now-start)/Math.max(1,end-start)));
+ const x=Number(g.depart_x??g.x),y=Number(g.depart_y??g.y);
+ return {x:x+(Number(g.target_x??x)-x)*fraction,y:y+(Number(g.target_y??y)-y)*fraction};
+}
 const unitById=Object.fromEntries(MILITARY_UNITS.map(u=>[u.id,u]));
 function rosterAtTotal(raw,total){const r={};for(const u of MILITARY_UNITS){const n=Math.max(0,Math.floor(Number(raw?.[u.id])||0));if(n)r[u.id]=n;}let count=Object.values(r).reduce((a,b)=>a+b,0);if(count<total)r.warrior=(r.warrior||0)+total-count;for(const u of [...MILITARY_UNITS].reverse()){if(count<=total)break;const loss=Math.min(r[u.id]||0,count-total);if(loss){r[u.id]-=loss;count-=loss;}}return r;}
 function power(roster,key,race){const base=Object.entries(roster).reduce((n,[id,count])=>n+count*(unitById[id]?.[key]||2),0);return base*(race==='ant'?(key==='attack'?1.2:key==='defense'?1.15:1):1);}
@@ -76,7 +83,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  UPDATE origins_factions SET x=home_x,y=home_y WHERE kind='barbarian' AND (x<>home_x OR y<>home_y);`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_creatures(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,hp INTEGER NOT NULL,spawn_cycle INTEGER NOT NULL DEFAULT 1,respawn_at TIMESTAMPTZ,last_move_tick INTEGER NOT NULL DEFAULT 0,UNIQUE(x,y));`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_army_groups(id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,name VARCHAR(40) NOT NULL,commander_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,composition JSONB NOT NULL DEFAULT '{}'::jsonb,x INTEGER NOT NULL,y INTEGER NOT NULL,target_x INTEGER,target_y INTEGER,depart_at TIMESTAMPTZ,arrival_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now());CREATE INDEX IF NOT EXISTS origins_army_groups_owner ON origins_army_groups(player_id,id);CREATE UNIQUE INDEX IF NOT EXISTS origins_army_groups_commander ON origins_army_groups(commander_id) WHERE commander_id IS NOT NULL;`);
- await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS hunt_target BIGINT");
+ await pool.query("ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS victories INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS battles INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS hunt_target BIGINT, ADD COLUMN IF NOT EXISTS depart_x DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS depart_y DOUBLE PRECISION");
  await pool.query("ALTER TABLE origins_people ADD COLUMN IF NOT EXISTS combat_hp INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS combat_heal_at TIMESTAMPTZ NOT NULL DEFAULT now(), ADD COLUMN IF NOT EXISTS combat_battles INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS combat_wins INTEGER NOT NULL DEFAULT 0; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS commander_lost BOOLEAN NOT NULL DEFAULT false");
  await pool.query("ALTER TABLE origins_troops ADD COLUMN IF NOT EXISTS unit_hp JSONB NOT NULL DEFAULT '{}'::jsonb; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS unit_hp JSONB NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS unit_heal_at TIMESTAMPTZ NOT NULL DEFAULT now(); ALTER TABLE origins_troops ADD COLUMN IF NOT EXISTS unit_heal_at TIMESTAMPTZ NOT NULL DEFAULT now()");
  await pool.query("ALTER TABLE origins_troops ADD COLUMN IF NOT EXISTS unit_xp JSONB NOT NULL DEFAULT '{}'::jsonb; ALTER TABLE origins_army_groups ADD COLUMN IF NOT EXISTS unit_xp JSONB NOT NULL DEFAULT '{}'::jsonb");
@@ -96,7 +103,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  function healHP(hp,minutes){for(const [k,arr] of Object.entries(hp))hp[k]=arr.map(v=>Math.min(unitById[k]?.life||100,v+minutes));return hp;}
  function hpMinutes(at){return Math.max(0,Math.floor((Date.now()-Date.parse(at))/60000)||0);}
  async function groupState(c,id,roster,race){
-  await c.query('UPDATE origins_army_groups SET x=target_x,y=target_y,target_x=NULL,target_y=NULL,depart_at=NULL,unit_heal_at=arrival_at,arrival_at=NULL WHERE player_id=$1 AND arrival_at<=now()',[id]);
+  await c.query('UPDATE origins_army_groups SET x=target_x,y=target_y,target_x=NULL,target_y=NULL,depart_x=NULL,depart_y=NULL,depart_at=NULL,unit_heal_at=arrival_at,arrival_at=NULL WHERE player_id=$1 AND arrival_at<=now()',[id]);
   await c.query("UPDATE origins_people p SET combat_hp=LEAST(100,combat_hp+FLOOR(EXTRACT(EPOCH FROM (now()-combat_heal_at))/60)::int),combat_heal_at=now() WHERE p.player_id=$1 AND p.job='combattant' AND p.health>0 AND combat_hp>0 AND combat_hp<100 AND combat_heal_at<=now()-interval '1 minute' AND NOT EXISTS(SELECT 1 FROM origins_army_groups g JOIN origins_players v ON v.id=g.player_id WHERE g.commander_id=p.id AND (g.arrival_at IS NOT NULL OR g.x<>v.x OR g.y<>v.y))",[id]);
   await c.query("UPDATE origins_people p SET combat_heal_at=now() WHERE p.player_id=$1 AND EXISTS(SELECT 1 FROM origins_army_groups g JOIN origins_players v ON v.id=g.player_id WHERE g.commander_id=p.id AND (g.arrival_at IS NOT NULL OR g.x<>v.x OR g.y<>v.y))",[id]);
   const groups=(await c.query('SELECT g.*,p.name AS commander_name,p.combat_hp AS commander_hp,p.combat_battles AS commander_battles,p.combat_wins AS commander_wins FROM origins_army_groups g LEFT JOIN origins_people p ON p.id=g.commander_id AND p.player_id=g.player_id WHERE g.player_id=$1 ORDER BY g.id FOR UPDATE OF g',[id])).rows;
@@ -112,8 +119,8 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
    g.equipmentAttack=await garrisonEquipment(c,id,g.soldiers,'attack',g.id,false);
    g.equipmentDefense=await garrisonEquipment(c,id,g.soldiers,'defense',g.id,false);
    g.boostedAttack=Math.round(g.attack*(1+g.equipmentAttack));g.boostedDefense=Math.round(g.defense*(1+g.equipmentDefense));
-   const fraction=g.arrival_at?Math.max(0,Math.min(1,(Date.now()-Date.parse(g.depart_at))/Math.max(1,Date.parse(g.arrival_at)-Date.parse(g.depart_at)))):0;
-   g.current_x=g.arrival_at?g.x+(g.target_x-g.x)*fraction:g.x;g.current_y=g.arrival_at?g.y+(g.target_y-g.y)*fraction:g.y;
+   const position=armyTravelPosition(g);
+   g.current_x=position.x;g.current_y=position.y;
   }
   return {groups,unassigned:free,unassignedSoldiers:totalUnits(free),availableEquipment:equipment.filter(e=>!e.army_group_id&&!e.person_id&&!e.garrison&&!e.price&&!e.ready_at&&e.durability>0&&['weapon','shield','armor'].includes(EQUIPMENT[e.kind]?.slot)).map(describe)};
  }
@@ -181,7 +188,9 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  app.get('/api/military',auth,async(req,res)=>transaction(res,async c=>{const id=req.player.id;await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[id]);await processArrivedHunts(c,id);return {army:await army(c,id),factions:await visible(c,id),creatures:await visibleCreatures(c,id),pacts:(await c.query('SELECT * FROM origins_diplomatic_pacts WHERE a=$1 OR b=$1',[id])).rows};}));
  app.post('/api/military/groups',auth,throttle('army-groups',30,60000),async(req,res)=>transaction(res,async c=>{
  const id=req.player.id,body=req.body||{},action=body.action;
- const p=(await c.query('SELECT id,x,y,race FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0],a=await army(c,id);
+ const p=(await c.query('SELECT id,x,y,race FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
+ if(action==='recall')await processArrivedHunts(c,id);
+ const a=await army(c,id);
  const g=a.groups.find(q=>String(q.id)===String(body.groupId));
  if(action==='equip'||action==='unequip'){
   if(!g||g.arrival_at||Number(g.x)!==Number(p.x)||Number(g.y)!==Number(p.y))throw fail('L’armée doit être au village pour changer son équipement');
@@ -209,8 +218,24 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   if(distance<=1.5)return resolveHunt(c,id,target,g.id,null);
   const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
   const seconds=Math.max(15,Math.ceil(distance*60/speed));
-  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_at=now(),arrival_at=now()+$4*interval '1 second',hunt_target=$5 WHERE id=$1",[g.id,m.x,m.y,seconds,target]);
+  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_x=NULL,depart_y=NULL,depart_at=now(),arrival_at=now()+$4*interval '1 second',hunt_target=$5 WHERE id=$1",[g.id,m.x,m.y,seconds,target]);
   return {ok:true,marching:true,seconds,message:'⚔️ '+g.name+' part chasser '+(CREATURES[m.kind]?.name||'la créature')+' · arrivée dans '+(seconds<120?seconds+' s':Math.ceil(seconds/60)+' min')+', le combat se lancera tout seul'};
+ }
+ if(action==='recall'){
+  if(!g||!g.soldiers)throw fail('Armée indisponible');
+  const homeX=Number(p.x),homeY=Number(p.y);
+  if(g.arrival_at&&!g.hunt_target&&Number(g.target_x)===homeX&&Number(g.target_y)===homeY)
+   return {ok:true,message:g.name+' rentre déjà au village'};
+  if(!g.arrival_at&&Number(g.x)===homeX&&Number(g.y)===homeY)
+   return {ok:true,message:g.name+' est déjà au village'};
+  const from=armyTravelPosition(g);
+  const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
+  const seconds=Math.max(15,Math.ceil(Math.hypot(homeX-from.x,homeY-from.y)*60/speed));
+  await c.query(`UPDATE origins_army_groups
+   SET target_x=$2,target_y=$3,depart_x=$4,depart_y=$5,depart_at=now(),
+       arrival_at=now()+$6*interval '1 second',hunt_target=NULL
+   WHERE id=$1 AND player_id=$7`,[g.id,homeX,homeY,from.x,from.y,seconds,id]);
+  return {ok:true,seconds,message:g.name+' rentre au village · '+seconds+' s'};
  }
  if(action==='move'){
   if(!g||g.arrival_at||!g.soldiers)throw fail('Armée indisponible');
@@ -222,7 +247,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   const distance=Math.hypot(x-g.x,y-g.y);if(!distance)throw fail('Armée déjà sur place');
   const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
   const seconds=Math.max(15,Math.ceil(distance*60/speed));
-  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_at=now(),arrival_at=now()+$4*interval '1 second',hunt_target=NULL WHERE id=$1",[g.id,x,y,seconds]);
+  await c.query("UPDATE origins_army_groups SET target_x=$2,target_y=$3,depart_x=NULL,depart_y=NULL,depart_at=now(),arrival_at=now()+$4*interval '1 second',hunt_target=NULL WHERE id=$1",[g.id,x,y,seconds]);
   return {ok:true,message:g.name+' en marche · '+seconds+' s'};
  }
  if(action==='delete'||action==='edit'){

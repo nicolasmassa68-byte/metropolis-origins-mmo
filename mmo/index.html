@@ -6264,6 +6264,22 @@ function citizenEquipmentSection(person){
 }
 
 let equipmentTab='craft',equipmentShowEmpty=false,equipmentShowLocked=false,equipmentWorkerIds={smith:'',founder:''},equipmentCraftFilter='all';
+const atelierArtKinds=new Set(["stone_axe","stone_pick","stone_spear","arrows","bow","shield","bronze_sword","iron_sword","armor","mermaid_trident","naga_blade","mermaid_net","bronze_work","iron_work","dragon_fire","enchantment"]);
+function atelierArt(kind){
+ if(!atelierArtKinds.has(kind))return null;
+ const img=document.createElement('img');
+ img.src='assets/atelier/'+kind+'.webp';
+ img.alt='';img.loading='lazy';img.decoding='async';
+ img.addEventListener('error',()=>img.remove(),{once:true});
+ return img;
+}
+function atelierItemTitle(parent,kind,text){
+ const title=document.createElement('div');title.className='eq-item-title';
+ const img=atelierArt(kind);
+ if(img)title.append(img);
+ const name=document.createElement('strong');name.textContent=text;title.append(name);
+ parent.append(title);
+}
 function renderEquipment(){
  const root=$('equipmentWorkshop');if(!root)return;
  root.hidden=researchFacility!=='work';if(root.hidden)return;
@@ -6309,20 +6325,20 @@ function renderEquipment(){
  const smithSelect=document.createElement('select');forge.append(smithSelect);smithSelect.setAttribute('aria-label','Forgeron responsable');
  for(const p of smiths){const o=add(smithSelect,'option',p.name+' · niveau '+(p.skill?.level||1));o.value=p.id;}
  if(smiths.length){if(smiths.some(p=>String(p.id)===equipmentWorkerIds.smith))smithSelect.value=equipmentWorkerIds.smith;smithSelect.onchange=()=>equipmentWorkerIds.smith=smithSelect.value;}else{smithSelect.hidden=true;add(forge,'p','🔒 Aucun forgeron libre. Forme un adulte depuis Habitants.');}
- for(const active of activeJobs){const p=block(forge);add(p,'strong',catalog[active.kind]?.name||active.kind);add(p,'p',(active.repairing?'Réparation':'Fabrication')+' · '+((village.people||[]).find(x=>String(x.id)===String(active.smith_id))?.name||'Forgeron')+' · Fin : '+new Date(active.ready_at).toLocaleTimeString('fr-FR'));btn(p,'Actualiser',()=>loadVillage());}
+ for(const active of activeJobs){const p=block(forge);atelierItemTitle(p,active.kind,catalog[active.kind]?.name||active.kind);add(p,'p',(active.repairing?'Réparation':'Fabrication')+' · '+((village.people||[]).find(x=>String(x.id)===String(active.smith_id))?.name||'Forgeron')+' · Fin : '+new Date(active.ready_at).toLocaleTimeString('fr-FR'));btn(p,'Actualiser',()=>loadVillage());}
  const filters=document.createElement('div');filters.className='eq-filters';forge.append(filters);
  for(const [key,label] of [['all','Tout'],['tool','Outils'],['weapon','Armes'],['armor','Protection']]){const b=btn(filters,label,()=>{equipmentCraftFilter=key;renderEquipment();});b.classList.toggle('active',equipmentCraftFilter===key);}
  btn(forge,equipmentShowLocked?'Masquer les plans verrouillés':'Afficher les plans verrouillés',()=>{equipmentShowLocked=!equipmentShowLocked;renderEquipment();}).className='eq-toggle';
  const recipes=Object.entries(catalog).filter(([k,d])=>(equipmentShowLocked||learned.has('equipment_'+k))&&(equipmentCraftFilter==='all'||(equipmentCraftFilter==='armor'?['armor','shield'].includes(d.slot):equipmentCraftFilter==='weapon'?['weapon','ammo'].includes(d.slot):d.slot==='tool')));
  if(!recipes.length)add(forge,'p','Aucun plan disponible dans cette catégorie. Consulte les Plans.');
  for(const [kind,d] of recipes){
- const p=block(forge);if(!learned.has('equipment_'+kind))p.classList.add('locked');add(p,'strong',d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);
+ const p=block(forge);if(!learned.has('equipment_'+kind))p.classList.add('locked');atelierItemTitle(p,kind,d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);
  const bonus=Object.entries(d.bonus||{}).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense',fish:'pêche'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · ');if(bonus)add(p,'small',bonus).className='eq-bonus';
  btn(p,learned.has('equipment_'+kind)?'Fabriquer':'🔒 Plan à rechercher',()=>equipmentAction({action:'craft',kind,personId:smithSelect.value}),!learned.has('equipment_'+kind)||full||!smiths.length||!village.workshop?.hasAtelier||!enough({wood:d.wood,stone:d.stone,...d.materials}));
  }
  add(inventory,'h3','🎒 Inventaire et équipement');if(!items.some(i=>!i.ready_at))add(inventory,'p','Aucun équipement terminé.');
  for(const i of items.filter(i=>!i.ready_at)){
- const d=catalog[i.kind];if(!d)continue;const p=block(inventory);add(p,'strong',d.icon+' '+d.name+' · '+i.durability+' %'+(i.enchantment_level?' · ✨ +'+i.enchantment_level:''));
+ const d=catalog[i.kind];if(!d)continue;const p=block(inventory);atelierItemTitle(p,i.kind,d.icon+' '+d.name+' · '+i.durability+' %'+(i.enchantment_level?' · ✨ +'+i.enchantment_level:''));
  const person=(village.people||[]).find(x=>String(x.id)===String(i.person_id));
  add(p,'p',i.price?'En vente : '+i.price+' bois':i.garrison?'Affecté à la garnison':person?'Équipé : '+person.name:'En réserve');
  if(i.person_id){add(p,'small','À gérer depuis Habitants.');continue;}
@@ -6336,7 +6352,7 @@ function renderEquipment(){
  }
  add(market,'h3','⚖️ Marché des équipements');
  btn(market,'Actualiser les offres',loadEquipmentMarket);if(!equipmentOffers.length)add(market,'p','Aucune offre chargée ou disponible.');
- for(const i of equipmentOffers){const p=block(market);add(p,'strong',(catalog[i.kind]?.name||i.kind)+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
+ for(const i of equipmentOffers){const p=block(market);atelierItemTitle(p,i.kind,(catalog[i.kind]?.name||i.kind)+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
 }
 
 const expandedResearchCards=new Set();
@@ -6492,7 +6508,9 @@ function renderWorkshopPanel(){
   const genericArt=['stone_tools','basketry','pottery','herbalism','carpentry','masonry','irrigation','animal_care','writing','aqueducts','rotation','advanced_tools','archives','healing','food_preservation','wells','survey_methods','trade_routes'];
   const raceArt={human:['stone_tools','basketry','pottery','herbalism','carpentry','masonry','irrigation','animal_care'],dwarf:['racial_dwarf_1_1','racial_dwarf_2_1','racial_dwarf_2_2','masonry','master_craftsmen','racial_dwarf_1_3'],mermaid:['racial_mermaid_2_5'],myconid:['racial_myconid_3_5']};
   const artRace=village.race||'human',specific=raceArt[artRace]?.includes(tech.id),generic=genericArt.includes(tech.id);
-  if(specific||generic){
+  const equipmentIllustration=equipment&&tech.id.startsWith('equipment_')?atelierArt(tech.id.slice('equipment_'.length)):null;
+  if(equipmentIllustration)tile.append(equipmentIllustration);
+  else if(specific||generic){
    const illustration=document.createElement('img');
    illustration.src='assets/research/'+(specific?artRace+'-':'')+tech.id+'.webp?v=2';
    illustration.alt=tech.name;
@@ -9366,6 +9384,9 @@ for(const [fieldId,raceId] of [['regTribe','regRace'],['restartName','restartRac
 #game:not([hidden]) #workshopPanel .research-art-tile{position:relative!important;display:flex!important;flex-direction:column!important;justify-content:flex-end!important;align-items:stretch!important;isolation:isolate;overflow:hidden;width:100%!important;aspect-ratio:1.04!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:var(--fx-dark,#152532)!important;text-align:center!important;min-height:0!important}
 #game:not([hidden]) #workshopPanel .research-art-tile>img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;aspect-ratio:auto!important;object-fit:cover!important;object-position:center!important;border-radius:0!important;margin:0!important;z-index:0}
 #game #workshopPanel .research-art-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:52px;padding-bottom:24px;opacity:.8}
+#game #equipmentWorkshop .eq-item-title{display:flex;align-items:center;gap:10px;min-width:0}
+#game #equipmentWorkshop .eq-item-title img{display:block;width:60px;height:60px;flex:0 0 60px;object-fit:contain;border-radius:8px}
+#game #equipmentWorkshop .eq-item-title strong{min-width:0;overflow-wrap:anywhere}
 #game #workshopPanel .research-art-tile::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,transparent 30%,#08121d42 48%,#08121de8 80%,#08121df5 100%)}
 #game:not([hidden]) #workshopPanel .research-art-tile .workshop-tech-head{position:relative;z-index:2;display:flex!important;flex-direction:column;align-items:center!important;gap:3px!important;padding:24px 5px 2px!important}
 #game:not([hidden]) #workshopPanel .research-art-tile .workshop-tech-head strong{font-family:Georgia,serif!important;text-transform:uppercase!important;color:#fff4df!important;font-size:clamp(11px,3.2vw,16px)!important;text-shadow:0 2px 4px #000;overflow-wrap:anywhere}

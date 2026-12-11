@@ -27,6 +27,9 @@ function dailyRoutine(key,now){
 }
 export function botPlaySchedule(id,now=Date.now()){
  const key=String(id);
+ const [forcedId,forcedUntil]=String(process.env.BOT_FORCE_SESSION||'').split(':');
+ const until=Number(forcedUntil);
+ if(key===forcedId&&Number.isFinite(until)&&now<until){const routine=dailyRoutine(key,now);return {...routine,active:true,sessionEnd:new Date(until).toISOString(),nextConnection:new Date(now).toISOString()};}
  if(process.env.BOT_DAILY_ROUTINE_ID===key)return dailyRoutine(key,now);
  const profile=hash(key+':profile')%10;
  const type=profile<4?'occasionnel':profile<8?'regulier':'passionne';

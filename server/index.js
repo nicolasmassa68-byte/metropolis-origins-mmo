@@ -6,7 +6,7 @@ import express from 'express';
 import { expeditionOutcome, expeditionReport, expeditionRoll, storableReward, travelerRate } from './expedition-reports.js';
 import {installBotEngine} from './bot-engine.js';
 import {archiveAnalytics,installAnalytics} from './bot-analytics.js';
-import {installMilitary,CREATURES,MILITARY_UNITS} from './military-world.js';
+import {installMilitary,CREATURES,MILITARY_UNITS,troopCapacity} from './military-world.js';
 import {rareDeposit,installTerritories,finishMining} from './territories.js';
 import {installMarket} from './global-market.js';
 import {RACIAL_BALANCE,BIOME_RESOURCES,racialFactor,starterStocks,productionFactor,resourceKind,travelDuration,trainingDuration,spawnResourcesOK} from './racial-balance.js';
@@ -1450,7 +1450,7 @@ app.post('/api/admin/command',adminAuth,throttle('admin-command',30,60000),async
  }else if(action==='heal_all'){result.count=(await c.query('UPDATE origins_people SET health=100,hunger=100,energy=100,combat_hp=100 WHERE player_id=$1 AND health>0',[id])).rowCount;
  }else if(action==='rename_tribe'){const name=String(b.name||'').trim();if(name.length<2||name.length>25)fail('Nom de 2 à 25 caractères');await c.query('UPDATE origins_players SET name=$2 WHERE id=$1',[id,name]);
  }else if(action==='discover_area'){coords();if(!Number.isInteger(amount)||amount<1||amount>64)fail('Rayon de 1 à 64');result.count=(await c.query('INSERT INTO origins_discoveries(player_id,x,y) SELECT $1,a,b FROM generate_series($2::int,$3::int) a CROSS JOIN generate_series($4::int,$5::int) b ON CONFLICT DO NOTHING',[id,Math.max(0,x-amount),Math.min(WORLD-1,x+amount),Math.max(0,y-amount),Math.min(WORLD-1,y+amount)])).rowCount;
- }else if(action==='grant_units'){const u=MILITARY_UNITS.find(t=>t.id===kind);if(!u||!Number.isInteger(amount)||amount<1||amount>100)fail('Unité ou quantité invalide');const p=(await c.query('SELECT race FROM origins_players WHERE id=$1',[id])).rows[0];if(u.race&&u.race!==p.race)fail('Unité raciale incompatible');await c.query('INSERT INTO origins_troops(player_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);const t=(await c.query('SELECT * FROM origins_troops WHERE player_id=$1 FOR UPDATE',[id])).rows[0];const levels=(await c.query("SELECT level FROM origins_buildings WHERE player_id=$1 AND kind='barracks'",[id])).rows;const pop=Number((await c.query('SELECT count(*)::int AS n FROM origins_people WHERE player_id=$1 AND age>=16 AND health>20',[id])).rows[0].n);const cap=Math.min(Math.floor(pop/2),levels.reduce((n,l)=>n+([0,3,6,10,15,25][Number(l.level)]||0),0));if(Number(t.soldiers)+amount>cap)fail('Capacité de garnison insuffisante : '+cap);const composition=t.composition||{};composition[kind]=Number(composition[kind]||0)+amount;await c.query('UPDATE origins_troops SET soldiers=soldiers+$2,composition=$3::jsonb WHERE player_id=$1',[id,amount,JSON.stringify(composition)]);result.count=amount;
+ }else if(action==='grant_units'){const u=MILITARY_UNITS.find(t=>t.id===kind);if(!u||!Number.isInteger(amount)||amount<1||amount>100)fail('Unité ou quantité invalide');const p=(await c.query('SELECT race FROM origins_players WHERE id=$1',[id])).rows[0];if(u.race&&u.race!==p.race)fail('Unité raciale incompatible');await c.query('INSERT INTO origins_troops(player_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);const t=(await c.query('SELECT * FROM origins_troops WHERE player_id=$1 FOR UPDATE',[id])).rows[0];const levels=(await c.query("SELECT level FROM origins_buildings WHERE player_id=$1 AND kind='barracks'",[id])).rows;const pop=Number((await c.query('SELECT count(*)::int AS n FROM origins_people WHERE player_id=$1 AND age>=16 AND health>20',[id])).rows[0].n);const cap=troopCapacity(levels.map(l=>l.level));if(Number(t.soldiers)+amount>cap)fail('Capacité de garnison insuffisante : '+cap);const composition=t.composition||{};composition[kind]=Number(composition[kind]||0)+amount;await c.query('UPDATE origins_troops SET soldiers=soldiers+$2,composition=$3::jsonb WHERE player_id=$1',[id,amount,JSON.stringify(composition)]);result.count=amount;
  }else if(action==='army_return'){const armyId=Number(b.armyId);if(!Number.isSafeInteger(armyId))fail('Armée invalide');result.count=(await c.query('UPDATE origins_army_groups g SET x=p.x,y=p.y,target_x=NULL,target_y=NULL,depart_at=NULL,arrival_at=NULL,hunt_target=NULL,unit_heal_at=now() FROM origins_players p WHERE g.player_id=p.id AND p.id=$1 AND g.id=$2',[id,armyId])).rowCount;if(!result.count)fail('Armée introuvable');
  }else if(action==='spawn_creature'){coords();const def=CREATURES[kind];if(!def||!Object.hasOwn(CREATURES,kind))fail('Créature inconnue');if(!def.biomes.includes(biome(x,y)))fail('Biome incompatible');const row=(await c.query('INSERT INTO origins_creatures(kind,x,y,home_x,home_y,hp) VALUES($1,$2,$3,$2,$3,$4) ON CONFLICT(x,y) DO NOTHING RETURNING id',[kind,x,y,def.hp])).rows[0];if(!row)fail('Parcelle déjà occupée par une créature');result.id=row.id;
  }else if(action==='remove_creature'){const cid=Number(b.creatureId);if(!Number.isSafeInteger(cid)||cid<1)fail('Créature invalide');result.count=(await c.query('DELETE FROM origins_creatures WHERE id=$1',[cid])).rowCount;
@@ -1904,10 +1904,11 @@ function waterRate(peopleCount,animals,race){
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_WATER[a.species]||0),0);
  return {citizens,animals:livestock,total:citizens+livestock};
 }
-function foodRate(peopleCount,animals,race){
+function foodRate(peopleCount,animals,race,soldiers=0){
  const citizens=(Array.isArray(peopleCount)?peopleCount.reduce((n,p)=>n+childRation(p),0):Math.max(0,Number(peopleCount)||0))*HOURLY_FOOD.citizen*racialFactor(race,'foodNeed');
  const livestock=animals.reduce((sum,a)=>sum+(HOURLY_FOOD[a.species]||0),0);
- return {citizens,animals:livestock,total:citizens+livestock};
+ const military=Math.max(0,Number(soldiers)||0)*.5;
+ return {citizens,animals:livestock,military,total:citizens+livestock+military};
 }
 // V58.13 : bilan prévisionnel à partir des mêmes règles de production que syncVillage.
 // Deux jours de jeu par heure réelle. Les expéditions, récoltes manuelles et les
@@ -1917,7 +1918,7 @@ function passiveTool(rows,personId,key,baseJob){
  return rows.filter(r=>String(r.person_id)===String(personId)&&Number(r.durability)>0&&EQUIPMENT[r.kind]?.slot==='tool'&&EQUIPMENT[r.kind]?.bonus[bonusKey]).map(r=>({...r,bonus:EQUIPMENT[r.kind].bonus[bonusKey]*(QUALITY[r.quality]?.factor||1)+.05*Math.min(5,Math.max(0,Number(r.enchantment_level)||0))})).sort((a,b)=>b.bonus-a.bonus)[0];
 }
 const passiveTools=async(client,id)=>(await client.query('SELECT id,person_id,kind,durability,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND person_id IS NOT NULL AND durability>0 AND ready_at IS NULL',[id])).rows;
-function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],
+function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],soldiers=0,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
                           enclosures,couples,discoveryCount,buildingLevelExtras={}}){
  const keys=['wood','stone','food','water','knowledge'];
@@ -1970,7 +1971,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*daysPerHour();
  const residents=people.filter(p=>!p.secondary_city_id);
- const consumption=foodRate(residents,animals,player.race),waterConsumption=waterRate(residents,animals,player.race);
+ const consumption=foodRate(residents,animals,player.race,soldiers),waterConsumption=waterRate(residents,animals,player.race);
  const row=keys.map(key=>{
   const productionHour=daily[key]*daysPerHour();
   const consumptionHour=key==='food'?consumption.total:key==='water'?waterConsumption.total:0;
@@ -1992,6 +1993,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   const consumptionSources=[];
   if(key==='food'||key==='water'){
    const rules=key==='food'?HOURLY_FOOD:HOURLY_WATER;
+   if(key==='food'&&consumption.military>0)consumptionSources.push({type:'military',label:'Armée ('+soldiers+' unités)',amountHour:consumption.military});
    for(const p of residents){
     consumptionSources.push({type:'citizen',label:p.name+' · Habitant',amountHour:Number(rules.citizen||0)*childRation(p)*racialFactor(player.race,key==='food'?'foodNeed':'waterNeed')});
    }
@@ -3331,7 +3333,8 @@ async function syncVillage(id){
     if(elapsed>0)await randomVillageEvent(client,player,syncDay,bonuses.storageCaps,people);
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
-    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race);
+    const soldiers=Number((await client.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[id])).rows[0]?.soldiers||0);
+    const upkeep=foodRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race,soldiers);
     const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
@@ -3423,7 +3426,7 @@ async function syncVillage(id){
       resident.skill=professionSkill(experience.get(String(resident.id)+'|'+resident.job)||0);
     }
     const forecastStats=villageStatistics({
-      player,resources:forecastResources,people:forecastPeople,animals:animalsForUpkeep,tools:await passiveTools(client,id),
+      player,resources:forecastResources,people:forecastPeople,animals:animalsForUpkeep,soldiers,tools:await passiveTools(client,id),
       buildingCounts,bonuses,buildingLevelExtras,
       workOrders:[...workingPeople].map(person_id=>({person_id})),
       constructionSites:[],expeditions:[],scouting:null,caravans:[],
@@ -3621,7 +3624,7 @@ async function syncVillage(id){
       WHERE player_id=$1 AND kind IN ('expedition','diplomacy','scout','military','market') ORDER BY id DESC LIMIT 100`,[id])).rows;
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
-    const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,tools:await passiveTools(client,id),
+    const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,soldiers,tools:await passiveTools(client,id),
       bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
     const forecastSummary=initiativeShortages(updated,bonuses.storageCaps,{
       targets:updated.auto_stock_targets,
@@ -3682,7 +3685,7 @@ async function syncVillage(id){
       active:researchRows.find(r=>!r.completed_at)||null,
       activeResearches:researchRows.filter(r=>!r.completed_at).map(r=>({...r,facility:WORKSHOP_BY_ID.get(r.tech_id)?.facility==='work'?'work':'chief'})),
       legacy:{heritage:Boolean(updated.heritage_researched),navigation:Boolean(updated.navigation_researched)}
-    },chiefTradeCosts:CHIEF_TRADE_COSTS[player.race],statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,mailLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.length,animals,player.race),waterUpkeep:waterRate(currentPeople.length,animals,player.race),slaughterYields:MEAT,scouting,knownTribes,diplomacyClue,
+    },chiefTradeCosts:CHIEF_TRADE_COSTS[player.race],statistics,race:player.race||'human',culture:CULTURES[player.race]||CULTURES.human,availableJobs:allowedJobs(player.race),resources:updated,people:currentPeople,professionSkills,workOrders,constructionSites,homes,expedition,expeditions,hasPort,buildings:buildingCounts,buildingLevels,buildingBonuses:bonuses,animals,animalRegistry,milkCapacity:milkCap,encounters,rabbitTraps,strangers,eventLog,mailLog,couples,animalCapacity:bonuses.animalCapacity,enclosures,farmPlots,foodUpkeep:foodRate(currentPeople.filter(p=>!p.secondary_city_id),animals,player.race,soldiers),waterUpkeep:waterRate(currentPeople.length,animals,player.race),slaughterYields:MEAT,scouting,knownTribes,diplomacyClue,
       caravansOutgoing,caravansIncoming,tradeRoutes,carts,cartRules:{cost:CART_COST,max:MAX_CARTS,capacity:CART_CAPACITY,footCapacity:FOOT_CAPACITY},traps,activeBreeder,breederLevel,horseTaming:{requiredLevel:HORSE_TAME_LEVEL,food:HORSE_TAME_FOOD,water:HORSE_TAME_WATER},world:worldClock()};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }

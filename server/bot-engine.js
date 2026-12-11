@@ -16,6 +16,8 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
  const settings=async()=> (await pool.query('SELECT enabled,per_race FROM origins_bot_settings WHERE id=1')).rows[0];
  const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr'],myconid:['Myco','Spora']};
  // A dedicated citizen is granted once per bot, including existing saves.
+ // Rename the existing rival only, preserving its ID, population, inventory and diplomacy.
+ await pool.query("UPDATE origins_players p SET name=$1 FROM origins_bots b WHERE p.id=b.player_id AND p.id=42 AND p.race='toad' AND p.name='IA Rana Brume'",['Le Clan des Crocs Venimeux']);
  await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_id BIGINT');
  await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_granted BOOLEAN NOT NULL DEFAULT FALSE');
  async function grantDiplomaticExplorer(bot){

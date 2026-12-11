@@ -71,6 +71,66 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
    const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active||played>=schedule.dailyLimit)return false;await action(bot,path,body);last=label;played++;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
+   const built=(v.buildingLevels||[]).concat(v.constructionSites||[]);
+   const build=async(kind)=>{
+    if(!costs[kind]||(v.constructionSites||[]).length||Object.keys(costs[kind]).some(k=>Number(r[k]||0)<Number(costs[kind][k]||0)))return false;
+    const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
+    const valid=cells.filter(c=>raceTerrainAllowed(bot.race,Number(c.x),Number(c.y))&&(kind!=='port'||bot.race==='mermaid'||[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>terrain(Number(c.x)+dx,Number(c.y)+dy)==='water'))&&!built.some(d=>Math.hypot(Number(d.x)-Number(c.x),Number(d.y)-Number(c.y))<3));
+    for(const c of valid.slice(0,5))if(await attempt('construction '+kind,'/api/build',{kind,x:Number(c.x),y:Number(c.y),rotation:0}))return true;
+    return false;
+   };
+   const [rivalBotId,rivalVillageId]=String(process.env.BOT_RIVALRY||'').split(':');
+   const rivalId=String(bot.player_id)===rivalBotId&&/^\d+$/.test(rivalVillageId)&&rivalVillageId!==rivalBotId?rivalVillageId:null;
+   if(rivalId&&Number(r.food)>p.length*4&&Number(r.water)>p.length*4){
+    try{
+     if(!b.barracks){
+      if(await build('barracks'))return;
+      if(!(v.constructionSites||[]).length){
+       const missing=['wood','stone'].find(key=>Number(r[key])<costs.barracks[key]);
+       if(missing&&await harvest(missing,available(missing==='wood'?'bûcheron':'tailleur de pierre')))return;
+      }
+     }else{
+      const response=await fetch('http://127.0.0.1:'+port+'/api/military',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});
+      if(response.ok){
+       const {army}=await response.json();
+       const raidGroup=(army?.groups||[]).find(group=>group.name==='Patrouille de la tribu');
+       const targets=(await pool.query(`SELECT b.id,b.x,b.y,b.level,EXISTS(
+        SELECT 1 FROM origins_discoveries d WHERE d.player_id=$1 AND d.x=b.x AND d.y=b.y
+       ) AS discovered,(p.created_at<=now()-interval '24 hours' AND a.created_at<=now()-interval '24 hours'
+        AND NOT EXISTS(SELECT 1 FROM origins_building_raids z WHERE z.attacker_id=$1 AND z.defender_id=$2 AND z.last_at>now()-interval '1 hour')
+       ) AS raid_allowed FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id
+       JOIN origins_players a ON a.id=$1
+       WHERE b.player_id=$2 AND b.kind<>'chief'
+       AND NOT EXISTS(SELECT 1 FROM origins_diplomacy z WHERE z.a=LEAST(a.id,p.id) AND z.b=GREATEST(a.id,p.id) AND z.treaty='alliance')
+       AND NOT EXISTS(SELECT 1 FROM origins_diplomatic_pacts z WHERE z.a=LEAST(a.id,p.id) AND z.b=GREATEST(a.id,p.id) AND z.active AND z.kind='pact')
+       ORDER BY b.level,(b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y),b.id LIMIT 30`,[bot.player_id,rivalId])).rows
+       .filter(target=>bot.race==='toad'||(terrain(target.x,target.y)==='water')===(bot.race==='mermaid'));
+       const target=targets.find(t=>t.discovered&&t.raid_allowed&&raidGroup?.soldiers>=5&&raidGroup.attack>=Number(t.level)*4);
+       if(target&&!raidGroup.arrival_at){
+        const x=Number(target.x),y=Number(target.y);
+        if(Math.hypot(x-raidGroup.x,y-raidGroup.y)<=1.5){
+         if(await attempt('rivalité : raid','/api/military/raid',{groupId:raidGroup.id,targetId:Number(target.id)}))return;
+        }else if(await attempt('rivalité : marche offensive','/api/military/groups',{action:'move',groupId:raidGroup.id,x,y}))return;
+       }
+       if(targets.length&&army){
+        const atHome=raidGroup&&!raidGroup.arrival_at&&Number(raidGroup.x)===Number(bot.x)&&Number(raidGroup.y)===Number(bot.y);
+        if(raidGroup&&!raidGroup.arrival_at&&!atHome&&!target&&raidGroup.soldiers<5&&await attempt('rivalité : repli','/api/military/groups',{action:'move',groupId:raidGroup.id,x:Number(bot.x),y:Number(bot.y)}))return;
+        if(Number(army.unassignedSoldiers)>=5&&(!raidGroup||(atHome&&raidGroup.soldiers<5))){
+         if(!raidGroup){
+          if(await attempt('rivalité : formation de la patrouille','/api/military/groups',{action:'create',name:'Patrouille de la tribu',composition:army.unassigned}))return;
+         }else if(await attempt('rivalité : regroupement','/api/military/groups',{action:'delete',groupId:raidGroup.id}))return;
+        }
+        const recruits=(army.catalog||[]).filter(unit=>!unit.locked&&Object.entries(unit.cost).every(([key,cost])=>Number(r[key])>=cost+(key==='food'?p.length*4:0)));
+        recruits.sort((a,b)=>b.attack-a.attack||a.minutes-b.minutes);
+        if(!army.training_until&&army.soldiers<army.capacity&&recruits.length&&await attempt('rivalité : recrutement','/api/military/train',{unitId:recruits[0].id}))return;
+        const scout=socialGuide||available('explorateur');
+        const unknown=targets.find(t=>!t.discovered&&!(v.expeditions||[]).some(e=>Number(e.x)===Number(t.x)&&Number(e.y)===Number(t.y)));
+        if(scout&&unknown&&!targets.some(t=>t.discovered)&&await attempt('rivalité : reconnaissance','/api/explore',{personId:Number(scout.id),x:Number(unknown.x),y:Number(unknown.y)}))return;
+       }
+      }
+     }
+    }catch(e){error=e.message;}
+   }
    // Expeditions de rencontre : vrais trajets, pas de découverte artificielle.
    // Une mission sociale en cours au maximum, sans détourner les travailleurs vitaux.
    if(socialGuide&&!(v.expeditions||[]).some(e=>String(e.person_id)===String(diplomaticId))&&Number(r.food)>=Math.max(30,p.length*5)&&Number(r.water)>=Math.max(40,p.length*5)){
@@ -230,7 +290,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
     }catch(e){error=e.message;}
    }
    // Diplomatie après les besoins vitaux, seulement avec les contacts connus.
-   const diplomaticContacts=v.knownTribes||[];
+   const diplomaticContacts=(v.knownTribes||[]).filter(contact=>String(contact.id)!==rivalId);
    // Social alliances: one successful decision per six game days, only after survival.
    // Use the same authenticated routes and membership limits as human players.
    try{
@@ -276,14 +336,6 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    if(ally&&await attempt('diplomatie proposition alliance','/api/diplomacy/action',{targetId:Number(ally.id),action:'propose'}))return;
    const greeting=diplomaticContacts.find(t=>temperament!=='agressif'&&Number(t.reputation)<40&&(t.last_greeting_day==null||worldDay()-Number(t.last_greeting_day)>=3));
    if(greeting&&await attempt('diplomatie signe de paix','/api/diplomacy/action',{targetId:Number(greeting.id),action:'greet'}))return;
-   const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
-   const built=(v.buildingLevels||[]).concat(v.constructionSites||[]);
-   const build=async(kind)=>{
-    if(!costs[kind]||(v.constructionSites||[]).length||Object.keys(costs[kind]).some(k=>Number(r[k]||0)<Number(costs[kind][k]||0)))return false;
-    const valid=cells.filter(c=>raceTerrainAllowed(bot.race,Number(c.x),Number(c.y))&&(kind!=='port'||bot.race==='mermaid'||[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>terrain(Number(c.x)+dx,Number(c.y)+dy)==='water'))&&!built.some(d=>Math.hypot(Number(d.x)-Number(c.x),Number(d.y)-Number(c.y))<3));
-    for(const c of valid.slice(0,5))if(await attempt('construction '+kind,'/api/build',{kind,x:Number(c.x),y:Number(c.y),rotation:0}))return true;
-    return false;
-   };
    if(Number(v.statistics?.citizens?.availableHousingSlots??0)<1&&Number(v.statistics?.citizens?.homeless??0)>0&&await build('hut'))return;
    if(!b.work&&await build('work'))return;
    if(Number(r.wood)<18&&await harvest('wood',available('bûcheron')))return;
@@ -301,7 +353,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const safe=Number(r.food)>p.length*4&&Number(r.water)>p.length*4;
    if(safe&&p.length>=4){
     // Recruit only from economic surplus, respecting the same catalog as players.
-    if(p.length>=6&&Number(r.food)>p.length*6+18&&Number(r.wood)>35&&Number(r.stone)>30){
+    if(!rivalId&&p.length>=6&&Number(r.food)>p.length*6+18&&Number(r.wood)>35&&Number(r.stone)>30){
      if(!b.barracks){if(await build('barracks'))return;}
      else try{
       const response=await fetch('http://127.0.0.1:'+port+'/api/military',{headers:{Authorization:'Bearer '+bot.token,'X-Origins-Bot-Internal':secret},signal:AbortSignal.timeout(10000)});

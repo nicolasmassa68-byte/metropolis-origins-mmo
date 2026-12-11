@@ -58,7 +58,8 @@ async function migrateArmyEquipment(pool){
   await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
  }
 }
-export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,validateCoord,playerStorageCaps}){
+export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,biome=terrain,validateCoord,playerStorageCaps}){
+ const swampDefense=(race,x,y)=>race==='toad'&&biome(Number(x),Number(y))==='marsh'?1.25:1;
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_troops(player_id BIGINT PRIMARY KEY REFERENCES origins_players(id) ON DELETE CASCADE, soldiers INTEGER NOT NULL DEFAULT 0, training_until TIMESTAMPTZ, last_raid_day INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS origins_factions(id BIGSERIAL PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('barbarian','city')),name TEXT NOT NULL,specialty TEXT,x INTEGER NOT NULL,y INTEGER NOT NULL,home_x INTEGER NOT NULL,home_y INTEGER NOT NULL,strength INTEGER NOT NULL,last_tick INTEGER NOT NULL,UNIQUE(home_x,home_y));
  CREATE TABLE IF NOT EXISTS origins_city_influence(player_id BIGINT REFERENCES origins_players(id) ON DELETE CASCADE,faction_id BIGINT REFERENCES origins_factions(id) ON DELETE CASCADE,influence INTEGER NOT NULL DEFAULT 0,last_day INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,faction_id));
@@ -203,7 +204,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   const target=Number(body.targetId);if(!Number.isSafeInteger(target)||target<1)throw fail('Créature invalide',400);
   const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0',[id,target])).rows[0];
   if(!m)throw fail('Cette créature doit être découverte et encore en vie');
-  if((m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une armée adaptée au milieu aquatique ou terrestre');
+  if(p.race!=='toad'&&(m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une armée adaptée au milieu aquatique ou terrestre');
   const distance=Math.hypot(m.x-g.x,m.y-g.y);
   if(distance<=1.5)return resolveHunt(c,id,target,g.id,null);
   const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
@@ -273,8 +274,8 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const a=await army(c,id),d=await army(c,defender),force=combatRoster(a,groupId,b.x,b.y);
  if(!force.group||!force.soldiers)throw fail('Armée disponible requise');
  const guards=d.groups.filter(g=>!g.arrival_at&&Math.hypot(g.x-b.x,g.y-b.y)<=1.5).reduce((n,g)=>n+g.boostedDefense,0);
- const defense=Number(b.level)*3+guards+(Math.hypot(enemy.x-b.x,enemy.y-b.y)<=12?individualPower(d.unassigned,'defense',d.race,d.unassignedXP):0);
- const attack=force.boostedAttack;let victory=attack>=defense;
+ const defense=(Number(b.level)*3+guards+(Math.hypot(enemy.x-b.x,enemy.y-b.y)<=12?individualPower(d.unassigned,'defense',d.race,d.unassignedXP):0))*swampDefense(d.race,b.x,b.y);
+ const attack=force.boostedAttack+Number(force.composition?.racial_toad||0);let victory=attack>=defense;
  const wounds=woundUnits(force,force.composition,defense,force.boostedDefense),loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp);
  const chief=await commanderCombat(c,id,force,defense,loss,force.boostedDefense,victory);victory=victory&&!chief.dead;
@@ -299,9 +300,9 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  if((!force.group&&Math.hypot(f.x-req.player.x,f.y-req.player.y)>12)||force.soldiers<1)throw fail('Armée disponible à proximité nécessaire');
  const attackBonus=await garrisonEquipment(c,id,force.soldiers,'attack',force.group?.id??null);
  const defenseBonus=await garrisonEquipment(c,id,force.soldiers,'defense',force.group?.id??null);
- const damage=Math.min(f.strength,Math.round(force.attack*(1+attackBonus))),wounds=woundUnits(force,force.composition,Number(f.strength)/3,force.defense*(1+defenseBonus)),loss=wounds.loss;
+ const damage=Math.min(f.strength,Math.round(force.attack*(1+attackBonus))+Number(force.composition?.racial_toad||0)),wounds=woundUnits(force,force.composition,Number(f.strength)/3,force.defense*(1+defenseBonus)*swampDefense(a.race,f.x,f.y)),loss=wounds.loss;
  await c.query('UPDATE origins_factions SET strength=strength-$2 WHERE id=$1',[target,damage]);await applyLoss(c,id,a,force,wounds.remaining,wounds.hp);
- const chief=await commanderCombat(c,id,force,Number(f.strength)/3,loss,force.defense*(1+defenseBonus),damage>=Number(f.strength));const victory=damage>=Number(f.strength)&&!chief.dead;
+ const chief=await commanderCombat(c,id,force,Number(f.strength)/3,loss,force.defense*(1+defenseBonus)*swampDefense(a.race,f.x,f.y),damage>=Number(f.strength));const victory=damage>=Number(f.strength)&&!chief.dead;
  await rewardGroup(c,id,force,wounds,damage,victory);
  let loot=null;
  if(victory){
@@ -322,7 +323,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0 FOR UPDATE OF m',[id,target])).rows[0];
  if(!m)throw fail('Cette créature doit être découverte et encore en vie');
  const def=CREATURES[m.kind];if(!def)throw fail('Créature inconnue');
- if((m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une garnison adaptée au milieu aquatique ou terrestre');
+ if(p.race!=='toad'&&(m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une garnison adaptée au milieu aquatique ou terrestre');
  const force=combatRoster(a,groupId,m.x,m.y);
  const chosen=units??force.composition;if(!chosen||typeof chosen!=='object'||Array.isArray(chosen))throw fail('Composition invalide',400);
  const selected={};for(const [k,n] of Object.entries(chosen)){if(!unitById[k]||!Number.isInteger(n)||n<0||n>Number(force.composition[k]||0))throw fail('Unités indisponibles');if(n)selected[k]=n;}
@@ -330,7 +331,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const selectedXP=normalizeXP(force.unit_xp,selected);
  const attackBonus=await garrisonEquipment(c,id,total,'attack',force.group?.id??null);
  const defenseBonus=await garrisonEquipment(c,id,total,'defense',force.group?.id??null);
- const attack=Math.round(individualPower(selected,'attack',a.race,selectedXP)*(1+attackBonus)),defense=Math.round(individualPower(selected,'defense',a.race,selectedXP)*(1+defenseBonus));
+ const attack=Math.round(individualPower(selected,'attack',a.race,selectedXP)*(1+attackBonus))+Number(selected.racial_toad||0),defense=Math.round(individualPower(selected,'defense',a.race,selectedXP)*(1+defenseBonus)*swampDefense(a.race,m.x,m.y));
  const damage=Math.min(Number(m.hp),attack);let victory=damage>=Number(m.hp);
  const wounds=woundUnits(force,selected,def.attack,defense),loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp);
@@ -432,7 +433,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
     const guards=Number((await c.query("SELECT COALESCE(sum(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='guard'",[p.id])).rows[0].n);
     const bonus=await garrisonEquipment(c,p.id,a.soldiers,'defense');
     const homeDefense=individualPower(a.unassigned,'defense',a.race,a.unassignedXP)+a.groups.filter(g=>!g.arrival_at&&g.x===near.x&&g.y===near.y).reduce((n,g)=>n+g.defense,0);
-    const defense=Math.round(homeDefense*(1+bonus))+guards;
+    const defense=Math.round((homeDefense*(1+bonus)+guards)*swampDefense(a.race,near.x,near.y));
     const raid=Math.max(1,Math.min(strength-1,2+level));
     if(defense>=raid){strength=Math.max(1,strength-raid);await event(c,p.id,'La garnison a repoussé un raid du '+camp.name+'.');}
     else{

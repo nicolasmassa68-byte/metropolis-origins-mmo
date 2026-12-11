@@ -217,7 +217,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
   if(!Number.isInteger(x)||!Number.isInteger(y)||!validateCoord(x,y))throw fail('Destination invalide',400);
   const home=x===p.x&&y===p.y;
   if(!home&&!(await c.query('SELECT 1 FROM origins_discoveries WHERE player_id=$1 AND x=$2 AND y=$3',[id,x,y])).rowCount)throw fail('Destination non découverte');
-  if(!home&&((terrain(x,y)==='water')!==(p.race==='mermaid')))throw fail('Terrain incompatible');
+  if(!home&&p.race!=='toad'&&((terrain(x,y)==='water')!==(p.race==='mermaid')))throw fail('Terrain incompatible');
   const distance=Math.hypot(x-g.x,y-g.y);if(!distance)throw fail('Armée déjà sur place');
   const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
   const seconds=Math.max(15,Math.ceil(distance*60/speed));
@@ -265,7 +265,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,v
  const b=(await c.query('SELECT b.* FROM origins_buildings b JOIN origins_discoveries d ON d.player_id=$1 AND d.x=b.x AND d.y=b.y WHERE b.id=$2 AND b.player_id=$3 FOR UPDATE OF b',[id,target,defender])).rows[0];
  if(!b)throw fail('Bâtiment non découvert ou indisponible');
  if(Date.now()-Date.parse(enemy.created_at)<86400000||Date.now()-Date.parse(p.created_at)<86400000)throw fail('Protection des nouveaux joueurs : 24 heures');
- if((terrain(b.x,b.y)==='water')!==(p.race==='mermaid'))throw fail('Terrain incompatible');
+ if(p.race!=='toad'&&(terrain(b.x,b.y)==='water')!==(p.race==='mermaid'))throw fail('Terrain incompatible');
  const pair=[id,defender].sort((a,b)=>Number(a)-Number(b));
  if((await c.query("SELECT 1 FROM origins_diplomacy WHERE a=$1 AND b=$2 AND treaty='alliance' UNION ALL SELECT 1 FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND active AND kind='pact'",pair)).rowCount)throw fail('Un accord de paix protège cette tribu');
  if((await c.query("SELECT 1 FROM origins_building_raids WHERE attacker_id=$1 AND defender_id=$2 AND last_at>now()-interval '1 hour'",[id,defender])).rowCount)throw fail('Cette tribu a déjà été attaquée par toi dans la dernière heure');

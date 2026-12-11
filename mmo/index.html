@@ -2768,10 +2768,10 @@ function renderArmyGroups(root,a){
   const location=make('p','');const update=()=>{const position=armyTravelPosition(g);location.textContent='📍 '+Math.round(position.x)+', '+Math.round(position.y)+(g.arrival_at?' → '+g.target_x+', '+g.target_y+' · '+Math.max(0,Math.ceil((Date.parse(g.arrival_at)-Date.now())/1000))+' s':' · À l’arrêt')};update();location.className='army-summary-location';combatStats.append(location);
   const timer=setInterval(()=>{if(!card.isConnected){clearInterval(timer);return;}update();if(g.arrival_at&&Date.parse(g.arrival_at)<=Date.now()){clearInterval(timer);loadMilitary()}},1000);
   const gear=make('details','');gear.className='social-card';gear.append(make('summary','🛡️ Équipement · '+(g.equipment||[]).length+' objet(s)'));card.append(gear);
-  gear.append(make('p','⚔️ Attaque '+(g.boostedAttack??g.attack)+' (+'+Math.round((g.equipmentAttack||0)*100)+' %) · 🛡️ Défense '+(g.boostedDefense??g.defense)+' (+'+Math.round((g.equipmentDefense||0)*100)+' %)'));
+  gear.append(make('p','🏹 Munitions : '+(g.ammunition||0)+' flèches disponibles'));gear.append(make('p','⚔️ Attaque '+(g.boostedAttack??g.attack)+' (+'+Math.round((g.equipmentAttack||0)*100)+' %) · 🛡️ Défense '+(g.boostedDefense??g.defense)+' (+'+Math.round((g.equipmentDefense||0)*100)+' %)'));
   const atHome=!g.arrival_at&&Number(g.x)===Number(player?.x)&&Number(g.y)===Number(player?.y);
-  for(const item of g.equipment||[]){const line=make('div','');line.append(make('small',(item.icon||'')+' '+item.name+' · '+(item.quality_name||'Ordinaire')+' · Durabilité '+item.durability+' %'+(item.enchantment_level?' · Enchantement +'+item.enchantment_level:'')));gear.append(line);if(atHome)button('Retirer',()=>act({action:'unequip',groupId:g.id,itemId:Number(item.id)}),line);}
-  if(atHome){const select=document.createElement('select');select.append(new Option('Choisir un objet en réserve',''));for(const item of a.availableEquipment||[]){const count=(g.equipment||[]).filter(e=>e.slot===item.slot).length;if(count>=g.soldiers)continue;const bonus=Object.entries(item.bonus||{}).filter(([k])=>['attack','defense'].includes(k)).map(([k,n])=>(k==='attack'?'⚔️':'🛡️')+' +'+Math.round(n*100)+' % par soldat').join(' · ');select.append(new Option((item.icon||'')+' '+item.name+' · '+bonus+' · '+item.durability+' %',String(item.id)));}gear.append(select);const equip=button('Équiper l’armée',()=>{if(select.value)act({action:'equip',groupId:g.id,itemId:Number(select.value)})},gear);equip.disabled=true;select.onchange=()=>{equip.disabled=!select.value};}
+  for(const item of g.equipment||[]){const line=make('div','');line.append(make('small',(item.icon||'')+' '+item.name+' · '+(item.quality_name||'Ordinaire')+(item.slot==='ammo'?' · '+item.durability+' flèches':' · Durabilité '+item.durability+' %')+(item.enchantment_level?' · Enchantement +'+item.enchantment_level:'')));gear.append(line);if(atHome)button('Retirer',()=>act({action:'unequip',groupId:g.id,itemId:Number(item.id)}),line);}
+  if(atHome){const select=document.createElement('select');select.append(new Option('Choisir un objet en réserve',''));for(const item of a.availableEquipment||[]){const count=(g.equipment||[]).filter(e=>e.slot===item.slot).length;if(item.slot!=='ammo'&&count>=g.soldiers)continue;const bonus=Object.entries(item.bonus||{}).filter(([k])=>['attack','defense'].includes(k)).map(([k,n])=>(k==='attack'?'⚔️':'🛡️')+' +'+Math.round(n*100)+' % par soldat').join(' · ');select.append(new Option((item.icon||'')+' '+item.name+' · '+bonus+' · '+item.durability+(item.slot==='ammo'?' flèches':' %'),String(item.id)));}gear.append(select);const equip=button('Équiper l’armée',()=>{if(select.value)act({action:'equip',groupId:g.id,itemId:Number(select.value)})},gear);equip.disabled=true;select.onchange=()=>{equip.disabled=!select.value};}
   else gear.append(make('small','Retourne au village pour modifier l’équipement.'));
   const returningHome=g.arrival_at&&!g.hunt_target&&Number(g.target_x)===Number(player?.x)&&Number(g.target_y)===Number(player?.y);
   if(returningHome)card.append(make('p','↩️ Retour au village en cours'));
@@ -6254,7 +6254,7 @@ function citizenEquipmentSection(person){
  for(const [slot,label] of slots){
   const line=document.createElement('div');line.className='citizen-equipment-slot';section.append(line);add(line,'strong',label);
   const current=owned.find(i=>catalog[i.kind]?.slot===slot);
-  const describe=i=>{const d=catalog[i.kind];return d.icon+' '+d.name+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %'+(i.enchantment_level?' · ✨ +'+i.enchantment_level:'')+(Object.keys(d.bonus||{}).length?' · '+Object.entries(d.bonus).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100*(data.qualityCatalog?.[i.quality]?.factor||1))+' %').join(' / '):'')};
+  const describe=i=>{const d=catalog[i.kind];return d.icon+' '+d.name+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+(catalog[i.kind]?.slot==='ammo'?' flèches':' %')+(i.enchantment_level?' · ✨ +'+i.enchantment_level:'')+(Object.keys(d.bonus||{}).length?' · '+Object.entries(d.bonus).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100*(data.qualityCatalog?.[i.quality]?.factor||1))+' %').join(' / '):'')};
   add(line,'small',current?describe(current):'Aucun équipement');
   if(current)button(line,'Retirer',()=>({action:'unequip',itemId:current.id}));
   const available=free.filter(i=>catalog[i.kind]?.slot===slot);
@@ -6383,7 +6383,7 @@ function renderEquipment(){
  }
  add(inventory,'h3','🎒 Inventaire et équipement');if(!items.some(i=>!i.ready_at))add(inventory,'p','Aucun équipement terminé.');
  for(const i of items.filter(i=>!i.ready_at)){
- const d=catalog[i.kind];if(!d)continue;const p=block(inventory);atelierItemTitle(p,i.kind,d.icon+' '+d.name+' · '+i.durability+' %'+(i.enchantment_level?' · ✨ +'+i.enchantment_level:''));
+ const d=catalog[i.kind];if(!d)continue;const p=block(inventory);atelierItemTitle(p,i.kind,d.icon+' '+d.name+' · '+i.durability+(catalog[i.kind]?.slot==='ammo'?' flèches':' %')+(i.enchantment_level?' · ✨ +'+i.enchantment_level:''));
  const person=(village.people||[]).find(x=>String(x.id)===String(i.person_id));
  add(p,'p',i.price?'En vente : '+i.price+' bois':i.garrison?'Affecté à la garnison':person?'Équipé : '+person.name:'En réserve');
  if(i.person_id){add(p,'small','À gérer depuis Habitants.');continue;}
@@ -6397,7 +6397,7 @@ function renderEquipment(){
  }
  add(market,'h3','⚖️ Marché des équipements');
  btn(market,'Actualiser les offres',loadEquipmentMarket);if(!equipmentOffers.length)add(market,'p','Aucune offre chargée ou disponible.');
- for(const i of equipmentOffers){const p=block(market);atelierItemTitle(p,i.kind,(catalog[i.kind]?.name||i.kind)+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+' %');add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
+ for(const i of equipmentOffers){const p=block(market);atelierItemTitle(p,i.kind,(catalog[i.kind]?.name||i.kind)+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+(catalog[i.kind]?.slot==='ammo'?' flèches':' %'));add(p,'p',i.seller+' · '+i.price+' bois');btn(p,'Acheter',async()=>{await equipmentAction({action:'buy',itemId:i.id,price:Number(i.price)});await loadEquipmentMarket();});}
 }
 
 const expandedResearchCards=new Set();

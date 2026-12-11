@@ -20,7 +20,8 @@ export const EQUIPMENT=Object.freeze({
  stone_axe:item('Hache de pierre','🪓','tool',6,4,3,{wood:.20}),
  stone_pick:item('Pioche de pierre','⛏️','tool',5,8,4,{stone:.20}),
  stone_spear:item('Lance de pierre','🗡️','weapon',6,4,3,{hunt:.15,attack:.15}),
- arrows:item('Flèches','🏹','ammo',4,2,2,{}),
+ arrows:item('Flèches (lot de 20)','🏹','ammo',4,2,2,{}),
+ toad_poison_arrows:{...item('Flèches empoisonnées (lot de 20)','🏹','ammo',4,2,3,{}, {toad_mucus:2}),toxinLevel:2},
  bow:item('Arc','🏹','weapon',12,3,5,{hunt:.25,attack:.20}),
  shield:item('Bouclier','🛡️','shield',12,5,5,{defense:.20}),
  bronze_sword:item('Épée de bronze','⚔️','weapon',8,20,7,{attack:.25},{bronze_ingot:2}),
@@ -43,7 +44,7 @@ export async function harvestEquipment(c,id,person,kind,hunting){
  const key=hunting?'hunt':kind;
  const rows=(await c.query('SELECT id,kind,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND person_id=$2 AND durability>0 AND ready_at IS NULL',[id,person])).rows;
  let used=rows.filter(r=>EQUIPMENT[r.kind]?.bonus[key]);
- const bow=used.find(r=>r.kind==='bow'),ammo=rows.find(r=>r.kind==='arrows');
+ const bow=used.find(r=>r.kind==='bow'),ammo=rows.find(r=>EQUIPMENT[r.kind]?.slot==='ammo');
  if(bow&&!ammo)used=used.filter(r=>r!==bow);
  if(!used.length)return 0;
  await wear(c,[...used,...(bow&&ammo?[ammo]:[])]);
@@ -120,7 +121,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay,playerSt
  if(Number(p.wood)<def.wood||Number(p.stone)<def.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3 WHERE id=$1',[id,def.wood,def.stone]);
  const worker=await smith(c,id,personId,def.toxinLevel?'alchimiste des marais':'forgeron');
- await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id,quality) VALUES($1,$2,now()+$3*interval '1 minute',$4,$5)",[id,kind,def.minutes*racialFactor(p.race,'forge')*((await c.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='rare_dwarf_rune' AND completed_at IS NOT NULL",[id])).rowCount?.9:1)/speed(worker.xp),worker.id,rollQuality(worker.xp)]);return {ok:true};
+ await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id,quality,durability) VALUES($1,$2,now()+$3*interval '1 minute',$4,$5,CASE WHEN $2 IN ('arrows','toad_poison_arrows') THEN 20 ELSE 100 END)",[id,kind,def.minutes*racialFactor(p.race,'forge')*((await c.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='rare_dwarf_rune' AND completed_at IS NOT NULL",[id])).rowCount?.9:1)/speed(worker.xp),worker.id,rollQuality(worker.xp)]);return {ok:true};
  }
  const row=await owned(c,id,itemId);if(!row||row.ready_at)throw fail('Objet indisponible');
  if(row.army_group_id)throw fail('Retire cet objet depuis la fiche de son armée au village');
@@ -133,6 +134,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay,playerSt
  await c.query('UPDATE origins_equipment SET enchantment_level=enchantment_level+1 WHERE id=$1',[row.id]);return {ok:true};
  }
  if(action==='repair'){
+ if(EQUIPMENT[row.kind]?.slot==='ammo')throw fail('Les flèches consommées doivent être remplacées');
  if(EQUIPMENT[row.kind]?.toxinLevel)throw fail('Une toxine usée doit être remplacée');
  if(row.person_id||row.garrison||row.price||row.durability>=100)throw fail('Range un objet usé avant réparation');
  if(!(await c.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work'",[id])).rowCount)throw fail('Atelier requis');
@@ -150,7 +152,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay,playerSt
  await c.query('UPDATE origins_equipment SET price=$2 WHERE id=$1',[row.id,price]);return {ok:true};
  }
  if(action==='garrison'){
- if(!['weapon','shield','armor'].includes(EQUIPMENT[row.kind].slot)||row.kind==='bow')throw fail('Objet non compatible avec la garnison');
+ if(!['weapon','shield','armor','ammo'].includes(EQUIPMENT[row.kind].slot)||row.kind==='bow')throw fail('Objet non compatible avec la garnison');
  if(!(await c.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='barracks'",[id])).rowCount)throw fail('Caserne requise');
  await c.query('UPDATE origins_equipment SET person_id=NULL,garrison=true WHERE id=$1',[row.id]);return {ok:true};
  }

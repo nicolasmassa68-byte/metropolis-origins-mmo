@@ -74,7 +74,10 @@ async function passwordVerify(p,stored){if(typeof stored!=='string')return false
 async function issueSession(accountId){const raw=crypto.randomBytes(32).toString('hex');await pool.query(`INSERT INTO origins_account_sessions(account_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')`,[accountId,hash(raw)]);return raw}
 
 // Toutes les dépenses sont vérifiées et prélevées dans une transaction PostgreSQL.
+const TOAD_BUILDINGS={hatchery:'Couvoir des marais',fishpond:'Bassin de pisciculture',toxin_lab:'Atelier des toxines'};
+const TOAD_JOBS={'gardien des œufs':'hatchery','pisciculteur':'fishpond','alchimiste des marais':'toxin_lab','récolteur de mucus':'toxin_lab'};
 const COSTS=Object.freeze({
+ hatchery:{wood:25,stone:15,food:10},fishpond:{wood:30,stone:20,food:5},toxin_lab:{wood:35,stone:25,food:0},
   barracks:{wood:60,stone:40,food:0},
   hut:{wood:12,stone:2,food:4},fire:{wood:5,stone:3,food:0},
   store:{wood:18,stone:8,food:0},work:{wood:22,stone:10,food:0},smelter:{wood:35,stone:45,food:0},
@@ -97,7 +100,7 @@ const enclosureCapacity=(race,level)=>8+(race==='fairy'?4*(Math.min(5,Math.max(1
 const fairyPenFootprint=[6,4];
 const RACIAL_MATERIALS=Object.freeze({fairy:'fairy_essence',dragon:'dragon_fire',mermaid:'mermaid_scale',naga:'naga_venom',human:'human_parchment',dwarf:'dwarf_rune',elf:'elf_heartwood',orc:'orc_fang',troll:'troll_resin',tree:'tree_sap',toad:'toad_mucus',centaur:'centaur_hair',penguin:'penguin_ice',golem:'golem_core',ant:'ant_chitin',myconid:'myconid_spore'});
 const CHIEF_TRADE_COSTS=Object.freeze({"fairy":{"1":{"fairy_essence":3},"2":{"naga_venom":6},"3":{"mermaid_scale":5,"human_parchment":4},"4":{"dwarf_rune":5,"elf_heartwood":4,"orc_fang":3}},"dragon":{"1":{"dragon_fire":3},"2":{"mermaid_scale":6},"3":{"human_parchment":5,"dwarf_rune":4},"4":{"elf_heartwood":5,"orc_fang":4,"troll_resin":3}},"naga":{"1":{"naga_venom":3},"2":{"human_parchment":6},"3":{"dwarf_rune":5,"elf_heartwood":4},"4":{"orc_fang":5,"troll_resin":4,"tree_sap":3}},"mermaid":{"1":{"mermaid_scale":3},"2":{"dwarf_rune":6},"3":{"elf_heartwood":5,"orc_fang":4},"4":{"troll_resin":5,"tree_sap":4,"toad_mucus":3}},"human":{"1":{"human_parchment":3},"2":{"elf_heartwood":6},"3":{"orc_fang":5,"troll_resin":4},"4":{"tree_sap":5,"toad_mucus":4,"centaur_hair":3}},"dwarf":{"1":{"dwarf_rune":3},"2":{"orc_fang":6},"3":{"troll_resin":5,"tree_sap":4},"4":{"toad_mucus":5,"centaur_hair":4,"penguin_ice":3}},"elf":{"1":{"elf_heartwood":3},"2":{"troll_resin":6},"3":{"tree_sap":5,"toad_mucus":4},"4":{"centaur_hair":5,"penguin_ice":4,"golem_core":3}},"orc":{"1":{"orc_fang":3},"2":{"tree_sap":6},"3":{"toad_mucus":5,"centaur_hair":4},"4":{"penguin_ice":5,"golem_core":4,"ant_chitin":3}},"troll":{"1":{"troll_resin":3},"2":{"toad_mucus":6},"3":{"centaur_hair":5,"penguin_ice":4},"4":{"golem_core":5,"ant_chitin":4,"myconid_spore":3}},"tree":{"1":{"tree_sap":3},"2":{"centaur_hair":6},"3":{"penguin_ice":5,"golem_core":4},"4":{"ant_chitin":5,"myconid_spore":4,"fairy_essence":3}},"toad":{"1":{"toad_mucus":3},"2":{"penguin_ice":6},"3":{"golem_core":5,"ant_chitin":4},"4":{"myconid_spore":5,"fairy_essence":4,"dragon_fire":3}},"centaur":{"1":{"centaur_hair":3},"2":{"golem_core":6},"3":{"ant_chitin":5,"myconid_spore":4},"4":{"fairy_essence":5,"dragon_fire":4,"naga_venom":3}},"penguin":{"1":{"penguin_ice":3},"2":{"ant_chitin":6},"3":{"myconid_spore":5,"fairy_essence":4},"4":{"dragon_fire":5,"naga_venom":4,"mermaid_scale":3}},"golem":{"1":{"golem_core":3},"2":{"myconid_spore":6},"3":{"fairy_essence":5,"dragon_fire":4},"4":{"naga_venom":5,"mermaid_scale":4,"human_parchment":3}},"ant":{"1":{"ant_chitin":3},"2":{"fairy_essence":6},"3":{"dragon_fire":5,"naga_venom":4},"4":{"mermaid_scale":5,"human_parchment":4,"dwarf_rune":3}},"myconid":{"1":{"myconid_spore":3},"2":{"dragon_fire":6},"3":{"naga_venom":5,"mermaid_scale":4},"4":{"human_parchment":5,"dwarf_rune":4,"elf_heartwood":3}}});
-const UPGRADE_BUILDINGS=new Set(['chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','rain_collector','library','fire','guard','palisade']);
+const UPGRADE_BUILDINGS=new Set(['hatchery','fishpond','toxin_lab','chief','barracks','hut','sawmill','gather','quarry','work','smelter','store','reservoir','rain_collector','library','fire','guard','palisade']);
 function buildingUpgradeCost(kind,level){if(kind==='chief')return {wood:30*level,stone:25*level,food:10*level,knowledge:10*level};const base=COSTS[kind];if(!base||(!UPGRADE_BUILDINGS.has(kind)&&kind!=='pen'&&kind!=='port'&&kind!=='farm'))return null;const factor=1+level*.65;return {wood:Math.ceil(base.wood*factor),stone:Math.ceil(base.stone*factor),food:Math.ceil(base.food*factor),knowledge:level>=3?level*6:0};}
 // V69 : bâtiments autorisés plus serrés (une case d'écart en moins pour la plupart).
 const BUILDING_GAP=-1.65;
@@ -191,7 +194,7 @@ naga:{"label":"Nagas","specialty":"chercheur de gemmes","resource":"stone","spec
 function replacedJob(race){return race==='human'?'bûcheron':CULTURES[race]?.passiveJob}
 function racialJob(race,job){return job===replacedJob(race)?CULTURES[race].specialty:job}
 function baseRacialJob(race,job){return job===CULTURES[race]?.specialty?replacedJob(race):job}
-function allowedJobs(race){return [...professions.filter(j=>j!==replacedJob(race)),CULTURES[race]?.specialty].filter(Boolean)}
+function allowedJobs(race){return [...professions.filter(j=>j!==replacedJob(race)),CULTURES[race]?.specialty,...(race==='toad'?Object.keys(TOAD_JOBS):[])].filter(Boolean)}
 async function normalizeRacialJobs(client,id,race){
  const old=replacedJob(race),next=CULTURES[race]?.specialty;if(!old||!next)return;
  await client.query("UPDATE origins_people SET job=CASE WHEN job=$2 THEN $3 ELSE job END,training_job=CASE WHEN training_job=$2 THEN $3 ELSE training_job END WHERE player_id=$1 AND (job=$2 OR training_job=$2)",[id,old,next]);
@@ -205,6 +208,7 @@ const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
+ hatchery:'Réduit l’incubation à 3 jours, ou 2 avec un gardien des œufs.',fishpond:'Produit 3 nourritures par niveau et jour de jeu ; permet de former un pisciculteur.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.'
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
  chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
@@ -355,7 +359,7 @@ function bonusForBuildings(counts,techs=new Set(),levelExtra={}){
  return applyRacialBonuses({
   workMissionCapacity:workMissionCapacity(techs),
   passive:{wood:(2+(has('carpentry')?1:0)+(has('timber_frames')?2:0))*Math.min(n('sawmill'),5)+extra('sawmill'),
-   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather'),stone:4*(n('quarry')+extra('quarry')),knowledge:3*(n('library')+extra('library'))},
+   food:(1+(has('basketry')?1:0)+(has('intensive_farming')?1:0))*Math.min(n('gather'),5)+extra('gather')+3*(n('fishpond')+extra('fishpond')),stone:4*(n('quarry')+extra('quarry')),knowledge:3*(n('library')+extra('library'))},
   storageCaps:{...Object.fromEntries(Object.entries(resourceCaps(n('store'))).map(([k,v])=>[k,v+extra('store')*RESOURCE_CAP_STORE[k]+({wood:(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0),stone:(has('stone_warehouses')?35:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('stone_yards')?25:0),food:(has('rare_penguin_ice')?60:0)+(has('food_preservation')?35:0)+(has('grain_silos')?70:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('smokehouses')?40:0),knowledge:(has('knowledge_centers')?50:0)+(has('trade_hubs')?50:0)+(has('field_notebooks')?40:0)+(has('great_library')?100:0)}[k]||0)])),water:BASE_WATER_CAP+Math.min(10,n('reservoir'))*120+extra('reservoir')*120+(has('wells')?60:0)+(has('water_distribution')?150:0)+(has('water_engineering')?200:0)+(has('water_jars')?40:0)+(has('deep_reserves')?100:0)},
   storageCap:resourceCaps(n('store')).wood+extra('store')*RESOURCE_CAP_STORE.wood+(has('stone_warehouses')?40:0)+(has('trade_routes')?30:0)+(has('trade_hubs')?80:0)+(has('wood_yards')?30:0), // compatibilité anciens clients
 
@@ -450,7 +454,7 @@ async function advanceFarmPlots(client,playerId,race){
  return rows.map(p=>({...p,ready:Number(p.progress)>=CROPS[p.crop]?.days&&Boolean(p.crop)}));
 }
 const EXPEDITION_MS_PER_TILE=45*1000; // 45 secondes par parcelle à l'aller ET au retour.
-const production={'bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food','porteur d’eau':'water'};
+const production={'pisciculteur':'food','alchimiste des marais':'knowledge','bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food','porteur d’eau':'water'};
 
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
@@ -1950,6 +1954,9 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(!citizenFitForWork(p)||p.training_until_day||busy.has(String(p.id)))continue;
   let key=production[job],amount=job==='porteur d’eau'?12:job==='chasseur'?2:job==='pêcheur'?3:1;
   if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput}
+  if(TOAD_JOBS[job]&&(!buildingCounts[TOAD_JOBS[job]]||player.race!=='toad'))continue;
+  if(job==='pisciculteur')amount=4+Number(buildingCounts.fishpond||0)+Number(buildingLevelExtras.fishpond||0);
+  if(job==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
   if(!key||(baseJob==='pêcheur'&&!buildingCounts.port)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
   if(baseJob===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
@@ -2460,7 +2467,7 @@ async function autoHouseCitizens(client,playerId){
 async function simulateFamilies(client,playerId,day,race){
  const usedNames=new Set();
  const rows=(await client.query(
-  'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
+  'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id,job FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
  )).rows;
  const known=new Map(rows.map(p=>[String(p.id),p]));
  const couples=(await client.query('SELECT * FROM origins_couples WHERE player_id=$1 ORDER BY id FOR UPDATE',[playerId])).rows;
@@ -2499,6 +2506,9 @@ async function simulateFamilies(client,playerId,day,race){
  const huts=(await client.query(`SELECT b.id,3+GREATEST(0,MAX(b.level)-1) AS capacity,COALESCE(SUM(CASE WHEN p.id IS NULL THEN 0 WHEN p.age<8 THEN .5 ELSE 1 END),0) AS occupied FROM origins_buildings b
   LEFT JOIN origins_people p ON p.home_building_id=b.id AND p.player_id=$1
   WHERE b.player_id=$1 AND b.kind='hut' GROUP BY b.id ORDER BY b.id`,[playerId])).rows;
+ const hatchery=race==='toad'?(await client.query("SELECT COALESCE(SUM(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='hatchery'",[playerId])).rows[0].n:0;
+ const eggKeeper=race==='toad'&&rows.some(p=>p.job==='gardien des œufs'&&Number(p.health)>20);
+ const incubation=race==='toad'&&Number(hatchery)>0?(eggKeeper?2:3):4;
  const maxPopulation=await villagePopulationCap(client,playerId);
  if(!huts.length||rows.length>=maxPopulation)return couples;
  const homeWithSpace=n=>huts.find(h=>Number(h.occupied)+n*.5<=Number(h.capacity));
@@ -2549,9 +2559,9 @@ async function simulateFamilies(client,playerId,day,race){
   const expecting=crypto.randomInt(100)<38;
   const twins=expecting&&Boolean(homeWithSpace(race==='toad'?3:2))&&population<=maxPopulation-(race==='toad'?3:2)&&crypto.randomInt(100)<(race==='toad'?35:8);
   await client.query('UPDATE origins_couples SET next_attempt_day=$2,due_day=$3,expecting_twins=$4 WHERE id=$1',
-    [pair.id,day+3,expecting?day+4:null,Boolean(twins)]);
+    [pair.id,day+3,expecting?day+incubation:null,Boolean(twins)]);
   if(expecting)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
-   playerId,'pregnancy',race==='toad'?'🥚 '+m.name+' a pondu '+(twins?3:2)+' œufs. Éclosion prévue vers le jour '+(day+4)+'.':'🤰 '+m.name+' attend '+(twins?'des jumeaux':'un enfant')+'. Naissance prévue vers le jour '+(day+4)+'.',day
+   playerId,'pregnancy',race==='toad'?'🥚 '+m.name+' a pondu '+(twins?3:2)+' œufs. Éclosion prévue vers le jour '+(day+incubation)+'.':'🤰 '+m.name+' attend '+(twins?'des jumeaux':'un enfant')+'. Naissance prévue vers le jour '+(day+4)+'.',day
   ]);
  }
  return couples;
@@ -3281,7 +3291,9 @@ async function syncVillage(id){
         const baseJob=baseRacialJob(player.race,effectiveJob);
         let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
         if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
-        if(active && key && (baseJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
+        if(effectiveJob==='pisciculteur')amount=4+Number(buildingCounts.fishpond||0)+Number(buildingLevelExtras.fishpond||0);
+        if(effectiveJob==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
+        if(active && key && (!TOAD_JOBS[effectiveJob]||(player.race==='toad'&&buildingCounts[TOAD_JOBS[effectiveJob]])) && (baseJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
           if(baseJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
           if(effectiveJob===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
@@ -3317,7 +3329,8 @@ async function syncVillage(id){
       const racialRare=RACIAL_MATERIALS[player.race];
       if(racialRare){
         const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
-        const daily=adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0;
+        const mucusWorkers=player.race==='toad'&&buildingCounts.toxin_lab?people.filter(p=>p.job==='récolteur de mucus'&&!p.secondary_city_id&&!p.training_until_day&&!workingPeople.has(String(p.id))&&citizenFitForWork(p)).length:0;
+        const daily=mucusWorkers+(adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0);
         if(daily)await client.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,racialRare,daily*elapsed]);
       }
       // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
@@ -3782,6 +3795,7 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
     if((await client.query("SELECT 1 FROM origins_caravans WHERE courier_id=$1 AND sender_id=$2 AND status<>'completed'",[id,req.player.id])).rowCount)
       throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
     if(job==='colonisateur' && worldDay()-Number(person.city_joined_day??person.born_day)<COLONIZER_RESIDENCY_DAYS)throw Object.assign(Error('Le colonisateur doit vivre dans sa ville depuis au moins 30 jours de jeu'),{status:409});
+    if(TOAD_JOBS[job]&&!(await client.query('SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind=$2 LIMIT 1',[req.player.id,TOAD_JOBS[job]])).rowCount)throw Object.assign(Error('Construis '+TOAD_BUILDINGS[TOAD_JOBS[job]]+' avant cette formation'),{status:409});
     await requireDiscoveredTech(client,req.player.id,baseRacialJob(req.player.race,job),JOB_RESEARCH);
      if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
@@ -5157,6 +5171,7 @@ app.post('/api/build',auth,throttle('build',60,60*1000),async(req,res)=>{
   const x=req.body?.x,y=req.body?.y,kind=req.body?.kind,cost=COSTS[kind];
   const rotation=req.body?.rotation??0;
   if(!validBuildingRotation(rotation))return res.status(400).json({error:'Orientation invalide'});
+  if(TOAD_BUILDINGS[kind]&&req.player.race!=='toad')return res.status(403).json({error:'Bâtiment réservé aux Hommes-crapauds'});
   if(!validateCoord(x,y)||!Object.prototype.hasOwnProperty.call(COSTS,kind))return res.status(400).json({error:'Bâtiment ou emplacement invalide'});
   if(!raceTerrainAllowed(req.player.race,x,y))return res.status(400).json({error:aquaticRace(req.player.race)?'Les Sirènes construisent uniquement dans l’eau':'Construction impossible sur eau : place le port sur la côte'});
   if(kind==='rain_collector'&&aquaticRace(req.player.race))return res.status(400).json({error:'Les Sirènes récoltent du corail, pas de l’eau de pluie.'});

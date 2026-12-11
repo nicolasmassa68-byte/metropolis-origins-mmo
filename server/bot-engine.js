@@ -86,7 +86,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
        ORDER BY distance2,p.id LIMIT 40`,[bot.player_id,bot.x,bot.y])).rows;
      for(const target of targets.slice(0,20)){
       const x=Number(target.x),y=Number(target.y),water=waterSourceInfo(x,y);
-      if(bot.race==='mermaid'?!water:(water&&!water.shore))continue;
+      if(bot.race==='mermaid'?!water:(bot.race!=='toad'&&water&&!water.shore))continue;
       if(await attempt('expédition diplomatique','/api/explore',{x,y,personId:Number(socialGuide.id)}))break;
      }
     }
@@ -363,7 +363,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
     for(let i=0;i<8;i++){
      const angle=(worldDay()+Number(bot.player_id)+i)*2.399963,dist=6+Math.min(18,Math.floor(worldDay()-bot.created_day)/3);
      const x=Math.round(Number(bot.x)+Math.cos(angle)*dist),y=Math.round(Number(bot.y)+Math.sin(angle)*dist);
-     if(x<0||y<0||x>=worldSize||y>=worldSize||known.has(x+','+y)||!raceTerrainAllowed(bot.race,x,y))continue;
+     if(x<0||y<0||x>=worldSize||y>=worldSize||known.has(x+','+y)||(bot.race!=='toad'&&!raceTerrainAllowed(bot.race,x,y)))continue;
      if(await attempt('exploration','/api/explore',{x,y,personId:Number(guide.id)}))return;
     }
    }

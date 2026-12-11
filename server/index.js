@@ -3483,7 +3483,7 @@ async function syncVillage(id){
       const ox=Number(player.x),oy=Number(player.y),tx=Number(trip.x),ty=Number(trip.y);
       const steps=Math.max(1,Math.abs(tx-ox),Math.abs(ty-oy));
       const cells=new Map();
-      const maritime=aquaticRace(player.race)||waterSourceInfo(tx,ty)?.shore===false;
+      const maritime=player.race==='toad'||aquaticRace(player.race)||waterSourceInfo(tx,ty)?.shore===false;
       for(let step=0;step<=Math.floor(steps*progress);step++){
         const x=Math.round(ox+(tx-ox)*step/steps),y=Math.round(oy+(ty-oy)*step/steps);
         for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
@@ -4777,8 +4777,8 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
       throw Object.assign(Error('Une expédition explore déjà cette parcelle'),{status:409});
     // Une berge se découvre à pied : seule l'eau profonde nécessite un bateau.
     const source=waterSourceInfo(x,y);
-    const swimmer=aquaticRace(p.race);
-    if(swimmer&&!source)throw Object.assign(Error('Les Sirènes explorent les parcelles aquatiques'),{status:403});
+    const swimmer=aquaticRace(p.race)||p.race==='toad';
+    if(aquaticRace(p.race)&&!source)throw Object.assign(Error('Les Sirènes explorent les parcelles aquatiques'),{status:403});
     const sea=Boolean(source&&(!source.shore||swimmer));
     const owner=(await client.query('SELECT navigation_researched,boats FROM origins_players WHERE id=$1',[p.id])).rows[0];
     // Long-distance expeditions may target any valid undiscovered tile.
@@ -4821,7 +4821,7 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const eachLeg=Math.max(1,Math.round(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus))/6*timing.expeditionTravel));
     const stay=Math.max(1000,Math.round(200*1000*timing.expeditionStay));
     const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
-    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
+    await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer&&sea?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });
 // V54.1 — inspection fiable d'un piège enregistré sur le serveur.
@@ -4952,7 +4952,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
    const target=candidates.find(t=>{
     const a=Number(t.x),b=Number(t.y),water=vitalSourceInfo(a,b,player.race);
     if(desired==='study')return raceTerrainAllowed(player.race,a,b)&&(t.last_day==null||worldDay()>=Number(t.last_day)+2);
-    if(desired==='water')return water&&(aquaticRace(player.race)||((water.shore||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost)));
+    if(desired==='water')return water&&(aquaticRace(player.race)||((water.shore||player.race==='toad'||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost)));
     return naturalKind(a,b,player.race)===desired&&naturalAmount(desired,t.saved_kind===desired?t:null,worldDay(),a,b).remaining>0;
    });
    if(!target)throw Object.assign(Error('Aucune parcelle découverte et exploitable pour ce métier. Explore davantage.'),{status:409});
@@ -4986,7 +4986,7 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
   if(aquaticRace(player.race)&&terrain(x,y)!=='water')throw Object.assign(Error('Les Sirènes récoltent dans l’eau'),{status:400});
   if(kind==='water'&&!source)throw Object.assign(Error('Aucun récif ou point de collecte sur cette parcelle'),{status:400});
   if(kind==='water'&&!aquaticRace(player.race)){
-   if(!source.shore&&Number(player.boats||0)<1)
+   if(!source.shore&&player.race!=='toad'&&Number(player.boats||0)<1)
     throw Object.assign(Error('Eau profonde : construis une pirogue, ou choisis une rive accessible'),{status:409});
    if(source.saltwater&&Number(player.wood)<source.woodCost)
     throw Object.assign(Error('Il faut '+source.woodCost+' bois pour distiller l’eau de mer'),{status:409});

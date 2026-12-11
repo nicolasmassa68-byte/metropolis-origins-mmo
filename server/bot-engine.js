@@ -9,6 +9,9 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_bot_actions(id BIGSERIAL PRIMARY KEY,player_id BIGINT REFERENCES origins_bots(player_id) ON DELETE CASCADE,day INTEGER NOT NULL,action TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT now())`);
  await pool.query('CREATE INDEX IF NOT EXISTS origins_bot_actions_owner ON origins_bot_actions(player_id,day)');
  let running=false,cursor=0;
+ const personalities=['pacifiste','commercant','explorateur','defensif','agressif'];
+ const personality=bot=>personalities[((Number(bot.slot)-1+Object.keys(races).indexOf(bot.race))%5+5)%5];
+ const traits={pacifiste:{army:.15,range:5},commercant:{army:.25,range:7},explorateur:{army:.4,range:15},defensif:{army:.65,range:8},agressif:{army:1,range:24}};
  const tradeKeys=['wood','stone','food','knowledge'];
  const settings=async()=> (await pool.query('SELECT enabled,per_race FROM origins_bot_settings WHERE id=1')).rows[0];
  const prefixes={human:['Val','Bourg'],dwarf:['Kar','Khaz'],elf:['Ael','Syl'],dragon:['Drak','Vyr'],orc:['Grom','Thrak'],fairy:['Lueur','Rosée'],troll:['Mog','Grum'],tree:['Sylve','Racine'],toad:['Croa','Rana'],mermaid:['Néré','Coral'],centaur:['Hipp','Chir'],naga:['Nash','Seth'],penguin:['Siku','Nanu'],golem:['Run','Granit'],ant:['Form','Myr'],myconid:['Myco','Spora']};
@@ -34,7 +37,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    if(keys.has(race+':'+slot))continue;
    const p=prefixes[race]||['Origine','Horizon'],poolNames=names[race]||names.human||arrivalNames;
    const name=('IA '+p[(slot-1)%2]+(slot>2?' '+slot:'')+' '+(slot%2?'Aube':'Brume')).slice(0,24);
-   try{await createStartingTribe({name,race,femaleName:poolNames.F[(slot-1)%poolNames.F.length],maleName:poolNames.M[(slot-1)%poolNames.M.length],bot:{slot,profile:slot%2?'survivaliste':'explorateur'}});}catch(e){console.warn('Bot création',race,slot,e.message);}
+   try{await createStartingTribe({name,race,femaleName:poolNames.F[(slot-1)%poolNames.F.length],maleName:poolNames.M[(slot-1)%poolNames.M.length],bot:{slot,profile:personality({race,slot})}});}catch(e){console.warn('Bot création',race,slot,e.message);}
    return true;
   }
   return false;
@@ -49,7 +52,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(player_id,day) DO UPDATE SET population=EXCLUDED.population,wood=EXCLUDED.wood,stone=EXCLUDED.stone,food=EXCLUDED.food,water=EXCLUDED.water,knowledge=EXCLUDED.knowledge,buildings=EXCLUDED.buildings,technologies=EXCLUDED.technologies,discovered=EXCLUDED.discovered,average_health=EXCLUDED.average_health`,[bot.player_id,worldDay(),p.length,...['wood','stone','food','water','knowledge'].map(k=>Math.round(Number(n[k])||0)),Object.values(v.buildings||{}).reduce((a,b)=>a+Number(b||0),0),v.workshop?.researched?.length||0,Number((await pool.query('SELECT count(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[bot.player_id])).rows[0].n),p.length?p.reduce((a,b)=>a+Number(b.health||0),0)/p.length:0]);
  }
  async function play(bot){
-  const schedule=botPlaySchedule(bot.player_id);
+  const schedule=botPlaySchedule(bot.player_id), temperament=personality(bot), trait=traits[temperament];
   if(!schedule.active)return;
   if(bot.last_tick&&Date.now()-Date.parse(bot.last_tick)<schedule.cooldown)return;
   let played=Number((await pool.query('SELECT count(*)::int AS n FROM origins_bot_actions WHERE player_id=$1 AND created_at >= $2',[bot.player_id,new Date(schedule.dayStart)])).rows[0].n);
@@ -268,9 +271,9 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
 
    const invitation=diplomaticContacts.find(t=>t.mutual&&String(t.proposed_by)===String(t.id)&&t.treaty!=='alliance');
    if(invitation&&await attempt('diplomatie réponse alliance','/api/diplomacy/action',{targetId:Number(invitation.id),action:Number(invitation.reputation)>=40?'accept':'decline'}))return;
-   const ally=diplomaticContacts.find(t=>t.mutual&&Number(t.reputation)>=40&&t.treaty!=='alliance'&&!t.proposed_by);
+   const ally=diplomaticContacts.find(t=>t.mutual&&Number(t.reputation)>=(temperament==='agressif'?75:40)&&t.treaty!=='alliance'&&!t.proposed_by);
    if(ally&&await attempt('diplomatie proposition alliance','/api/diplomacy/action',{targetId:Number(ally.id),action:'propose'}))return;
-   const greeting=diplomaticContacts.find(t=>Number(t.reputation)<40&&(t.last_greeting_day==null||worldDay()-Number(t.last_greeting_day)>=3));
+   const greeting=diplomaticContacts.find(t=>temperament!=='agressif'&&Number(t.reputation)<40&&(t.last_greeting_day==null||worldDay()-Number(t.last_greeting_day)>=3));
    if(greeting&&await attempt('diplomatie signe de paix','/api/diplomacy/action',{targetId:Number(greeting.id),action:'greet'}))return;
    const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
    const built=(v.buildingLevels||[]).concat(v.constructionSites||[]);
@@ -309,19 +312,27 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
         if(await attempt('création patrouille','/api/military/groups',{action:'create',name:'Patrouille de la tribu',composition}))return;
        }
        if(patrol&&!patrol.arrival_at){
-        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=12&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=patrol.attack&&m.attack<patrol.defense/Math.max(1,patrol.soldiers)+1).sort((a,b)=>Math.hypot(a.x-patrol.x,a.y-patrol.y)-Math.hypot(b.x-patrol.x,b.y-patrol.y))[0];
+        if(temperament==='agressif'&&patrol.soldiers>=5&&Number(r.food)>p.length*6+patrol.soldiers*2){
+         const recent=(await pool.query("SELECT 1 FROM origins_bot_actions WHERE player_id=$1 AND action='raid tribal' AND created_at>now()-interval '6 hours' LIMIT 1",[bot.player_id])).rowCount;
+         if(!recent){
+          const targets=(await pool.query(`SELECT b.id,b.x,b.y,b.level FROM origins_buildings b JOIN origins_players p ON p.id=b.player_id JOIN origins_discoveries d ON d.player_id=$1 AND d.x=b.x AND d.y=b.y WHERE b.player_id<>$1 AND p.created_at<now()-interval '24 hours' AND b.kind<>'chief' AND (b.x-$2)*(b.x-$2)+(b.y-$3)*(b.y-$3)<=576 AND NOT EXISTS(SELECT 1 FROM origins_diplomacy z WHERE z.a=LEAST($1,b.player_id) AND z.b=GREATEST($1,b.player_id) AND z.treaty='alliance') AND NOT EXISTS(SELECT 1 FROM origins_diplomatic_pacts z WHERE z.a=LEAST($1,b.player_id) AND z.b=GREATEST($1,b.player_id) AND z.active AND z.kind='pact') AND NOT EXISTS(SELECT 1 FROM origins_building_raids z WHERE z.attacker_id=$1 AND z.defender_id=b.player_id AND z.last_at>now()-interval '24 hours') ORDER BY (b.x-$4)*(b.x-$4)+(b.y-$5)*(b.y-$5),b.id LIMIT 12`,[bot.player_id,bot.x,bot.y,patrol.x,patrol.y])).rows;
+          const target=targets.find(t=>raceTerrainAllowed(bot.race,Number(t.x),Number(t.y))&&patrol.attack>Number(t.level)*6);
+          if(target){if(Math.hypot(target.x-patrol.x,target.y-patrol.y)<=1.5){if(await attempt('raid tribal','/api/military/raid',{groupId:patrol.id,targetId:Number(target.id)}))return;}else if(await attempt('marche offensive','/api/military/groups',{action:'move',groupId:patrol.id,x:target.x,y:target.y}))return;}
+         }
+        }
+        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=trait.range&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=patrol.attack&&m.attack<patrol.defense/Math.max(1,patrol.soldiers)+1).sort((a,b)=>Math.hypot(a.x-patrol.x,a.y-patrol.y)-Math.hypot(b.x-patrol.x,b.y-patrol.y))[0];
         if(prey&&Math.hypot(prey.x-patrol.x,prey.y-patrol.y)<=1.5&&await attempt('patrouille : combat','/api/military/hunt',{groupId:patrol.id,targetId:Number(prey.id)}))return;
         if(prey&&patrol.soldiers&&await attempt('patrouille : déplacement','/api/military/groups',{action:'move',groupId:patrol.id,x:prey.x,y:prey.y}))return;
         if(!prey&&patrol.soldiers&&(Number(patrol.x)!==Number(bot.x)||Number(patrol.y)!==Number(bot.y))&&await attempt('patrouille : retour','/api/military/groups',{action:'move',groupId:patrol.id,x:bot.x,y:bot.y}))return;
         if(Number(patrol.x)===Number(bot.x)&&Number(patrol.y)===Number(bot.y)&&patrol.soldiers<2&&await attempt('patrouille : dissolution','/api/military/groups',{action:'delete',groupId:patrol.id}))return;
        }
        if(army?.unassignedSoldiers&&army.attack>0){
-        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=12&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=Object.entries(army.unassigned||{}).reduce((n,[k,v])=>n+v*((army.catalog||[]).find(u=>u.id===k)?.attack||0),0)&&m.attack<2).sort((a,b)=>b.level-a.level)[0];
+        const prey=(creatures||[]).filter(m=>Math.hypot(m.x-bot.x,m.y-bot.y)<=trait.range&&((m.kind==='serpent')===(bot.race==='mermaid'))&&m.hp<=Object.entries(army.unassigned||{}).reduce((n,[k,v])=>n+v*((army.catalog||[]).find(u=>u.id===k)?.attack||0),0)&&m.attack<2).sort((a,b)=>b.level-a.level)[0];
         if(prey&&await attempt('chasse PvE '+prey.kind,'/api/military/hunt',{targetId:Number(prey.id)}))return;
        }
-       if(army&&!army.training_until&&army.soldiers<army.capacity){
+       if(army&&!army.training_until&&army.soldiers<Math.min(Math.ceil(army.capacity*trait.army),Math.max(0,Math.floor((Number(r.food)-p.length*4)/2)))){
        const choices=(army.catalog||[]).filter(u=>!u.locked&&Object.entries(u.cost).every(([k,n])=>Number(r[k]||0)>=n+(k==='food'?p.length*5:12)));
-       const score=u=>(bot.profile==='survivaliste'?u.defense*1.5+u.attack:u.attack*1.5+u.defense)+(u.race?2:0)-(u.count||0)*3-u.minutes*.12;
+       const score=u=>(temperament==='defensif'||temperament==='pacifiste'?u.defense*1.5+u.attack:u.attack*1.5+u.defense)+(u.race?2:0)-(u.count||0)*3-u.minutes*.12;
        choices.sort((a,b)=>score(b)-score(a));if(choices.length&&await attempt('formation militaire '+choices[0].id,'/api/military/train',{unitId:choices[0].id}))return;
       }}
      }catch(e){error=e.message;}
@@ -387,7 +398,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    // An active window may just have started: allow time for the scheduler to visit the tribe.
    const window=playtime.sessions.find(s=>playtime.localMinute>=s.start&&playtime.localMinute<s.end);
    const grace=window&&playtime.localMinute-window.start<5;
-   return {...b,playtime,state:state==='blocked'&&grace&&!b.last_error?'online':state};}),day:worldDay(),activity:(await pool.query("SELECT action,count(*)::int AS count FROM origins_bot_actions WHERE day >= $1 GROUP BY action ORDER BY count DESC LIMIT 20",[worldDay()-7])).rows,history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
+   return {...b,profile:personality(b),playtime,state:state==='blocked'&&grace&&!b.last_error?'online':state};}),day:worldDay(),activity:(await pool.query("SELECT action,count(*)::int AS count FROM origins_bot_actions WHERE day >= $1 GROUP BY action ORDER BY count DESC LIMIT 20",[worldDay()-7])).rows,history:(await pool.query(`SELECT b.race,m.day,count(*)::int AS tribes,count(*) FILTER(WHERE m.population>0)::int AS alive,sum(m.population)::int AS population,sum(m.buildings)::int AS buildings,sum(m.technologies)::int AS technologies,avg(m.food)::float AS food,avg(m.water)::float AS water FROM origins_bot_metrics m JOIN origins_bots b ON b.player_id=m.player_id GROUP BY b.race,m.day ORDER BY m.day DESC,b.race LIMIT 1500`)).rows});
  });
  app.post('/api/admin/bots/settings',adminAuth,async(req,res)=>{const n=req.body?.perRace,enabled=req.body?.enabled;if(!Number.isInteger(n)||n<0||n>10||typeof enabled!=='boolean')return res.status(400).json({error:'Réglages invalides'});await pool.query('UPDATE origins_bot_settings SET per_race=$1,enabled=$2 WHERE id=1',[n,enabled]);res.json({ok:true});});
  return {start(){const timer=setInterval(()=>void tick(),6000);timer.unref();void tick();}};

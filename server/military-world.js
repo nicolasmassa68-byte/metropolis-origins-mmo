@@ -27,6 +27,12 @@ function rosterAtTotal(raw,total){const r={};for(const u of MILITARY_UNITS){cons
 function power(roster,key,race){const base=Object.entries(roster).reduce((n,[id,count])=>n+count*(unitById[id]?.[key]||2),0);return base*(race==='ant'?(key==='attack'?1.2:key==='defense'?1.15:1):1);}
 
 export const CREATURES=Object.freeze({
+ ruin:{name:'Ruines anciennes',icon:'🏚️',site:true,category:'ruines',level:1,hp:3,attack:0,loot:{knowledge:18,stone:10},rareLoot:{amber:2},biomes:['grass','forest','scrub','marsh','desert','highland']},
+ treasure:{name:'Coffre oublié',icon:'💰',site:true,category:'trésor',level:1,hp:1,attack:0,loot:{knowledge:5,food:10},rareLoot:{gold:3},biomes:['grass','forest','pine','marsh','scrub','enchanted','desert']},
+ dungeon:{name:'Crypte des gardiens',icon:'🏰',site:true,category:'donjon',level:2,hp:12,attack:5,loot:{stone:20,knowledge:25},rareLoot:{crystal:2},gearLoot:'stone_spear',biomes:['grass','forest','rock','marsh','scrub']},
+ dungeon_deep:{name:'Forteresse oubliée',icon:'🏯',site:true,category:'donjon',level:4,hp:30,attack:13,loot:{stone:50,knowledge:50},rareLoot:{gold:5,crystal:4},gearLoot:'bronze_sword',biomes:['rock','highland','desert','snowrock','forest']},
+ dungeon_boss:{name:'Sanctuaire du roi déchu',icon:'👑',site:true,category:'donjon',level:5,hp:55,attack:24,loot:{stone:80,knowledge:80},rareLoot:{gold:8,crystal:8},gearLoot:'iron_sword',biomes:['rock','highland','enchanted','snowrock']},
+ sunken:{name:'Temple englouti',icon:'🔱',site:true,category:'donjon',aquatic:true,level:3,hp:20,attack:8,loot:{food:30,knowledge:35},rareLoot:{pearl:5},gearLoot:'stone_spear',biomes:['water']},
  wolf:{name:'Meute de loups',icon:'🐺',level:1,hp:2,attack:1,loot:{food:8},biomes:['grass','drygrass','forest','pine','scrub','tundra','snow','enchanted']},
  bear:{name:'Ours sauvage',icon:'🐻',level:2,hp:5,attack:3,loot:{food:16},biomes:['forest','pine','highland','rock','grass']},
  spider:{name:'Araignée géante',icon:'🕷️',level:2,hp:6,attack:3,loot:{food:10,knowledge:4},biomes:['forest','rainforest','marsh','enchanted']},
@@ -225,7 +231,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   const target=Number(body.targetId);if(!Number.isSafeInteger(target)||target<1)throw fail('Créature invalide',400);
   const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0',[id,target])).rows[0];
   if(!m)throw fail('Cette créature doit être découverte et encore en vie');
-  if(p.race!=='toad'&&(m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une armée adaptée au milieu aquatique ou terrestre');
+  if(p.race!=='toad'&&(m.kind==='serpent'||CREATURES[m.kind]?.aquatic===true)!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une armée adaptée au milieu aquatique ou terrestre');
   const distance=Math.hypot(m.x-g.x,m.y-g.y);
   if(distance<=1.5)return resolveHunt(c,id,target,g.id,null);
   const speed=Math.min(...Object.keys(g.composition).filter(k=>g.composition[k]>0).map(k=>unitById[k].speed));
@@ -360,7 +366,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  const m=(await c.query('SELECT m.* FROM origins_creatures m JOIN origins_discoveries d ON d.player_id=$1 AND d.x=m.x AND d.y=m.y WHERE m.id=$2 AND m.hp>0 FOR UPDATE OF m',[id,target])).rows[0];
  if(!m)throw fail('Cette créature doit être découverte et encore en vie');
  const def=CREATURES[m.kind];if(!def)throw fail('Créature inconnue');
- if(p.race!=='toad'&&(m.kind==='serpent')!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une garnison adaptée au milieu aquatique ou terrestre');
+ if(p.race!=='toad'&&(m.kind==='serpent'||CREATURES[m.kind]?.aquatic===true)!==(p.race==='mermaid'))throw fail('Cette chasse nécessite une garnison adaptée au milieu aquatique ou terrestre');
  const force=combatRoster(a,groupId,m.x,m.y);
  const chosen=units??force.composition;if(!chosen||typeof chosen!=='object'||Array.isArray(chosen))throw fail('Composition invalide',400);
  const selected={};for(const [k,n] of Object.entries(chosen)){if(!unitById[k]||!Number.isInteger(n)||n<0||n>Number(force.composition[k]||0))throw fail('Unités indisponibles');if(n)selected[k]=n;}
@@ -370,14 +376,16 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  const defenseBonus=await garrisonEquipment(c,id,total,'defense',force.group?.id??null);
  const attack=Math.round((await arrowAttack(c,id,selected,selectedXP,a.race,force.group?.id??null))*(1+attackBonus))+Number(selected.racial_toad||0),defense=Math.round(individualPower(selected,'defense',a.race,selectedXP)*(1+defenseBonus)*swampDefense(a.race,m.x,m.y));
  const damage=Math.min(Number(m.hp),attack);let victory=damage>=Number(m.hp);
- const wounds=woundUnits(force,selected,def.attack,defense),loss=wounds.loss;
+ const wounds=def.attack>0?woundUnits(force,selected,def.attack,defense):{remaining:{...force.composition},hp:force.unit_hp,loss:0};const loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp);
- const chief=await commanderCombat(c,id,force,def.attack,loss,defense,victory);victory=victory&&!chief.dead;
+ const chief=def.attack>0?await commanderCombat(c,id,force,def.attack,loss,defense,victory):{dead:false,damage:0};victory=victory&&!chief.dead;
  await rewardGroup(c,id,force,wounds,damage,victory);
  let loot={};if(victory){
   const caps=playerStorageCaps?await playerStorageCaps(c,id):{};for(const [k,n] of Object.entries(def.loot))loot[k]=Math.max(0,Math.min(n,Math.floor(Number(caps[k]??1000)-Number(p[k]||0))));
   await c.query('UPDATE origins_players SET food=food+$2,stone=stone+$3,knowledge=knowledge+$4 WHERE id=$1',[id,loot.food||0,loot.stone||0,loot.knowledge||0]);
-  await c.query("UPDATE origins_creatures SET hp=0,respawn_at=now()+interval '30 minutes' WHERE id=$1",[target]);
+  for(const [k,n] of Object.entries(def.rareLoot||{})){await c.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,k,n]);}
+  if(def.gearLoot&&EQUIPMENT[def.gearLoot]&&Math.random()<.35)await c.query("INSERT INTO origins_equipment(player_id,kind,durability,quality) VALUES($1,$2,100,'rare')",[id,def.gearLoot]);
+  await c.query("UPDATE origins_creatures SET hp=0,respawn_at=now()+$2*interval '1 minute' WHERE id=$1",[target,def.site?180:30]);
   await c.query("INSERT INTO origins_combat_victories(winner_id,opponent_kind,opponent_id,battle_key) VALUES($1,'npc',$2,$3) ON CONFLICT DO NOTHING",[id,target,'creature:'+target+':'+m.spawn_cycle]);
  }else if(damage>=Number(m.hp))await c.query("UPDATE origins_creatures SET hp=0,respawn_at=now()+interval '30 minutes' WHERE id=$1",[target]);else await c.query('UPDATE origins_creatures SET hp=hp-$2 WHERE id=$1',[target,damage]);
  const message=(chief.dead?'Défaite : commandant mort':victory?'Victoire':'Combat inachevé')+' contre '+def.name+' · '+damage+' dégâts · '+loss+' unité(s) perdue(s)'+(victory?' · Butin : '+Object.entries(loot).map(([k,n])=>n+' '+({food:'nourriture',stone:'pierre',knowledge:'savoir'}[k])).join(', '):'');
@@ -424,7 +432,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  // Spawn a beginner encounter near each settlement and rarer creatures farther away.
  const mobs=(await c.query('SELECT * FROM origins_creatures ORDER BY id')).rows;
  for(const m of mobs){const d=CREATURES[m.kind];if(!d)continue;if(Number(m.hp)<=0&&m.respawn_at&&Date.parse(m.respawn_at)<=Date.now()){await c.query('UPDATE origins_creatures SET hp=$2,spawn_cycle=spawn_cycle+1,respawn_at=NULL WHERE id=$1',[m.id,d.hp]);m.hp=d.hp;}
- if(Number(m.hp)<=0||now-Number(m.last_move_tick)<3)continue;
+ if(d.site||Number(m.hp)<=0||now-Number(m.last_move_tick)<3)continue;
  const dir=[[1,0],[-1,0],[0,1],[0,-1]][Math.floor(Math.random()*4)],x=m.x+dir[0],y=m.y+dir[1];
  if(!validateCoord(x,y)||Math.hypot(x-m.home_x,y-m.home_y)>3||!d.biomes.includes(terrain(x,y))||players.some(p=>Math.hypot(p.x-x,p.y-y)<3)||mobs.some(q=>q.x===x&&q.y===y))continue;
  if((await c.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2 LIMIT 1',[x,y])).rowCount)continue;
@@ -436,11 +444,26 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  if(mobs.some(m=>Math.hypot(m.home_x-p.x,m.home_y-p.y)<=radius&&((tier===1&&CREATURES[m.kind]?.level===1)||(tier===2&&CREATURES[m.kind]?.level===2)||(tier===3&&CREATURES[m.kind]?.level>=3))))continue;
  for(let i=0;i<24;i++){const angle=Math.random()*Math.PI*2,r=tier===1?3+Math.random()*5:tier===2?6+Math.random()*5:10+Math.random()*18,x=Math.round(p.x+Math.cos(angle)*r),y=Math.round(p.y+Math.sin(angle)*r);
  if(!validateCoord(x,y)||players.some(q=>Math.hypot(q.x-x,q.y-y)<3)||mobs.some(q=>q.x===x&&q.y===y))continue;
- const biome=terrain(x,y),choices=Object.entries(CREATURES).filter(([k,d])=>d.biomes.includes(biome)&&(tier===1?d.level===1:tier===2?d.level===2:d.level>=3));if(!choices.length)continue;
+ const biome=terrain(x,y),choices=Object.entries(CREATURES).filter(([k,d])=>!d.site&&d.biomes.includes(biome)&&(tier===1?d.level===1:tier===2?d.level===2:d.level>=3));if(!choices.length)continue;
  if((await c.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2 LIMIT 1',[x,y])).rowCount)continue;
  const [kind,d]=choices[Math.floor(Math.random()*choices.length)];const m=(await c.query('INSERT INTO origins_creatures(kind,x,y,home_x,home_y,hp,last_move_tick) VALUES($1,$2,$3,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *',[kind,x,y,d.hp,now])).rows[0];if(m){mobs.push(m);break;}
  }
  }}
+ // Stationary points of interest have an independent spawn budget.
+ for(const p of players){
+ for(const category of ['ruines','trésor','donjon']){
+ if(mobs.filter(m=>CREATURES[m.kind]?.site).length>=Math.min(450,players.length*4))break;
+ if(mobs.some(m=>CREATURES[m.kind]?.category===category&&Math.hypot(m.home_x-p.x,m.home_y-p.y)<(category==='donjon'?25:14)))continue;
+ for(let i=0;i<32;i++){
+ const angle=Math.random()*Math.PI*2,r=category==='donjon'?12+Math.random()*15:5+Math.random()*9,x=Math.round(p.x+Math.cos(angle)*r),y=Math.round(p.y+Math.sin(angle)*r);
+ if(!validateCoord(x,y)||players.some(q=>Math.hypot(q.x-x,q.y-y)<4)||mobs.some(q=>q.x===x&&q.y===y))continue;
+ const choices=Object.entries(CREATURES).filter(([k,d])=>d.category===category&&d.biomes.includes(terrain(x,y)));if(!choices.length)continue;
+ if((await c.query('SELECT 1 FROM origins_buildings WHERE x=$1 AND y=$2 LIMIT 1',[x,y])).rowCount)continue;
+ const [kind,d]=choices[Math.floor(Math.random()*choices.length)];
+ const m=(await c.query('INSERT INTO origins_creatures(kind,x,y,home_x,home_y,hp,last_move_tick) VALUES($1,$2,$3,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *',[kind,x,y,d.hp,now])).rows[0];if(m){mobs.push(m);break;}
+ }
+ }
+ }
  const mature=players.filter(p=>Date.now()-Date.parse(p.created_at)>5*1800000);
  const factions=(await c.query('SELECT * FROM origins_factions WHERE strength>0 ORDER BY id')).rows;
  for(const p of players){for(const kind of ['city','barbarian']){

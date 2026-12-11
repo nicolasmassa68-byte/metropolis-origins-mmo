@@ -5007,7 +5007,7 @@ function updateNaturalSelection(node){
  const amount=Math.max(0,Number(node.remaining)||0),max=Math.max(1,Number(node.max)||1);
  const stock=Number(village?.resources?.[node.kind]||0);
  const cap=Number(village?.buildingBonuses?.storageCaps?.[node.kind]??(node.kind==='water'?0:100));
- const requiresBoat=player?.race!=='mermaid'&&node.kind==='water'&&!node.shore&&Number(village?.resources?.boats||0)<1;
+ const requiresBoat=!['mermaid','toad'].includes(player?.race)&&node.kind==='water'&&!node.shore&&Number(village?.resources?.boats||0)<1;
  const requiresWood=player?.race!=='mermaid'&&node.kind==='water'&&node.saltwater&&Number(village?.resources?.wood||0)<Number(node.woodCost||2);
  const full=stock>=cap;
  const mission=workOrderOnTile(node),working=new Set([

@@ -6,7 +6,14 @@ const qualityFactor=r=>QUALITY[r.quality]?.factor||1;
 const effectiveBonus=(r,key)=>EQUIPMENT[r.kind].bonus[key]*qualityFactor(r)+.05*Math.min(5,Math.max(0,Number(r.enchantment_level)||0));
 function rollQuality(xp){const n=Math.random()*100,b=Math.min(25,Math.max(0,Number(xp)||0)/20);return n<1+b*.16?'legendary':n<4+b*.5?'masterwork':n<14+b?'superior':n<40+b?'fine':'ordinary';}
 export const SMELTING={bronze_ingot:{name:'Lingot de bronze',input:{copper:2,tin:1},wood:3,minutes:6,tech:'equipment_bronze_work'},coin:{name:'Pièces d’or (×10)',input:{gold_ingot:1},wood:1,minutes:3,tech:'equipment_bronze_work',quantity:10},iron_ingot:{name:'Lingot de fer',input:{iron:2},wood:3,minutes:5,tech:'equipment_iron_work'},gold_ingot:{name:'Lingot d’or',input:{gold:2},wood:3,minutes:5,tech:'equipment_bronze_work'}};
+const toxin=(name,icon,level,wood,stone,minutes,bonus,mucus)=>({...item(name,icon,'weapon',wood,stone,minutes,bonus,{toad_mucus:mucus}),toxinLevel:level});
 export const EQUIPMENT=Object.freeze({
+ toad_basic_toxin:toxin('Toxine basique','🧪',1,3,2,3,{attack:.12},2),
+ toad_poison_spear:toxin('Lance empoisonnée','🐸',2,6,4,5,{attack:.28},4),
+ toad_poison_bow:toxin('Arc aux flèches empoisonnées','🏹',2,12,3,6,{attack:.30},5),
+ toad_paralytic:toxin('Toxine paralysante','🧪',3,4,3,6,{attack:.25,defense:.18},6),
+ toad_corrosive:toxin('Toxine corrosive','🧪',4,4,4,8,{attack:.42},8),
+ toad_superior:toxin('Toxine supérieure','☠️',5,5,5,10,{attack:.50,defense:.15},10),
  mermaid_trident:item('Trident des récifs','🔱','weapon',10,12,7,{hunt:.30,attack:.30},{mermaid_scale:5}),
  naga_blade:item('Lame venimeuse','🐍','weapon',8,12,8,{attack:.38},{bronze_ingot:1,naga_venom:5}),
  mermaid_net:item('Filet des marées','🌊','tool',10,4,5,{fish:.30},{mermaid_scale:4}),
@@ -25,7 +32,7 @@ export async function finishEquipment(c,id){
  const smelts=(await c.query('UPDATE origins_smelting SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL AND ready_at<=now() RETURNING kind,worker_id',[id])).rows;
  for(const row of smelts){await c.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity',[id,row.kind,SMELTING[row.kind]?.quantity||1]);await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,'fondeur',35 FROM origins_people WHERE id=$1 AND player_id=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+35",[row.worker_id,id]);}
  const rows=(await c.query("UPDATE origins_equipment SET ready_at=NULL,durability=CASE WHEN repairing THEN 100 ELSE durability END,repairing=false WHERE player_id=$1 AND ready_at<=now() RETURNING kind,smith_id",[id])).rows;
- for(const row of rows){if(row.smith_id)await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,'forgeron',35 FROM origins_people WHERE id=$1 AND player_id=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+35",[row.smith_id,id]);await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'equipment',$2,COALESCE((SELECT max(created_day) FROM origins_village_events WHERE player_id=$1),0))",[id,'⚒️ Travail de forge terminé : '+EQUIPMENT[row.kind].name]);}
+ for(const row of rows){if(row.smith_id)await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT id,player_id,$3,35 FROM origins_people WHERE id=$1 AND player_id=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+35",[row.smith_id,id,EQUIPMENT[row.kind]?.toxinLevel?'alchimiste des marais':'forgeron']);await c.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'equipment',$2,COALESCE((SELECT max(created_day) FROM origins_village_events WHERE player_id=$1),0))",[id,'⚒️ Travail de forge terminé : '+EQUIPMENT[row.kind].name]);}
 }
 export async function equipmentState(c,id){
  return {catalog:EQUIPMENT,qualityCatalog:QUALITY,smelting:SMELTING,materials:(await c.query('SELECT kind,quantity FROM origins_rare_inventory WHERE player_id=$1',[id])).rows,smeltingJobs:(await c.query('SELECT * FROM origins_smelting WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,items:(await c.query('SELECT id,kind,durability,person_id,garrison,army_group_id,ready_at,price,smith_id,repairing,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 ORDER BY id',[id])).rows};
@@ -98,13 +105,20 @@ export async function installEquipment({app,pool,auth,throttle,worldDay,playerSt
  if(action==='smelt'){if(!Object.hasOwn(SMELTING,kind))throw fail('Recette inconnue',400);const d=SMELTING[kind];if(smelterLevel<1)throw fail('Construis une fonderie');if(!(await c.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id=$2 AND completed_at IS NOT NULL',[id,d.tech])).rowCount)throw fail('Métallurgie non découverte');if(Number((await c.query('SELECT count(*) n FROM origins_smelting WHERE player_id=$1 AND completed_at IS NULL',[id])).rows[0].n)>=smelterLevel)throw fail('Tous les postes de fonte sont occupés');const magicalFuel=fireFuel===true;if(magicalFuel){if(!(await c.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='equipment_dragon_fire' AND completed_at IS NOT NULL",[id])).rowCount)throw fail('Recherche du feu draconique requise');await consume({dragon_fire:1});}const fuel=magicalFuel?0:Math.max(1,Math.round(d.wood*racialFactor(p.race,'fuel')));if(Number(p.wood)<fuel)throw fail('Bois insuffisant');const worker=await smith(c,id,personId,'fondeur');await consume(d.input);await c.query('UPDATE origins_players SET wood=wood-$2 WHERE id=$1',[id,fuel]);await c.query("INSERT INTO origins_smelting(player_id,worker_id,kind,ready_at) VALUES($1,$2,$3,now()+$4*interval '1 minute')",[id,worker.id,kind,d.minutes*racialFactor(p.race,'smelt')*(magicalFuel?.85:1)/speed(worker.xp)]);return {ok:true};}
  if(action==='craft'){
  const def=EQUIPMENT[kind];if(!Object.hasOwn(EQUIPMENT,kind))throw fail('Équipement inconnu',400);
- if(!(await c.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work'",[id])).rowCount)throw fail('Atelier requis');
+ if(def.toxinLevel){
+ const lab=Number((await c.query("SELECT COALESCE(MAX(level),0) AS n FROM origins_buildings WHERE player_id=$1 AND kind='toxin_lab'",[id])).rows[0].n);
+ if(p.race!=='toad'||lab<def.toxinLevel)throw fail('Atelier des toxines de niveau '+def.toxinLevel+' requis');
+ const pending=Number((await c.query("SELECT count(*) AS n FROM origins_equipment WHERE player_id=$1 AND ready_at IS NOT NULL AND kind LIKE 'toad_%'",[id])).rows[0].n);
+ if(pending>=lab)throw fail('Tous les postes de toxines sont occupés');
+ }else{
+ if(!workshopLevel)throw fail('Atelier requis');
  if(!(await c.query('SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id=$2 AND completed_at IS NOT NULL',[id,'equipment_'+kind])).rowCount)throw fail('Plan non découvert');
  if(activeCount>=workshopLevel)throw fail('Tous les postes de forge sont occupés');
+ }
  await consume(def.materials);
  if(Number(p.wood)<def.wood||Number(p.stone)<def.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3 WHERE id=$1',[id,def.wood,def.stone]);
- const worker=await smith(c,id,personId);
+ const worker=await smith(c,id,personId,def.toxinLevel?'alchimiste des marais':'forgeron');
  await c.query("INSERT INTO origins_equipment(player_id,kind,ready_at,smith_id,quality) VALUES($1,$2,now()+$3*interval '1 minute',$4,$5)",[id,kind,def.minutes*racialFactor(p.race,'forge')*((await c.query("SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='rare_dwarf_rune' AND completed_at IS NOT NULL",[id])).rowCount?.9:1)/speed(worker.xp),worker.id,rollQuality(worker.xp)]);return {ok:true};
  }
  const row=await owned(c,id,itemId);if(!row||row.ready_at)throw fail('Objet indisponible');
@@ -118,6 +132,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay,playerSt
  await c.query('UPDATE origins_equipment SET enchantment_level=enchantment_level+1 WHERE id=$1',[row.id]);return {ok:true};
  }
  if(action==='repair'){
+ if(EQUIPMENT[row.kind]?.toxinLevel)throw fail('Une toxine usée doit être remplacée');
  if(row.person_id||row.garrison||row.price||row.durability>=100)throw fail('Range un objet usé avant réparation');
  if(!(await c.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='work'",[id])).rowCount)throw fail('Atelier requis');
  if(activeCount>=workshopLevel)throw fail('Tous les postes de forge sont occupés');

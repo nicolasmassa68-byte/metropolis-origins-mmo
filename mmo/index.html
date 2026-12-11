@@ -6250,14 +6250,14 @@ function citizenEquipmentSection(person){
  if(!data){add(section,'p','Inventaire indisponible.');return section;}
  if(Number(person.age)<16){add(section,'p','Équipement réservé aux adultes.');return section;}
  const items=data.items||[],catalog=data.catalog||{};
- const slots=[['tool','🛠️ Outil'],['weapon','⚔️ Arme'],['ammo','🏹 Munitions'],['shield','🛡️ Bouclier'],['armor','🥋 Armure']];
+ const slots=[['optics','🔭 Optique'],['tool','🛠️ Outil'],['weapon','⚔️ Arme'],['ammo','🏹 Munitions'],['shield','🛡️ Bouclier'],['armor','🥋 Armure']];
  const owned=items.filter(i=>String(i.person_id)===String(person.id));
  const free=items.filter(i=>!i.person_id&&!i.garrison&&!i.ready_at&&!i.price&&Number(i.durability)>0);
  const button=(parent,label,fn)=>{const b=add(parent,'button',label);b.type='button';b.onclick=async()=>{b.disabled=true;await equipmentAction(fn());if(b.isConnected)b.disabled=false;};return b};
  for(const [slot,label] of slots){
   const line=document.createElement('div');line.className='citizen-equipment-slot';section.append(line);add(line,'strong',label);
   const current=owned.find(i=>catalog[i.kind]?.slot===slot);
-  const describe=i=>{const d=catalog[i.kind];return d.icon+' '+d.name+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+(catalog[i.kind]?.slot==='ammo'?' flèches':' %')+(i.enchantment_level?' · ✨ +'+i.enchantment_level:'')+(Object.keys(d.bonus||{}).length?' · '+Object.entries(d.bonus).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100*(data.qualityCatalog?.[i.quality]?.factor||1))+' %').join(' / '):'')};
+  const describe=i=>{const d=catalog[i.kind];return d.icon+' '+d.name+' · '+(data.qualityCatalog?.[i.quality]?.name||'Ordinaire')+' · '+i.durability+(catalog[i.kind]?.slot==='ammo'?' flèches':' %')+(i.enchantment_level?' · ✨ +'+i.enchantment_level:'')+(Object.keys(d.bonus||{}).length?' · '+Object.entries(d.bonus).map(([k,v])=>k==='vision'?'🔭 +'+v+' case(s) de rayon':({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100*(data.qualityCatalog?.[i.quality]?.factor||1))+' %').join(' / '):'')};
   add(line,'small',current?describe(current):'Aucun équipement');
   if(current)button(line,'Retirer',()=>({action:'unequip',itemId:current.id}));
   const available=free.filter(i=>catalog[i.kind]?.slot===slot);
@@ -6377,7 +6377,7 @@ function renderEquipment(){
  const filters=document.createElement('div');filters.className='eq-filters';forge.append(filters);
  for(const [key,label] of [['all','Tout'],['tool','Outils'],['weapon','Armes'],['armor','Protection']]){const b=btn(filters,label,()=>{equipmentCraftFilter=key;renderEquipment();});b.classList.toggle('active',equipmentCraftFilter===key);}
  btn(forge,equipmentShowLocked?'Masquer les plans verrouillés':'Afficher les plans verrouillés',()=>{equipmentShowLocked=!equipmentShowLocked;renderEquipment();}).className='eq-toggle';
- const recipes=Object.entries(catalog).filter(([k,d])=>!d.toxinLevel&&(equipmentShowLocked||learned.has('equipment_'+k))&&(equipmentCraftFilter==='all'||(equipmentCraftFilter==='armor'?['armor','shield'].includes(d.slot):equipmentCraftFilter==='weapon'?['weapon','ammo'].includes(d.slot):d.slot==='tool')));
+ const recipes=Object.entries(catalog).filter(([k,d])=>!d.toxinLevel&&(equipmentShowLocked||learned.has('equipment_'+k))&&(equipmentCraftFilter==='all'||(equipmentCraftFilter==='armor'?['armor','shield'].includes(d.slot):equipmentCraftFilter==='weapon'?['weapon','ammo'].includes(d.slot):['tool','optics'].includes(d.slot))));
  if(!recipes.length)add(forge,'p','Aucun plan disponible dans cette catégorie. Consulte les Plans.');
  for(const [kind,d] of recipes){
  const p=block(forge);if(!learned.has('equipment_'+kind))p.classList.add('locked');atelierItemTitle(p,kind,d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);

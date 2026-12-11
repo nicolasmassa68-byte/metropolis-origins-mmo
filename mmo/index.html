@@ -6329,12 +6329,28 @@ function renderEquipment(){
  const filters=document.createElement('div');filters.className='eq-filters';forge.append(filters);
  for(const [key,label] of [['all','Tout'],['tool','Outils'],['weapon','Armes'],['armor','Protection']]){const b=btn(filters,label,()=>{equipmentCraftFilter=key;renderEquipment();});b.classList.toggle('active',equipmentCraftFilter===key);}
  btn(forge,equipmentShowLocked?'Masquer les plans verrouillés':'Afficher les plans verrouillés',()=>{equipmentShowLocked=!equipmentShowLocked;renderEquipment();}).className='eq-toggle';
- const recipes=Object.entries(catalog).filter(([k,d])=>(equipmentShowLocked||learned.has('equipment_'+k))&&(equipmentCraftFilter==='all'||(equipmentCraftFilter==='armor'?['armor','shield'].includes(d.slot):equipmentCraftFilter==='weapon'?['weapon','ammo'].includes(d.slot):d.slot==='tool')));
+ const recipes=Object.entries(catalog).filter(([k,d])=>!d.toxinLevel&&(equipmentShowLocked||learned.has('equipment_'+k))&&(equipmentCraftFilter==='all'||(equipmentCraftFilter==='armor'?['armor','shield'].includes(d.slot):equipmentCraftFilter==='weapon'?['weapon','ammo'].includes(d.slot):d.slot==='tool')));
  if(!recipes.length)add(forge,'p','Aucun plan disponible dans cette catégorie. Consulte les Plans.');
  for(const [kind,d] of recipes){
  const p=block(forge);if(!learned.has('equipment_'+kind))p.classList.add('locked');atelierItemTitle(p,kind,d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);
  const bonus=Object.entries(d.bonus||{}).map(([k,v])=>({wood:'bois',stone:'pierre',hunt:'chasse',attack:'attaque',defense:'défense',fish:'pêche'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · ');if(bonus)add(p,'small',bonus).className='eq-bonus';
  btn(p,learned.has('equipment_'+kind)?'Fabriquer':'🔒 Plan à rechercher',()=>equipmentAction({action:'craft',kind,personId:smithSelect.value}),!learned.has('equipment_'+kind)||full||!smiths.length||!village.workshop?.hasAtelier||!enough({wood:d.wood,stone:d.stone,...d.materials}));
+ }
+ if(village.race==='toad'){
+ const labLevel=Math.max(0,...(village.buildingLevels||[]).filter(b=>b.kind==='toxin_lab').map(b=>Number(b.level)||1));
+ const alchemists=(village.people||[]).filter(p=>p.job==='alchimiste des marais'&&citizenMatchesFilter(p,'available'));
+ const lab=block(forge);add(lab,'h3','🧪 Atelier des toxines · Niv. '+labLevel);
+ if(!labLevel)add(lab,'p','Construis un atelier des toxines.');
+ if(!alchemists.length)add(lab,'p','Forme un alchimiste des marais adulte et libre.');
+ const alchemistSelect=document.createElement('select');lab.append(alchemistSelect);alchemistSelect.setAttribute('aria-label','Alchimiste responsable');
+ for(const p of alchemists){const o=add(alchemistSelect,'option',p.name+' · niveau '+(p.skill?.level||1));o.value=p.id;}
+ alchemistSelect.hidden=!alchemists.length;
+ const pending=activeJobs.filter(i=>catalog[i.kind]?.toxinLevel).length;
+ for(const [kind,d] of Object.entries(catalog).filter(([k,d])=>d.toxinLevel)){
+ const p=block(lab);atelierItemTitle(p,kind,d.icon+' '+d.name);recipeCost(p,{wood:d.wood,stone:d.stone,...d.materials},d.minutes);
+ add(p,'small','Niveau '+d.toxinLevel+' · '+Object.entries(d.bonus||{}).map(([k,v])=>({attack:'attaque',defense:'défense'}[k]||k)+' +'+Math.round(v*100)+' %').join(' · '));
+ btn(p,labLevel<d.toxinLevel?'🔒 Atelier des toxines niv. '+d.toxinLevel:'Fabriquer',()=>equipmentAction({action:'craft',kind,personId:alchemistSelect.value}),labLevel<d.toxinLevel||!alchemists.length||pending>=labLevel||!enough({wood:d.wood,stone:d.stone,...d.materials}));
+ }
  }
  add(inventory,'h3','🎒 Inventaire et équipement');if(!items.some(i=>!i.ready_at))add(inventory,'p','Aucun équipement terminé.');
  for(const i of items.filter(i=>!i.ready_at)){

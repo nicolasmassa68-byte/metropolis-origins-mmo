@@ -75,7 +75,7 @@ async function issueSession(accountId){const raw=crypto.randomBytes(32).toString
 
 // Toutes les dépenses sont vérifiées et prélevées dans une transaction PostgreSQL.
 const TOAD_BUILDINGS={hatchery:'Couvoir des marais',fishpond:'Bassin de pisciculture',toxin_lab:'Atelier des toxines'};
-const TOAD_JOBS={'gardien des œufs':'hatchery','pisciculteur':'fishpond','alchimiste des marais':'toxin_lab','récolteur de mucus':'toxin_lab'};
+const TOAD_JOBS={'gardien des œufs':'hatchery','alchimiste des marais':'toxin_lab','récolteur de mucus':'toxin_lab'};
 const COSTS=Object.freeze({
  hatchery:{wood:25,stone:15,food:10},fishpond:{wood:30,stone:20,food:5},toxin_lab:{wood:35,stone:25,food:0},
   barracks:{wood:60,stone:40,food:0},
@@ -196,19 +196,23 @@ function racialJob(race,job){return job===replacedJob(race)?CULTURES[race].speci
 function baseRacialJob(race,job){return job===CULTURES[race]?.specialty?replacedJob(race):job}
 function allowedJobs(race){return [...professions.filter(j=>j!==replacedJob(race)),CULTURES[race]?.specialty,...(race==='toad'?Object.keys(TOAD_JOBS):[])].filter(Boolean)}
 async function normalizeRacialJobs(client,id,race){
- const old=replacedJob(race),next=CULTURES[race]?.specialty;if(!old||!next)return;
- await client.query("UPDATE origins_people SET job=CASE WHEN job=$2 THEN $3 ELSE job END,training_job=CASE WHEN training_job=$2 THEN $3 ELSE training_job END WHERE player_id=$1 AND (job=$2 OR training_job=$2)",[id,old,next]);
- await client.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT person_id,player_id,$3,xp FROM origins_profession_xp WHERE player_id=$1 AND job=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp",[id,old,next]);
- await client.query("DELETE FROM origins_profession_xp WHERE player_id=$1 AND job=$2",[id,old]);
- await client.query("UPDATE origins_work_orders SET job=$3 WHERE player_id=$1 AND job=$2 AND completed_at IS NULL",[id,old,next]);
- await client.query("UPDATE origins_stranger_encounters SET job=$3 WHERE player_id=$1 AND job=$2 AND resolved_at IS NULL",[id,old,next]);
+ const next=CULTURES[race]?.specialty,base=replacedJob(race);
+ if(!base||!next)return;
+ const previousJobs=race==='toad'?[base,'pisciculteur']:[base];
+ for(const old of previousJobs){
+  await client.query("UPDATE origins_people SET job=CASE WHEN job=$2 THEN $3 ELSE job END,training_job=CASE WHEN training_job=$2 THEN $3 ELSE training_job END,apprentice_job=CASE WHEN apprentice_job=$2 THEN $3 ELSE apprentice_job END WHERE player_id=$1 AND (job=$2 OR training_job=$2 OR apprentice_job=$2)",[id,old,next]);
+  await client.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) SELECT person_id,player_id,$3,xp FROM origins_profession_xp WHERE player_id=$1 AND job=$2 ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp",[id,old,next]);
+  await client.query("DELETE FROM origins_profession_xp WHERE player_id=$1 AND job=$2",[id,old]);
+  await client.query("UPDATE origins_work_orders SET job=$3 WHERE player_id=$1 AND job=$2 AND completed_at IS NULL",[id,old,next]);
+  await client.query("UPDATE origins_stranger_encounters SET job=$3 WHERE player_id=$1 AND job=$2 AND resolved_at IS NULL",[id,old,next]);
+ }
 }
 const CULTURE_RESEARCH_COST=30;
 const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
- hatchery:'Réduit l’incubation à 3 jours, ou 2 avec un gardien des œufs.',fishpond:'Produit 3 nourritures par niveau et jour de jeu ; permet de former un pisciculteur.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.',
+ hatchery:'Réduit l’incubation à 3 jours, ou 2 avec un gardien des œufs.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.',
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
  chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
@@ -454,7 +458,7 @@ async function advanceFarmPlots(client,playerId,race){
  return rows.map(p=>({...p,ready:Number(p.progress)>=CROPS[p.crop]?.days&&Boolean(p.crop)}));
 }
 const EXPEDITION_MS_PER_TILE=45*1000; // 45 secondes par parcelle à l'aller ET au retour.
-const production={'pisciculteur':'food','alchimiste des marais':'knowledge','bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food','porteur d’eau':'water'};
+const production={'alchimiste des marais':'knowledge','bûcheron':'wood','cueilleur':'food','chasseur':'food','tailleur de pierre':'stone','savant':'knowledge','pêcheur':'food','porteur d’eau':'water'};
 
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const nameOk=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=24&&/^[\p{L}\p{N} '-]+$/u.test(s.trim());
@@ -1931,6 +1935,11 @@ function racialProductionPerDay(race,people,buildingCounts,workingPeople){
  return populationOutput+mucusWorkers;
 }
 
+function marshFishpondLevels(race,baseJob,buildingCounts,buildingLevelExtras){
+ if(race!=='toad'||baseJob!=='pêcheur'||!buildingCounts.fishpond)return 0;
+ return Number(buildingCounts.fishpond)+Number(buildingLevelExtras.fishpond||0);
+}
+
 function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],soldiers=0,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
                           enclosures,couples,discoveryCount,buildingLevelExtras={}}){
@@ -1963,9 +1972,10 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   let key=production[job],amount=job==='porteur d’eau'?12:job==='chasseur'?2:job==='pêcheur'?3:1;
   if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput}
   if(TOAD_JOBS[job]&&(!buildingCounts[TOAD_JOBS[job]]||player.race!=='toad'))continue;
-  if(job==='pisciculteur')amount=4+Number(buildingCounts.fishpond||0)+Number(buildingLevelExtras.fishpond||0);
+  const pondLevels=marshFishpondLevels(player.race,baseJob,buildingCounts,buildingLevelExtras);
+  if(pondLevels)amount+=pondLevels;
   if(job==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
-  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
+  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port&&!pondLevels)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
   if(baseJob===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
   if(job===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
@@ -3299,9 +3309,10 @@ async function syncVillage(id){
         const baseJob=baseRacialJob(player.race,effectiveJob);
         let key=production[effectiveJob],amount=effectiveJob==='porteur d’eau'?12:effectiveJob==='chasseur'?2:effectiveJob==='pêcheur'?3:1;
         if(effectiveJob===culture.specialty){key=culture.resource;amount=culture.specialtyOutput;}
-        if(effectiveJob==='pisciculteur')amount=4+Number(buildingCounts.fishpond||0)+Number(buildingLevelExtras.fishpond||0);
+        const pondLevels=marshFishpondLevels(player.race,baseJob,buildingCounts,buildingLevelExtras);
+        if(pondLevels)amount+=pondLevels;
         if(effectiveJob==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
-        if(active && key && (!TOAD_JOBS[effectiveJob]||(player.race==='toad'&&buildingCounts[TOAD_JOBS[effectiveJob]])) && (baseJob!=='pêcheur'||hasPort) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
+        if(active && key && (!TOAD_JOBS[effectiveJob]||(player.race==='toad'&&buildingCounts[TOAD_JOBS[effectiveJob]])) && (baseJob!=='pêcheur'||hasPort||pondLevels) && (effectiveJob!=='porteur d’eau'||bonuses.storageCaps.water>0)){
           if(baseJob===culture.passiveJob && key===culture.passiveResource)amount+=1;
           if(effectiveJob===culture.specialty && player.heritage_researched)amount+=1;
           if(effectiveJob===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
@@ -3807,10 +3818,13 @@ app.post('/api/job',auth,throttle('job',60,60*1000),async(req,res)=>{
       throw Object.assign(Error('Cet habitant transporte des marchandises : attends son retour'),{status:409});
     if(job==='colonisateur' && worldDay()-Number(person.city_joined_day??person.born_day)<COLONIZER_RESIDENCY_DAYS)throw Object.assign(Error('Le colonisateur doit vivre dans sa ville depuis au moins 30 jours de jeu'),{status:409});
     if(TOAD_JOBS[job]&&!(await client.query('SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind=$2 LIMIT 1',[req.player.id,TOAD_JOBS[job]])).rowCount)throw Object.assign(Error('Construis '+TOAD_BUILDINGS[TOAD_JOBS[job]]+' avant cette formation'),{status:409});
-    await requireDiscoveredTech(client,req.player.id,baseRacialJob(req.player.race,job),JOB_RESEARCH);
+    const baseJob=baseRacialJob(req.player.race,job);
+    const hasFishpond=req.player.race==='toad'&&baseJob==='pêcheur'&&Boolean((await client.query(
+      "SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='fishpond' LIMIT 1",[req.player.id])).rowCount);
+    if(!hasFishpond)await requireDiscoveredTech(client,req.player.id,baseJob,JOB_RESEARCH);
      if(job==='porteur d’eau' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='reservoir' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un réservoir d’eau avant de former un porteur d’eau'),{status:409});
     if(job==='éleveur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='pen' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un enclos avant de former un éleveur'),{status:409});
-    if(baseRacialJob(req.player.race,job)==='pêcheur' && !(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
+    if(baseJob==='pêcheur'&&!hasFishpond&&!(await client.query("SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='port' LIMIT 1",[req.player.id])).rowCount)throw Object.assign(Error('Construis un port primitif avant de former un pêcheur'),{status:409});
     const learned=job!=='sans métier'&&(await client.query('SELECT 1 FROM origins_profession_xp WHERE person_id=$1 AND job=$2',[id,job])).rowCount>0;
     if(job==='colonisateur'&&!learned){
       await client.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[req.player.id]);

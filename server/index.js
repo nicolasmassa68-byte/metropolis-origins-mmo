@@ -535,7 +535,7 @@ function vitalSourceInfo(x,y,race){
  if(!source||naturalKind(x,y,race)||naturalNoise(x,y)<.34)return null;
  return {...source,type:'coral',label:'Récif de corail',saltwater:false,shore:true,woodCost:0,yield:15};
 }
-function raceTerrainAllowed(race,x,y){return (terrain(x,y)==='water')===aquaticRace(race)}
+function raceTerrainAllowed(race,x,y){if(race==='toad'&&terrain(x,y)==='water')return Boolean(waterSourceInfo(x,y)?.shore);return (terrain(x,y)==='water')===aquaticRace(race)}
 const SPAWN_BIOMES={human:['grass'],dwarf:['highland','rock'],elf:['forest','rainforest'],dragon:['rock','highland'],orc:['drygrass','grass'],fairy:['enchanted'],troll:['marsh','highland'],tree:['forest','rainforest'],toad:['marsh'],mermaid:['water'],centaur:['grass','drygrass'],naga:['desert','drygrass'],penguin:['tundra','snowrock'],golem:['highland','rock'],ant:['grass','drygrass','forest'],myconid:['rainforest','marsh','enchanted']};
 function preferredRaceBiome(race,x,y){return (SPAWN_BIOMES[race]||SPAWN_BIOMES.human).includes(biome(x,y))}
 function spawnCandidate(count,i,race){
@@ -1962,7 +1962,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(job==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
   if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
   amount*=1+Number(p.skill?.bonus||0)/100;
-  amount=citizenDailyOutput(amount,p)*productionFactor(player.race,key,baseJob);
+  amount=citizenDailyOutput(amount,p)*productionFactor(player.race,key,baseJob)*(player.race==='toad'&&biome(Number(player.x),Number(player.y))==='marsh'?1.2:1);
   amount*=1+(passiveTool(tools,p.id,key,baseJob)?.bonus||0);
   daily[key]+=amount;
   byJob[job]??={job,resource:key,workers:0,perDay:0,perHour:0};
@@ -2511,10 +2511,10 @@ async function simulateFamilies(client,playerId,day,race){
     ||Number(m.health)<45||Number(f.health)<45||Number(m.hunger)<40||Number(f.hunger)<40)continue;
   if(pair.due_day!==null){
    if(day<Number(pair.due_day))continue;
-   const babies=pair.expecting_twins?2:1,home=homeWithSpace(babies);
+   const babies=race==='toad'?(pair.expecting_twins?3:2):(pair.expecting_twins?2:1),home=homeWithSpace(babies);
    if(!home||population+babies>maxPopulation)continue; // Pas de naissance sans places pour les enfants.
    const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
-   const price=babies===2?30:20;
+   const price=babies===3?40:babies===2?30:20;
    if(Number(resources.food)<price)continue; // La grossesse reste prévue jusqu'aux réserves suffisantes.
    await client.query('UPDATE origins_players SET food=food-$2 WHERE id=$1',[playerId,price]);
    const names=[],ids=[];
@@ -2535,7 +2535,7 @@ async function simulateFamilies(client,playerId,day,race){
    await client.query(`UPDATE origins_couples SET due_day=NULL,expecting_twins=FALSE,
      last_birth_day=$2,next_attempt_day=$2+6 WHERE id=$1`,[pair.id,day]);
    await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
-    playerId,babies===2?'twins':'birth',babies===2
+    playerId,race==='toad'?'birth':babies===2?'twins':'birth',race==='toad'?'🥚 Éclosion : '+names.join(', ')+' rejoignent la famille de '+m.name+' et '+f.name+'.':babies===2
       ?'👶👶 Jumeaux ! '+names.join(' et ')+' sont nés chez '+m.name+' et '+f.name+'.'
       :'👶 '+names[0]+' vient de naître chez '+m.name+' et '+f.name+'.',day
    ]);
@@ -2543,15 +2543,15 @@ async function simulateFamilies(client,playerId,day,race){
   }
   if(day<Number(pair.next_attempt_day)||(pair.last_birth_day!==null&&day-Number(pair.last_birth_day)<6))continue;
   const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
-  if(!homeWithSpace(1)||Number(resources.food)<25){
+  if(!homeWithSpace(race==='toad'?2:1)||Number(resources.food)<25){
    await client.query('UPDATE origins_couples SET next_attempt_day=$2 WHERE id=$1',[pair.id,day+2]);continue;
   }
   const expecting=crypto.randomInt(100)<38;
-  const twins=expecting&&Boolean(homeWithSpace(2))&&population<=maxPopulation-2&&crypto.randomInt(100)<8;
+  const twins=expecting&&Boolean(homeWithSpace(race==='toad'?3:2))&&population<=maxPopulation-(race==='toad'?3:2)&&crypto.randomInt(100)<(race==='toad'?35:8);
   await client.query('UPDATE origins_couples SET next_attempt_day=$2,due_day=$3,expecting_twins=$4 WHERE id=$1',
     [pair.id,day+3,expecting?day+4:null,Boolean(twins)]);
   if(expecting)await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
-   playerId,'pregnancy','🤰 '+m.name+' attend '+(twins?'des jumeaux':'un enfant')+'. Naissance prévue vers le jour '+(day+4)+'.',day
+   playerId,'pregnancy',race==='toad'?'🥚 '+m.name+' a pondu '+(twins?3:2)+' œufs. Éclosion prévue vers le jour '+(day+4)+'.':'🤰 '+m.name+' attend '+(twins?'des jumeaux':'un enfant')+'. Naissance prévue vers le jour '+(day+4)+'.',day
   ]);
  }
  return couples;
@@ -3242,6 +3242,7 @@ async function syncVillage(id){
      const buildingLevelExtras=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.upgrades)]));
     const buildingCounts=Object.fromEntries(buildingRows.map(b=>[b.kind,Number(b.n)]));
     const bonuses=bonusForBuildings(buildingCounts,techs,buildingLevelExtras);
+    if(player.race==='toad'&&biome(Number(player.x),Number(player.y))==='marsh')for(const k of Object.keys(bonuses.passive))bonuses.passive[k]*=1.2;
      const buildingLevels=(await client.query('SELECT id,kind,x,y,level,custom_name,rotation FROM origins_buildings WHERE player_id=$1 ORDER BY kind,id',[id])).rows;
     const hasPort=Boolean(buildingCounts.port);
     const activeWorkRows=(await client.query(
@@ -3293,7 +3294,7 @@ async function syncVillage(id){
           if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
           const professionXp=experience.get(String(person.id)+'|'+effectiveJob)||0;
           amount*=1+professionSkill(professionXp).bonus/100;
-          amount=citizenDailyOutput(amount,person)*productionFactor(player.race,key,baseJob);
+          amount=citizenDailyOutput(amount,person)*productionFactor(player.race,key,baseJob)*(player.race==='toad'&&biome(Number(player.x),Number(player.y))==='marsh'?1.2:1);
           const tool=passiveTool(tools,person.id,key,baseJob);
           const boostedDays=tool?Math.min(activeDays,Number(tool.durability)):0;
           gain[key]+=amount*(activeDays+boostedDays*(tool?.bonus||0));

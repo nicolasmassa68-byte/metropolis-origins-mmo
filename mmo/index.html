@@ -6441,9 +6441,10 @@ function renderWorkshopPanel(){
  tabs.append(lockedLabel);
  if(!showLockedResearch&&workshopStatus==='Verrouillées')workshopStatus='Toutes';
  const displayList=list.filter(t=>showLockedResearch||techState(t)!=='Verrouillées');
+ const pendingList=displayList.filter(t=>!completed.has(t.id));
  for(const [label,icon] of [['Toutes','🌳'],['Disponibles','✨'],['En cours','⏳'],['Maîtrisées','✅'],...(showLockedResearch?[['Verrouillées','🔒']]:[])]){
   const button=document.createElement('button');button.type='button';
-  button.textContent=icon+' '+label+' ('+(label==='Toutes'?displayList.length:displayList.filter(t=>techState(t)===label).length)+')';
+  button.textContent=icon+' '+label+' ('+(label==='Toutes'?pendingList.length:displayList.filter(t=>techState(t)===label).length)+')';
   button.className='workshop-state'+(workshopStatus===label?' selected':'');
   button.setAttribute('aria-pressed',String(workshopStatus===label));
   button.onclick=()=>{workshopStatus=label;renderWorkshopPanel()};
@@ -6462,7 +6463,7 @@ function renderWorkshopPanel(){
   const fill=document.createElement('i');fill.style.width=(100*count/total)+'%';bar.append(fill);
   pill.append(label,desc,bar);roadmap.append(pill);
  }
- const visible=displayList.filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||(workshopCategory==='Traditions du peuple'?Boolean(t.race):t.category===workshopCategory))&&
+ const visible=(workshopStatus==='Maîtrisées'?displayList:pendingList).filter(t=>(workshopTier===null||t.tier===workshopTier)&&(workshopCategory==='Toutes'||(workshopCategory==='Traditions du peuple'?Boolean(t.race):t.category===workshopCategory))&&
   (workshopStatus==='Toutes'||techState(t)===workshopStatus));
  visible.sort((a,b)=>a.tier-b.tier||Number(Boolean(b.race))-Number(Boolean(a.race))||(a.branch||'').localeCompare(b.branch||'','fr')||a.name.localeCompare(b.name,'fr'));
  const tierGroups=new Map();

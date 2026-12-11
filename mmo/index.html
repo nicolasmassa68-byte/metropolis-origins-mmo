@@ -2710,8 +2710,13 @@ async function openMapArmy(group){
  const card=document.getElementById('army-group-'+group.id);
  if(card){card.scrollIntoView({block:'center',behavior:'smooth'});card.animate?.([{outline:'2px solid #e7c77d'},{outline:'2px solid transparent'}],{duration:1800});}
 }
-const antUnitSprites=new Map();
-function unitSpriteUrl(id){return player?.race==='ant'&&['warrior','spearman','archer','heavy','cavalry','catapult','elite','racial_ant'].includes(id)?'assets/units/ant/'+id+'.webp':null;}
+const militaryUnitSprites=new Map();
+const commonUnitSpriteIds=new Set(['warrior','spearman','archer','heavy','cavalry','catapult','elite']);
+function unitSpriteUrl(id){
+ const race=player?.race;
+ if(race!=='ant'&&race!=='toad')return null;
+ return commonUnitSpriteIds.has(id)||id==='racial_'+race?'assets/units/'+race+'/'+id+'.webp':null;
+}
 function unitSpriteNode(id,name){const url=unitSpriteUrl(id);if(!url)return null;const img=document.createElement('img');img.src=url;img.alt=name||'';img.className='military-unit-sprite';img.loading='lazy';img.onerror=()=>img.remove();return img;}
 function unitSpriteImage(id){const url=unitSpriteUrl(id);if(!url)return null;if(!antUnitSprites.has(url)){const im=new Image();im.src=url;antUnitSprites.set(url,im);}const im=antUnitSprites.get(url);return im.complete&&im.naturalWidth?im:null;}
 function armyLeadUnit(g){return Object.entries(g.composition||{}).filter(([,n])=>Number(n)>0).sort((a,b)=>Number(b[1])-Number(a[1]))[0]?.[0];}

@@ -1,3 +1,4 @@
+import {installPremium} from './premium.js';
 import {installDailyQuests} from './daily-quests.js';
 import {installPush} from './push-notifications.js';
 import {installPlayerProfiles} from './player-profiles.js';
@@ -5596,6 +5597,7 @@ await init();
 await preserveExistingShorelines();
 await pool.query(`CREATE TABLE IF NOT EXISTS origins_tutorial_claims(player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,step_id TEXT NOT NULL,citizen_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(player_id,step_id))`);
 await installEquipment({app,pool,auth,throttle,worldDay,playerStorageCaps});
+await installPremium({app,pool,accountAuth,adminAuth,throttle});
 await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});

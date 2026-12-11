@@ -111,7 +111,7 @@ export const RACIAL_BALANCE=Object.freeze({
     ],
     {
       "water": 1.25,
-      "fish": 1.1,
+      "fish": 1.3,
       "waterNeed": 1.1
     }
   ],

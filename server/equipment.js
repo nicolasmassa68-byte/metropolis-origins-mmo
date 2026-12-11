@@ -8,6 +8,8 @@ function rollQuality(xp){const n=Math.random()*100,b=Math.min(25,Math.max(0,Numb
 export const SMELTING={bronze_ingot:{name:'Lingot de bronze',input:{copper:2,tin:1},wood:3,minutes:6,tech:'equipment_bronze_work'},coin:{name:'Pièces d’or (×10)',input:{gold_ingot:1},wood:1,minutes:3,tech:'equipment_bronze_work',quantity:10},iron_ingot:{name:'Lingot de fer',input:{iron:2},wood:3,minutes:5,tech:'equipment_iron_work'},gold_ingot:{name:'Lingot d’or',input:{gold:2},wood:3,minutes:5,tech:'equipment_bronze_work'}};
 const toxin=(name,icon,level,wood,stone,minutes,bonus,mucus)=>({...item(name,icon,'weapon',wood,stone,minutes,bonus,{toad_mucus:mucus}),toxinLevel:level});
 export const EQUIPMENT=Object.freeze({
+ spyglass:item('Longue-vue','🔭','optics',12,8,6,{vision:1},{copper:2}),
+ binoculars:item('Jumelles','🔭','optics',20,15,10,{vision:2},{bronze_ingot:2}),
  toad_basic_toxin:toxin('Toxine basique','🧪',1,3,2,3,{attack:.12},2),
  toad_poison_spear:toxin('Lance empoisonnée','🐸',2,6,4,5,{attack:.28},4),
  toad_poison_bow:toxin('Arc aux flèches empoisonnées','🏹',2,12,3,6,{attack:.30},5),
@@ -158,6 +160,7 @@ export async function installEquipment({app,pool,auth,throttle,worldDay,playerSt
  }
  if(action==='equip'){
  const person=(await c.query('SELECT id FROM origins_people WHERE id=$1 AND player_id=$2 AND age>=16 AND health>0',[personId,id])).rows[0];if(!person)throw fail('Habitant adulte requis');
+ if(EQUIPMENT[row.kind].slot==='optics'&&!(await c.query("SELECT 1 FROM origins_people WHERE id=$1 AND job='explorateur'",[personId])).rowCount)throw fail('Équipement réservé aux explorateurs');
  const sameSlot=Object.keys(EQUIPMENT).filter(k=>EQUIPMENT[k].slot===EQUIPMENT[row.kind].slot);
  await c.query('UPDATE origins_equipment SET person_id=NULL WHERE player_id=$1 AND person_id=$2 AND kind=ANY($3::text[])',[id,personId,sameSlot]);
  await c.query('UPDATE origins_equipment SET person_id=$2,garrison=false WHERE id=$1',[row.id,personId]);return {ok:true};

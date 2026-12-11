@@ -2920,15 +2920,17 @@ function renderResourceInventory(){
  const materials=new Map((village.equipment?.materials||[]).map(m=>[m.kind,Number(m.quantity)||0]));
  const stock=village.resources||{},rates=new Map((village.statistics?.resources||[]).map(r=>[r.key,r])),caps=village.buildingBonuses?.storageCaps||{};
  const racial=['human_parchment','dwarf_rune','elf_heartwood','orc_fang','troll_resin','tree_sap','toad_mucus','centaur_hair','penguin_ice','golem_core','ant_chitin','myconid_spore','dragon_fire','mermaid_scale','naga_venom','fairy_essence'];
+ const racialRate=village.racialResourceProduction;
  const common=['wood','stone','food','water','knowledge'],craft=[...new Set(['copper','tin','bronze_ingot','iron_ingot','gold_ingot','coin',...materials.keys()])].filter(k=>!racial.includes(k)&&!common.includes(k)&&!['iron','gold','crystal','amber','salt','pearl','obsidian'].includes(k));
- for(const [title,keys] of [['🌾 Ressources de base',common],['✨ Ressources spéciales des peuples',racial],['⚒️ Matériaux et artisanat',craft]]){
+ const villageKeys=racialRate?[...common,racialRate.key]:common;
+ const otherRacialKeys=racial.filter(key=>key!==racialRate?.key);
+ for(const [title,keys] of [['🌾 Ressources du village',villageKeys],['✨ Autres ressources spéciales',otherRacialKeys],['⚒️ Matériaux et artisanat',craft]]){
   const sec=territoryNode(root,'section','territory-card');sec.style.marginTop='12px';territoryNode(sec,'h3','',title);
   const grid=territoryNode(sec,'div','');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px';
   for(const key of keys){
    const n=Number(materials.get(key)??stock[key]??0);
-   const racialRate=village.racialResourceProduction;
-   const ownProduction=racialRate?.key===key?racialRate.productionHour:null;
-   if($('resourcesHideEmpty').checked&&!n&&!(ownProduction>0))continue;
+   const isOwnSpecial=key===racialRate?.key;
+   if($('resourcesHideEmpty').checked&&!n&&!isOwnSpecial)continue;
    const item=territoryNode(grid,'article','territory-resource'+(n?'':' empty'));
    territoryNode(item,'small','',key==='water'?vitalIcon()+' '+vitalName():marketNames[key]||key);
    territoryNode(item,'strong','',statFormat(n)+(common.includes(key)&&caps[key]!=null?' / '+statFormat(caps[key]):''));
@@ -2937,7 +2939,7 @@ function renderResourceInventory(){
     territoryNode(item,'small','','+'+statFormat(rate.productionHour)+'/h · −'+statFormat(rate.consumptionHour)+'/h');
     territoryNode(item,'small','','Net : '+statSigned(rate.netHour)+'/h');
    }
-   if(ownProduction!==null)territoryNode(item,'small','','Production : +'+statFormat(ownProduction)+'/h');
+   if(isOwnSpecial)territoryNode(item,'small','','Production : +'+statFormat(racialRate.productionHour)+'/h');
   }
   if(!grid.children.length)territoryNode(sec,'p','note','Aucun stock.');
  }

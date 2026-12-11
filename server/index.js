@@ -3502,9 +3502,20 @@ async function syncVillage(id){
     const updated=(await client.query('SELECT wood,food,stone,water,knowledge,milk,last_day,navigation_researched,boats,heritage_researched,auto_initiatives_enabled,auto_initiative_day,auto_stock_targets FROM origins_players WHERE id=$1',[id])).rows[0];
     const currentPeople=(await client.query('SELECT id,name,age,sex,job,mother_id,father_id,born_day,aged_at_day,hunger,thirst,energy,health,home_building_id,housing_auto_opt_out,last_meal_day,last_drink_day,last_rest_day,rename_allowed,twin_group_id,training_until_day,training_job,mentor_id,apprentice_job,child_activity,secondary_city_id,city_joined_day FROM origins_people WHERE player_id=$1 ORDER BY id',[id])).rows;
     const homes=(await client.query("SELECT id,x,y,level,level+2 AS capacity FROM origins_buildings WHERE player_id=$1 AND kind='hut' ORDER BY id",[id])).rows;
-    // V114: retire les anciennes missions ciblées, sans supprimer les contacts acquis.
-    await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE player_id=$1 AND completed_at IS NULL',[id]);
-    const scouting=null;
+    // Peaceful observation: resolve once on return and use the existing scout reservation.
+    const observations=(await client.query("SELECT s.*,p.name AS target_name FROM origins_scout_missions s JOIN origins_players p ON p.id=s.target_player_id WHERE s.player_id=$1 AND s.completed_at IS NULL FOR UPDATE OF s",[id])).rows;
+    for(const s of observations){
+      if(Date.now()<Date.parse(s.started_at)+Number(s.outward_ms)+Number(s.observe_ms)+Number(s.return_ms))continue;
+      const guide=currentPeople.find(p=>String(p.id)===String(s.person_id)&&Number(p.health)>0);
+      if(guide){
+        const report=(await client.query("SELECT (SELECT count(*) FROM origins_people WHERE player_id=$1 AND health>0)::int AS population,(SELECT count(*) FROM origins_buildings WHERE player_id=$1)::int AS buildings,(SELECT count(*) FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL)::int AS technologies,COALESCE((SELECT soldiers FROM origins_troops WHERE player_id=$1),0)::int AS soldiers,COALESCE((SELECT max(level) FROM origins_buildings WHERE player_id=$1 AND kind='barracks'),0)::int AS barracks",[s.target_player_id])).rows[0];
+        await grantProfessionXp(client,id,guide.id,'explorateur',30,guide.name);
+        await diplomaticLetter(client,id,'Rapport d’observation pacifique',s.target_name+' : '+report.population+' habitants, '+report.buildings+' bâtiments, '+report.technologies+' technologies, '+report.soldiers+' soldats, caserne niveau '+report.barracks+'. Observations au retour, susceptibles de changer. +30 XP exploration.',guide.name);
+      }else await diplomaticLetter(client,id,'Observation interrompue','L’explorateur n’est plus disponible. Aucun renseignement obtenu.',s.target_name);
+      await client.query('UPDATE origins_scout_missions SET completed_at=now() WHERE id=$1',[s.id]);
+      s.completed_at=new Date();
+    }
+    const scouting=observations.find(s=>!s.completed_at)||null;
     // Toutes les expéditions actives sont traitées, chacune avec son propre habitant.
     const activeExpeditions=(await client.query(`SELECT * FROM origins_expeditions
       WHERE player_id=$1 AND completed_at IS NULL ORDER BY id FOR UPDATE`,[id])).rows;
@@ -3781,7 +3792,27 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
   if(action==='greet'){
    if(d[field]!==null&&day-Number(d[field])<3)throw Object.assign(Error('Attends trois jours de jeu entre deux salutations'),{status:409});
    await client.query('UPDATE origins_diplomacy SET reputation=LEAST(100,reputation+5),'+field+'=$3 WHERE a=$1 AND b=$2',[a,b,day]);message='🤝 Signe de paix adressé à '+known.name+'.';
-  }else if(action==='observe'||action==='leave'){message=action==='observe'?'🔭 Observation pacifique de '+known.name+'.':'Le contact avec '+known.name+' reste sans engagement.';
+  }else if(action==='observe'){
+   const own=(await client.query('SELECT id,x,y,race FROM origins_players WHERE id=$1 FOR UPDATE',[me])).rows[0];
+   const destination=(await client.query('SELECT p.x,p.y FROM origins_players p WHERE p.id=$2 AND (EXISTS(SELECT 1 FROM origins_discoveries v WHERE v.player_id=$1 AND v.x=p.x AND v.y=p.y) OR EXISTS(SELECT 1 FROM origins_location_shares l WHERE l.owner_id=$2 AND l.viewer_id=$1))',[me,target])).rows[0];
+   if(!destination)throw Object.assign(Error('Découvre la position de cette tribu avant de l’observer'),{status:409});
+   if((await client.query('SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND completed_at IS NULL',[me])).rowCount)throw Object.assign(Error('Une observation est déjà en cours'),{status:409});
+   if((await client.query("SELECT 1 FROM origins_scout_missions WHERE player_id=$1 AND target_player_id=$2 AND completed_at>now()-interval '30 minutes'",[me,target])).rowCount)throw Object.assign(Error('Attends 30 minutes après le dernier rapport'),{status:409});
+   const guide=(await client.query(`SELECT p.id,p.name FROM origins_people p WHERE p.player_id=$1 AND p.job='explorateur' AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL
+   AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL)
+   AND NOT EXISTS(SELECT 1 FROM origins_expeditions e WHERE e.person_id=p.id AND e.completed_at IS NULL)
+   AND NOT EXISTS(SELECT 1 FROM origins_scout_missions s WHERE s.person_id=p.id AND s.completed_at IS NULL)
+   AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.worker_id=p.id AND c.completed_at IS NULL)
+   AND NOT EXISTS(SELECT 1 FROM origins_caravans c WHERE c.courier_id=p.id AND c.status<>'completed')
+   AND NOT EXISTS(SELECT 1 FROM origins_equipment e WHERE e.smith_id=p.id AND e.ready_at IS NOT NULL)
+   AND NOT EXISTS(SELECT 1 FROM origins_mining m WHERE m.worker_id=p.id AND m.completed_at IS NULL)
+   AND NOT EXISTS(SELECT 1 FROM origins_smelting m WHERE m.worker_id=p.id AND m.completed_at IS NULL)
+   ORDER BY p.id LIMIT 1 FOR UPDATE OF p`,[me])).rows[0];
+   if(!guide)throw Object.assign(Error('Un explorateur adulte disponible est nécessaire'),{status:409});
+   const leg=Math.max(30000,Math.min(120*60000,Math.ceil(Math.hypot(destination.x-own.x,destination.y-own.y)*7500)));
+   await client.query('INSERT INTO origins_scout_missions(player_id,target_player_id,person_id,outward_ms,observe_ms,return_ms) VALUES($1,$2,$3,$4,120000,$4)',[me,target,guide.id,leg]);
+   message='🔭 '+guide.name+' part observer '+known.name+' · retour dans environ '+Math.ceil((leg*2+120000)/60000)+' min. Rapport dans le courrier.';
+  }else if(action==='leave'){message='Le contact avec '+known.name+' reste sans engagement.';
   }else if(action==='propose'){
    if(!known.mutual||d.reputation<40||d.treaty!=='none'||d.proposed_by!==null)throw Object.assign(Error('Alliance : découverte mutuelle, réputation 40 et aucune proposition en cours requises'),{status:409});
    await client.query('UPDATE origins_diplomacy SET proposed_by=$3 WHERE a=$1 AND b=$2',[a,b,me]);message='📜 Proposition d’alliance envoyée à '+known.name+'.';

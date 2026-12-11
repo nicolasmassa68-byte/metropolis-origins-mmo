@@ -1923,6 +1923,14 @@ function passiveTool(rows,personId,key,baseJob){
  return rows.filter(r=>String(r.person_id)===String(personId)&&Number(r.durability)>0&&EQUIPMENT[r.kind]?.slot==='tool'&&EQUIPMENT[r.kind]?.bonus[bonusKey]).map(r=>({...r,bonus:EQUIPMENT[r.kind].bonus[bonusKey]*(QUALITY[r.quality]?.factor||1)+.05*Math.min(5,Math.max(0,Number(r.enchantment_level)||0))})).sort((a,b)=>b.bonus-a.bonus)[0];
 }
 const passiveTools=async(client,id)=>(await client.query('SELECT id,person_id,kind,durability,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND person_id IS NOT NULL AND durability>0 AND ready_at IS NULL',[id])).rows;
+function racialProductionPerDay(race,people,buildingCounts,workingPeople){
+ const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
+ const populationOutput=adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0;
+ if(race!=='toad'||!buildingCounts.toxin_lab)return populationOutput;
+ const mucusWorkers=people.filter(p=>p.job==='récolteur de mucus'&&!p.secondary_city_id&&!p.training_until_day&&!workingPeople.has(String(p.id))&&citizenFitForWork(p)).length;
+ return populationOutput+mucusWorkers;
+}
+
 function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],soldiers=0,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
                           enclosures,couples,discoveryCount,buildingLevelExtras={}}){
@@ -3328,9 +3336,7 @@ async function syncVillage(id){
       }
       const racialRare=RACIAL_MATERIALS[player.race];
       if(racialRare){
-        const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
-        const mucusWorkers=player.race==='toad'&&buildingCounts.toxin_lab?people.filter(p=>p.job==='récolteur de mucus'&&!p.secondary_city_id&&!p.training_until_day&&!workingPeople.has(String(p.id))&&citizenFitForWork(p)).length:0;
-        const daily=mucusWorkers+(adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0);
+        const daily=racialProductionPerDay(player.race,people,buildingCounts,workingPeople);
         if(daily)await client.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,racialRare,daily*elapsed]);
       }
       // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
@@ -3681,7 +3687,12 @@ async function syncVillage(id){
           Number(updated.auto_initiative_day||0)<worldDay()
       };
     });
-    return {miningJobs:(await client.query('SELECT * FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,equipment:await equipmentState(client,id),freeConstruction:Boolean(player.free_construction),initiatives:{
+    const racialMaterial=RACIAL_MATERIALS[player.race];
+    const racialResourceProduction=racialMaterial?{
+      key:racialMaterial,
+      productionHour:racialProductionPerDay(player.race,currentPeople,buildingCounts,workingPeople)*daysPerHour()
+    }:null;
+    return {miningJobs:(await client.query('SELECT * FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,equipment:await equipmentState(client,id),racialResourceProduction,freeConstruction:Boolean(player.free_construction),initiatives:{
       forecastHours:2,
       projected:stockPlans,
       enabled:Boolean(updated.auto_initiatives_enabled),

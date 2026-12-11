@@ -133,13 +133,14 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
       if(await attempt('tutoriel : exploration','/api/explore',{x,y,personId:Number(guide.id)}))return;
      }
     }
-    if((step==='hut'||step==='housing')&&!(v.constructionSites||[]).length){
-     const cost=costs.hut;
+    const tutorialBuilding={hut:'hut',housing:'hut',storage:'store'}[step];
+    if(tutorialBuilding&&!(v.constructionSites||[]).length){
+     const cost=costs[tutorialBuilding];
      if(Object.entries(cost).every(([k,n])=>Number(r[k]||0)>=n)){
       const cells=(await pool.query('SELECT x,y FROM origins_discoveries WHERE player_id=$1 ORDER BY (x-$2)*(x-$2)+(y-$3)*(y-$3) LIMIT 160',[bot.player_id,bot.x,bot.y])).rows;
       const built=v.buildingLevels||[];
       for(const c of cells.filter(c=>raceTerrainAllowed(bot.race,Number(c.x),Number(c.y))&&!built.some(d=>Math.hypot(Number(d.x)-Number(c.x),Number(d.y)-Number(c.y))<3)).slice(0,5))
-       if(await attempt('tutoriel : hutte','/api/build',{kind:'hut',x:Number(c.x),y:Number(c.y),rotation:0}))return;
+       if(await attempt(step==='storage'?'tutoriel : réserve':'tutoriel : hutte','/api/build',{kind:tutorialBuilding,x:Number(c.x),y:Number(c.y),rotation:0}))return;
      }else{
       const k=['wood','stone','food'].find(k=>Number(r[k]||0)<Number(cost[k]||0));
       if(k&&await harvest(k,available(({wood:'bûcheron',stone:'tailleur de pierre',food:'cueilleur'})[k])))return;

@@ -8,14 +8,31 @@ const steps=[
  ['water','💧','Remplis tes réserves','Ouvre Habitants, choisis ton porteur d’eau libre, puis lance une récolte d’eau ou de corail. Attends son retour. Si le stock est plein, attends que tes habitants consomment.','25 eau ou corail','[data-panel="villagers"]'],
  ['explore','🧭','Découvre le monde','Choisis un explorateur et envoie-le explorer une parcelle proche. Attends son retour.','Un nouveau bûcheron ou son équivalent racial','[data-panel="villagers"]'],
  ['wood','🪓','Récolte du bois','Choisis un bûcheron libre et lance sa récolte de bois. Attends son retour.','25 bois','[data-panel="villagers"]'],
- ['stone','🪨','Récolte de la pierre','Choisis un adulte libre et lance une récolte de pierre. Attends son retour.','20 pierres','[data-panel="villagers"]'],
+ ['stone_recruit','🪨','Accueille ton tailleur de pierre','Récupère la récompense pour accueillir un adulte déjà formé à la récolte de pierre. Son métier peut porter un autre nom selon ton peuple.','Un tailleur de pierre ou son équivalent','[data-panel="villagers"]'],
+ ['stone','⛏️','Rapporte de la pierre','Dans Habitants, ouvre la fiche de ton nouveau spécialiste et lance une récolte de pierre. Une récolte déjà terminée compte aussi.','20 pierres','[data-panel="villagers"]'],
  ['hut','🔨','Construis une hutte','Ouvre Construire, choisis une Hutte, touche une parcelle libre, déplace le bâtiment si nécessaire et valide avec la coche verte. Attends la fin du chantier.','30 bois','[data-panel="construction"]'],
  ['housing','🛏️','Loge tes habitants','Ouvre Habitants. Vérifie que le bûcheron offert après l’expédition possède un logement. Si nécessaire, utilise Changer logement.','20 nourriture','[data-panel="villagers"]'],
  ['food','🍎','Prépare les provisions','Envoie un adulte libre récolter de la nourriture et attends son retour.','25 nourriture','[data-panel="villagers"]'],
- ['pottery','🏺','Découvre la poterie','Dans Recherches, sélectionne Poterie. Vérifie les prérequis, les ressources et la disponibilité d’un savant, puis lance la recherche.','20 savoir','#civilizationResearchShortcut'],
+ ['pottery','🏺','Découvre la poterie','Dans Recherches, sélectionne Poterie. Vérifie les prérequis, les ressources et la disponibilité d’un savant, puis lance la recherche. Attends sa fin avant de récupérer la récompense.','20 savoir','#civilizationResearchShortcut'],
+ ['storage','📦','Agrandis tes réserves','Après la Poterie, ouvre Construire, choisis une Réserve et place-la sur une parcelle libre. La mission se valide quand le chantier est terminé. Une réserve déjà construite compte aussi.','20 bois + 15 pierres','[data-panel="construction"]'],
  ['training','🎓','Vérifie ton approvisionnement','Garde au moins un porteur d’eau (ou récolteur de corail) adulte, vivant et formé dans ta tribu. Celui offert au début compte déjà !','15 nourriture','[data-panel="villagers"]'],
  ['specialwater','🏆','Assure l’avenir du village','Termine une récolte spécialisée avec ton porteur d’eau ou récolteur de corail. Une mission déjà réalisée compte. Ensuite, découvre les quêtes quotidiennes.','25 bois + 25 pierres + 15 savoir','[data-panel="villagers"]']
 ];
+const tips={
+ welcome:['Survole ou touche une ressource pour voir sa production et sa consommation.','Un solde négatif signifie que le stock diminue. Commence par sécuriser l’eau et la nourriture.'],
+ people:['Un habitant occupé doit terminer son action avant d’en commencer une autre.','Sur sa fiche, le métier détermine les actions spécialisées et le logement aide à récupérer.'],
+ water:['La mission compte au retour de l’habitant, avec de l’eau ou du corail effectivement rapporté.','Le niveau du stock et sa capacité sont affichés en haut de l’écran.'],
+ explore:['Choisis une parcelle proche pour limiter le temps de trajet.','Le résultat est révélé au retour de l’explorateur.'],
+ wood:['Vérifie que le bûcheron est disponible et que le stock a de la place.'],
+ stone_recruit:['Le jeu attribue automatiquement un logement si un lit est libre. Sinon, prévois une place dans une hutte.'],
+ stone:['Si le spécialiste est occupé, attends son retour avant de lancer une autre mission.','Plus tard, la Maçonnerie débloque la Carrière, qui produit de la pierre même sans travailleur.'],
+ hut:['La parcelle doit être libre. Si l’emplacement est refusé, essaie une autre case.','Un projet posé sur la carte ne compte qu’une fois le chantier terminé.'],
+ housing:['Dans la fiche du bûcheron, ouvre Changer logement et choisis une hutte avec une place libre.'],
+ food:['Compare la production et la consommation. Une récolte remplit le stock, mais un solde négatif demande des apports réguliers.'],
+ pottery:['Un savant en mission peut être indisponible. Si la recherche est bloquée, vérifie aussi le coût et les prérequis affichés.'],
+ storage:['La Réserve augmente la capacité de stockage. Elle ne produit pas de ressources.','Consulte les nouvelles limites dans le panneau Ressources une fois le chantier terminé.'],
+ specialwater:['Utilise l’action spécialisée du porteur d’eau ou du récolteur de corail. Une collecte de base ne suffit pas.']
+};
 let owner=null,state=null,opened=false,busy=false,seen=false,notice='',timer=null,daily=null;
 const $=id=>document.getElementById(id);
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node}
@@ -43,6 +60,11 @@ function render(){
  card.append(el('small',steps.filter(s=>state.claimed.includes(s[0])).length+' / '+steps.length+' missions terminées'));
  if(!item){card.append(el('h2','🏆 Bravo, chef !'),el('p','Tu connais les bases. Continue à développer ton village, explorer et faire du commerce.'),button('Retour au village',close,'mo-tutorial-next'));return}
  card.append(el('div',item[1],'mo-tutorial-symbol'),el('h2',item[2]),el('p',item[3]));
+ if(tips[item[0]]){
+  const list=el('ul',null,'mo-tutorial-tips');
+  for(const tip of tips[item[0]])list.append(el('li',tip));
+  card.append(list);
+ }
  const reward=el('p','🎁 Récompense : '+item[4]);reward.style.color='#ffdc9a';card.append(reward);
  card.append(el('p',state.ready?'✅ Objectif terminé !':'⏳ Objectif en cours. Tu peux fermer le guide et continuer à jouer.'));
  if(notice)card.append(el('p',notice));

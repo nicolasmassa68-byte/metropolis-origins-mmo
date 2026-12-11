@@ -5408,13 +5408,15 @@ const tutorialSteps=[
  {id:'water_recruit',citizen:'water',reward:{water:25,food:10}},
  {id:'people',reward:{knowledge:12,stone:4}},
  {id:'water',reward:{water:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND completed_at IS NOT NULL AND gained>0"},
- {id:'explore',citizen:true,sql:"SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NOT NULL"},
+ {id:'explore',citizen:'wood',sql:"SELECT 1 FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NOT NULL"},
  {id:'wood',reward:{wood:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='wood' AND completed_at IS NOT NULL AND gained>0"},
+ {id:'stone_recruit',citizen:'stone'},
  {id:'stone',reward:{stone:20},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='stone' AND completed_at IS NOT NULL AND gained>0"},
  {id:'hut',reward:{wood:30},sql:"SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='hut'"},
  {id:'housing',reward:{food:20},sql:"SELECT 1 FROM origins_people WHERE player_id=$1 AND health>0 AND home_building_id IS NOT NULL"},
  {id:'food',reward:{food:25},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='food' AND completed_at IS NOT NULL AND gained>0"},
  {id:'pottery',reward:{knowledge:20},sql:"SELECT 1 FROM origins_workshop_research WHERE player_id=$1 AND tech_id='pottery' AND completed_at IS NOT NULL"},
+ {id:'storage',reward:{wood:20,stone:15},sql:"SELECT 1 FROM origins_buildings WHERE player_id=$1 AND kind='store'"},
  {id:'training',reward:{food:15},waterWorker:true},
  {id:'specialwater',reward:{wood:25,stone:25,knowledge:15},sql:"SELECT 1 FROM origins_work_orders WHERE player_id=$1 AND kind='water' AND completed_at IS NOT NULL AND gained>0",waterMission:true}
 ];
@@ -5459,13 +5461,16 @@ app.post('/api/tutorial/claim',auth,throttle('tutorial-claim',30,60000),async(re
   }
   if(step.citizen){
    const sex=step.citizen==='water'?'F':'M';
+   const recruitJobs={water:'porteur d’eau',wood:'bûcheron',stone:'tailleur de pierre'};
+   const recruitIcons={water:'💧',wood:'🪓',stone:'🪨'};
+   const job=racialJob(owner.race,recruitJobs[step.citizen]);
    const names=citizenNames(owner.race,sex,ARRIVAL_NAMES);
    const used=new Set((await client.query('SELECT name FROM origins_people WHERE player_id=$1',[id])).rows.map(x=>x.name));
    const unused=names.filter(n=>!used.has(n)),choices=unused.length?unused:names;
    const name=choices[crypto.randomInt(choices.length)];
-   citizen=(await client.query("INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex,health,hunger,thirst,energy) VALUES($1,$2,24,$3,$4,$4,$5,100,100,100,100) RETURNING id,name,job",[id,name,racialJob(owner.race,step.citizen==='water'?'porteur d’eau':'bûcheron'),worldDay(),sex])).rows[0];
+   citizen=(await client.query("INSERT INTO origins_people(player_id,name,age,job,born_day,aged_at_day,sex,health,hunger,thirst,energy) VALUES($1,$2,24,$3,$4,$4,$5,100,100,100,100) RETURNING id,name,job",[id,name,job,worldDay(),sex])).rows[0];
    await autoHouseCitizens(client,id);
-   await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'tutorial',$2,$3)",[id,(step.citizen==='water'?'💧 '+name+' rejoint ta tribu comme '+citizen.job+' !':'🪓 '+name+' rejoint ta tribu après ta première expédition !'),worldDay()]);
+   await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'tutorial',$2,$3)",[id,recruitIcons[step.citizen]+' '+name+' rejoint ta tribu comme '+citizen.job+' !',worldDay()]);
   }
   await client.query('INSERT INTO origins_tutorial_claims(player_id,step_id,citizen_id) VALUES($1,$2,$3)',[id,step.id,citizen?.id||null]);
   const next=await tutorialState(client,id);

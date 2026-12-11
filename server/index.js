@@ -236,6 +236,8 @@ const BUILDING_EFFECTS=Object.freeze({
 // V58.23 : technologies réellement jouables dans l'Atelier.
 // Les coûts sont en ressources réelles ; la progression est persistée dans PostgreSQL.
 const WORKSHOP_TECHS=Object.freeze([
+ {id:'equipment_spyglass',name:'Optique — Longue-vue',icon:'🔭',tier:2,category:'Exploration',facility:'work',minutes:8,cost:{knowledge:35,wood:8,stone:6},requires:[],description:'Conception d’une longue-vue pour les explorateurs.',effect:'Rayon de découverte de 2 cases sur le trajet.'},
+ {id:'equipment_binoculars',name:'Optique avancée — Jumelles',icon:'🔭',tier:3,category:'Exploration',facility:'work',minutes:12,cost:{knowledge:65,wood:12,stone:10},requires:['equipment_spyglass','equipment_bronze_work'],description:'Conception de jumelles pour les explorateurs.',effect:'Rayon de découverte de 3 cases sur le trajet.'},
  {id:'stone_tools',category:'Outils',tier:1,icon:'🪓',name:'Outils de pierre taillée',minutes:2,cost:{knowledge:8,wood:4,stone:3},requires:[],
   description:'Façonner de meilleurs outils pour la coupe du bois et l’extraction.',
   effect:'+1 bois/jour par bûcheron et +1 pierre/jour par tailleur de pierre actif.'},
@@ -922,6 +924,7 @@ async function init(){
   // V58.4 : attribution d'un citoyen par expédition (migration additive).
   await pool.query(`ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS person_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL`);
   await pool.query('ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS horse_id BIGINT REFERENCES origins_animals(id) ON DELETE SET NULL');
+  await pool.query('ALTER TABLE origins_expeditions ADD COLUMN IF NOT EXISTS vision_radius INTEGER NOT NULL DEFAULT 1');
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS origins_one_active_expedition_per_horse ON origins_expeditions(horse_id) WHERE completed_at IS NULL AND horse_id IS NOT NULL');
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS origins_encounter_expedition_unique ON origins_animal_encounters(expedition_id)`);
   // V58.15 : plusieurs expéditions, jamais deux avec le même citoyen.
@@ -3545,10 +3548,12 @@ async function syncVillage(id){
       const ox=Number(player.x),oy=Number(player.y),tx=Number(trip.x),ty=Number(trip.y);
       const steps=Math.max(1,Math.abs(tx-ox),Math.abs(ty-oy));
       const cells=new Map();
+      const vision=Math.max(1,Math.min(3,Number(trip.vision_radius)||1));
       const maritime=player.race==='toad'||aquaticRace(player.race)||waterSourceInfo(tx,ty)?.shore===false;
       for(let step=0;step<=Math.floor(steps*progress);step++){
         const x=Math.round(ox+(tx-ox)*step/steps),y=Math.round(oy+(ty-oy)*step/steps);
-        for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+        for(let dx=-vision;dx<=vision;dx++)for(let dy=-vision;dy<=vision;dy++){
+          if(dx*dx+dy*dy>vision*vision)continue;
           const a=x+dx,b=y+dy;
           if(!validateCoord(a,b)||(aquaticRace(player.race)&&terrain(a,b)!=='water')||(!maritime&&waterSourceInfo(a,b)?.shore===false))continue;
           cells.set(a+','+b,[a,b]);
@@ -3561,8 +3566,9 @@ async function syncVillage(id){
           [id,points.map(p=>p[0]),points.map(p=>p[1])]);
       }
       if(Date.now()<finishes)continue;
-      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
-        if(validateCoord(Number(trip.x)+dx,Number(trip.y)+dy)&&dx*dx+dy*dy<=5)
+      const destinationRadius=vision+1;
+      for(let dy=-destinationRadius;dy<=destinationRadius;dy++)for(let dx=-destinationRadius;dx<=destinationRadius;dx++){
+        if(validateCoord(Number(trip.x)+dx,Number(trip.y)+dy)&&dx*dx+dy*dy<=destinationRadius*destinationRadius+1&&(player.race==='toad'||!aquaticRace(player.race)||terrain(Number(trip.x)+dx,Number(trip.y)+dy)==='water'))
           await client.query('INSERT INTO origins_discoveries(player_id,x,y) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
             [id,Number(trip.x)+dx,Number(trip.y)+dy]);
       }
@@ -4950,7 +4956,10 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const horsebackBonus=horse?HORSE_EXPEDITION_SPEED:0;
     const eachLeg=Math.max(1,Math.round(travelDuration(p.race,baseLeg*(1-speedBonus)*(1-horsebackBonus))/6*timing.expeditionTravel));
     const stay=Math.max(1000,Math.round(200*1000*timing.expeditionStay));
-    const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id) VALUES($1,$2,$3,$4,$5,$4,$6,$7) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null])).rows[0];
+    const optic=guide.job==='explorateur'?(await client.query("SELECT id,kind FROM origins_equipment WHERE player_id=$1 AND person_id=$2 AND kind IN ('spyglass','binoculars') AND durability>0 AND ready_at IS NULL ORDER BY CASE WHEN kind='binoculars' THEN 0 ELSE 1 END,id LIMIT 1 FOR UPDATE",[p.id,guide.id])).rows[0]:null;
+    const vision=optic?.kind==='binoculars'?3:optic?2:1;
+    if(optic)await client.query('UPDATE origins_equipment SET durability=GREATEST(0,durability-1) WHERE id=$1',[optic.id]);
+    const trip=(await client.query('INSERT INTO origins_expeditions(player_id,x,y,outward_ms,stay_ms,return_ms,person_id,horse_id,vision_radius) VALUES($1,$2,$3,$4,$5,$4,$6,$7,$8) RETURNING *',[p.id,x,y,eachLeg,stay,guide.id,horse?.id||null,vision])).rows[0];
     await client.query('COMMIT');res.status(202).json({expedition:{...trip,person_name:guide.name},explorers,maxExpeditions:maximum,speedBonus,horsebackBonus,message:swimmer&&sea?'Expédition aquatique à la nage lancée':sea?'Expédition maritime lancée : navigation aller et retour':horse?'🐎 Expédition à cheval lancée : trajets accélérés de 35 %':'Expédition terrestre lancée : aller et retour'});
   }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Impossible de lancer l’expédition'})}finally{client.release()}
 });

@@ -3114,7 +3114,7 @@ function renderDiplomacy(){
   add(wait?'⏳ Signe de paix · '+wait+' j':'🤝 Signe de paix (+5)',()=>act('greet'),wait>0||score>=100);
   add('👤 Profil',()=>{showPanel('profilePanel',true);loadProfile(t.id)});
   add('✉️ Message privé',()=>openPrivateMessage(t.id,t.name));
-  add('🔭 Observer',()=>act('observe'));
+  add(village.scouting?'🔭 Observation en cours':'🔭 Observer la tribu',()=>act('observe'),!!village.scouting||t.x==null||t.y==null);
   add('🚶 Sans engagement',()=>act('leave'));
   add('🎁 Donner des ressources',()=>openDiplomaticGift(t),t.x==null||t.y==null);
   add('⚖️ Commerce',()=>showPanel('tradePanel',true));
@@ -3163,7 +3163,7 @@ function updateScoutTimer(){
  $('scoutProgress').value=t.percent;
  $('scoutStatus').textContent='🔭 '+(s.person_name||'Éclaireur')+' → '+s.target_name
   +' · '+t.stage+' · '+(t.remaining?timeLabel(t.remaining)+' restantes':'Retour en cours de validation…')
-  +' · lieu révélé au retour';
+  +' · rapport dans le courrier';
 }
 async function openKnownTribe(t){
  if(!t||t.x==null||t.y==null||!Number.isFinite(Number(t.x))||!Number.isFinite(Number(t.y)))return;
@@ -5315,7 +5315,7 @@ function renderHudActivities(){
  }
  if(village.scouting){
   addActivity('🔭 Éclaireur vers une autre tribu',
-    (village.scouting.person_name||'Citoyen')+' · cible : '+village.scouting.target_name+' · position révélée au retour',
+    (village.scouting.person_name||'Citoyen')+' · cible : '+village.scouting.target_name+' · rapport au retour',
     'actions','scout',village.scouting.id);
  }
  for(const mission of village.workOrders||[]){
@@ -9260,7 +9260,7 @@ if(token&&api)(async()=>{
    const targetName=village.scouting.target_name;
    loadVillage().then(async()=>{
     if(!village.scouting){
-     status('🔭 Éclaireur revenu ! '+targetName+' est maintenant visible dans Tribus découvertes.');
+     status('🔭 Éclaireur revenu ! '+'Le rapport sur '+targetName+' est disponible dans le courrier.');
      if(chunk)await chunkAt(focus.cx,focus.cy);
     }
    }).catch(e=>status('⚠️ Retour de l’éclaireur : '+e.message))

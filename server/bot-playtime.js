@@ -10,28 +10,24 @@ export function botPlaySchedule(id,now=Date.now()){
  const shifted=now+offset*MINUTE,day=Math.floor(shifted/DAY),minute=Math.floor((shifted-day*DAY)/MINUTE);
  const chronotype=random(key+':chronotype',0,9);
  const phase=chronotype<3?0:chronotype<6?360:chronotype<8?720:1080;
- const dailyLimit=type==='occasionnel'?360:type==='regulier'?480:600;
+ const dailyLimit=type==='occasionnel'?35:type==='regulier'?65:110;
  function sessionsFor(d){
-  // Launch hype: four short staggered breaks per day, independently distributed per tribe.
   const daily=key+':'+d;
-  const breaks=Array.from({length:4},(_,i)=>{
-   const start=i*360+random(daily+':break:'+i,0,320);
-   const duration=random(daily+':duration:'+i,20,35);
+  const count=type==='occasionnel'?3:type==='regulier'?4:5;
+  const length=type==='occasionnel'?[20,45]:type==='regulier'?[35,70]:[45,95];
+  const windows=Array.from({length:count},(_,i)=>{
+   const block=Math.floor(1440/count);
+   const duration=random(daily+':duration:'+i,...length);
+   const start=i*block+random(daily+':start:'+i,10,block-duration-10);
    return {start,end:start+duration};
   });
-  const sessions=[];let cursor=0;
-  for(const pause of breaks){
-   if(pause.start>cursor)sessions.push({start:cursor,end:pause.start});
-   cursor=pause.end;
-  }
-  if(cursor<1440)sessions.push({start:cursor,end:1440});
-  return sessions;
+  return windows;
  }
  const sessions=sessionsFor(day),daily=key+':'+day;
  const current=sessions.find(s=>minute>=s.start&&minute<s.end);
  const next=sessions.find(s=>s.start>minute);
  const dayStart=day*DAY-offset*MINUTE;
  const nextConnection=next?dayStart+next.start*MINUTE:dayStart+DAY+sessionsFor(day+1)[0].start*MINUTE;
- const cooldown=random(daily+':cooldown',15,30)*1000;
+ const cooldown=random(daily+':cooldown',45,120)*1000;
  return {type,active:Boolean(current),cooldown,dailyLimit,activeMinutes:sessions.reduce((sum,s)=>sum+s.end-s.start,0),sessions,dayStart,localMinute:minute,nextConnection:new Date(nextConnection).toISOString(),sessionEnd:current?new Date(dayStart+current.end*MINUTE).toISOString():null,chronotype:phase===0?'matinal':phase===360?'journée':phase===720?'soirée':'nocturne'};
 }

@@ -208,7 +208,7 @@ const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
- hatchery:'Réduit l’incubation à 3 jours, ou 2 avec un gardien des œufs.',fishpond:'Produit 3 nourritures par niveau et jour de jeu ; permet de former un pisciculteur.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.'
+ hatchery:'Réduit l’incubation à 3 jours, ou 2 avec un gardien des œufs.',fishpond:'Produit 3 nourritures par niveau et jour de jeu ; permet de former un pisciculteur.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.',
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
  chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',

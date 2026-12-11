@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node index.js",
+    "postinstall": "node --check index.js",
     "test": "node --test"
   },
   "dependencies": {

@@ -212,7 +212,7 @@ const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
- hatchery:'Niv. 1–2 : incubation 3 jours ; niv. 3–4 : 2 jours ; niv. 5 : 1 jour. Un gardien des œufs réduit la durée d’un jour (minimum 1) et favorise les pontes de trois œufs. Chaque niveau augmente les chances de ponte.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Permet de former un alchimiste et un récolteur de mucus.',
+ hatchery:'Niv. 1–2 : incubation 3 jours ; niv. 3–4 : 2 jours ; niv. 5 : 1 jour. Un gardien des œufs réduit la durée d’un jour (minimum 1) et favorise les pontes de trois œufs. Chaque niveau augmente les chances de ponte.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Forme les alchimistes et récolteurs de mucus. Chaque niveau accroît le rendement de mucus par récolteur (1 à 5 par jour). Les recettes de toxines se débloquent selon le niveau.',
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
  chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
@@ -1927,12 +1927,12 @@ function passiveTool(rows,personId,key,baseJob){
  return rows.filter(r=>String(r.person_id)===String(personId)&&Number(r.durability)>0&&EQUIPMENT[r.kind]?.slot==='tool'&&EQUIPMENT[r.kind]?.bonus[bonusKey]).map(r=>({...r,bonus:EQUIPMENT[r.kind].bonus[bonusKey]*(QUALITY[r.quality]?.factor||1)+.05*Math.min(5,Math.max(0,Number(r.enchantment_level)||0))})).sort((a,b)=>b.bonus-a.bonus)[0];
 }
 const passiveTools=async(client,id)=>(await client.query('SELECT id,person_id,kind,durability,quality,enchantment_level FROM origins_equipment WHERE player_id=$1 AND person_id IS NOT NULL AND durability>0 AND ready_at IS NULL',[id])).rows;
-function racialProductionPerDay(race,people,buildingCounts,workingPeople){
+function racialProductionPerDay(race,people,buildingCounts,workingPeople,buildingLevelExtras={}){
  const adults=people.filter(p=>Number(p.age)>=16&&Number(p.health)>0).length;
  const populationOutput=adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0;
  if(race!=='toad'||!buildingCounts.toxin_lab)return populationOutput;
  const mucusWorkers=people.filter(p=>p.job==='récolteur de mucus'&&!p.secondary_city_id&&!p.training_until_day&&!workingPeople.has(String(p.id))&&citizenFitForWork(p)).length;
- return populationOutput+mucusWorkers;
+ return populationOutput+mucusWorkers*Math.max(1,Math.min(5,Math.floor((Number(buildingCounts.toxin_lab)+Number(buildingLevelExtras.toxin_lab||0))/Number(buildingCounts.toxin_lab))));
 }
 
 function marshFishpondLevels(race,baseJob,buildingCounts,buildingLevelExtras){
@@ -3350,7 +3350,7 @@ async function syncVillage(id){
       }
       const racialRare=RACIAL_MATERIALS[player.race];
       if(racialRare){
-        const daily=racialProductionPerDay(player.race,people,buildingCounts,workingPeople);
+        const daily=racialProductionPerDay(player.race,people,buildingCounts,workingPeople,buildingLevelExtras);
         if(daily)await client.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,racialRare,daily*elapsed]);
       }
       // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
@@ -3704,7 +3704,7 @@ async function syncVillage(id){
     const racialMaterial=RACIAL_MATERIALS[player.race];
     const racialResourceProduction=racialMaterial?{
       key:racialMaterial,
-      productionHour:racialProductionPerDay(player.race,currentPeople,buildingCounts,workingPeople)*daysPerHour()
+      productionHour:racialProductionPerDay(player.race,currentPeople,buildingCounts,workingPeople,buildingLevelExtras)*daysPerHour()
     }:null;
     return {miningJobs:(await client.query('SELECT * FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,equipment:await equipmentState(client,id),racialResourceProduction,freeConstruction:Boolean(player.free_construction),initiatives:{
       forecastHours:2,

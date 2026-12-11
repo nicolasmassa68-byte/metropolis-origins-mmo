@@ -2609,16 +2609,17 @@ function clearPreview(){
 // Même emprise de bâtiments que le serveur V51.3 (/api/config).
 function buildingFootprint(kind,race,rotation=0){
  if(kind==='rabbit_trap')return [.96,.93];
- const size=config?.footprints?.[race]?.[kind]||config?.footprints?.human?.[kind]||[2.4,2.4];
+ const size=config?.footprints?.[race]?.[kind]||config?.footprints?.human?.[kind]||[2.2,2.2];
  return Number(rotation)%180===90?[size[1],size[0]]:size;
 }
 function buildingCollision(x,y,kind,rotation){
  const footprint=buildingFootprint(kind,player?.race||'human',rotation);
- const gap=Number(config?.buildingGap??-.85);
+ const gap=Number(config?.buildingGap??-1.65);
  return [...(chunk?.buildings||[]),...(chunk?.constructionSites||[])].find(b=>{
   const existing=buildingFootprint(b.kind,b.race||player?.race||'human',b.rotation);
-  return Math.abs(x-Number(b.x))<(footprint[0]+existing[0])/2+gap &&
-         Math.abs(y-Number(b.y))<(footprint[1]+existing[1])/2+gap;
+  if(x===Number(b.x)&&y===Number(b.y))return true;
+  return Math.abs(x-Number(b.x))<Math.max(.5,(footprint[0]+existing[0])/2+gap) &&
+         Math.abs(y-Number(b.y))<Math.max(.5,(footprint[1]+existing[1])/2+gap);
  })||null;
 }
 function showBuildPreview(x,y,kind,rotation=(pendingBuild?.kind===kind?pendingBuild.rotation:0)){

@@ -1947,7 +1947,7 @@ function marshFishpondLevels(race,baseJob,buildingCounts,buildingLevelExtras){
 
 function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],soldiers=0,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
-                          enclosures,couples,discoveryCount,buildingLevelExtras={}}){
+                          enclosures,couples,discoveryCount,buildingLevelExtras={},premiumActive=false}){
  const keys=['wood','stone','food','water','knowledge'];
  const daily=Object.fromEntries(keys.map(k=>[k,Number(bonuses.passive?.[k]||0)]));
  const rainDaily=!aquaticRace(player.race)&&['Pluie','Orage'].includes(weather().kind)?12*(Math.min(3,Number(buildingCounts.rain_collector||0))+Number(buildingLevelExtras.rain_collector||0)):0;
@@ -1999,6 +1999,12 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   byJob[job].workers++;
   byJob[job].perDay+=amount;
   workers.push({id:p.id,name:p.name,job,resource:key,perDay:amount,perHour:amount*daysPerHour()});
+ }
+ if(premiumActive){
+  const factor=k=>k==='knowledge'?1.10:1.15;
+  for(const key of keys)daily[key]*=factor(key);
+  for(const w of workers){w.perDay*=factor(w.resource);w.perHour*=factor(w.resource);}
+  for(const entry of Object.values(byJob))entry.perDay*=factor(entry.resource);
  }
  for(const entry of Object.values(byJob))entry.perHour=entry.perDay*daysPerHour();
  const residents=people.filter(p=>!p.secondary_city_id);
@@ -3071,6 +3077,9 @@ async function randomVillageEvent(client,player,day,caps,people){
  const result=event.resource?(delta===0?' · Stock inchangé.':' · '+(delta>0?'+':'')+delta+' '+names[event.resource]+'.'):'';
  await client.query("INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,'random',$2,$3)",[id,event.title+' — '+event.story+result,day]);
 }
+async function premiumMembership(c,id){
+ return (await c.query("SELECT m.starts_at,m.expires_at FROM origins_premium_memberships m JOIN origins_accounts a ON a.id=m.account_id WHERE (a.player_id=$1 OR EXISTS(SELECT 1 FROM origins_account_villages v WHERE v.account_id=a.id AND v.village_id=$1)) ORDER BY m.expires_at DESC LIMIT 1",[id])).rows[0]||null;
+}
 async function syncVillage(id){
   const client=await pool.connect();
   try{
@@ -3078,6 +3087,7 @@ async function syncVillage(id){
     const player=(await client.query('SELECT * FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
     if(!player)throw Object.assign(Error('Tribu introuvable'),{status:404});
     const syncDay=worldDay();
+    const membership=await premiumMembership(client,id),premiumActive=!!membership&&Date.parse(membership.expires_at)>Date.now();
     await normalizeRacialJobs(client,id,player.race);
     await syncColony(client,id,worldDay,await playerStorageCaps(client,id));
     if(player.water_started_day==null){
@@ -3373,6 +3383,13 @@ async function syncVillage(id){
       if(racialRare){
         const daily=racialProductionPerDay(player.race,people,buildingCounts,workingPeople,buildingLevelExtras);
         if(daily)await client.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,racialRare,daily*elapsed]);
+      }
+      // Only boost production during the membership's overlap with the simulated interval.
+      if(membership){
+       const intervalMs=elapsed*3600000/daysPerHour();
+       const overlap=Math.max(0,Math.min(Date.now(),Date.parse(membership.expires_at))-Math.max(Date.now()-intervalMs,Date.parse(membership.starts_at)));
+       const fraction=intervalMs>0?Math.min(1,overlap/intervalMs):0;
+       for(const key of Object.keys(gain))gain[key]*=1+fraction*(key==='knowledge'?.10:.15);
       }
       // Les excédents historiques ne sont pas effacés ; la ration est calculée plus bas par heure réelle.
       const caps=bonuses.storageCaps;
@@ -3695,7 +3712,7 @@ async function syncVillage(id){
     const couples=(await client.query('SELECT id,mother_id,father_id,due_day,expecting_twins FROM origins_couples WHERE player_id=$1 ORDER BY id',[id])).rows;
     const discoveryCount=Number((await client.query('SELECT COUNT(*)::int AS n FROM origins_discoveries WHERE player_id=$1',[id])).rows[0].n);
     const statistics=villageStatistics({player,resources:updated,people:currentPeople,animals,buildingCounts,soldiers,tools:await passiveTools(client,id),
-      bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras});
+      bonuses,workOrders,constructionSites,expeditions,scouting,caravans:activeCaravans,farmPlots,enclosures,couples,discoveryCount,buildingLevelExtras,premiumActive});
     const forecastSummary=initiativeShortages(updated,bonuses.storageCaps,{
       targets:updated.auto_stock_targets,
       netPerHour:Object.fromEntries(statistics.resources.map(q=>[q.key,q.netHour])),
@@ -4907,7 +4924,8 @@ app.post('/api/explore',auth,throttle('explore',20,60*1000),async(req,res)=>{
     const active=(await client.query('SELECT id,x,y,person_id FROM origins_expeditions WHERE player_id=$1 AND completed_at IS NULL',[p.id])).rows;
     const trained=(await client.query(`SELECT COUNT(*)::int AS n FROM origins_people WHERE player_id=$1
       AND job='explorateur' AND age>=16 AND health>20 AND training_until_day IS NULL`,[p.id])).rows[0].n;
-    const maximum=Math.min(6,Math.max(1,Number(trained)));
+    const membership=await premiumMembership(client,p.id);
+    const maximum=Math.min(6,Math.max(1,Number(trained)))+(membership&&Date.parse(membership.expires_at)>Date.now()?1:0);
     if(active.length>=maximum)throw Object.assign(
       Error('Expéditions occupées ('+active.length+'/'+maximum+'). Forme d’autres explorateurs ou attends un retour.'),{status:409});
     if(active.some(e=>Number(e.x)===Number(x)&&Number(e.y)===Number(y)))
@@ -5597,7 +5615,7 @@ await init();
 await preserveExistingShorelines();
 await pool.query(`CREATE TABLE IF NOT EXISTS origins_tutorial_claims(player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,step_id TEXT NOT NULL,citizen_id BIGINT REFERENCES origins_people(id) ON DELETE SET NULL,claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(player_id,step_id))`);
 await installEquipment({app,pool,auth,throttle,worldDay,playerStorageCaps});
-await installPremium({app,pool,accountAuth,adminAuth,throttle});
+await installPremium({app,pool,accountAuth,adminAuth,throttle,playerStorageCaps,villagePopulationCap,worldDay,RACIAL_MATERIALS,finishConstructions,finishWorkshopResearch,syncVillage});
 await initializeCities(pool);
 await migrateExistingBuildingClearances();
 installCityEconomyRoutes(app,{pool,auth,throttle,worldDay,syncVillage});

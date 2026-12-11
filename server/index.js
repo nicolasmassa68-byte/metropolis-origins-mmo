@@ -212,7 +212,7 @@ const COLONIZER_TRAINING_DAYS=10, COLONIZER_RESIDENCY_DAYS=30;
 const TRAINING_DAYS=3; // Une formation dure 3 jours de jeu (90 minutes réelles).
 // Bonus effectifs, calculés côté serveur seulement. Une journée de jeu dure 30 minutes réelles.
 const BUILDING_EFFECTS=Object.freeze({
- hatchery:'Niv. 1–2 : incubation 3 jours ; niv. 3–4 : 2 jours ; niv. 5 : 1 jour. Un gardien des œufs réduit la durée d’un jour (minimum 1) et favorise les pontes de trois œufs. Chaque niveau augmente les chances de ponte.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Forme les alchimistes et récolteurs de mucus. Chaque niveau accroît le rendement de mucus par récolteur (1 à 5 par jour). Les recettes de toxines se débloquent selon le niveau.',
+ hatchery:'Niv. 1–2 : incubation 3 jours ; niv. 3–4 : 2 jours ; niv. 5 : 1 jour. Un gardien des œufs réduit la durée d’un jour (minimum 1) et favorise les pontes de trois œufs. Chaque niveau augmente les chances de ponte. Accueille 2 enfants par niveau (10 maximum par couvoir) ; croissance accélérée jusqu’à 16 ans.',fishpond:'Produit 3 nourritures par niveau et jour de jeu. Permet de former des pêcheurs des marais et augmente leur production, même sans port.',toxin_lab:'Forme les alchimistes et récolteurs de mucus. Chaque niveau accroît le rendement de mucus par récolteur (1 à 5 par jour). Les recettes de toxines se débloquent selon le niveau.',
  smelter:'Fonderie : un poste de fonte par niveau, jusqu’à cinq. Transforme minerais en lingots et or en monnaie.',
  chief:'Maison du chef : bâtiment fondateur. La première amélioration utilise la ressource rare de son peuple ; les suivantes nécessitent des ressources étrangères.',
  hut:'3 places de logement au niveau 1, puis +1 place par amélioration (jusqu’à 7 au niveau 5) ; les occupants récupèrent mieux leur énergie et sont protégés de la météo.',
@@ -3256,7 +3256,23 @@ async function syncVillage(id){
     }
     // Une année de vie = 30 jours de jeu. Tous les changements d'âge sont transactionnels.
     // Children age every ten game days; adults retain thirty-day years.
+    // Les places du couvoir sont attribuées automatiquement aux enfants résidents les plus anciens.
+    // Les places libérées à 16 ans sont réattribuées au prochain passage.
+    if(player.race==='toad'){
+     const nursery=(await client.query("SELECT COALESCE(SUM(2*LEAST(5,GREATEST(1,level))),0)::int AS capacity,COALESCE(MAX(level),0)::int AS level FROM origins_buildings WHERE player_id=$1 AND kind='hatchery'",[id])).rows[0];
+     const keeper=(await client.query("SELECT 1 FROM origins_people WHERE player_id=$1 AND job='gardien des œufs' AND age>=16 AND health>20 AND training_until_day IS NULL AND secondary_city_id IS NULL LIMIT 1",[id])).rowCount>0;
+     const rate=Math.max(2,7-Number(nursery.level)-(keeper?1:0));
+     await client.query(`WITH admitted AS (
+       SELECT id FROM origins_people WHERE player_id=$1 AND age<16 AND health>0 AND secondary_city_id IS NULL ORDER BY born_day,id LIMIT $3
+      ), rates AS (
+       SELECT p.id,CASE WHEN a.id IS NOT NULL THEN $4::int ELSE 10 END AS rate
+       FROM origins_people p LEFT JOIN admitted a ON a.id=p.id WHERE p.player_id=$1 AND p.age<16
+      ) UPDATE origins_people p SET age=p.age+LEAST(16-p.age,FLOOR(GREATEST(0,$2-p.aged_at_day)/r.rate)::int),
+      aged_at_day=p.aged_at_day+r.rate*LEAST(16-p.age,FLOOR(GREATEST(0,$2-p.aged_at_day)/r.rate)::int)
+      FROM rates r WHERE p.id=r.id AND p.aged_at_day IS NOT NULL`,[id,worldDay(),Number(nursery.capacity),rate]);
+    }else{
     await client.query(`UPDATE origins_people SET age=age+LEAST(16-age,FLOOR(GREATEST(0,$2-aged_at_day)/$3)::int), aged_at_day=aged_at_day+$3*LEAST(16-age,FLOOR(GREATEST(0,$2-aged_at_day)/$3)::int) WHERE player_id=$1 AND age<16 AND aged_at_day IS NOT NULL`,[id,worldDay(),player.race==='ant'?5:10]);
+    }
     await client.query(`UPDATE origins_people SET age=LEAST(99,age+FLOOR(GREATEST(0,$2-aged_at_day)/$3)::int), aged_at_day=aged_at_day+$3*FLOOR(GREATEST(0,$2-aged_at_day)/$3)::int WHERE player_id=$1 AND age>=16 AND aged_at_day IS NOT NULL`,[id,worldDay(),player.race==='ant'?15:30]);
     await client.query(`UPDATE origins_people p SET job=CASE WHEN p.job='sans métier' AND EXISTS(SELECT 1 FROM origins_profession_xp x WHERE x.person_id=p.id AND x.job=p.apprentice_job AND x.xp>=50) THEN p.apprentice_job ELSE p.job END,mentor_id=NULL,apprentice_job=NULL WHERE p.player_id=$1 AND p.age>=16 AND p.apprentice_job IS NOT NULL`,[id]);
     await client.query(`UPDATE origins_people p SET mentor_id=NULL,apprentice_job=NULL WHERE p.player_id=$1 AND p.age BETWEEN 12 AND 15 AND p.mentor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM origins_people m WHERE m.id=p.mentor_id AND m.player_id=p.player_id AND m.age>=16 AND m.job=p.apprentice_job AND m.health>0)`,[id]);

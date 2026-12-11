@@ -8,7 +8,7 @@ export async function installPremium({app,pool,accountAuth,adminAuth,throttle,pl
  CREATE TABLE IF NOT EXISTS origins_premium_unlocks(account_id bigint REFERENCES origins_accounts(id) ON DELETE CASCADE,item_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(account_id,item_id));`);
  await pool.query(`CREATE TABLE IF NOT EXISTS origins_premium_memberships(account_id bigint PRIMARY KEY REFERENCES origins_accounts(id) ON DELETE CASCADE,starts_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz NOT NULL);
  CREATE TABLE IF NOT EXISTS origins_premium_crates(account_id bigint REFERENCES origins_accounts(id) ON DELETE CASCADE,kind text NOT NULL,quantity integer NOT NULL CHECK(quantity>=0),PRIMARY KEY(account_id,kind));`);
- const services=[...Object.entries(CRATES).map(([id,c])=>({id,name:c.name+' · '+c.amount+' ressources',cost:c.cost,amount:c.amount})),{id:'recruit',name:'Recruter un habitant',cost:100},{id:'training',name:'Terminer une formation',cost:30},{id:'heal',name:'Soigner un habitant',cost:20},{id:'construction',name:'Terminer une construction',cost:50},{id:'research',name:'Terminer une recherche',cost:50},{id:'premium',name:'Premium 30 jours',cost:550}];
+ const services=[...Object.entries(CRATES).map(([id,c])=>({id,name:c.name+' · '+c.amount+' ressources',cost:c.cost,amount:c.amount})),{id:'recruit',name:'Recruter un habitant',cost:200},{id:'training',name:'Terminer une formation',cost:50},{id:'heal',name:'Soigner un habitant',cost:20},{id:'construction',name:'Terminer une construction',cost:50},{id:'research',name:'Terminer une recherche',cost:50},{id:'speed1',name:'Accélérateur 1 heure',cost:50,hours:1},{id:'speed6',name:'Accélérateur 6 heures',cost:150,hours:6},{id:'speed24',name:'Accélérateur 24 heures',cost:400,hours:24},{id:'premium',name:'Premium 30 jours',cost:550}];
  const state=async(c,id)=>({mode:'test',currency:'Cristaux d’Origine',balance:Number((await c.query('SELECT balance FROM origins_premium_wallets WHERE account_id=$1',[id])).rows[0]?.balance||0),packs:PACKS,items:ITEMS,services,crates:(await c.query('SELECT kind,quantity FROM origins_premium_crates WHERE account_id=$1 AND quantity>0',[id])).rows,premiumUntil:(await c.query('SELECT expires_at FROM origins_premium_memberships WHERE account_id=$1',[id])).rows[0]?.expires_at||null,owned:(await c.query('SELECT item_id FROM origins_premium_unlocks WHERE account_id=$1',[id])).rows.map(r=>r.item_id),history:(await c.query('SELECT delta,kind,reference,created_at FROM origins_premium_ledger WHERE account_id=$1 ORDER BY id DESC LIMIT 50',[id])).rows});
  const tx=async(res,fn)=>{const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');res.json(value);}catch(e){await c.query('ROLLBACK');if(!e.status)console.error('premium',e);res.status(e.status||500).json({error:e.status?e.message:'Boutique indisponible'});}finally{c.release();}};
  const fail=m=>Object.assign(Error(m),{status:409});
@@ -55,6 +55,7 @@ export async function installPremium({app,pool,accountAuth,adminAuth,throttle,pl
  }else if(daily){
  if((await c.query("SELECT 1 FROM origins_premium_ledger WHERE account_id=$1 AND kind='daily' AND (created_at AT TIME ZONE 'UTC')::date=(now() AT TIME ZONE 'UTC')::date",[id])).rowCount)throw fail('Récompense déjà récupérée aujourd’hui');
  const active=(await c.query('SELECT 1 FROM origins_premium_memberships WHERE account_id=$1 AND expires_at>now()',[id])).rowCount;delta=active?15:5;
+ if(active)await c.query("INSERT INTO origins_premium_crates(account_id,kind,quantity) VALUES($1,'small',1) ON CONFLICT(account_id,kind) DO UPDATE SET quantity=origins_premium_crates.quantity+1",[id]);
  }else if(service==='recruit'){
  if(Number((await c.query("SELECT count(*) FROM origins_premium_ledger WHERE account_id=$1 AND reference='recruit' AND created_at>=date_trunc('day',now())",[id])).rows[0].count)>=2)throw fail('Limite de deux recrutements par jour');
  if(Number((await c.query('SELECT count(*) FROM origins_people WHERE player_id=$1',[v])).rows[0].count)>=await villagePopulationCap(c,v))throw fail('Capacité de population atteinte');
@@ -65,6 +66,15 @@ export async function installPremium({app,pool,accountAuth,adminAuth,throttle,pl
  const person=(await c.query('SELECT * FROM origins_people WHERE player_id=$1 AND id=$2 AND health>0 FOR UPDATE',[v,Number(req.body?.targetId)||0])).rows[0];if(!person)throw fail('Habitant indisponible');
  if(service==='training'){if(!person.training_until_day||!person.training_job)throw fail('Aucune formation en cours');await c.query('UPDATE origins_people SET job=training_job,training_job=NULL,training_until_day=NULL WHERE id=$1',[person.id]);}
  else{if(Number(person.health)>=100)throw fail('Habitant déjà en bonne santé');if((await c.query('SELECT 1 FROM origins_army_groups WHERE commander_id=$1',[person.id])).rowCount)throw fail('Commandant en service');await c.query('UPDATE origins_people SET health=100 WHERE id=$1',[person.id]);}
+ }else if(def?.hours){
+ const type=String(req.body?.targetType||'');
+ const cfg=type==='construction'?['origins_construction_sites','id']:type==='research'?['origins_workshop_research','tech_id']:null;
+ if(!cfg)throw fail('Choisis une construction ou une recherche');
+ const target=String(req.body?.targetId||'');
+ if(!target||(type==='construction'&&!/^\d+$/.test(target)))throw fail('Cible invalide');
+ const changed=await c.query("UPDATE "+cfg[0]+" SET started_at=started_at-$3*interval '1 hour' WHERE player_id=$1 AND "+cfg[1]+"=$2 AND completed_at IS NULL RETURNING "+cfg[1],[v,target,def.hours]);
+ if(!changed.rowCount)throw fail('Action indisponible');
+ if(type==='construction')await finishConstructions(c,v,Number(target));else await finishWorkshopResearch(c,v);
  }else if(service==='construction'){
  const site=(await c.query('UPDATE origins_construction_sites SET started_at=now()-duration_ms*interval \'1 millisecond\' WHERE player_id=$1 AND id=$2 AND completed_at IS NULL RETURNING id',[v,Number(req.body?.targetId)||0])).rows[0];if(!site)throw fail('Chantier indisponible');await finishConstructions(c,v,site.id);
  }else if(service==='research'){

@@ -2811,17 +2811,18 @@ async function openCreature(m){
 }
 function renderCreature(m,a){
  const root=$('creatureContent');root.replaceChildren();const make=(tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e;};
- const hero=make('div','','pve-hero'),art=make('div',m.icon,'pve-art'),spriteUrl=creatureSpriteUrl(m.kind);
+ const hero=make('div','','pve-hero'),art=make('div',m.icon,'pve-art');
  const bx=Number(m.x)-Number(chunk?.cx)*32,by=Number(m.y)-Number(chunk?.cy)*32;
- const biome=m.biome||chunk?.types?.[by]?.[bx];
+ const biome=m.biome||chunk?.types?.[by]?.[bx]||(m.aquatic?'water':null);
+ const spriteUrl=creatureSpriteUrl(encounterSpriteKind(m,biome));
  const backgrounds={grass:'plains',drygrass:'plains',scrub:'plains',desert:'desert',forest:'forest',pine:'forest',rainforest:'forest',rock:'mountain',highland:'mountain',snowrock:'polar',snow:'polar',tundra:'polar',marsh:'swamp',enchanted:'enchanted',water:'sea'};
- const bg=backgrounds[biome]||({serpent:'sea',elemental:'mountain',dragon:'mountain',spider:'forest',bear:'forest',wolf:'plains',undead:'swamp'}[m.kind])||'plains';
+ const bg=backgrounds[biome]||({sunken:'sea',ruin:'plains',treasure:'forest',dungeon:'forest',dungeon_deep:'mountain',dungeon_boss:'mountain',serpent:'sea',elemental:'mountain',dragon:'mountain',spider:'forest',bear:'forest',wolf:'plains',undead:'swamp'}[m.kind])||'plains';
  hero.style.setProperty('--pve-biome','url("assets/creature-biomes/'+bg+'.webp")');
  if(spriteUrl){const im=document.createElement('img');im.src=spriteUrl;im.alt=m.name;im.onerror=()=>{art.textContent=m.icon;};art.replaceChildren(im);}
  const info=make('div','','pve-hero-info');info.append(make('small','DANGER '+m.level+'/5 · '+'★'.repeat(m.level)+'☆'.repeat(5-m.level),'pve-danger'),make('h2',m.name),make('small','📍 '+m.x+', '+m.y));
  const hp=document.createElement('progress');hp.max=m.maxHp;hp.value=m.hp;hp.setAttribute('aria-label','Points de vie');
  const stats=make('div','','pve-stats');stats.append(make('span','♥ '+m.hp+'/'+m.maxHp+' PV'),make('span','⚔ '+m.attack+' attaque'));info.append(stats,hp);hero.append(art,info);root.append(hero);
- const loot=make('div','','pve-loot');loot.append(make('strong','Butin potentiel'),...Object.entries(m.loot||{}).map(([k,n])=>make('span',marketLabel(k,n))));root.append(loot);
+ const loot=make('div','','pve-loot');loot.append(make('strong','Butin potentiel'),...Object.entries({...m.loot,...m.rareLoot}).map(([k,n])=>make('span',marketLabel(k,n))));root.append(loot);
  // V71 : envoyer directement une armée constituée ; elle marche jusqu'à la créature et attaque à l'arrivée.
  const idle=(a.groups||[]).filter(g=>!g.arrival_at&&Number(g.soldiers)>0);
  const marching=(a.groups||[]).filter(g=>g.arrival_at&&g.hunt_target!=null&&String(g.hunt_target)===String(m.id));
@@ -3833,7 +3834,8 @@ const factionBuildingArtFolders={
 };
 const themedCitizenFolders={golem:'golem-citizens',toad:'toad-citizens',penguin:'pingouins-citizen',centaur:'centaur-citizens',tree:'peuple-arbre-citizens',fairy:'fairy-citizens',naga:'naga-citizens',troll:'troll-citizens',orc:'orc-citizens',dragon:'dragon-citizens',human:'human-citizens',elf:'elf-citizens'};
 const creatureSpriteCache=new Map();
-function creatureSpriteUrl(kind){return ['wolf','bear','spider','elemental','undead','serpent','dragon'].includes(kind)?'assets/creatures/'+kind+'.webp':null;}
+function creatureSpriteUrl(kind){return ['wolf','bear','spider','elemental','undead','serpent','dragon','ruin','ruin_arch','ruin_columns','ruin_runes','ruin_statue','treasure','treasure_altar','treasure_blue','treasure_cave','treasure_skeleton','dungeon','dungeon_deep','dungeon_boss','dungeon_ice','dungeon_fire','sunken','sunken_gate','sunken_guardians','sunken_portal','sunken_wreck'].includes(kind)?'assets/creatures/'+kind+'.webp':null;}
+function encounterSpriteKind(m,biome){const variants={ruin:['ruin','ruin_arch','ruin_columns','ruin_runes','ruin_statue'],treasure:['treasure','treasure_altar','treasure_blue','treasure_cave','treasure_skeleton'],sunken:['sunken','sunken_gate','sunken_guardians','sunken_portal','sunken_wreck']};if(m.kind==='dungeon_deep'&&['snowrock','snow','tundra'].includes(biome))return 'dungeon_ice';if(m.kind==='dungeon_deep'&&biome==='desert')return 'dungeon_fire';const a=variants[m.kind];return a?a[Math.abs(Math.trunc(Number(m.x)||0)*31+Math.trunc(Number(m.y)||0)*17)%a.length]:m.kind;}
 function creatureSprite(kind){const url=creatureSpriteUrl(kind);if(!url)return null;if(!creatureSpriteCache.has(kind)){const im=new Image();im.src=url;creatureSpriteCache.set(kind,im);}const im=creatureSpriteCache.get(kind);return im.complete&&im.naturalWidth?im:null;}
 function isoArt(race,kind){
  if(kind==='library')kind='work';
@@ -4209,8 +4211,8 @@ function isoPaint(now){
  const items=[...(isoTerrainCache.decorations||[]).map(d=>({...d,category:'decor',x:baseX+d.x,y:baseY+d.y})),...(chunk.creatures||[]).map(m=>({...m,category:'creature'})),...(chunk.buildings||[]).map(b=>({...b,category:'building'})),...(chunk.constructionSites||[]).map(b=>({...b,category:'site'})),...npcs.filter(n=>n.visible).map(n=>({category:'person',x:baseX+n.position.x+15.5,y:baseY+n.position.z+15.5,person:n.person,heading:n.heading}))].sort((a,b)=>Number(a.x)+Number(a.y)-Number(b.x)-Number(b.y));isoHits=[];
  for(const b of items){const p=point(Number(b.x)-baseX,Number(b.y)-baseY),size=t*2.7;if(p.x< -size||p.x>w+size||p.y< -size||p.y>h+size)continue;
  if(b.category==='decor'){const im=isoTerrainImage('decor-'+b.name);if(!im)continue;const dw=t*b.width,dh=dw*im.naturalHeight/im.naturalWidth,py=p.y+t*.2;c.fillStyle='rgba(24,33,26,.24)';c.beginPath();c.ellipse(p.x+dw*.12,py,dw*.36,dw*.09,.16,0,Math.PI*2);c.fill();c.save();c.translate(p.x,py);if(b.sway)c.transform(1,0,Math.sin(now/1400+b.phase)*.022,1,0,0);c.drawImage(im,-dw/2,-dh,dw,dh);c.restore();continue;}
- if(b.category==='creature'){const radius=Math.max(12,t*.65),im=creatureSprite(b.kind);let dw=radius*2,dh=radius*2,top=p.y-radius*1.65;
- if(im){const scale=({wolf:1.55,bear:1.8,spider:1.7,elemental:2,undead:1.6,serpent:2.1,dragon:2.65})[b.kind]||1.7;dw=Math.max(34,t*scale);dh=dw*im.naturalHeight/im.naturalWidth;top=p.y-dh;c.save();c.fillStyle='rgba(15,13,16,.35)';c.beginPath();c.ellipse(p.x,p.y,dw*.34,Math.max(3,t*.12),0,0,Math.PI*2);c.fill();c.drawImage(im,p.x-dw/2,top,dw,dh);c.restore();}
+ if(b.category==='creature'){const radius=Math.max(12,t*.65),im=creatureSprite(encounterSpriteKind(b,b.biome||chunk?.types?.[Number(b.y)-baseY]?.[Number(b.x)-baseX]));let dw=radius*2,dh=radius*2,top=p.y-radius*1.65;
+ if(im){const scale=({wolf:1.55,bear:1.8,spider:1.7,elemental:2,undead:1.6,serpent:2.1,dragon:2.65,ruin:2.5,treasure:1.75,dungeon:2.6,dungeon_deep:2.9,dungeon_boss:3.1,sunken:2.7})[b.kind]||1.7;dw=Math.max(34,t*scale);dh=dw*im.naturalHeight/im.naturalWidth;top=p.y-dh;c.save();c.fillStyle='rgba(15,13,16,.35)';c.beginPath();c.ellipse(p.x,p.y,dw*.34,Math.max(3,t*.12),0,0,Math.PI*2);c.fill();c.drawImage(im,p.x-dw/2,top,dw,dh);c.restore();}
  else{c.beginPath();c.arc(p.x,p.y-radius*.55,radius,0,Math.PI*2);c.fillStyle='#21191beb';c.fill();c.strokeStyle='#e3a06b';c.lineWidth=1.5;c.stroke();c.font=Math.max(16,Math.round(radius*1.35))+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(b.icon||'👹',p.x,p.y-radius*.55);}
  c.textAlign='center';c.textBaseline='alphabetic';c.font='bold 11px system-ui';c.lineWidth=3;c.strokeStyle='#20191b';c.strokeText('Niv. '+b.level,p.x,p.y+12);c.fillStyle='#ffcb9c';c.fillText('Niv. '+b.level,p.x,p.y+12);isoHits.push({category:'creature',creature:b,x:Number(b.x),y:Number(b.y),left:p.x-Math.max(24,dw/2),right:p.x+Math.max(24,dw/2),top:Math.min(top,p.y-32),bottom:p.y+18});continue;}
  if(b.category==='person'){const sprite=childMapSprite(b.person)||mermaidMapSprite(b.person)||antMapSprite(b.person)||myconidMapSprite(b.person)||dwarfMapSprite(b.person)||themedCitizenMapSprite(b.person);if(sprite){const age=Number(b.person?.age),child=Number.isFinite(age)&&age>=0&&age<16;const h=Math.max(child?10:15,t*(child?(.56+.24*age/16):.92)),w=h*sprite.naturalWidth/sprite.naturalHeight;c.fillStyle='rgba(20,25,22,.32)';c.beginPath();c.ellipse(p.x,p.y,h*.24,h*.09,0,0,Math.PI*2);c.fill();c.save();c.translate(p.x,p.y);if(Math.sin(Number(b.heading)||0)<-.15)c.scale(-1,1);c.drawImage(sprite,-w/2,-h,w,h);c.restore();continue;}c.fillStyle='#292522';c.beginPath();c.ellipse(p.x,p.y,4,2,0,0,Math.PI*2);c.fill();c.fillStyle='#a76c38';c.fillRect(p.x-3,p.y-10,6,8);c.fillStyle='#efc49a';c.beginPath();c.arc(p.x,p.y-12,3,0,Math.PI*2);c.fill();continue;}

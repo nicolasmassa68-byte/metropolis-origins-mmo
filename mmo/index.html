@@ -3108,7 +3108,7 @@ function renderDiplomacy(){
  $('diplomacyClue').textContent=village.diplomacyClue?'👣 Des traces de vie civilisée ont été repérées près de terres explorées. Poursuis tes expéditions.':'🧭 Aucun nouvel indice de civilisation à proximité des terres connues.';
  const all=village.knownTribes||[];
  const incoming=t=>t.treaty!=='alliance'&&String(t.proposed_by)===String(t.id);
- const relation=t=>incoming(t)?'incoming':t.treaty==='alliance'?'allies':t.proposed_by?'outgoing':Number(t.reputation)<=-40?'hostile':'other';
+ const relation=t=>t.treaty==='war'?'hostile':incoming(t)?'incoming':t.treaty==='alliance'?'allies':t.proposed_by?'outgoing':Number(t.reputation)<=-40?'hostile':'other';
  const controls=$('dipControls'),stats=$('dipStats');
  stats.replaceChildren();
  for(const [label,n] of [['Peuples connus',all.length],['Alliances',all.filter(t=>relation(t)==='allies').length],['Demandes reçues',all.filter(incoming).length],['Hostiles',all.filter(t=>relation(t)==='hostile').length]]){
@@ -3123,7 +3123,7 @@ function renderDiplomacy(){
   const card=document.createElement('article');card.className='dip-contact';
   const title=document.createElement('strong');title.textContent='🏘️ '+t.name+' · '+(raceLabels[t.race]||t.race);
   const score=Number(t.reputation||0),meta=document.createElement('div');meta.className='dip-meta';
-  meta.textContent=(t.treaty==='alliance'?'🤝 Alliée':score<=-40?'Hostile':score<0?'Méfiante':score<20?'Neutre':score<40?'Cordiale':'Amicale')+' · Réputation '+score+' / 100'+(t.mutual?' · Contact mutuel':' · Rencontre non réciproque');
+  meta.textContent=(t.treaty==='war'?'⚔️ En guerre':t.treaty==='alliance'?'🤝 Alliée':score<=-40?'Hostile':score<0?'Méfiante':score<20?'Neutre':score<40?'Cordiale':'Amicale')+' · Réputation '+score+' / 100'+(t.mutual?' · Contact mutuel':' · Rencontre non réciproque');
   card.dataset.relation=relation(t);
   const position=document.createElement('small');position.className='dip-meta';position.textContent=t.location_known===false||t.x==null||t.y==null?'🔒 Emplacement inconnu':'📍 X '+t.x+' · Y '+t.y;
   const meter=document.createElement('progress');meter.className='dip-meter';meter.max=200;meter.value=score+100;meter.setAttribute('aria-label','Réputation '+score);
@@ -3133,20 +3133,22 @@ function renderDiplomacy(){
   add(t.x==null||t.y==null?'🔒 Position inconnue':'📍 Voir sur la carte',()=>openKnownTribe(t),t.x==null||t.y==null);
   add('📨 Partager ma position',async()=>{if(diplomacyBusy||!confirm('Révéler les coordonnées de ton village à '+t.name+' ?'))return;diplomacyBusy=true;try{const result=await call('/api/diplomacy/share-location','POST',{targetId:Number(t.id)});status(result.message);await refresh(false,true);}catch(e){status('⚠️ '+e.message)}finally{diplomacyBusy=false;renderDiplomacy();}});
   const day=Number(village.world?.day),last=t.last_greeting_day,wait=last==null||!Number.isFinite(day)?0:Math.max(0,3-(day-Number(last)));
-  add(wait?'⏳ Signe de paix · '+wait+' j':'🤝 Signe de paix (+5)',()=>act('greet'),wait>0||score>=100);
+  add(wait?'⏳ Signe de paix · '+wait+' j':'🤝 Signe de paix (+5)',()=>act('greet'),wait>0||score>=100||t.treaty==='war');
   add('👤 Profil',()=>{showPanel('profilePanel',true);loadProfile(t.id)});
   add('✉️ Message privé',()=>openPrivateMessage(t.id,t.name));
   add(village.scouting?'🔭 Observation en cours':'🔭 Observer la tribu',()=>act('observe'),!!village.scouting||t.x==null||t.y==null);
   add('🚶 Sans engagement',()=>act('leave'));
   add('🎁 Donner des ressources',()=>openDiplomaticGift(t),t.x==null||t.y==null);
   add('⚖️ Commerce',()=>showPanel('tradePanel',true));
-  if(t.treaty==='alliance')add('Rompre l’alliance',()=>{if(confirm('Rompre cette alliance ?'))act('break')});
+  if(t.treaty==='war'){add('⚔️ Guerre en cours',()=>{},true);}
+  else if(t.treaty==='alliance')add('Rompre l’alliance',()=>{if(confirm('Rompre cette alliance ?'))act('break')});
   else if(String(t.proposed_by)===String(t.id)){add('Accepter l’alliance',()=>act('accept'));add('Refuser',()=>act('decline'));}
   else if(t.proposed_by){const p=document.createElement('small');p.textContent='📨 Proposition envoyée, en attente de réponse.';card.append(p);}
   else {
    add('📜 Proposer une alliance',()=>act('propose'),!t.mutual||score<40);
    if(!t.mutual||score<40){const hint=document.createElement('small');hint.className='dip-meta';hint.textContent='Alliance : '+(!t.mutual?'contact réciproque requis. ':'')+(score<40?'Encore '+(40-score)+' points de réputation.':'');card.append(hint);}
   }
+  if(t.treaty!=='war'&&t.treaty!=='alliance'){add('⚔️ Déclarer la guerre',()=>{if(confirm('Déclarer la guerre à '+t.name+' ? Cette action rendra vos tribus ennemies.'))act('war')});const warBtn=actions.lastElementChild;warBtn.style.color='#ff9898';warBtn.style.borderColor='#a64c4c';}
   card.prepend(title,position,meta,meter);card.append(actions);root.append(card);
  }
  for(const event of (village.eventLog||[]).filter(e=>['diplomacy','scout'].includes(e.kind)).slice().sort((a,b)=>Number(b.created_day)-Number(a.created_day))){const p=document.createElement('div');p.className='guide';p.textContent=realEventTime(event)+' · '+event.message;journal.append(p);}

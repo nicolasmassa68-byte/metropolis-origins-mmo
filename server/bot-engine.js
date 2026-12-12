@@ -61,7 +61,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
   if(!schedule.active)return;
   if(bot.last_tick&&Date.now()-Date.parse(bot.last_tick)<schedule.cooldown)return;
   let played=Number((await pool.query('SELECT count(*)::int AS n FROM origins_bot_actions WHERE player_id=$1 AND created_at >= $2',[bot.player_id,new Date(schedule.dayStart)])).rows[0].n);
-  if(played>=schedule.dailyLimit)return;
+  if(schedule.dailyLimit!=null&&played>=schedule.dailyLimit)return;
   let last='aucune action',error=null;
   try{
    const diplomaticId=await grantDiplomaticExplorer(bot);

@@ -187,7 +187,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   await c.query('UPDATE origins_troops SET soldiers=$2,composition=$3::jsonb,training_until=$4,training_kind=$5 WHERE player_id=$1',[id,soldiers,JSON.stringify(roster),training,kind]);
   const race=(await c.query('SELECT race FROM origins_players WHERE id=$1',[id])).rows[0].race;
   const research=new Set((await c.query('SELECT tech_id FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL',[id])).rows.map(q=>q.tech_id));
-  const equipment=new Set((await c.query('SELECT kind FROM origins_equipment WHERE player_id=$1 AND (garrison OR (kind='bow' AND person_id IS NULL AND army_group_id IS NULL AND price IS NULL)) AND durability>0 AND ready_at IS NULL',[id])).rows.map(q=>q.kind));
+  const equipment=new Set((await c.query("SELECT kind FROM origins_equipment WHERE player_id=$1 AND (garrison OR (kind='bow' AND person_id IS NULL AND army_group_id IS NULL AND price IS NULL)) AND durability>0 AND ready_at IS NULL",[id])).rows.map(q=>q.kind));
   const level=Math.max(0,...levels.map(Number));
   const catalog=MILITARY_UNITS.filter(u=>!u.race||u.race===race).map(u=>({...u,count:roster[u.id]||0,locked:level<u.level?'Caserne niveau '+u.level:u.tech&&!research.has(u.tech)?'Recherche : '+(militaryResearchNames[u.tech]||'Technologie requise'):u.gear&&!equipment.has(u.gear)?'Équipement de garnison : '+(EQUIPMENT[u.gear]?.name||'Équipement requis'):null}));
   const groups=await groupState(c,id,roster,race);

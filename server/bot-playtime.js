@@ -20,8 +20,8 @@ function dailyRoutine(key,now){
  const bedtime=nextWake-8*hour;
  const active=now>=wake&&now<bedtime;
  const end=Math.floor((bedtime+parisOffset(bedtime)-localDay)/MINUTE);
- return {type:'passionne',active,cooldown:random(key+':'+localDay+':cooldown',45,120)*1000,
-  dailyLimit:110,activeMinutes:Math.floor((bedtime-wake)/MINUTE),sessions:[{start:420,end}],
+ return {type:'passionne',active,cooldown:random(key+':'+localDay+':cooldown',180,360)*1000,
+  dailyLimit:null,activeMinutes:Math.floor((bedtime-wake)/MINUTE),sessions:[{start:420,end}],
   dayStart,localMinute,nextConnection:new Date(now<wake?wake:nextWake).toISOString(),
   sessionEnd:active?new Date(bedtime).toISOString():null,chronotype:'matinal'};
 }
@@ -38,7 +38,7 @@ export function botPlaySchedule(id,now=Date.now()){
  const shifted=now+offset*MINUTE,day=Math.floor(shifted/DAY),minute=Math.floor((shifted-day*DAY)/MINUTE);
  const chronotype=random(key+':chronotype',0,9);
  const phase=chronotype<3?0:chronotype<6?360:chronotype<8?720:1080;
- const dailyLimit=type==='occasionnel'?35:type==='regulier'?65:110;
+ const dailyLimit=null;
  function sessionsFor(d){
   const daily=key+':'+d;
   const count=type==='occasionnel'?3:type==='regulier'?4:5;
@@ -56,6 +56,6 @@ export function botPlaySchedule(id,now=Date.now()){
  const next=sessions.find(s=>s.start>minute);
  const dayStart=day*DAY-offset*MINUTE;
  const nextConnection=next?dayStart+next.start*MINUTE:dayStart+DAY+sessionsFor(day+1)[0].start*MINUTE;
- const cooldown=random(daily+':cooldown',45,120)*1000;
+ const cooldown=random(daily+':cooldown',type==='occasionnel'?300:180,type==='occasionnel'?600:420)*1000;
  return {type,active:Boolean(current),cooldown,dailyLimit,activeMinutes:sessions.reduce((sum,s)=>sum+s.end-s.start,0),sessions,dayStart,localMinute:minute,nextConnection:new Date(nextConnection).toISOString(),sessionEnd:current?new Date(dayStart+current.end*MINUTE).toISOString():null,chronotype:phase===0?'matinal':phase===360?'journée':phase===720?'soirée':'nocturne'};
 }

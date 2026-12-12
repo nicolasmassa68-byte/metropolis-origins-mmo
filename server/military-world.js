@@ -109,6 +109,12 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  const unitLevel=x=>Math.min(25,1+Math.floor(Math.sqrt(Math.max(0,Number(x)||0)/50)));
  function normalizeXP(raw,composition){const result={};for(const [k,n] of Object.entries(composition||{})){if(n>0){result[k]=(Array.isArray(raw?.[k])?raw[k]:[]).slice(0,n).map(v=>Math.max(0,Math.floor(Number(v)||0)));while(result[k].length<n)result[k].push(0);}}return result;}
  function individualPower(roster,key,race,xp){let base=0;for(const [k,arr] of Object.entries(normalizeXP(xp,roster)))for(const v of arr)base+=(unitById[k]?.[key]||2)*(1+(unitLevel(v)-1)*.02);return base*(race==='ant'?(key==='attack'?1.2:key==='defense'?1.15:1):1);}
+ function unitGearBonus(g,k,i,key){
+  return (g?.equipment||[]).filter(e=>{const t=g.unit_equipment?.[e.id];return t?.kind===k&&t?.index===i&&Number(e.durability)>0&& !e.ready_at&&EQUIPMENT[e.kind]?.bonus?.[key];}).reduce((n,e)=>n+EQUIPMENT[e.kind].bonus[key]*(QUALITY[e.quality]?.factor||1)+.05*Math.min(5,Math.max(0,Number(e.enchantment_level)||0)),0);
+ }
+ function soldierPower(k,i,key,race,xp,g){return (unitById[k]?.[key]||2)*(1+(unitLevel(xp)-1)*.02)*(race==='ant'?(key==='attack'?1.2:key==='defense'?1.15:1):1)*(1+unitGearBonus(g,k,i,key));}
+ function equippedPower(roster,key,race,xp,g){let sum=0;for(const [k,arr] of Object.entries(normalizeXP(xp,roster)))arr.forEach((v,i)=>{sum+=soldierPower(k,i,key,race,v,g)});return sum;}
+ async function wearUnitGear(c,g,selected){if(!g)return;const ids=(g.equipment||[]).filter(e=>{const t=g.unit_equipment?.[e.id];return t&&t.index<Number(selected[t.kind]||0)&&Number(e.durability)>0&&!e.ready_at&&(EQUIPMENT[e.kind]?.bonus?.attack||EQUIPMENT[e.kind]?.bonus?.defense);}).map(e=>e.id);if(ids.length)await c.query('UPDATE origins_equipment SET durability=GREATEST(0,durability-1) WHERE id=ANY($1::bigint[])',[ids]);}
  function healHP(hp,minutes){for(const [k,arr] of Object.entries(hp))hp[k]=arr.map(v=>Math.min(unitById[k]?.life||100,v+minutes));return hp;}
  function hpMinutes(at){return Math.max(0,Math.floor((Date.now()-Date.parse(at))/60000)||0);}
  const saveUnitGear=(c,g,map)=>c.query('UPDATE origins_army_groups SET unit_equipment=$2::jsonb WHERE id=$1',[g.id,JSON.stringify(map)]);
@@ -126,20 +132,21 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
    if(JSON.stringify(valid)!==JSON.stringify(g.composition))await c.query('UPDATE origins_army_groups SET composition=$2::jsonb WHERE id=$1',[g.id,JSON.stringify(valid)]);
    const atHome=!g.arrival_at&&Number(g.x)===Number(home.x)&&Number(g.y)===Number(home.y),minutes=atHome?hpMinutes(g.unit_heal_at):0;g.unit_hp=healHP(normalizeHP(g.unit_hp,valid),minutes);await c.query('UPDATE origins_army_groups SET unit_hp=$2::jsonb,unit_heal_at=CASE WHEN $3 THEN unit_heal_at+$4::int*interval \'1 minute\' ELSE now() END WHERE id=$1',[g.id,JSON.stringify(g.unit_hp),atHome,minutes]);
    g.composition=valid;g.soldiers=totalUnits(valid);g.equipment=equipment.filter(e=>String(e.army_group_id)===String(g.id)).map(describe);g.unit_equipment=Object.fromEntries(Object.entries(g.unit_equipment||{}).filter(([item,t])=>g.equipment.some(e=>String(e.id)===item)&&Number.isInteger(t.index)&&t.index>=0&&t.index<Number(valid[t.kind]||0)));await saveUnitGear(c,g,g.unit_equipment);g.unit_xp=normalizeXP(g.unit_xp,valid);await c.query('UPDATE origins_army_groups SET unit_xp=$2::jsonb WHERE id=$1',[g.id,JSON.stringify(g.unit_xp)]);g.xp=0;g.level=1;g.unit_levels=Object.fromEntries(Object.entries(g.unit_xp).map(([k,arr])=>[k,arr.map(unitLevel)]));g.attack=Math.round(individualPower(valid,'attack',race,g.unit_xp));g.defense=Math.round(individualPower(valid,'defense',race,g.unit_xp));
-   g.equipmentAttack=await garrisonEquipment(c,id,g.soldiers,'attack',g.id,false);
-   g.equipmentDefense=await garrisonEquipment(c,id,g.soldiers,'defense',g.id,false);
-   g.ammunition=g.equipment.filter(e=>e.slot==='ammo').reduce((n,e)=>n+Number(e.durability),0);g.boostedAttack=Math.round((await arrowAttack(c,id,valid,g.unit_xp,race,g.id,false))*(1+g.equipmentAttack));g.boostedDefense=Math.round(g.defense*(1+g.equipmentDefense));
+   const baseAttack=individualPower(valid,'attack',race,g.unit_xp),baseDefense=individualPower(valid,'defense',race,g.unit_xp);
+   const fullAttack=equippedPower(valid,'attack',race,g.unit_xp,g),fullDefense=equippedPower(valid,'defense',race,g.unit_xp,g);
+   g.equipmentAttack=baseAttack?fullAttack/baseAttack-1:0;g.equipmentDefense=baseDefense?fullDefense/baseDefense-1:0;
+   g.ammunition=g.equipment.filter(e=>e.slot==='ammo').reduce((n,e)=>n+Number(e.durability),0);g.boostedAttack=Math.round(await arrowAttack(c,id,valid,g.unit_xp,race,g.id,false,g));g.boostedDefense=Math.round(fullDefense);
    const position=armyTravelPosition(g);
    g.current_x=position.x;g.current_y=position.y;
   }
   return {groups,unassigned:free,unassignedSoldiers:totalUnits(free),availableEquipment:equipment.filter(e=>!e.army_group_id&&!e.person_id&&!e.garrison&&!e.price&&!e.ready_at&&e.durability>0&&['weapon','shield','armor','ammo'].includes(EQUIPMENT[e.kind]?.slot)).map(describe)};
  }
- async function arrowAttack(c,id,composition,xp,race,groupId,consume=true){
+ async function arrowAttack(c,id,composition,xp,race,groupId,consume=true,g=null){
  const rows=(await c.query("SELECT id,kind,durability FROM origins_equipment WHERE player_id=$1 AND (($2::bigint IS NULL AND garrison AND army_group_id IS NULL) OR army_group_id=$2) AND kind IN ('arrows','toad_poison_arrows') AND durability>0 AND ready_at IS NULL ORDER BY CASE WHEN kind='toad_poison_arrows' THEN 0 ELSE 1 END,id"+(consume?' FOR UPDATE':''),[id,groupId])).rows;
- let attack=individualPower(composition,'attack',race,xp),needed=0;
+ let attack=equippedPower(composition,'attack',race,xp,g);
  for(const [k,levels] of Object.entries(normalizeXP(xp,composition))){
  if(!['archer','racial_elf','racial_centaur'].includes(k))continue;
- for(const v of levels){const base=(unitById[k]?.attack||2)*(1+(unitLevel(v)-1)*.02);needed++;const row=rows.find(r=>Number(r.durability)>0);if(!row)attack-=base;else{row.durability--;if(row.kind==='toad_poison_arrows')attack+=base*.2;}}
+ for(const [i,v] of levels.entries()){const base=soldierPower(k,i,'attack',race,v,g);const row=rows.find(r=>Number(r.durability)>0);if(!row)attack-=base;else{row.durability--;if(row.kind==='toad_poison_arrows')attack+=base*.2;}}
  }
  if(consume)for(const row of rows)await c.query('UPDATE origins_equipment SET durability=$2 WHERE id=$1',[row.id,row.durability]);
  return Math.max(0,attack);
@@ -196,7 +203,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   const groups=await groupState(c,id,roster,race);
   const minutes=hpMinutes(row.unit_heal_at),unassignedHP=healHP(normalizeHP(row.unit_hp,groups.unassigned),minutes);await c.query("UPDATE origins_troops SET unit_hp=$2::jsonb,unit_heal_at=unit_heal_at+$3::int*interval '1 minute' WHERE player_id=$1",[id,JSON.stringify(unassignedHP),minutes]);
   const unassignedXP=normalizeXP(row.unit_xp,groups.unassigned);await c.query('UPDATE origins_troops SET unit_xp=$2::jsonb WHERE player_id=$1',[id,JSON.stringify(unassignedXP)]);
-   return {...row,unassignedHP,unassignedXP,race,soldiers,composition:roster,training_until:training,training_kind:kind,capacity,population,level,catalog,attack:individualPower(groups.unassigned,'attack',race,unassignedXP)+groups.groups.reduce((n,g)=>n+g.attack,0),defense:individualPower(groups.unassigned,'defense',race,unassignedXP)+groups.groups.reduce((n,g)=>n+g.defense,0),...groups};
+   return {...row,unassignedHP,unassignedXP,race,soldiers,composition:roster,training_until:training,training_kind:kind,capacity,population,level,catalog,attack:individualPower(groups.unassigned,'attack',race,unassignedXP)+groups.groups.reduce((n,g)=>n+g.boostedAttack,0),defense:individualPower(groups.unassigned,'defense',race,unassignedXP)+groups.groups.reduce((n,g)=>n+g.boostedDefense,0),...groups};
  }
  const visible=async(c,id)=> (await c.query(`SELECT f.*,COALESCE(i.influence,0) AS influence FROM origins_factions f JOIN origins_discoveries d ON d.player_id=$1 AND d.x=f.x AND d.y=f.y LEFT JOIN origins_city_influence i ON i.player_id=$1 AND i.faction_id=f.id WHERE f.strength>0 ORDER BY f.id`,[id])).rows;
  app.get('/api/military/groups/map',auth,throttle('army-map',30,60000),async(req,res)=>transaction(res,async c=>{
@@ -338,7 +345,8 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  if(!force.group||!force.soldiers)throw fail('Armée disponible requise');
  const guards=d.groups.filter(g=>!g.arrival_at&&Math.hypot(g.x-b.x,g.y-b.y)<=1.5).reduce((n,g)=>n+g.boostedDefense,0);
  const defense=(Number(b.level)*3+guards+(Math.hypot(enemy.x-b.x,enemy.y-b.y)<=12?individualPower(d.unassigned,'defense',d.race,d.unassignedXP):0))*swampDefense(d.race,b.x,b.y);
- const attack=Math.round((await arrowAttack(c,id,force.composition,force.unit_xp,a.race,force.group.id))*(1+force.equipmentAttack))+Number(force.composition?.racial_toad||0);let victory=attack>=defense;
+ const attack=Math.round(await arrowAttack(c,id,force.composition,force.unit_xp,a.race,force.group.id,true,force.group))+Number(force.composition?.racial_toad||0);let victory=attack>=defense;
+ await wearUnitGear(c,force.group,force.composition);
  const wounds=woundUnits(force,force.composition,defense,force.boostedDefense),loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp,wounds.survivors);
  const chief=await commanderCombat(c,id,force,defense,loss,force.boostedDefense,victory);victory=victory&&!chief.dead;
@@ -361,11 +369,13 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  if(!f)throw fail('Camp barbare non découvert');
  const force=combatRoster(a,req.body?.groupId,f.x,f.y);
  if((!force.group&&Math.hypot(f.x-req.player.x,f.y-req.player.y)>12)||force.soldiers<1)throw fail('Armée disponible à proximité nécessaire');
- const attackBonus=await garrisonEquipment(c,id,force.soldiers,'attack',force.group?.id??null);
- const defenseBonus=await garrisonEquipment(c,id,force.soldiers,'defense',force.group?.id??null);
- const damage=Math.min(f.strength,Math.round((await arrowAttack(c,id,force.composition,force.unit_xp,a.race,force.group?.id??null))*(1+attackBonus))+Number(force.composition?.racial_toad||0)),wounds=woundUnits(force,force.composition,Number(f.strength)/3,force.defense*(1+defenseBonus)*swampDefense(a.race,f.x,f.y)),loss=wounds.loss;
+ const attackBonus=force.group?0:await garrisonEquipment(c,id,force.soldiers,'attack');
+ const defenseBonus=force.group?0:await garrisonEquipment(c,id,force.soldiers,'defense');
+ const effectiveDefense=force.group?equippedPower(force.composition,'defense',a.race,force.unit_xp,force.group):force.defense*(1+defenseBonus);
+ const damage=Math.min(f.strength,Math.round((await arrowAttack(c,id,force.composition,force.unit_xp,a.race,force.group?.id??null,true,force.group))*(1+attackBonus))+Number(force.composition?.racial_toad||0)),wounds=woundUnits(force,force.composition,Number(f.strength)/3,effectiveDefense*swampDefense(a.race,f.x,f.y)),loss=wounds.loss;
+ await wearUnitGear(c,force.group,force.composition);
  await c.query('UPDATE origins_factions SET strength=strength-$2 WHERE id=$1',[target,damage]);await applyLoss(c,id,a,force,wounds.remaining,wounds.hp,wounds.survivors);
- const chief=await commanderCombat(c,id,force,Number(f.strength)/3,loss,force.defense*(1+defenseBonus)*swampDefense(a.race,f.x,f.y),damage>=Number(f.strength));const victory=damage>=Number(f.strength)&&!chief.dead;
+ const chief=await commanderCombat(c,id,force,Number(f.strength)/3,loss,effectiveDefense*swampDefense(a.race,f.x,f.y),damage>=Number(f.strength));const victory=damage>=Number(f.strength)&&!chief.dead;
  await rewardGroup(c,id,force,wounds,damage,victory);
  let loot=null;
  if(victory){
@@ -392,9 +402,10 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  const selected={};for(const [k,n] of Object.entries(chosen)){if(!unitById[k]||!Number.isInteger(n)||n<0||n>Number(force.composition[k]||0))throw fail('Unités indisponibles');if(n)selected[k]=n;}
  const total=Object.values(selected).reduce((x,y)=>x+y,0);if(!total)throw fail('Sélectionne au moins une unité');
  const selectedXP=normalizeXP(force.unit_xp,selected);
- const attackBonus=await garrisonEquipment(c,id,total,'attack',force.group?.id??null);
- const defenseBonus=await garrisonEquipment(c,id,total,'defense',force.group?.id??null);
- const attack=Math.round((await arrowAttack(c,id,selected,selectedXP,a.race,force.group?.id??null))*(1+attackBonus))+Number(selected.racial_toad||0),defense=Math.round(individualPower(selected,'defense',a.race,selectedXP)*(1+defenseBonus)*swampDefense(a.race,m.x,m.y));
+ const attackBonus=force.group?0:await garrisonEquipment(c,id,total,'attack');
+ const defenseBonus=force.group?0:await garrisonEquipment(c,id,total,'defense');
+ const attack=Math.round((await arrowAttack(c,id,selected,selectedXP,a.race,force.group?.id??null,true,force.group))*(1+attackBonus))+Number(selected.racial_toad||0),defense=Math.round(equippedPower(selected,'defense',a.race,selectedXP,force.group)*(1+defenseBonus)*swampDefense(a.race,m.x,m.y));
+ await wearUnitGear(c,force.group,selected);
  const damage=Math.min(Number(m.hp),attack);let victory=damage>=Number(m.hp);
  const wounds=def.attack>0?woundUnits(force,selected,def.attack,defense):{remaining:{...force.composition},hp:normalizeHP(force.unit_hp,force.composition),xp:normalizeXP(force.unit_xp,force.composition),participants:Object.fromEntries(Object.entries(force.composition).map(([k,n])=>[k,Array.from({length:Number(n)||0},(_,i)=>i<Number(selected[k]||0))])),loss:0};const loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp,wounds.survivors);
@@ -512,9 +523,11 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
    const a=await army(c,p.id);
    if(day-Number(a.last_raid_day)>=1){
     const guards=Number((await c.query("SELECT COALESCE(sum(level),0)::int AS n FROM origins_buildings WHERE player_id=$1 AND kind='guard'",[p.id])).rows[0].n);
-    const bonus=await garrisonEquipment(c,p.id,a.soldiers,'defense');
-    const homeDefense=individualPower(a.unassigned,'defense',a.race,a.unassignedXP)+a.groups.filter(g=>!g.arrival_at&&g.x===near.x&&g.y===near.y).reduce((n,g)=>n+g.defense,0);
-    const defense=Math.round((homeDefense*(1+bonus)+guards)*swampDefense(a.race,near.x,near.y));
+    const bonus=await garrisonEquipment(c,p.id,a.unassignedSoldiers,'defense');
+    const homeGroups=a.groups.filter(g=>!g.arrival_at&&Number(g.x)===Number(near.x)&&Number(g.y)===Number(near.y));
+    const homeDefense=individualPower(a.unassigned,'defense',a.race,a.unassignedXP)*(1+bonus)+homeGroups.reduce((n,g)=>n+equippedPower(g.composition,'defense',a.race,g.unit_xp,g),0);
+    for(const g of homeGroups)await wearUnitGear(c,g,g.composition);
+    const defense=Math.round((homeDefense+guards)*swampDefense(a.race,near.x,near.y));
     const raid=Math.max(1,Math.min(strength-1,2+level));
     if(defense>=raid){strength=Math.max(1,strength-raid);await event(c,p.id,'La garnison a repoussé un raid du '+camp.name+'.');}
     else{

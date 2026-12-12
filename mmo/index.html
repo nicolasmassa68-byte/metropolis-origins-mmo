@@ -3107,7 +3107,7 @@ function renderDiplomacy(){
  const root=$('diplomacyContacts'),journal=$('diplomacyJournal');root.replaceChildren();journal.replaceChildren();
  $('diplomacyClue').textContent=village.diplomacyClue?'👣 Des traces de vie civilisée ont été repérées près de terres explorées. Poursuis tes expéditions.':'🧭 Aucun nouvel indice de civilisation à proximité des terres connues.';
  const all=village.knownTribes||[];
- const incoming=t=>t.treaty!=='alliance'&&String(t.proposed_by)===String(t.id);
+ const incoming=t=>t.treaty==='none'&&String(t.proposed_by)===String(t.id);
  const relation=t=>t.treaty==='war'?'hostile':incoming(t)?'incoming':t.treaty==='alliance'?'allies':t.proposed_by?'outgoing':Number(t.reputation)<=-40?'hostile':'other';
  const controls=$('dipControls'),stats=$('dipStats');
  stats.replaceChildren();
@@ -3140,7 +3140,12 @@ function renderDiplomacy(){
   add('🚶 Sans engagement',()=>act('leave'));
   add('🎁 Donner des ressources',()=>openDiplomaticGift(t),t.x==null||t.y==null);
   add('⚖️ Commerce',()=>showPanel('tradePanel',true));
-  if(t.treaty==='war'){add('⚔️ Guerre en cours',()=>{},true);}
+  if(t.treaty==='war'){
+   if(String(t.proposed_by)===String(t.id)){add('🕊️ Accepter la paix',()=>act('peace_accept'));add('Refuser la paix',()=>act('peace_decline'));}
+   else if(t.proposed_by)add('⏳ Paix proposée',()=>{},true);
+   else add('🕊️ Proposer la paix',()=>act('peace_propose'));
+   add('🏳️ Capituler',()=>{if(confirm('Capituler face à '+t.name+' ? La guerre prendra fin et tu verseras 10 % de ton bois, pierre et nourriture (maximum 100 de chaque).'))act('surrender')});
+  }
   else if(t.treaty==='alliance')add('Rompre l’alliance',()=>{if(confirm('Rompre cette alliance ?'))act('break')});
   else if(String(t.proposed_by)===String(t.id)){add('Accepter l’alliance',()=>act('accept'));add('Refuser',()=>act('decline'));}
   else if(t.proposed_by){const p=document.createElement('small');p.textContent='📨 Proposition envoyée, en attente de réponse.';card.append(p);}

@@ -187,7 +187,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   await c.query('UPDATE origins_troops SET soldiers=$2,composition=$3::jsonb,training_until=$4,training_kind=$5 WHERE player_id=$1',[id,soldiers,JSON.stringify(roster),training,kind]);
   const race=(await c.query('SELECT race FROM origins_players WHERE id=$1',[id])).rows[0].race;
   const research=new Set((await c.query('SELECT tech_id FROM origins_workshop_research WHERE player_id=$1 AND completed_at IS NOT NULL',[id])).rows.map(q=>q.tech_id));
-  const equipment=new Set((await c.query('SELECT kind FROM origins_equipment WHERE player_id=$1 AND garrison AND durability>0 AND ready_at IS NULL',[id])).rows.map(q=>q.kind));
+  const equipment=new Set((await c.query('SELECT kind FROM origins_equipment WHERE player_id=$1 AND (garrison OR (kind='bow' AND person_id IS NULL AND army_group_id IS NULL AND price IS NULL)) AND durability>0 AND ready_at IS NULL',[id])).rows.map(q=>q.kind));
   const level=Math.max(0,...levels.map(Number));
   const catalog=MILITARY_UNITS.filter(u=>!u.race||u.race===race).map(u=>({...u,count:roster[u.id]||0,locked:level<u.level?'Caserne niveau '+u.level:u.tech&&!research.has(u.tech)?'Recherche : '+(militaryResearchNames[u.tech]||'Technologie requise'):u.gear&&!equipment.has(u.gear)?'Équipement de garnison : '+(EQUIPMENT[u.gear]?.name||'Équipement requis'):null}));
   const groups=await groupState(c,id,roster,race);
@@ -295,6 +295,11 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  const u=a.catalog.find(x=>x.id===(req.body?.unitId||'warrior'));if(!u)throw fail('Unité inconnue',400);if(u.locked)throw fail(u.locked);
  if(p.wood<u.cost.wood||p.food<u.cost.food||p.stone<u.cost.stone)throw fail('Ressources insuffisantes');
  await c.query('UPDATE origins_players SET wood=wood-$2,food=food-$3,stone=stone-$4 WHERE id=$1',[id,u.cost.wood,u.cost.food,u.cost.stone]);
+ if(u.gear==='bow'){
+ const bow=(await c.query("SELECT id FROM origins_equipment WHERE player_id=$1 AND kind='bow' AND person_id IS NULL AND army_group_id IS NULL AND price IS NULL AND ready_at IS NULL AND durability>0 ORDER BY garrison DESC,id LIMIT 1 FOR UPDATE",[id])).rows[0];
+ if(!bow)throw fail('Arc disponible requis');
+ await c.query('UPDATE origins_equipment SET garrison=true WHERE id=$1',[bow.id]);
+ }
  await c.query("UPDATE origins_troops SET training_until=now()+$2*interval '1 minute',training_kind=$3 WHERE player_id=$1",[id,u.minutes,u.id]);return {ok:true,message:'Formation : '+u.name+' ('+u.minutes+' min)'};
  }));
  app.post('/api/military/raid',auth,throttle('military-raid',10,60000),async(req,res)=>transaction(res,async c=>{

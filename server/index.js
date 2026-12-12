@@ -3860,13 +3860,14 @@ app.post('/api/diplomacy/share-location',auth,throttle('share-location',10,60000
 });
 app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),async(req,res)=>{
  const me=Number(req.player.id),target=Number(req.body?.targetId),action=req.body?.action;
- if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break','war'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
+ if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break','war','peace_propose','peace_accept','peace_decline','surrender'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
  const client=await pool.connect();
  try{await client.query('BEGIN');
   const known=(await client.query(`SELECT p.name,EXISTS(SELECT 1 FROM origins_known_tribes k2 WHERE k2.player_id=$2 AND k2.target_player_id=$1) AS mutual
    FROM origins_known_tribes k JOIN origins_players p ON p.id=k.target_player_id WHERE k.player_id=$1 AND k.target_player_id=$2`,[me,target])).rows[0];
   if(!known)throw Object.assign(Error('Civilisation inconnue'),{status:404});
   const a=Math.min(me,target),b=Math.max(me,target);
+  await client.query('SELECT pg_advisory_xact_lock($1::bigint)',[116000000+a]);
   await client.query('INSERT INTO origins_diplomacy(a,b) VALUES($1,$2) ON CONFLICT DO NOTHING',[a,b]);
   const d=(await client.query('SELECT * FROM origins_diplomacy WHERE a=$1 AND b=$2 FOR UPDATE',[a,b])).rows[0];
   const day=worldDay(),field=me===a?'last_greeting_a':'last_greeting_b';
@@ -3874,7 +3875,30 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
   if(action==='war'){
    if(d.treaty==='war')throw Object.assign(Error('Vous êtes déjà en guerre'),{status:409});
    if(d.treaty==='alliance')throw Object.assign(Error('Romps d’abord l’alliance'),{status:409});
+   if((await client.query("SELECT 1 FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND kind='pact' AND active",[a,b])).rowCount)throw Object.assign(Error('Romps d’abord le pacte de paix'),{status:409});
+   await client.query("INSERT INTO origins_diplomatic_pacts(a,b,kind,proposed_by,active) VALUES($1,$2,'war',$3,true) ON CONFLICT(a,b,kind) DO UPDATE SET active=true,proposed_by=EXCLUDED.proposed_by",[a,b,me]);
    await client.query("UPDATE origins_diplomacy SET treaty='war',proposed_by=NULL,reputation=-100 WHERE a=$1 AND b=$2",[a,b]);message='⚔️ Guerre déclarée à '+known.name+'.';
+  }else if(['peace_propose','peace_accept','peace_decline','surrender'].includes(action)){
+   if(d.treaty!=='war')throw Object.assign(Error('Aucune guerre en cours'),{status:409});
+   if(action==='peace_propose'){
+    if(d.proposed_by!==null)throw Object.assign(Error('Une proposition de paix est déjà en cours'),{status:409});
+    await client.query('UPDATE origins_diplomacy SET proposed_by=$3 WHERE a=$1 AND b=$2',[a,b,me]);message='Proposition de paix envoyée à '+known.name+'.';
+   }else{
+    if(action!=='surrender'&&Number(d.proposed_by)!==target)throw Object.assign(Error('Aucune proposition de paix reçue'),{status:409});
+    if(action==='peace_decline'){await client.query('UPDATE origins_diplomacy SET proposed_by=NULL WHERE a=$1 AND b=$2',[a,b]);message='Proposition de paix refusée.';}
+    else{
+     if(action==='surrender'){
+      const players=(await client.query('SELECT id,wood,stone,food FROM origins_players WHERE id IN ($1,$2) ORDER BY id FOR UPDATE',[me,target])).rows;
+      const own=players.find(p=>Number(p.id)===me);
+      const amounts=['wood','stone','food'].map(k=>Math.min(100,Math.max(0,Math.floor(Number(own[k]||0)*0.1))));
+      await client.query('UPDATE origins_players SET wood=wood-$2,stone=stone-$3,food=food-$4 WHERE id=$1',[me,...amounts]);
+      await client.query('UPDATE origins_players SET wood=wood+$2,stone=stone+$3,food=food+$4 WHERE id=$1',[target,...amounts]);
+      message='Capitulation : réparations de '+amounts[0]+' bois, '+amounts[1]+' pierre, '+amounts[2]+' nourriture.';
+     }else message='Paix conclue avec '+known.name+'.';
+     await client.query("UPDATE origins_diplomacy SET treaty='none',proposed_by=NULL,reputation=-20 WHERE a=$1 AND b=$2",[a,b]);
+     await client.query("DELETE FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND kind='war'",[a,b]);
+    }
+   }
   }else if(action==='greet'){
    if(d.treaty==='war')throw Object.assign(Error('Une guerre est en cours'),{status:409});
    if(d[field]!==null&&day-Number(d[field])<3)throw Object.assign(Error('Attends trois jours de jeu entre deux salutations'),{status:409});
@@ -3913,7 +3937,7 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[me,'diplomacy',message,day]);
   if(!['observe','leave'].includes(action)){
    const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];
-   const letters={war:['Déclaration de guerre','a déclaré la guerre à ta tribu.'],greet:['Signe de paix','t’adresse un signe de paix.'],propose:['Proposition d’alliance','te propose une alliance. Ouvre la diplomatie pour répondre.'],accept:['Alliance conclue','a accepté ton alliance.'],decline:['Alliance refusée','a refusé ta proposition d’alliance.'],break:['Alliance rompue','a rompu votre alliance.']};
+   const letters={peace_propose:['Proposition de paix','te propose de mettre fin à la guerre.'],peace_accept:['Paix conclue','a accepté la paix.'],peace_decline:['Paix refusée','a refusé la paix.'],surrender:['Capitulation','a capitulé et versé des réparations.'],war:['Déclaration de guerre','a déclaré la guerre à ta tribu.'],greet:['Signe de paix','t’adresse un signe de paix.'],propose:['Proposition d’alliance','te propose une alliance. Ouvre la diplomatie pour répondre.'],accept:['Alliance conclue','a accepté ton alliance.'],decline:['Alliance refusée','a refusé ta proposition d’alliance.'],break:['Alliance rompue','a rompu votre alliance.']};
    const [title,body]=letters[action];
    await diplomaticLetter(client,target,title,actor.name+' '+body,actor.name);
   }

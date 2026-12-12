@@ -2694,7 +2694,7 @@ const WORK_ACTION_NAME={wood:'coupe du bois',stone:'extrait de la pierre',food:'
 // Tirage serveur unique au retour, sous le verrou transactionnel de la mission.
 function randomHarvestYield(level,basic=false){
  if(basic)return crypto.randomInt(3,6);
- const factor=1+Math.max(0,Math.min(24,Number(level)-1))*.02;
+ const factor=1+Math.max(0,Math.min(25,Number(level)))*.02;
  return Math.round(crypto.randomInt(10,16)*factor);
 }
 function workDuration(kind,level,distance,race){
@@ -2785,7 +2785,9 @@ async function completeWorkOrders(client,playerId,caps){
   const hunting=kind==='food'&&['chasseur','traqueur de guerre','chasseur des plaines'].includes(work.job);
   const baseYield=randomHarvestYield(harvestLevel,beginner);
   const equipmentBonus=!beginner&&free>0&&current.remaining>0?await harvestEquipment(client,playerId,work.person_id,kind,hunting):0;
-  const gained=Math.min(current.remaining,Math.round(baseYield*(1+equipmentBonus)*missionRaceFactor(missionRace,kind,work.job||WORK_REQUIRED_JOB[kind])),free);
+  const potential=Math.round(baseYield*(1+equipmentBonus)*missionRaceFactor(missionRace,kind,work.job||WORK_REQUIRED_JOB[kind]));
+  const gained=Math.min(current.remaining,potential,free);
+  const limitation=gained<potential?' (récolte prévue : '+potential+' ; '+[free<potential?'stockage disponible : '+free:null,current.remaining<potential?'parcelle restante : '+current.remaining:null].filter(Boolean).join(' ; ')+')':'';
   if(gained>0){
    await client.query(`INSERT INTO origins_natural_harvests(player_id,x,y,kind,remaining,updated_day)
      VALUES($1,$2,$3,$4,$5,$6)
@@ -2798,7 +2800,7 @@ async function completeWorkOrders(client,playerId,caps){
   await client.query('UPDATE origins_work_orders SET completed_at=now(),gained=$2 WHERE id=$1',[work.id,gained]);
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[
    playerId,'work',gained>0
-    ?'✅ '+work.name+' revient du travail avec +'+gained+' '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+(beginner?'.':' et gagne de l’expérience.')
+    ?'✅ '+work.name+' revient du travail avec +'+gained+' '+(kind==='wood'?'bois':kind==='stone'?'pierre':'nourriture')+(beginner?'.':' et gagne de l’expérience.')+limitation
     :'📦 '+work.name+' est revenu sans récolte (stock plein ou parcelle épuisée).',worldDay()]);
  }
 }
@@ -5201,12 +5203,20 @@ app.post('/api/harvest',auth,throttle('harvest',25,60*1000),async(req,res)=>{
     AND NOT EXISTS(SELECT 1 FROM origins_construction_sites c WHERE c.x=d.x AND c.y=d.y AND c.completed_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.player_id=d.player_id AND w.x=d.x AND w.y=d.y AND w.completed_at IS NULL)
     ORDER BY (d.x-$2)*(d.x-$2)+(d.y-$3)*(d.y-$3),d.x,d.y`,[req.player.id,player.x,player.y])).rows;
-   const target=candidates.find(t=>{
+   const eligible=candidates.filter(t=>{
     const a=Number(t.x),b=Number(t.y),water=vitalSourceInfo(a,b,player.race);
     if(desired==='study')return raceTerrainAllowed(player.race,a,b)&&(t.last_day==null||worldDay()>=Number(t.last_day)+2);
     if(desired==='water')return water&&(aquaticRace(player.race)||((water.shore||player.race==='toad'||Number(player.boats)>0)&&(!water.saltwater||Number(player.wood)>=water.woodCost)));
     return naturalKind(a,b,player.race)===desired&&naturalAmount(desired,t.saved_kind===desired?t:null,worldDay(),a,b).remaining>0;
    });
+   let target=eligible[0];
+   if(!['study','water'].includes(desired)&&eligible.length){
+    const basic=req.body?.basic===true||(!hunt&&!qualifiedHarvestJob(desired,worker.job,player.race));
+    const remaining=t=>naturalAmount(desired,t.saved_kind===desired?t:null,worldDay(),Number(t.x),Number(t.y)).remaining;
+    const xp=(await client.query('SELECT xp FROM origins_profession_xp WHERE player_id=$1 AND person_id=$2 AND job=$3',[req.player.id,personId,worker.job])).rows[0]?.xp||0;
+    const preferred=basic?5:Math.ceil(15*(1+professionLevel(xp)*.02)*missionRaceFactor(player.race,desired,worker.job));
+    target=eligible.find(t=>remaining(t)>=preferred)||eligible.reduce((best,t)=>remaining(t)>remaining(best)?t:best);
+   }
    if(!target)throw Object.assign(Error('Aucune parcelle découverte et exploitable pour ce métier. Explore davantage.'),{status:409});
    x=Number(target.x);y=Number(target.y);kind=desired;source=vitalSourceInfo(x,y,player.race);
   }else{

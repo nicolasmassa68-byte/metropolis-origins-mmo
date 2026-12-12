@@ -2046,6 +2046,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #game#game#game#game #creatureContent .pve-formation{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 @media(max-width:340px){#game#game#game#game #creatureContent .pve-formation{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style><style id="reproduction-visible-fix">
+#game#game#game#game #villagers #reproductionControl{display:block!important;position:relative!important;flex:none!important;grid-column:1/-1!important;width:100%!important;box-sizing:border-box!important;margin:8px 0!important;padding:10px!important;border:1px solid #cba56488!important;border-radius:12px!important;background:#22282c!important;color:#f3eee6!important}
+#game#game#game#game #reproductionControl .citizen-initiative-head{display:flex!important;flex-wrap:wrap!important;gap:8px!important;align-items:center!important;justify-content:space-between!important}
+#game#game#game#game #reproductionToggle{min-height:44px!important;height:auto!important;padding:8px 12px!important;white-space:normal!important;color:#f3eee6!important;background:#3c5044!important}
+#game#game#game#game #reproductionToggle[aria-pressed="true"]{background:#713e36!important}
+#game#game#game#game #reproductionStatus{display:block!important;margin:6px 0 0!important;line-height:1.4!important}
 </style></head><body><section id="worldMapOverlay" hidden aria-label="Carte mondiale"><div class="world-map-card"><h2>Carte du monde · 2048 × 2048</h2><canvas id="worldMapCanvas" width="1024" height="1024"></canvas><div id="wmCenter"></div><div id="wmCursor">X — · Y —</div><div class="wm-controls"><button id="wmMinus" type="button" aria-label="Dézoomer">−</button><strong id="wmZoomLevel">×16</strong><button id="wmPlus" type="button" aria-label="Zoomer">+</button><button id="wmHome" type="button">⌂ Village</button><button id="wmAll" type="button">🌐 Monde</button></div><div class="wm-controls"><label>X <input id="wmX" type="number" min="0" max="2047" value="0"></label><label>Y <input id="wmY" type="number" min="0" max="2047" value="0"></label><button id="wmLocate" type="button">Localiser</button></div><div id="wmSelected">Sélectionne une parcelle</div><div id="worldMapHint">Vert : exploré · Doré : village · Glisse pour déplacer · Molette ou pince pour zoomer</div><div class="wm-controls"><button id="wmGo" type="button" disabled>Aller à la destination</button><button id="worldMapClose" type="button">Fermer</button></div></div></section><div class="shell"><header class="top"><div><h1>METROPOLIS <span style="color:#d7b477">ORIGINS</span> <span style="font-size:11px;color:#b4c5af">MMO V62.9</span></h1><small>Monde persistant · Architecture néolithique · Citoyens articulés · 8 peuples</small></div><span class="tag" id="connection">● Hors ligne</span></header>
 <section id="login" class="login"><div class="login-grid">
 <div class="login-hero"><div class="realm-seal" aria-hidden="true">♜</div><div class="micro">Metropolis Origins · MMO fantasy</div><h2>Un monde · Seize peuples · Ton histoire</h2><p>Deux habitants, un premier feu et une civilisation à inventer. Explore un monde persistant, fais prospérer ton village et forge des alliances avec les autres peuples.</p><div class="realm-features"><div><b>01</b> Choisis ton peuple et ses talents uniques</div><div><b>02</b> Construis, explore et développe tes technologies</div><div><b>03</b> Commerce et évolue au fil des générations</div></div></div>
@@ -3760,11 +3766,11 @@ const citizenMoreSummary=document.createElement('summary');citizenMoreSummary.te
 citizenMore.append(citizenMoreSummary);
 const childElements=[...citizenPanel.children];
 for(const el of childElements){
- if(el.classList.contains('panel-head')||el===citizenInitiativeSection||
+ if(el.classList.contains('panel-head')||el===citizenInitiativeSection||el.id==='reproductionControl'||
     el.id==='citizenFilterBar'||el.id==='people')continue;
  citizenMore.append(el);
 }
-citizenPanel.querySelector('.panel-head').after(citizenToolbar,$('citizenFilterBar'),$('people'),citizenInitiativeSection,citizenMore);
+citizenPanel.querySelector('.panel-head').after($('reproductionControl'),citizenToolbar,$('citizenFilterBar'),$('people'),citizenInitiativeSection,citizenMore);
 const familyTemplate=document.createElement('template');familyTemplate.innerHTML="<div id=\"familyPanel\" class=\"citizen-family-content\" hidden><div class=\"guide\">💞 Les couples se forment automatiquement entre adultes sans ascendant commun connu. Grossesses et naissances se produisent naturellement avec une hutte, de la nourriture et de la place. Des jumeaux sont possibles. Aucune naissance à déclencher.</div><div id=\"familySummary\" class=\"quick-summary\">Les familles évoluent au fil des jours…</div><div id=\"coupleList\" class=\"family\"></div><details class=\"drawer\"><summary>🌳 Arbre généalogique de la tribu</summary><div id=\"family\" class=\"family\"></div></details></div>";citizenPanel.append(familyTemplate.content);
 const citizenTabs=document.createElement('div');citizenTabs.className='citizen-section-tabs';
 for(const [id,label] of [['roster','👥 Habitants'],['family','🌳 Familles']]){const b=document.createElement('button');b.type='button';b.dataset.citizenTab=id;b.textContent=label;b.onclick=()=>{setCitizenSection(id);if(id==='roster')applyCitizenListFilter()};citizenTabs.append(b);}
@@ -7073,10 +7079,10 @@ function renderReproductionControl(){
  const button=$('reproductionToggle'),message=$('reproductionStatus');
  if(!button||!village)return;
  const enabled=village.reproductionEnabled!==false;
- button.textContent=enabled?'Suspendre':'Réactiver';
+ button.textContent=enabled?'Stopper la reproduction':'Réactiver la reproduction';
  button.disabled=reproductionSaving||typeof village.reproductionEnabled!=='boolean';
  button.setAttribute('aria-pressed',String(enabled));
- message.textContent=enabled?'Reproduction active · Les couples peuvent avoir des enfants.':'Reproduction suspendue · Aucune nouvelle grossesse ni ponte. Les naissances en cours restent prévues.';
+ message.textContent=typeof village.reproductionEnabled!=='boolean'?'Réglage indisponible : le serveur doit être mis à jour.':enabled?'Reproduction active · Les couples peuvent avoir des enfants.':'Reproduction suspendue · Aucune nouvelle grossesse ni ponte. Les naissances en cours restent prévues.';
  button.onclick=async()=>{
   if(reproductionSaving)return;
   reproductionSaving=true;button.disabled=true;

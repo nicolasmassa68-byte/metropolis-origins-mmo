@@ -419,6 +419,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  if(!(await c.query('SELECT 1 FROM origins_known_tribes WHERE player_id=$1 AND target_player_id=$2',[me,target])).rowCount)throw fail('Civilisation inconnue');
  const a=Math.min(me,target),b=Math.max(me,target);await c.query('SELECT pg_advisory_xact_lock($1::bigint)',[116000000+a]);
  const rows=(await c.query('SELECT * FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2',[a,b])).rows,old=rows.find(x=>x.kind===kind);
+ if(kind==='war')throw fail('Utilise le menu Diplomatie pour déclarer la guerre ou conclure la paix');
  if(action==='cancel'){await c.query('DELETE FROM origins_diplomatic_pacts WHERE a=$1 AND b=$2 AND kind=$3',[a,b,kind]);}
  else if(action==='accept'){if(!old||old.active||Number(old.proposed_by)!==target)throw fail('Aucune proposition reçue');await c.query('UPDATE origins_diplomatic_pacts SET active=true WHERE a=$1 AND b=$2 AND kind=$3',[a,b,kind]);}
  else{if(old)throw fail('Accord déjà présent');if(kind==='war'&&(rows.some(x=>x.active&&x.kind==='pact')||(await c.query("SELECT 1 FROM origins_diplomacy WHERE a=$1 AND b=$2 AND treaty='alliance'",[a,b])).rowCount))throw fail('Romps d’abord les accords de paix');if(kind!=='war'&&rows.some(x=>x.active&&x.kind==='war'))throw fail('La guerre doit être terminée');await c.query('INSERT INTO origins_diplomatic_pacts(a,b,kind,proposed_by,active) VALUES($1,$2,$3,$4,$5)',[a,b,kind,me,kind==='war']);}

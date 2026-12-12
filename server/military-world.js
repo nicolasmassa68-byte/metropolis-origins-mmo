@@ -376,7 +376,7 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  const defenseBonus=await garrisonEquipment(c,id,total,'defense',force.group?.id??null);
  const attack=Math.round((await arrowAttack(c,id,selected,selectedXP,a.race,force.group?.id??null))*(1+attackBonus))+Number(selected.racial_toad||0),defense=Math.round(individualPower(selected,'defense',a.race,selectedXP)*(1+defenseBonus)*swampDefense(a.race,m.x,m.y));
  const damage=Math.min(Number(m.hp),attack);let victory=damage>=Number(m.hp);
- const wounds=def.attack>0?woundUnits(force,selected,def.attack,defense):{remaining:{...force.composition},hp:force.unit_hp,loss:0};const loss=wounds.loss;
+ const wounds=def.attack>0?woundUnits(force,selected,def.attack,defense):{remaining:{...force.composition},hp:normalizeHP(force.unit_hp,force.composition),xp:normalizeXP(force.unit_xp,force.composition),participants:Object.fromEntries(Object.entries(force.composition).map(([k,n])=>[k,Array.from({length:Number(n)||0},(_,i)=>i<Number(selected[k]||0))])),loss:0};const loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp);
  const chief=def.attack>0?await commanderCombat(c,id,force,def.attack,loss,defense,victory):{dead:false,damage:0};victory=victory&&!chief.dead;
  await rewardGroup(c,id,force,wounds,damage,victory);

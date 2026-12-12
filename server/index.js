@@ -713,6 +713,8 @@ async function init(){
   // Horloge de consommation réelle : le premier déploiement démarre maintenant, sans coût rétroactif.
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food_upkeep_at TIMESTAMPTZ NOT NULL DEFAULT now()`);
   await pool.query(`ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS food_upkeep_remainder DOUBLE PRECISION NOT NULL DEFAULT 0`);
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS production_at TIMESTAMPTZ');
+  await pool.query("ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS production_remainders JSONB NOT NULL DEFAULT '{}'::jsonb");
   // V58.18 : approvisionnement réel en eau, sans débit rétroactif des sauvegardes.
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water INTEGER NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS water_upkeep_at TIMESTAMPTZ NOT NULL DEFAULT now()');
@@ -1957,7 +1959,7 @@ function apprenticeOutput(p,player,resources,buildingCounts,bonuses,buildingLeve
   const pondLevels=marshFishpondLevels(player.race,baseJob,buildingCounts,buildingLevelExtras);
   if(pondLevels)amount+=pondLevels;
   if(job==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
-  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port&&!pondLevels)||(job==='porteur d’eau'&&!buildingCounts.reservoir))return [];
+  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port&&!pondLevels)||(job==='porteur d’eau'&&!(bonuses.storageCaps.water>0)))return [];
   if(baseJob===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
   if(job===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
@@ -2013,7 +2015,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   const pondLevels=marshFishpondLevels(player.race,baseJob,buildingCounts,buildingLevelExtras);
   if(pondLevels)amount+=pondLevels;
   if(job==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
-  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port&&!pondLevels)||(job==='porteur d’eau'&&!buildingCounts.reservoir))continue;
+  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port&&!pondLevels)||(job==='porteur d’eau'&&!(bonuses.storageCaps.water>0)))continue;
   if(baseJob===culture.passiveJob&&key===culture.passiveResource)amount++;
   if(job===culture.specialty&&resources.heritage_researched)amount++;
   if(job===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
@@ -2055,7 +2057,7 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
   if(passive>0)productionSources.push({
    type:'building',
    label:key==='wood'?'Scieries ('+Number(buildingCounts.sawmill||0)+')':
-    key==='stone'?'Carrières ('+Number(buildingCounts.quarry||0)+')':key==='food'?'Zones de collecte ('+Number(buildingCounts.gather||0)+')':'Bâtiments',
+    key==='stone'?'Carrières ('+Number(buildingCounts.quarry||0)+')':key==='food'?'Zones de collecte ('+Number(buildingCounts.gather||0)+') · Bassins piscicoles ('+Number(buildingCounts.fishpond||0)+')':'Bâtiments',
    amountHour:passive
   });
   for(const w of workers.filter(w=>w.resource===key))
@@ -3360,9 +3362,12 @@ async function syncVillage(id){
     const xpBefore=(await client.query(
       'SELECT person_id,job,xp FROM origins_profession_xp WHERE player_id=$1',[id])).rows;
     const experience=new Map(xpBefore.map(p=>[String(p.person_id)+'|'+p.job,Number(p.xp)]));
+    const productionTools=await passiveTools(client,id);
+    const productionNow=Date.now();
+    const productionHours=player.production_at?Math.max(0,(productionNow-new Date(player.production_at).getTime())/3600000):0;
     if(elapsed){
       const gain={wood:0,stone:0,food:0,water:0,knowledge:0};
-      const tools=await passiveTools(client,id);
+      const tools=productionTools;
       for(const person of people){
         if(person.secondary_city_id)continue;
         const effectiveJob=person.training_until_day && person.training_until_day<=worldDay()?person.training_job:person.job;
@@ -3435,22 +3440,37 @@ async function syncVillage(id){
         knowledge=knowledge+LEAST(GREATEST(0,$9-knowledge),GREATEST(0,$5)),
         water=water+LEAST(GREATEST(0,$11-water),GREATEST(0,$12)),
         last_day=$10 WHERE id=$1`,
-        [id,Math.round(gain.wood),Math.round(gain.stone),Math.round(gain.food),Math.round(gain.knowledge),
-          Math.floor(caps.wood),Math.floor(caps.stone),Math.floor(caps.food),Math.floor(caps.knowledge),syncDay,Math.floor(caps.water),Math.round(gain.water)]);
+        [id,...['wood','stone','food','knowledge'].map(k=>player.production_at?0:Math.round(gain[k])),
+          Math.floor(caps.wood),Math.floor(caps.stone),Math.floor(caps.food),Math.floor(caps.knowledge),syncDay,Math.floor(caps.water),player.production_at?0:Math.round(gain.water)]);
     }
     if(elapsed>0)await randomVillageEvent(client,player,syncDay,bonuses.storageCaps,people);
     // Une ration horaire réelle pour tous les citoyens et animaux ; partie sauvegardée au centième près.
     const animalsForUpkeep=(await client.query('SELECT species FROM origins_animals WHERE player_id=$1',[id])).rows;
     const soldiers=Number((await client.query('SELECT soldiers FROM origins_troops WHERE player_id=$1',[id])).rows[0]?.soldiers||0);
+    // Real-time resource accrual, using the same hourly rates as the UI.
+    const productionPeople=people.map(p=>({...p,skill:professionSkill(experience.get(String(p.id)+'|'+p.job)||0),apprenticeSkill:professionSkill(experience.get(String(p.id)+'|'+p.apprentice_job)||0)}));
+    const productionStats=villageStatistics({player,resources:player,people:productionPeople,animals:animalsForUpkeep,buildingCounts,bonuses,tools:productionTools,soldiers,buildingLevelExtras,premiumActive,workOrders:[...workingPeople].map(person_id=>({person_id})),constructionSites:[],expeditions:[],scouting:null,caravans:[],farmPlots:[],enclosures:[],couples:[],discoveryCount:0});
+    const accrued={},remainders={};
+    for(const row of productionStats.resources){
+      const total=Math.max(0,Number(player.production_remainders?.[row.key]||0)+row.productionHour*productionHours);
+      accrued[row.key]=Math.floor(total+1e-9);remainders[row.key]=Math.max(0,total-accrued[row.key]);
+    }
+    await client.query(`UPDATE origins_players SET
+      wood=wood+LEAST(GREATEST(0,$2-wood),$3),
+      stone=stone+LEAST(GREATEST(0,$4-stone),$5),
+      knowledge=knowledge+LEAST(GREATEST(0,$6-knowledge),$7),
+      production_at=$8,production_remainders=$9::jsonb WHERE id=$1`,
+      [id,Math.floor(bonuses.storageCaps.wood),accrued.wood,Math.floor(bonuses.storageCaps.stone),accrued.stone,Math.floor(bonuses.storageCaps.knowledge),accrued.knowledge,new Date(productionNow),JSON.stringify(remainders)]);
     const upkeep=foodRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race,soldiers);
-    const elapsedHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.food_upkeep_at).getTime())/3600000));
+    const elapsedHours=Math.max(0,Math.min(7,(productionNow-new Date(player.food_upkeep_at).getTime())/3600000));
     const totalDue=Number(player.food_upkeep_remainder||0)+elapsedHours*upkeep.total;
     const due=Math.max(0,Math.floor(totalDue+1e-9));
     const remainder=Math.max(0,Math.min(.999999999,totalDue-due));
     const stockBefore=(await client.query('SELECT food FROM origins_players WHERE id=$1',[id])).rows[0];
-    const unpaid=Math.max(0,due-Math.min(due,Number(stockBefore.food)));
-    await client.query(`UPDATE origins_players SET food=GREATEST(0,food-$2),
-      food_upkeep_remainder=$3,food_upkeep_at=now() WHERE id=$1`,[id,due,remainder]);
+    const availableFood=Number(stockBefore.food)+accrued.food;
+    const unpaid=Math.max(0,due-availableFood);
+    await client.query(`UPDATE origins_players SET food=LEAST(GREATEST(food,$5),GREATEST(0,food+$4-$2)),
+      food_upkeep_remainder=$3,food_upkeep_at=$6 WHERE id=$1`,[id,due,remainder,accrued.food,Math.floor(bonuses.storageCaps.food),new Date(productionNow)]);
     if(unpaid>0){
       const starvation=Math.min(25,Math.max(1,Math.ceil(unpaid/Math.max(1,people.length+animalsForUpkeep.length)*10)));
       if(elapsed===0)await client.query('UPDATE origins_people SET hunger=GREATEST(0,hunger-$2) WHERE player_id=$1',[id,starvation]);
@@ -3458,15 +3478,16 @@ async function syncVillage(id){
     }
     // L'eau est consommée réellement chaque heure, même quand les citoyens ne travaillent pas.
     const waterUpkeep=waterRate(people.filter(p=>!p.secondary_city_id),animalsForUpkeep,player.race);
-    const waterHours=Math.max(0,Math.min(7,(Date.now()-new Date(player.water_upkeep_at).getTime())/3600000));
+    const waterHours=Math.max(0,Math.min(7,(productionNow-new Date(player.water_upkeep_at).getTime())/3600000));
     const totalWaterDue=Number(player.water_upkeep_remainder||0)+waterHours*waterUpkeep.total;
     const dueWater=Math.max(0,Math.floor(totalWaterDue+1e-9));
     const waterRemainder=Math.max(0,Math.min(.999999999,totalWaterDue-dueWater));
     const waterStock=(await client.query('SELECT water FROM origins_players WHERE id=$1',[id])).rows[0];
-    const waterShortage=Math.max(0,dueWater-Math.min(dueWater,Number(waterStock.water)));
-    await client.query(`UPDATE origins_players SET water=GREATEST(0,water-$2),
-      water_upkeep_remainder=$3,water_upkeep_at=now() WHERE id=$1`,
-      [id,dueWater,waterRemainder]);
+    const availableWater=Number(waterStock.water)+accrued.water;
+    const waterShortage=Math.max(0,dueWater-availableWater);
+    await client.query(`UPDATE origins_players SET water=LEAST(GREATEST(water,$5),GREATEST(0,water+$4-$2)),
+      water_upkeep_remainder=$3,water_upkeep_at=$6 WHERE id=$1`,
+      [id,dueWater,waterRemainder,accrued.water,Math.floor(bonuses.storageCaps.water),new Date(productionNow)]);
     if(waterShortage>0){
       const dehydration=Math.min(25,Math.max(1,Math.ceil(
         waterShortage/Math.max(1,people.length+animalsForUpkeep.length)*12)));
@@ -3481,8 +3502,8 @@ async function syncVillage(id){
     // Ne jamais retirer une seconde fois nourriture ou eau pour un repas individuel.
     // Les taux reflètent la part payée du forfait village (citoyens + animaux).
     // Même facturation horaire qu'avant : l'étape ci-dessous ne dépense aucune ressource.
-    const foodCoverage=rationCoverage(due,unpaid,stockBefore.food);
-    const waterCoverage=rationCoverage(dueWater,waterShortage,waterStock.water);
+    const foodCoverage=rationCoverage(due,unpaid,availableFood);
+    const waterCoverage=rationCoverage(dueWater,waterShortage,availableWater);
     const hydrationElapsed=Math.min(elapsed,Math.max(0,syncDay-Number(player.water_started_day)));
     if(elapsed>0){
       const currentCouples=(await client.query(

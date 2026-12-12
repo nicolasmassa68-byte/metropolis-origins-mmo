@@ -702,6 +702,7 @@ async function init(){
   // Choix du joueur et limite quotidienne des initiatives (migrations additives).
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS free_construction BOOLEAN NOT NULL DEFAULT FALSE');
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_initiatives_enabled BOOLEAN NOT NULL DEFAULT TRUE');
+  await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS reproduction_enabled BOOLEAN NOT NULL DEFAULT TRUE');
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_initiative_day INTEGER NOT NULL DEFAULT 0');
   // Objectifs de stockage optionnels : NULL conserve les seuils historiques de 32 %.
   await pool.query('ALTER TABLE origins_players ADD COLUMN IF NOT EXISTS auto_stock_targets JSONB');
@@ -2525,7 +2526,7 @@ async function autoHouseCitizens(client,playerId){
 
 // La synchronisation est transactionnelle et verrouille déjà le joueur.
 // L'état des couples, conceptions et naissances est durable en base de données.
-async function simulateFamilies(client,playerId,day,race){
+async function simulateFamilies(client,playerId,day,race,reproductionEnabled=true){
  const usedNames=new Set();
  const rows=(await client.query(
   'SELECT id,name,sex,age,mother_id,father_id,born_day,health,hunger,home_building_id,job,training_until_day FROM origins_people WHERE player_id=$1 ORDER BY id',[playerId]
@@ -2615,6 +2616,7 @@ async function simulateFamilies(client,playerId,day,race){
    ]);
    continue;
   }
+  if(!reproductionEnabled)continue;
   if(day<Number(pair.next_attempt_day)||(pair.last_birth_day!==null&&day-Number(pair.last_birth_day)<6))continue;
   const resources=(await client.query('SELECT food FROM origins_players WHERE id=$1',[playerId])).rows[0];
   if(!homeWithSpace(race==='toad'?2:1)||Number(resources.food)<25){
@@ -3519,7 +3521,7 @@ async function syncVillage(id){
     // Récupère les places libres dès qu'une hutte vient d'être construite ou améliorée.
     // Deux passages légers permettent aussi aux nouveau-nés de rejoindre un parent.
     await autoHouseCitizens(client,id);
-    await simulateFamilies(client,id,worldDay(),player.race);
+    await simulateFamilies(client,id,worldDay(),player.race,player.reproduction_enabled!==false);
     await autoHouseCitizens(client,id);
     await completeWorkOrders(client,id,bonuses.storageCaps);
     // Mêmes taux de production et de consommation que les statistiques du village :
@@ -3792,7 +3794,7 @@ async function syncVillage(id){
       key:racialMaterial,
       productionHour:racialProductionPerDay(player.race,currentPeople,buildingCounts,workingPeople,buildingLevelExtras)*daysPerHour()
     }:null;
-    return {miningJobs:(await client.query('SELECT * FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,equipment:await equipmentState(client,id),racialResourceProduction,freeConstruction:Boolean(player.free_construction),initiatives:{
+    return {reproductionEnabled:player.reproduction_enabled!==false,miningJobs:(await client.query('SELECT * FROM origins_mining WHERE player_id=$1 AND completed_at IS NULL',[id])).rows,equipment:await equipmentState(client,id),racialResourceProduction,freeConstruction:Boolean(player.free_construction),initiatives:{
       forecastHours:2,
       projected:stockPlans,
       enabled:Boolean(updated.auto_initiatives_enabled),
@@ -3892,6 +3894,13 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
  }catch(e){await client.query('ROLLBACK');res.status(e.status||500).json({error:e.status?e.message:'Action diplomatique impossible'});}finally{client.release()}
 });
 app.get('/api/village',auth,async(req,res)=>res.json(await syncVillage(req.player.id)));
+app.post('/api/reproduction',auth,throttle('reproduction',30,60000),async(req,res)=>{
+ const enabled=req.body?.enabled;
+ if(typeof enabled!=='boolean')return res.status(400).json({error:'Réglage invalide'});
+ const result=await pool.query('UPDATE origins_players SET reproduction_enabled=$2 WHERE id=$1 RETURNING reproduction_enabled',[req.player.id,enabled]);
+ if(!result.rowCount)return res.status(404).json({error:'Village introuvable'});
+ res.json({ok:true,reproductionEnabled:result.rows[0].reproduction_enabled});
+});
 app.post('/api/rename',auth,throttle('rename',30,60*1000),async(req,res)=>{
   const id=Number(req.body?.id),name=req.body?.name?.trim();
   if(!Number.isSafeInteger(id)||!nameOk(name))return res.status(400).json({error:'Nom invalide (2 à 24 caractères)'});

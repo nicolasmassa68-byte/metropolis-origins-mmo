@@ -1040,10 +1040,11 @@ async function init(){
     a BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     b BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
     reputation INTEGER NOT NULL DEFAULT 0 CHECK(reputation BETWEEN -100 AND 100),
-    treaty TEXT NOT NULL DEFAULT 'none' CHECK(treaty IN ('none','alliance')),
+    treaty TEXT NOT NULL DEFAULT 'none' CHECK(treaty IN ('none','alliance','war')),
     proposed_by BIGINT, last_greeting_a INTEGER, last_greeting_b INTEGER,
     PRIMARY KEY(a,b), CHECK(a<b), CHECK(proposed_by IS NULL OR proposed_by IN (a,b))
   )`);
+  await pool.query(`ALTER TABLE origins_diplomacy DROP CONSTRAINT IF EXISTS origins_diplomacy_treaty_check, ADD CONSTRAINT origins_diplomacy_treaty_check CHECK(treaty IN ('none','alliance','war'))`);
   // V54 : migration non destructive, couples exclusifs et événements persistants.
   await pool.query(`CREATE TABLE IF NOT EXISTS origins_couples(
     id BIGSERIAL PRIMARY KEY,player_id BIGINT NOT NULL REFERENCES origins_players(id) ON DELETE CASCADE,
@@ -3859,7 +3860,7 @@ app.post('/api/diplomacy/share-location',auth,throttle('share-location',10,60000
 });
 app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),async(req,res)=>{
  const me=Number(req.player.id),target=Number(req.body?.targetId),action=req.body?.action;
- if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
+ if(!Number.isSafeInteger(target)||target<1||target===me||!['greet','observe','leave','propose','accept','decline','break','war'].includes(action))return res.status(400).json({error:'Action diplomatique invalide'});
  const client=await pool.connect();
  try{await client.query('BEGIN');
   const known=(await client.query(`SELECT p.name,EXISTS(SELECT 1 FROM origins_known_tribes k2 WHERE k2.player_id=$2 AND k2.target_player_id=$1) AS mutual
@@ -3870,7 +3871,12 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
   const d=(await client.query('SELECT * FROM origins_diplomacy WHERE a=$1 AND b=$2 FOR UPDATE',[a,b])).rows[0];
   const day=worldDay(),field=me===a?'last_greeting_a':'last_greeting_b';
   let message='';
-  if(action==='greet'){
+  if(action==='war'){
+   if(d.treaty==='war')throw Object.assign(Error('Vous êtes déjà en guerre'),{status:409});
+   if(d.treaty==='alliance')throw Object.assign(Error('Romps d’abord l’alliance'),{status:409});
+   await client.query("UPDATE origins_diplomacy SET treaty='war',proposed_by=NULL,reputation=-100 WHERE a=$1 AND b=$2",[a,b]);message='⚔️ Guerre déclarée à '+known.name+'.';
+  }else if(action==='greet'){
+   if(d.treaty==='war')throw Object.assign(Error('Une guerre est en cours'),{status:409});
    if(d[field]!==null&&day-Number(d[field])<3)throw Object.assign(Error('Attends trois jours de jeu entre deux salutations'),{status:409});
    await client.query('UPDATE origins_diplomacy SET reputation=LEAST(100,reputation+5),'+field+'=$3 WHERE a=$1 AND b=$2',[a,b,day]);message='🤝 Signe de paix adressé à '+known.name+'.';
   }else if(action==='observe'){
@@ -3907,7 +3913,7 @@ app.post('/api/diplomacy/action',auth,throttle('diplomacy-action',30,60000),asyn
   await client.query('INSERT INTO origins_village_events(player_id,kind,message,created_day) VALUES($1,$2,$3,$4)',[me,'diplomacy',message,day]);
   if(!['observe','leave'].includes(action)){
    const actor=(await client.query('SELECT name FROM origins_players WHERE id=$1',[me])).rows[0];
-   const letters={greet:['Signe de paix','t’adresse un signe de paix.'],propose:['Proposition d’alliance','te propose une alliance. Ouvre la diplomatie pour répondre.'],accept:['Alliance conclue','a accepté ton alliance.'],decline:['Alliance refusée','a refusé ta proposition d’alliance.'],break:['Alliance rompue','a rompu votre alliance.']};
+   const letters={war:['Déclaration de guerre','a déclaré la guerre à ta tribu.'],greet:['Signe de paix','t’adresse un signe de paix.'],propose:['Proposition d’alliance','te propose une alliance. Ouvre la diplomatie pour répondre.'],accept:['Alliance conclue','a accepté ton alliance.'],decline:['Alliance refusée','a refusé ta proposition d’alliance.'],break:['Alliance rompue','a rompu votre alliance.']};
    const [title,body]=letters[action];
    await diplomaticLetter(client,target,title,actor.name+' '+body,actor.name);
   }

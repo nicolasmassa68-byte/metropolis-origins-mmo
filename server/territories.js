@@ -85,5 +85,40 @@ export async function installTerritories({worldSize=2048,app,pool,auth,throttle,
  }
  }catch(e){console.error('territory growth',e.message);}finally{growthBusy=false;}
  }
- return {read,start(){const timer=setInterval(()=>void grow(),60000);timer.unref();void grow();}};
+
+ // Automatic extraction uses the same eligibility, cost, duration and daily deposit limit as manual extraction.
+ let miningBusy=false,miningCursor=0;
+ async function autoMine(){
+  if(miningBusy)return;miningBusy=true;
+  try{
+   const ids=(await pool.query(`SELECT DISTINCT p.player_id AS id FROM origins_people p WHERE p.job IN ('mineur','mineur des profondeurs') AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL UNION SELECT player_id AS id FROM origins_mining WHERE completed_at IS NULL ORDER BY id`)).rows;
+   for(let i=0;i<Math.min(20,ids.length);i++){
+    const id=ids[miningCursor++%ids.length].id,c=await pool.connect();
+    try{
+     await c.query('BEGIN');
+     const got=(await c.query('SELECT pg_try_advisory_xact_lock(511129) ok')).rows[0].ok;
+     if(!got){await c.query('ROLLBACK');continue;}
+     const player=(await c.query('SELECT id,x,y,race,food FROM origins_players WHERE id=$1 FOR UPDATE SKIP LOCKED',[id])).rows[0];
+     if(!player){await c.query('ROLLBACK');continue;}
+     await finishMining(c,id);
+     let food=Number(player.food);const day=worldDay();
+     const sectors=(await c.query(`SELECT t.sx,t.sy FROM origins_territories t WHERE t.owner_id=$1 AND t.last_extract_day<$2 AND NOT EXISTS(SELECT 1 FROM origins_mining m WHERE m.sx=t.sx AND m.sy=t.sy AND m.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_players p WHERE p.x/8=t.sx AND p.y/8=t.sy) AND NOT EXISTS(SELECT 1 FROM origins_secondary_cities p WHERE p.x/8=t.sx AND p.y/8=t.sy)`,[id,day])).rows;
+     sectors.sort((a,b)=>Math.hypot(a.sx*8+4-player.x,a.sy*8+4-player.y)-Math.hypot(b.sx*8+4-player.x,b.sy*8+4-player.y));
+     for(const t of sectors){
+      if(food<2)break;
+      const dep=rareDeposit(t.sx,t.sy,biome);
+      if(!dep||!raceTerrainAllowed(player.race,dep.x,dep.y)||!await known(c,id,dep.x,dep.y))continue;
+      const worker=(await c.query(`SELECT p.id,COALESCE(x.xp,0) xp FROM origins_people p LEFT JOIN origins_profession_xp x ON x.person_id=p.id AND x.job=p.job WHERE p.player_id=$1 AND p.job IN ('mineur','mineur des profondeurs') AND p.age>=16 AND p.health>20 AND p.training_until_day IS NULL AND ($2::bigint IS NULL OR p.id=$2) AND NOT EXISTS(SELECT 1 FROM origins_mining m WHERE m.worker_id=p.id AND m.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_work_orders w WHERE w.person_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_construction_sites w WHERE w.worker_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_expeditions w WHERE w.person_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_scout_missions w WHERE w.person_id=p.id AND w.completed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM origins_caravans w WHERE w.courier_id=p.id AND w.status<>'completed') ORDER BY x.xp DESC NULLS LAST,p.id LIMIT 1 FOR UPDATE OF p`,[id,null])).rows[0];
+      if(!worker)break;
+      const minutes=5*racialFactor(player.race,'mining')/(1+Math.min(.4,Number(worker.xp)/1250));
+      await c.query("INSERT INTO origins_mining(player_id,worker_id,sx,sy,kind,ready_at) VALUES($1,$2,$3,$4,$5,now()+$6*interval '1 minute')",[id,worker.id,t.sx,t.sy,dep.kind,minutes]);
+      await c.query('UPDATE origins_territories SET last_extract_day=$3 WHERE sx=$1 AND sy=$2',[t.sx,t.sy,day]);
+      await c.query('UPDATE origins_players SET food=food-2 WHERE id=$1',[id]);food-=2;
+     }
+     await c.query('COMMIT');
+    }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error('automatic mining',e.message);}finally{c.release();}
+   }
+  }catch(e){console.error('automatic mining',e.message);}finally{miningBusy=false;}
+ }
+ return {read,start(){const timer=setInterval(()=>void grow(),60000);timer.unref();void grow();const miningTimer=setInterval(()=>void autoMine(),15000);miningTimer.unref();void autoMine();}};
 }

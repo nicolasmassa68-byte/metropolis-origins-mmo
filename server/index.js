@@ -1937,7 +1937,8 @@ function racialProductionPerDay(race,people,buildingCounts,workingPeople,buildin
  const populationOutput=adults>=50?Math.min(10,8+Math.floor((adults-50)/20)):adults>=20?5:adults>=10?3:adults>=5?2:adults>=2?1:0;
  if(race!=='toad'||!buildingCounts.toxin_lab)return populationOutput;
  const mucusWorkers=people.filter(p=>p.job==='récolteur de mucus'&&!p.secondary_city_id&&!p.training_until_day&&!workingPeople.has(String(p.id))&&citizenFitForWork(p)).length;
- return populationOutput+mucusWorkers*Math.max(1,Math.min(5,Math.floor((Number(buildingCounts.toxin_lab)+Number(buildingLevelExtras.toxin_lab||0))/Number(buildingCounts.toxin_lab))));
+ const mucusApprentices=people.filter(p=>childHelp(p)&&Number(p.age)>=12&&p.apprentice_job==='récolteur de mucus'&&(p.child_activity||'auto')==='auto').length;
+ return populationOutput+(mucusWorkers+mucusApprentices*.25)*Math.max(1,Math.min(5,Math.floor((Number(buildingCounts.toxin_lab)+Number(buildingLevelExtras.toxin_lab||0))/Number(buildingCounts.toxin_lab))));
 }
 
 function marshFishpondLevels(race,baseJob,buildingCounts,buildingLevelExtras){
@@ -1945,6 +1946,37 @@ function marshFishpondLevels(race,baseJob,buildingCounts,buildingLevelExtras){
  return Number(buildingCounts.fishpond)+Number(buildingLevelExtras.fishpond||0);
 }
 
+// Apprentices use the same profession and building bonuses as adult workers.
+function apprenticeOutput(p,player,resources,buildingCounts,bonuses,buildingLevelExtras={},skillBonus=0){
+ if(!childHelp(p)||Number(p.age)<12||!p.apprentice_job||(p.child_activity||'auto')!=='auto')return null;
+ const job=p.apprentice_job,baseJob=baseRacialJob(player.race,job),culture=CULTURES[player.race]||CULTURES.human;
+  let key=production[job],amount=job==='porteur d’eau'?12:job==='chasseur'?2:job==='pêcheur'?3:1;
+  if(job===culture.specialty){key=culture.resource;amount=culture.specialtyOutput}
+  if(TOAD_JOBS[job]&&(!buildingCounts[TOAD_JOBS[job]]||player.race!=='toad'))return [];
+  const pondLevels=marshFishpondLevels(player.race,baseJob,buildingCounts,buildingLevelExtras);
+  if(pondLevels)amount+=pondLevels;
+  if(job==='alchimiste des marais')amount=2+Number(buildingLevelExtras.toxin_lab||0);
+  if(!key||(baseJob==='pêcheur'&&!buildingCounts.port&&!pondLevels)||(job==='porteur d’eau'&&!buildingCounts.reservoir))return [];
+  if(baseJob===culture.passiveJob&&key===culture.passiveResource)amount++;
+  if(job===culture.specialty&&resources.heritage_researched)amount++;
+  if(job===culture.specialty)amount+=Number(bonuses.workerBonus.cultural||0);
+  if(baseJob==='chasseur')amount+=Number(bonuses.workerBonus.hunter||0);
+  if(baseJob==='cueilleur')amount+=Number(bonuses.workerBonus.gatherer||0);
+  if(baseJob==='bûcheron')amount+=bonuses.workerBonus.woodcutter;
+  if(baseJob==='tailleur de pierre'||job==='mineur des profondeurs')amount+=bonuses.workerBonus.stonecutter;
+  if(baseJob==='savant')amount+=bonuses.workerBonus.scholar;
+  if(job==='porteur d’eau')amount+=bonuses.workerBonus.watercarrier;
+  if(baseJob==='pêcheur')amount+=bonuses.workerBonus.fisher;
+
+ amount*=1+Number(skillBonus||0)/100;
+ amount=citizenDailyOutput(amount,{...p,age:16})*productionFactor(player.race,key,baseJob)*(player.race==='toad'&&biome(Number(player.x),Number(player.y))==='marsh'?1.2:1);
+ return [[key,amount*.25]];
+}
+function youthProduction(p,player,resources,buildingCounts,bonuses,buildingLevelExtras,animals,skillBonus){
+ const output=apprenticeOutput(p,player,resources,buildingCounts,bonuses,buildingLevelExtras,skillBonus);
+ return output===null?childOutput(childActivity(p,buildingCounts,animals),Number(p.age)):output;
+}
+function youthGain(day,elapsed,amount){return Math.floor(day*amount+1e-8)-Math.floor((day-elapsed)*amount+1e-8);}
 function villageStatistics({player,resources,people,animals,buildingCounts,bonuses,tools=[],soldiers=0,
                           workOrders,constructionSites,expeditions,scouting,caravans,farmPlots,
                           enclosures,couples,discoveryCount,buildingLevelExtras={},premiumActive=false}){
@@ -1966,9 +1998,9 @@ function villageStatistics({player,resources,people,animals,buildingCounts,bonus
  for(const p of people){
   if(p.secondary_city_id)continue;
   if(childHelp(p)){
-   for(const [resource,amount] of childOutput(childActivity(p,buildingCounts,animals.length),Number(p.age))){
+   for(const [resource,amount] of youthProduction(p,player,resources,buildingCounts,bonuses,buildingLevelExtras,animals.length,p.apprenticeSkill?.bonus??p.skill?.bonus)){
     daily[resource]+=amount;
-    workers.push({id:p.id,name:p.name,job:'Aide du village · '+childActivity(p,buildingCounts,animals.length),resource,perDay:amount,perHour:amount*daysPerHour()});
+    workers.push({id:p.id,name:p.name,job:p.apprentice_job&&(p.child_activity||'auto')==='auto'?'Apprenti · '+p.apprentice_job:'Aide du village · '+childActivity(p,buildingCounts,animals.length),resource,perDay:amount,perHour:amount*daysPerHour()});
    }
   }
   const job=p.job,baseJob=baseRacialJob(player.race,job);
@@ -3337,7 +3369,7 @@ async function syncVillage(id){
         const working=workingPeople.has(String(person.id));
         const active=citizenFitForWork(person)&&!working;
         if(childHelp(person)&&elapsed>0){
-         for(const [resource,amount] of childOutput(childActivity(person,buildingCounts,animalCount),Number(person.age)))gain[resource]+=Math.floor(syncDay*amount)-Math.floor((syncDay-elapsed)*amount);
+         for(const [resource,amount] of youthProduction(person,player,player,buildingCounts,bonuses,buildingLevelExtras,animalCount,professionSkill(experience.get(String(person.id)+'|'+person.apprentice_job)||0).bonus))gain[resource]+=youthGain(syncDay,elapsed,amount);
         }
         const culture=CULTURES[player.race]||CULTURES.human;
         const baseJob=baseRacialJob(player.race,effectiveJob);
@@ -3382,7 +3414,8 @@ async function syncVillage(id){
       const racialRare=RACIAL_MATERIALS[player.race];
       if(racialRare){
         const daily=racialProductionPerDay(player.race,people,buildingCounts,workingPeople,buildingLevelExtras);
-        if(daily)await client.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,racialRare,daily*elapsed]);
+        const rareGain=youthGain(syncDay,elapsed,daily);
+        if(rareGain)await client.query("INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=origins_rare_inventory.quantity+EXCLUDED.quantity",[id,racialRare,rareGain]);
       }
       // Only boost production during the membership's overlap with the simulated interval.
       if(membership){
@@ -3497,6 +3530,7 @@ async function syncVillage(id){
       training_until_day,home_building_id,child_activity,apprentice_job,secondary_city_id FROM origins_people WHERE player_id=$1 ORDER BY id`,[id])).rows;
     for(const resident of forecastPeople){
       resident.skill=professionSkill(experience.get(String(resident.id)+'|'+resident.job)||0);
+      resident.apprenticeSkill=professionSkill(experience.get(String(resident.id)+'|'+resident.apprentice_job)||0);
     }
     const forecastStats=villageStatistics({
       player,resources:forecastResources,people:forecastPeople,animals:animalsForUpkeep,soldiers,tools:await passiveTools(client,id),

@@ -1595,11 +1595,14 @@ app.post('/api/admin/tribes/:id/relocate',adminAuth,throttle('admin-relocate',15
 app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',35,60*1000),async(req,res)=>{
  if(!validAdminId(req.params.id))return res.status(400).json({error:'Tribu invalide'});
  const id=Number(req.params.id),kind=req.body?.resource,mode=req.body?.mode,amount=req.body?.amount;
- const keys=['wood','stone','food','water','knowledge'];
+ const basicKeys=['wood','stone','food','water','knowledge'];
+ const rareKeys=[...new Set([...Object.values(RACIAL_MATERIALS),"toad_mucus","dragon_fire","mermaid_scale","naga_venom","fairy_essence","human_parchment","dwarf_rune","elf_heartwood","orc_fang","troll_resin","tree_sap","centaur_hair","penguin_ice","golem_core","ant_chitin","myconid_spore","copper","tin","bronze_ingot","iron","gold","iron_ingot","gold_ingot","coin"])];
+ const keys=[...basicKeys,...rareKeys];
  if(![...keys,'all'].includes(kind)||!['add','remove','set','fill'].includes(mode))
   return res.status(400).json({error:'Ressource ou opération invalide'});
  if(mode!=='fill'&&(!Number.isSafeInteger(amount)||amount<0||amount>1000))
   return res.status(400).json({error:'Quantité entière entre 0 et 1000 requise'});
+ if(mode==='fill'&&rareKeys.includes(kind))return res.status(400).json({error:'Ce matériau n’a pas de capacité maximale : utilise Ajouter ou Définir'});
  await syncVillage(id);
  const client=await pool.connect();
  try{
@@ -1607,17 +1610,20 @@ app.post('/api/admin/tribes/:id/resources',adminAuth,throttle('admin-resources',
   const current=(await client.query(
    'SELECT id,wood,stone,food,water,knowledge FROM origins_players WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!current)throw Object.assign(Error('Tribu introuvable'),{status:404});
-  const caps=await playerStorageCaps(client,id),chosen=kind==='all'?keys:[kind],previous={},updated={},delta={};
+  const caps=await playerStorageCaps(client,id),chosen=kind==='all'?(mode==='fill'?basicKeys:keys):[kind],previous={},updated={},delta={};
   for(const key of chosen){
-   const before=Number(current[key]),max=caps[key];
+   const isRare=rareKeys.includes(key);
+   const before=isRare?Number((await client.query('SELECT quantity FROM origins_rare_inventory WHERE player_id=$1 AND kind=$2 FOR UPDATE',[id,key])).rows[0]?.quantity||0):Number(current[key]),max=isRare?2147483647:caps[key];
    let after=before;
    if(mode==='fill')after=max;
    else if(mode==='add')after=before+Math.min(Number(amount),Math.max(0,max-before));
    else if(mode==='remove')after=Math.max(0,before-Number(amount));
    else after=Math.min(Number(amount),max);
    previous[key]=before;updated[key]=after;delta[key]=after-before;
-   // Identifiant SQL choisi uniquement parmi les cinq clés immuables.
-   await client.query(`UPDATE origins_players SET ${key}=$2 WHERE id=$1`,[id,after]);
+   if(isRare){
+    if(mode==='add')await client.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=LEAST(2147483647::bigint,origins_rare_inventory.quantity::bigint+EXCLUDED.quantity)::int',[id,key,after-before]);
+    else await client.query('INSERT INTO origins_rare_inventory(player_id,kind,quantity) VALUES($1,$2,$3) ON CONFLICT(player_id,kind) DO UPDATE SET quantity=EXCLUDED.quantity',[id,key,after]);
+   }else await client.query(`UPDATE origins_players SET ${key}=$2 WHERE id=$1`,[id,after]);
   }
   await appendAdminAudit(client,req.account.id,id,'resource_edit',{kind,mode,amount:mode==='fill'?null:amount,previous,updated,delta,caps});
   await client.query('COMMIT');

@@ -2100,9 +2100,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   <details class="admin-drawer"><summary>📜 Répertoire des tribus</summary><div id="adminPlayers"></div></details>
  </section>
  <section class="admin-section"><h3>📦 Donner et modifier des ressources</h3>
-  <p class="micro">Les modifications respectent les capacités de stockage. « Remplir » atteint la limite de la tribu sélectionnée.</p>
+  <p class="micro">Les ressources de base respectent les capacités de stockage. Les matériaux rares sont ajoutés à l’inventaire sans capacité de stockage. « Remplir » concerne uniquement les ressources de base.</p>
   <div class="admin-form-grid">
-   <label>Ressource<select id="adminResourceKind"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="knowledge">📚 Savoir</option><option value="water">💧 Eau</option><option value="all">📦 Toutes les ressources</option></select></label>
+   <label>Ressource<select id="adminResourceKind"><option value="wood">🪵 Bois</option><option value="stone">🪨 Pierre</option><option value="food">🍎 Nourriture</option><option value="knowledge">📚 Savoir</option><option value="water">💧 Eau</option><optgroup label="Minerais, lingots et monnaie"><option value="copper">Cuivre</option><option value="tin">Étain</option><option value="bronze_ingot">Lingot de bronze</option><option value="iron">Fer</option><option value="gold">Or</option><option value="iron_ingot">Lingot de fer</option><option value="gold_ingot">Lingot d’or</option><option value="coin">Pièces d’or</option></optgroup><optgroup label="Ressources raciales"><option value="toad_mucus">Mucus de crapaud</option><option value="dragon_fire">Cristal de feu</option><option value="mermaid_scale">Écaille de sirène</option><option value="naga_venom">Venin naga</option><option value="fairy_essence">Essence féerique</option><option value="human_parchment">Parchemin des guildes</option><option value="dwarf_rune">Rune de forge</option><option value="elf_heartwood">Bois de cœur elfique</option><option value="orc_fang">Croc orc</option><option value="troll_resin">Résine régénérante</option><option value="tree_sap">Sève ancestrale</option><option value="centaur_hair">Crin des steppes</option><option value="penguin_ice">Cristal de givre</option><option value="golem_core">Fragment de cœur minéral</option><option value="ant_chitin">Chitine renforcée</option><option value="myconid_spore">Spore fertile</option></optgroup><option value="all">📦 Toutes les ressources</option></select></label>
    <label>Action<select id="adminResourceMode"><option value="add">➕ Ajouter</option><option value="remove">➖ Retirer</option><option value="set">✏️ Définir</option><option value="fill">📦 Remplir au maximum</option></select></label>
    <label>Quantité<input id="adminResourceAmount" type="number" min="0" max="1000" step="1" value="50" inputmode="numeric"/></label>
   </div>
@@ -8241,7 +8241,8 @@ async function enterAccount(result){accountInfo=result.account;rememberSession(r
  else if(accountInfo.role==='admin'){await showAdmin()}else openFounding()
 }
 let adminSelectedTribeId=null,adminTribeData=null;
-const adminResourceNames={wood:'Bois',stone:'Pierre',food:'Nourriture',knowledge:'Savoir',all:'Toutes les ressources'};
+const adminResourceNames={wood:'Bois',stone:'Pierre',food:'Nourriture',water:'Eau',knowledge:'Savoir',all:'Toutes les ressources',...{"toad_mucus":"mucus de crapaud","dragon_fire":"cristal de feu","mermaid_scale":"écaille de sirène","naga_venom":"venin naga","fairy_essence":"essence féerique","human_parchment":"parchemin des guildes","dwarf_rune":"rune de forge","elf_heartwood":"bois de cœur elfique","orc_fang":"croc orc","troll_resin":"résine régénérante","tree_sap":"sève ancestrale","centaur_hair":"crin des steppes","penguin_ice":"cristal de givre","golem_core":"fragment de cœur minéral","ant_chitin":"chitine renforcée","myconid_spore":"spore fertile","copper":"cuivre","tin":"étain","bronze_ingot":"lingot de bronze","iron":"fer","gold":"or","iron_ingot":"lingot de fer","gold_ingot":"lingot d’or","coin":"pièces d’or"}};
+const adminRareResourceKeys=new Set(["toad_mucus","dragon_fire","mermaid_scale","naga_venom","fairy_essence","human_parchment","dwarf_rune","elf_heartwood","orc_fang","troll_resin","tree_sap","centaur_hair","penguin_ice","golem_core","ant_chitin","myconid_spore","copper","tin","bronze_ingot","iron","gold","iron_ingot","gold_ingot","coin"]);
 const adminJobs=['sans métier','bûcheron','cueilleur','chasseur','tailleur de pierre','savant','pêcheur','éleveur','explorateur','porteur d’eau','colonisateur','forgeron','fondeur','mineur','combattant'];
 const adminJobLabel=job=>job==='porteur d’eau'?'💧 Chercheur d’eau (Porteur d’eau)':job;
 function populateAdminJobs(jobs=adminJobs){
@@ -8782,9 +8783,13 @@ $('adminUpgradeBuilding').onclick=async()=>{
 };
 $('adminReloadAudit').onclick=()=>loadAdminAudit().then(()=>adminFlash('Journal actualisé.')).catch(e=>adminFlash(e.message,true));
 $('adminResourceMode').onchange=()=>{
- const fill=$('adminResourceMode').value==='fill';
- $('adminResourceAmount').disabled=fill;
+ const rare=adminRareResourceKeys.has($('adminResourceKind').value);
+ const fillOption=$('adminResourceMode').querySelector('option[value="fill"]');
+ fillOption.disabled=rare;
+ if(rare&&$('adminResourceMode').value==='fill')$('adminResourceMode').value='add';
+ $('adminResourceAmount').disabled=$('adminResourceMode').value==='fill';
 };
+$('adminResourceKind').onchange=$('adminResourceMode').onchange;
 $('adminApplyResources').onclick=async()=>{
  const id=adminSelectedId();
  if(!id){adminFlash('Sélectionne d’abord une tribu.',true);return}

@@ -67,7 +67,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const diplomaticId=await grantDiplomaticExplorer(bot);
    const v=await syncVillage(bot.player_id);await snapshot(bot,v);
    const p=v.people||[],r=v.resources||{},b=v.buildings||{};
-   if(!p.length){last='tribu éteinte';return;}
+   if(!p.some(q=>Number(q.health)>0)){last='tribu éteinte : aucun survivant';return;}
    const caps=v.buildingBonuses?.storageCaps||{}, forecasts=v.initiatives?.projected||[];
    const busy=new Set([...(v.miningJobs||[]).map(x=>x.worker_id),...(v.equipment?.smeltingJobs||[]).map(x=>x.worker_id),...(v.equipment?.items||[]).filter(x=>x.ready_at).map(x=>x.smith_id),...(v.workOrders||[]).map(x=>x.person_id),...(v.constructionSites||[]).map(x=>x.worker_id),...(v.expeditions||[]).map(x=>x.person_id),v.workshop?.active?.scholar_id,v.scouting?.person_id,...(v.caravansOutgoing||[]).filter(c=>c.status!=='completed').map(c=>c.courier_id)].filter(Boolean).map(String));
    const eligible=p.filter(x=>Number(x.age)>=16&&Number(x.health)>20&&Number(x.energy)>22&&Number(x.hunger)>18&&Number(x.thirst)>18&&!x.secondary_city_id&&!x.training_until_day&&!busy.has(String(x.id)));
@@ -86,6 +86,16 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    };
    const [rivalBotId,rivalVillageId]=String(process.env.BOT_RIVALRY||'').split(':');
    const rivalId=String(bot.player_id)===rivalBotId&&/^\d+$/.test(rivalVillageId)&&rivalVillageId!==rivalBotId?rivalVillageId:null;
+   // Survival before diplomacy, farming or military decisions.
+   for(const kind of ['water','food'].sort((a,b)=>Number(r[a])-Number(r[b]))){
+    if(Number(r[kind])>=Math.max(20,p.length*5))continue;
+    const job=kind==='water'?'porteur d’eau':'cueilleur';
+    if(await harvest(kind,available(job)))return;
+    if(!(v.workOrders||[]).some(w=>w.kind===kind)){
+     const worker=free.find(q=>q.job==='sans métier')||free.find(q=>!['porteur d’eau','cueilleur','combattant'].includes(q.job));
+     if(worker&&!p.some(q=>q.job===job||q.training_job===job)&&v.availableJobs?.includes(job)&&await attempt('survie : formation '+job,'/api/job',{id:Number(worker.id),job}))return;
+    }
+   }
    if(rivalId&&Number(r.food)>p.length*4&&Number(r.water)>p.length*4){
     try{
      if(!b.barracks){
@@ -110,6 +120,17 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
        AND NOT EXISTS(SELECT 1 FROM origins_diplomatic_pacts z WHERE z.a=LEAST(a.id,p.id) AND z.b=GREATEST(a.id,p.id) AND z.active AND z.kind='pact')
        ORDER BY b.level,(b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y),b.id LIMIT 30`,[bot.player_id,rivalId])).rows
        .filter(target=>bot.race==='toad'||(terrain(target.x,target.y)==='water')===(bot.race==='mermaid'));
+       const home=raidGroup&&!raidGroup.arrival_at&&Number(raidGroup.x)===Number(bot.x)&&Number(raidGroup.y)===Number(bot.y);
+       const commander=free.find(q=>q.job==='combattant'&&!(army.groups||[]).some(g=>String(g.commander_id)===String(q.id)));
+       if(home){
+        const composition={...raidGroup.composition};
+        for(const [k,n] of Object.entries(army.unassigned||{}))composition[k]=Number(composition[k]||0)+Number(n||0);
+        if((Number(army.unassignedSoldiers)>0||(!raidGroup.commander_id&&commander))&&await attempt('rivalité : renforts et commandement','/api/military/groups',{action:'edit',groupId:raidGroup.id,name:raidGroup.name,composition,commanderId:raidGroup.commander_id||commander?.id||null}))return;
+       }
+       if(!raidGroup?.commander_id&&!commander&&!p.some(q=>q.job==='combattant'||q.training_job==='combattant')&&p.length>=5){
+        const candidate=free.find(q=>!['porteur d’eau','cueilleur','chasseur','pêcheur'].includes(q.job));
+        if(candidate&&v.availableJobs?.includes('combattant')&&await attempt('rivalité : formation commandant','/api/job',{id:Number(candidate.id),job:'combattant'}))return;
+       }
        const target=targets.find(t=>t.discovered&&t.raid_allowed&&raidGroup?.soldiers>=5&&raidGroup.attack>=Number(t.level)*4);
        if(target&&!raidGroup.arrival_at){
         const x=Number(target.x),y=Number(target.y);
@@ -122,7 +143,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
         if(raidGroup&&!raidGroup.arrival_at&&!atHome&&!target&&raidGroup.soldiers<5&&await attempt('rivalité : repli','/api/military/groups',{action:'move',groupId:raidGroup.id,x:Number(bot.x),y:Number(bot.y)}))return;
         if(Number(army.unassignedSoldiers)>=5&&(!raidGroup||(atHome&&raidGroup.soldiers<5))){
          if(!raidGroup){
-          if(await attempt('rivalité : formation de la patrouille','/api/military/groups',{action:'create',name:'Patrouille de la tribu',composition:army.unassigned}))return;
+          if(await attempt('rivalité : formation de la patrouille','/api/military/groups',{action:'create',name:'Patrouille de la tribu',composition:army.unassigned,commanderId:commander?.id||null}))return;
          }else if(await attempt('rivalité : regroupement','/api/military/groups',{action:'delete',groupId:raidGroup.id}))return;
         }
         const recruits=(army.catalog||[]).filter(unit=>!unit.locked&&Object.entries(unit.cost).every(([key,cost])=>Number(r[key])>=cost+(key==='food'?p.length*4:0)));
@@ -130,7 +151,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
         if(!army.training_until&&army.soldiers<army.capacity&&recruits.length&&await attempt('rivalité : recrutement','/api/military/train',{unitId:recruits[0].id}))return;
         const scout=socialGuide||available('explorateur');
         const unknown=targets.find(t=>!t.discovered&&!(v.expeditions||[]).some(e=>Number(e.x)===Number(t.x)&&Number(e.y)===Number(t.y)));
-        if(scout&&unknown&&!targets.some(t=>t.discovered)&&await attempt('rivalité : reconnaissance','/api/explore',{personId:Number(scout.id),x:Number(unknown.x),y:Number(unknown.y)}))return;
+        if(scout&&unknown&&!target&&await attempt('rivalité : reconnaissance','/api/explore',{personId:Number(scout.id),x:Number(unknown.x),y:Number(unknown.y)}))return;
        }
       }
      }

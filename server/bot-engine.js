@@ -87,7 +87,7 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
    const socialGuide=eligible.find(x=>String(x.id)===String(diplomaticId)&&x.job==='explorateur');
    const free=eligible.filter(x=>String(x.id)!==String(diplomaticId));
    const available=(job)=>free.find(x=>x.job===job)||free.find(x=>x.job===v.culture?.specialty&&v.culture?.passiveJob===job)||free[0];
-   const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active||played>=schedule.dailyLimit)return false;await action(bot,path,body);last=label;played++;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
+   const attempt=async(label,path,body)=>{try{if(!botPlaySchedule(bot.player_id).active||(schedule.dailyLimit!=null&&played>=schedule.dailyLimit))return false;await action(bot,path,body);last=label;played++;await pool.query('INSERT INTO origins_bot_actions(player_id,day,action) VALUES($1,$2,$3)',[bot.player_id,worldDay(),label]);return true;}catch(e){error=e.message;return false;}};
    const harvest=async(kind,worker)=>worker&&attempt('récolte '+kind,'/api/harvest',{workerId:Number(worker.id),nearest:true,kind});
    const built=(v.buildingLevels||[]).concat(v.constructionSites||[]);
    const build=async(kind)=>{

@@ -23,6 +23,19 @@ export async function installBotEngine({worldSize=2048,app,pool,adminAuth,worldD
  await pool.query("UPDATE origins_players p SET name=$1 FROM origins_bots b WHERE p.id=b.player_id AND p.id=42 AND p.race='toad' AND p.name='IA Rana Brume'",['Le Clan des Crocs Venimeux']);
  await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_id BIGINT');
  await pool.query('ALTER TABLE origins_bots ADD COLUMN IF NOT EXISTS diplomatic_explorer_granted BOOLEAN NOT NULL DEFAULT FALSE');
+ // One-time administrator-approved restoration of the existing rival, never recurring.
+ await pool.query(`WITH target AS (
+ SELECT p.id FROM origins_players p JOIN origins_bots b ON b.player_id=p.id
+ WHERE p.id=42 AND p.name='Le Clan des Crocs Venimeux' AND p.race='toad'
+ AND EXISTS(SELECT 1 FROM origins_people h WHERE h.player_id=p.id)
+ AND NOT EXISTS(SELECT 1 FROM origins_people h WHERE h.player_id=p.id AND h.health>0)
+ AND NOT EXISTS(SELECT 1 FROM origins_bot_actions a WHERE a.player_id=p.id AND a.action='administration : réhabilitation unique 2026-12-15')
+ AND EXISTS(SELECT 1 FROM origins_diplomacy d JOIN origins_players v ON v.id=82 AND v.name='Bassin des Roseaux' WHERE d.a=LEAST(p.id,v.id) AND d.b=GREATEST(p.id,v.id) AND d.treaty='war')
+ ), restored AS (
+ UPDATE origins_people h SET health=80,hunger=85,thirst=85,energy=90,last_meal_day=$1,last_drink_day=$1,last_rest_day=$1 FROM target t WHERE h.player_id=t.id RETURNING h.player_id
+ ), stocked AS (
+ UPDATE origins_players p SET food=GREATEST(p.food,180),water=GREATEST(p.water,180),food_upkeep_at=now(),water_upkeep_at=now(),food_upkeep_remainder=0,water_upkeep_remainder=0 FROM target t WHERE p.id=t.id RETURNING p.id
+ ) INSERT INTO origins_bot_actions(player_id,day,action) SELECT id,$1,'administration : réhabilitation unique 2026-12-15' FROM stocked WHERE EXISTS(SELECT 1 FROM restored WHERE player_id=stocked.id)`,[worldDay()]);
  async function grantDiplomaticExplorer(bot){
   const c=await pool.connect();try{await c.query('BEGIN');
    await c.query('SELECT id FROM origins_players WHERE id=$1 FOR UPDATE',[bot.player_id]);

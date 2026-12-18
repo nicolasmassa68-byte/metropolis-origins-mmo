@@ -158,10 +158,10 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
   if(g.commander_lost&&!g.commander_id)throw fail('Nomme un nouveau commandant avant de combattre');
   return {...g,group:g};
  }
- async function commanderCombat(c,id,force,enemyAttack,loss,defense,victory){
+ async function commanderCombat(c,id,force,enemyAttack,loss,defense,victory,{allowZero=false}={}){
   const g=force.group;if(!g?.commander_id)return {dead:false,damage:0};
   const p=(await c.query('SELECT id,name,combat_hp,job FROM origins_people WHERE id=$1 AND player_id=$2 FOR UPDATE',[g.commander_id,id])).rows[0];if(!p)return {dead:false,damage:0};
-  const hit=Math.max(1,Math.ceil(Number(enemyAttack)*4/Math.max(1,Number(defense)/Math.max(1,force.soldiers)))+Math.ceil(25*loss/Math.max(1,force.soldiers)));
+  const hit=Math.max(allowZero?0:1,Math.ceil(Number(enemyAttack)*4/Math.max(1,Number(defense)/Math.max(1,force.soldiers)))+Math.ceil(25*loss/Math.max(1,force.soldiers)));
   const hp=Math.max(0,Number(p.combat_hp)-hit),dead=hp===0;
   if(dead){await c.query('UPDATE origins_army_groups SET commander_id=NULL,commander_lost=true WHERE id=$1',[g.id]);await c.query('DELETE FROM origins_people WHERE id=$1 AND player_id=$2',[p.id,id]);await event(c,id,'Ton commandant '+p.name+' est mort au combat. Défaite : nomme un nouveau combattant.');}
   else {await c.query('UPDATE origins_people SET combat_hp=$2,combat_heal_at=now(),combat_battles=combat_battles+1,combat_wins=combat_wins+$3 WHERE id=$1',[p.id,hp,victory?1:0]);if(p.job==='combattant')await c.query("INSERT INTO origins_profession_xp(person_id,player_id,job,xp) VALUES($1,$2,'combattant',$3) ON CONFLICT(person_id,job) DO UPDATE SET xp=origins_profession_xp.xp+EXCLUDED.xp",[p.id,id,10+(victory?20:0)]);}
@@ -173,9 +173,9 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  if(force.group)await c.query('UPDATE origins_army_groups SET unit_xp=$2::jsonb,xp=0,battles=battles+1,victories=victories+$3 WHERE id=$1',[force.group.id,JSON.stringify(wounds.xp),victory?1:0]);
  else await c.query('UPDATE origins_troops SET unit_xp=$2::jsonb WHERE player_id=$1',[id,JSON.stringify(wounds.xp)]);
  }
- function woundUnits(force,selected,enemyAttack,defense){
- const hp=normalizeHP(force.unit_hp,force.composition),xp=normalizeXP(force.unit_xp,force.composition),remaining={},participants={},survivors={},total=totalUnits(selected),hits=Math.max(1,Math.ceil(Number(enemyAttack)*12/Math.max(1,Number(defense)/Math.max(1,total))));
- let loss=0;for(const [k,arr] of Object.entries(hp)){const alive=[],survivorXP=[],fought=[];survivors[k]=[];for(let i=0;i<arr.length;i++){const participating=i<Number(selected[k]||0),v=participating?Math.max(0,arr[i]-Math.max(1,Math.ceil(hits*(0.6+Math.random()*0.8)))):arr[i];if(v>0){survivors[k].push(i);alive.push(v);survivorXP.push(xp[k][i]);fought.push(participating);}else loss++;}hp[k]=alive;xp[k]=survivorXP;participants[k]=fought;if(alive.length)remaining[k]=alive.length;}return {hp,xp,participants,remaining,loss,survivors};
+ function woundUnits(force,selected,enemyAttack,defense,{allowZero=false}={}){
+ const hp=normalizeHP(force.unit_hp,force.composition),xp=normalizeXP(force.unit_xp,force.composition),remaining={},participants={},survivors={},total=totalUnits(selected),hits=Math.max(allowZero?0:1,Math.ceil(Number(enemyAttack)*12/Math.max(1,Number(defense)/Math.max(1,total))));
+ let loss=0;for(const [k,arr] of Object.entries(hp)){const alive=[],survivorXP=[],fought=[];survivors[k]=[];for(let i=0;i<arr.length;i++){const participating=i<Number(selected[k]||0),v=participating&&hits>0?Math.max(0,arr[i]-Math.ceil(hits*(0.6+Math.random()*0.8))):arr[i];if(v>0){survivors[k].push(i);alive.push(v);survivorXP.push(xp[k][i]);fought.push(participating);}else loss++;}hp[k]=alive;xp[k]=survivorXP;participants[k]=fought;if(alive.length)remaining[k]=alive.length;}return {hp,xp,participants,remaining,loss,survivors};
  }
  async function applyLoss(c,id,a,force,remaining,hp,survivors){
   if(force.group&&survivors){const map={};for(const [item,t] of Object.entries(force.group.unit_equipment||{})){const index=(survivors[t.kind]||[]).indexOf(t.index);if(index>=0)map[item]={kind:t.kind,index};else await c.query('UPDATE origins_equipment SET army_group_id=NULL WHERE id=$1 AND army_group_id=$2',[item,force.group.id]);}await saveUnitGear(c,force.group,map);}
@@ -343,13 +343,19 @@ export async function installMilitary({app,pool,auth,throttle,worldDay,terrain,b
  await processArrivedHunts(c,id);await processArrivedHunts(c,defender);
  const a=await army(c,id),d=await army(c,defender),force=combatRoster(a,groupId,b.x,b.y);
  if(!force.group||!force.soldiers)throw fail('Armée disponible requise');
- const guards=d.groups.filter(g=>!g.arrival_at&&Math.hypot(g.x-b.x,g.y-b.y)<=1.5).reduce((n,g)=>n+g.boostedDefense,0);
- const defense=(Number(b.level)*3+guards+(Math.hypot(enemy.x-b.x,enemy.y-b.y)<=12?individualPower(d.unassigned,'defense',d.race,d.unassignedXP):0))*swampDefense(d.race,b.x,b.y);
+ const guards=d.groups.filter(g=>!g.arrival_at&&Math.hypot(g.x-b.x,g.y-b.y)<=1.5);
+ const garrisonInRange=Math.hypot(enemy.x-b.x,enemy.y-b.y)<=12;
+ const garrisonDefense=garrisonInRange?individualPower(d.unassigned,'defense',d.race,d.unassignedXP):0;
+ const defense=(Number(b.level)*3+guards.reduce((n,g)=>n+g.boostedDefense,0)+garrisonDefense)*swampDefense(d.race,b.x,b.y);
+ const garrisonAttack=garrisonInRange&&d.unassignedSoldiers?await arrowAttack(c,defender,d.unassigned,d.unassignedXP,d.race,null,false):0;
+ // Fortification holds the objective; only troops return fire, once across the attacking force.
+ const counterPressure=(garrisonAttack+guards.reduce((n,g)=>n+g.boostedAttack,0))/force.soldiers;
  const attack=Math.round(await arrowAttack(c,id,force.composition,force.unit_xp,a.race,force.group.id,true,force.group))+Number(force.composition?.racial_toad||0);let victory=attack>=defense;
  await wearUnitGear(c,force.group,force.composition);
- const wounds=woundUnits(force,force.composition,defense,force.boostedDefense),loss=wounds.loss;
+ const wounds=woundUnits(force,force.composition,counterPressure,force.boostedDefense,{allowZero:true}),loss=wounds.loss;
  await applyLoss(c,id,a,force,wounds.remaining,wounds.hp,wounds.survivors);
- const chief=await commanderCombat(c,id,force,defense,loss,force.boostedDefense,victory);victory=victory&&!chief.dead;
+ victory=victory&&force.soldiers>loss;
+ const chief=await commanderCombat(c,id,force,counterPressure,loss,force.boostedDefense,victory,{allowZero:true});victory=victory&&!chief.dead;
  await rewardGroup(c,id,force,wounds,Math.min(attack,defense),victory);
  const loot={wood:0,stone:0,food:0};
  if(victory&&force.soldiers>loss){
